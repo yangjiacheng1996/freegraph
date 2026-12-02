@@ -128,7 +128,7 @@
   - 节点 id：`[A-Za-z0-9_-]` 原样，其它 → `\` + 小写十六进制码点（上游 `_to_safe_id` 同款）；
   - 标签包双引号；`#` 先转 `#35;`，再转 `"`→`#quot;`、换行→`<br/>`、`<`/`>`/`&`/`|`/
     `\` 为对应实体；
-  - 普通边 `-->`；条件边虚线；`condition` 非 `None` 带标签，`None` 仅虚线；
+  - 普通边 `-->`；条件边虚线；`data` 非 `None` 带标签，`None` 仅虚线；
   - 空图返回 `graph TD;\n`。
 - **Rationale**：上游 `graph_mermaid.py:45,255`；freegraph 额外要求标签安全（X-04）。
 - **Alternatives**：原样输出标签（非法 mermaid 风险）；引入 YAML 库（第三方依赖）。
@@ -136,10 +136,14 @@
 
 ### D-12 · 条件边标签：分支名 vs `None`
 
-- **Decision**：`add_conditional_edges` 的边 `condition = branch`；节点声明边
-  `condition = destinations` 的标签或 `None`。
+- **Decision**：`add_conditional_edges` 的边 `data = branch`；节点声明边
+  `data = destinations` 的标签或 `None`。
 - **Rationale**：prompt 要求条件边虚线 + 标签；上游 `Edge.data` 对两类均为 `None`
-  ⇒ freegraph 的 `condition` 是自有字段（X-07 / X-09）。
+  ⇒ freegraph 的 `data` 槽位**装分支名**（X-07 / X-09）。
+  > **2026-11-26 · 上游对齐批次 P4（回溯修订 · 发起者裁定）**：该槽位原名 `condition`，
+  > **已改名**为**上游同槽位同名的 `data`**（上游 `langchain_core/runnables/graph.py:75`），
+  > 字段**顺序**亦与上游**同名同序**；**类型收窄**保留（上游 `Stringifiable | None`
+  > ⇒ 本版 `str | None`）⇒ 残留 **DIFF（X-14 · 非更严）**。
 - **Alternatives**：全部 `None`（评审不可读）；全部固定 `"goto"`（偏离上游 `data=None`）。
 - **证据**：E-2 / E-3 / E-4 / E-13。
 
@@ -164,7 +168,7 @@
 ### D-15 · 破冻结面：T-1…T-6 一次追认
 
 - **Decision**：`Command` 泛型 · `add_node(destinations=)` · `_NodeRecord` 追加字段 ·
-  B9F1 D-8 作废 · `Graph.draw_mermaid` · `Edge.condition=None` 放宽。
+  B9F1 D-8 作废 · `Graph.draw_mermaid` · `Edge.data=None` 放宽。
 - **Rationale**：发起者 2026-11-20 明确「勇于打破冻结面，按最优设计执行」。
 - **Alternatives**：保留旧冻结面（已证伪为更差设计）。
 - **追认**：`harness/verification/B22F1/manual-verification.md`。

@@ -36,10 +36,11 @@ from ._gatesupport import (
     parse_manifest_symbols,
 )
 
-#: B7F2 后仍未交付的 **5 个构建方法**的消息正则（``compile()`` 已接线）。
+#: 仍未交付的 **2 个构建方法**的消息正则（``compile()`` 已接线；
+#: ``set_entry_point`` / ``set_conditional_entry_point`` / ``set_finish_point``
+#: 已于 **2026-11-26 · 上游对齐批次 P4** 交付为「一行糖」）。
 NOT_DELIVERED_PATTERN = re.compile(
-    r"(?:add_sequence|set_entry_point|set_conditional_entry_point|"
-    r"set_finish_point|set_node_defaults) 本版本不交付"
+    r"(?:add_sequence|set_node_defaults) 本版本不交付"
 )
 
 #: US1 阶段先交付的 **3 个**符号（US3 才补齐其余 4 个）。
@@ -247,22 +248,22 @@ class TestCompileIsWired:
 
 
 class TestRemainingBuilderMethodsNotWired:
-    """其余 **5 个**构建方法仍抛 ``NotImplementedError``（消息「本版本不交付」）。"""
+    """其余 **2 个**构建方法仍抛 ``NotImplementedError``（消息「本版本不交付」）。
+
+    ⚠️ **2026-11-26 · 上游对齐批次 P4**：原为 **5 个**；``set_entry_point`` /
+    ``set_conditional_entry_point`` / ``set_finish_point`` 已交付（对已有
+    ``add_edge`` / ``add_conditional_edges`` 的一行转发）⇒ 从本类**移出**（拆分而不删：
+    三条断言保留，迁至 :class:`TestEntryFinishPointSugar` 改为「已交付且行为等价」）。
+    """
 
     @pytest.mark.parametrize(
         ("method_name", "args"),
         [
             ("add_sequence", ([],)),
-            ("set_entry_point", ("a",)),
-            ("set_conditional_entry_point", (lambda state: "a",)),
-            ("set_finish_point", ("a",)),
             ("set_node_defaults", ()),
         ],
         ids=[
             "add_sequence",
-            "set_entry_point",
-            "set_conditional_entry_point",
-            "set_finish_point",
             "set_node_defaults",
         ],
     )
@@ -273,6 +274,62 @@ class TestRemainingBuilderMethodsNotWired:
         with pytest.raises(NotImplementedError) as excinfo:
             getattr(graph, method_name)(*args)
         assert NOT_DELIVERED_PATTERN.search(str(excinfo.value)), str(excinfo.value)
+
+
+class TestEntryFinishPointSugar:
+    """**3 个一行糖**已交付且与上游**行为等价**（2026-11-26 · 上游对齐批次 P4）。
+
+    * ``set_entry_point(key)`` ≡ ``add_edge(START, key)``（上游 `state.py:1079-1090`）；
+    * ``set_finish_point(key)`` ≡ ``add_edge(key, END)``（上游 `:1116-1127`）；
+    * ``set_conditional_entry_point(path, path_map)`` ≡
+      ``add_conditional_edges(START, path, path_map)``（上游 `:1092-1114`）。
+
+    **拆分而不删**：这三个方法原先在
+    :class:`TestRemainingBuilderMethodsNotWired` 里断言「抛 ``NotImplementedError``」
+    ⇒ 现改为断言「**已交付**且与显式写法**逐字等价**」（同一条判据、新期望）。
+    """
+
+    def _sugar_vs_explicit(
+        self, facade: object, *, use_sugar: bool
+    ) -> tuple[object, object]:
+        graph = facade.StateGraph(_InterruptState)  # type: ignore[attr-defined]
+        graph.add_node("a", lambda state: {"count": 1})
+        if use_sugar:
+            graph.set_entry_point("a")
+            graph.set_finish_point("a")
+        else:
+            graph.add_edge(facade.START, "a")  # type: ignore[attr-defined]
+            graph.add_edge("a", facade.END)  # type: ignore[attr-defined]
+        return graph, graph.compile()
+
+    def test_set_entry_and_finish_are_edge_sugar(self, facade: object) -> None:
+        _, sugar = self._sugar_vs_explicit(facade, use_sugar=True)
+        _, explicit = self._sugar_vs_explicit(facade, use_sugar=False)
+        assert sugar.invoke({}) == explicit.invoke({}) == {"count": 1}
+        assert [(e.source, e.target) for e in sugar.get_graph().edges] == [
+            ("__start__", "a"),
+            ("a", "__end__"),
+        ]
+
+    def test_set_conditional_entry_point_is_conditional_edge_sugar(
+        self, facade: object
+    ) -> None:
+        graph = facade.StateGraph(_InterruptState)  # type: ignore[attr-defined]
+        graph.add_node("a", lambda state: {"count": 1})
+        graph.set_conditional_entry_point(lambda state: "a", {"a": "a"})
+        graph.set_finish_point("a")
+        assert graph.compile().invoke({}) == {"count": 1}
+
+    def test_sugar_methods_validate_like_their_underlying_calls(
+        self, facade: object
+    ) -> None:
+        """糖**不吞错**：未知目标仍在 ``validate()`` / ``compile()`` 时显式失败。"""
+        graph = facade.StateGraph(_InterruptState)  # type: ignore[attr-defined]
+        graph.add_node("a", lambda state: {"count": 1})
+        graph.set_entry_point("a")
+        graph.set_finish_point("ghost")
+        with pytest.raises(ValueError):
+            graph.validate()
 
 
 # ── T032b · 静态断点透传（SC-013）──────────────────────────────────────

@@ -389,3 +389,24 @@ $ .venv/bin/python harness/verification/B2F1/acceptance.py
 
 _本 feature 实现期间若有口径变更，在此逐条记录「变更了什么 / 为什么 / 受影响的类型与特性 /
 迁移方案」，并同步更新 `contracts/public-api.md`——**不得就地改型**（宪法 §Governance）。_
+
+---
+
+## 9. 追加追认（2026-11-26 · 上游对齐批次 P4 · `Edge` 第四字段改名 `data`）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `Edge` 第四字段**改名** `condition` ⇒ **`data`**（**上游同槽位同名**）+ 字段**顺序**对齐上游；**类型收窄**保留（`str \| None`） | 同意（宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」+ 上游对齐审计 B2F1 **P-14** 的 ① 类消除） | 杨家成（发起者） | 2026-11-26 |
+
+- **追认文字**：四个字段与上游保持一致，同一槽位 · 改名 + 类型收窄。
+- **破冻结面的回溯修订**：`specs/b2f1-contracts-protocols/data-model.md` §3.2 / §4.1 ·
+  `contracts/public-api.md` §1.2 + 「上游对齐批次 P4 追加注记」· `spec.md` Q4 / FR-006 +
+  「上游对照 · `Edge` 字段集」表 · `plan.md` · `research.md`；
+  **既有断言一条不删 ⇒ 拆分而不删**（`tests/contracts/test_graph.py` 的 `EDGE_FIELDS`
+  断言保留，**期望值**改为 `["source","target","data","conditional"]`）。
+- **可判定性**：新增两条断言 —— ①「字段名与顺序 == 上游 `langchain_core.runnables.graph.Edge._fields`」
+  （上游缺席 ⇒ skip）；②「`data` 槽位收窄为 `str | None`」。
+- **影响面**：`Edge` 的**只读**消费方 = `get_graph()` 的导出结果与 mermaid 渲染 ⇒
+  **运行期行为一字未变**（mermaid 文本、图导出、判重口径均不变）。
+- **承接方**：B2F1（类型冻结面）· B22F1（消费侧）· B23F1（跨 feature 引用）· B24F1（兼容矩阵）。
+- **实测**：`tests/` **2495 passed / 9 skipped**（较基线 +2 = 本次新增的两条断言）· 0 failed。

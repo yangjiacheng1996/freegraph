@@ -19,7 +19,7 @@
 | **P-05** | 槽位为空 | **明确无操作**（裁定 10） | 实测 **E-05** ⇒ `a` 执行、无写入、静态边照走 | ✅ **同款** |
 | **P-06** | **多目标** `goto` | **支持**（裁定 9） | 实测 **E-06** ⇒ 两个目标**都**执行 | ✅ **同款** |
 | **P-07** | `goto` 目标**不存在** | **显式失败**（`ValueError` · 裁定 8） | 实测 **E-04** ⇒ **warning + 静默忽略**（`wrote to unknown channel …, ignoring it`） | ⚠️ **分叉**（freegraph 更严 · 「显式失败优于静默」）<br>⚠️ **2026-11-12 上游对齐 P3**：**维持**（**比上游更严** · 已登记） |
-| **P-08** | `Command.PARENT` | **显式失败**（`NotImplementedError` · 裁定 7） | ① `graph=PARENT` ⇒ 上游抛 **`ParentCommand`**（`graph/state.py:1761-1762` · `errors.py:129-133`）② 作为 `goto` 目标 ⇒ 实测 **E-03** **warning + 忽略** | ⚠️ **分叉**（类型不同 · 语义同 = **都失败**）<br>⚠️ **2026-11-12 上游对齐 P3**：`graph=PARENT` 由「静默」改为**显式失败**（**上游同款**）⇒ freegraph 抛内置 `NotImplementedError`（上游 `ParentCommand`）⇒ **类型不同 · 语义等价（失败）** |
+| **P-08** | `Command.PARENT` | **显式失败**（`NotImplementedError` · 裁定 7） | ① `graph=PARENT` ⇒ 上游抛 **`ParentCommand`**（`graph/state.py:1761-1762` · `errors.py:129-133`）② 作为 `goto` 目标 ⇒ 实测 **E-03** **warning + 忽略** | ⚠️ **分叉**（类型不同 · 语义同 = **都失败**）<br>⚠️ **2026-11-12 上游对齐 P3**：`graph=PARENT` 由「静默」改为**显式失败**（**上游同款**）⇒ freegraph 抛内置 `NotImplementedError`（上游 `ParentCommand`）⇒ **类型不同 · 语义等价（失败）**；⚠️ **2026-11-26 P4**：② 的「真能力」仅在**子图**（C26 · v2 · 立项书 §4.6）；**实现 C26 即同时兑现 `Command.PARENT`** |
 | **P-09** | **命令列表** | **支持** · 按列表顺序（裁定 15） | `state.py:1456-1484`（`_get_updates` · 顺序 `extend`）+ `:1752-1758`（`_control_branch`）⇒ 支持 · ⚠️ **空列表上游报错** | ✅ **同款**<br>⚠️ **2026-11-12 上游对齐 P3**：**空列表由「无操作」改为「失败」**（**上游同款** · 上游 `state.py:1488-1492`）⇒ 异常类型不同（内置 `TypeError` vs 上游 `InvalidUpdateError`）· **语义等价（都失败）** |
 | **P-13** | `update` 的 **list/tuple of 2-tuples** | **支持**（**上游同款** · 2026-11-12 P3） | `types.py:836-840`（元素**必须是 tuple** · 键**必须是 str**）⇒ 支持 | ✅ **同款**（逐字照抄 · 含「列表元素不算」的细节） |
 | **P-14** | `update` 的**其它形态**（非 dict / 非 2-tuples） | **显式失败**（`TypeError` · V-11） | 塞进 `__root__` 通道 ⇒ 无该通道时 **warning + 静默丢弃** | ⚠️ **分叉**（freegraph 更严 · 已登记） |
@@ -35,7 +35,7 @@
 | # | 分叉 | freegraph | 上游 | 为什么**刻意** | 登记 |
 |---|---|---|---|---|---|
 | **X-1** | 非法跳转目标 | **显式失败** | warning + 忽略 | C6「未知 key 报错」的同款立场 + B7F1 的 V-2 同款 ⇒ 静默忽略会让流程「悄悄少跑一段」 | spec 裁定 8 · SC-009 · parity **P-07** · ⚠️ **2026-11-12 P3 维持 · 标注「比上游更严」** |
-| **X-2** | `Command.PARENT` | **`NotImplementedError`** | ① `graph=PARENT` ⇒ **`ParentCommand`**（`state.py:1761-1762`）② 忽略（`goto="__parent__"`） | 它是**合法常量**、只是**本版本未实现子图** ⇒ 与「拼错名字」**语义不同** ⇒ 失败信号**可区分**（`ValueError` vs `NotImplementedError`） | spec 裁定 7 · SC-005 · parity **P-08** · 登记项 **R-4** · ⚠️ **2026-11-12 P3**：`graph=PARENT` 已**显式失败**（上游同款）· 异常类型不同 · 语义等价 |
+| **X-2** | `Command.PARENT` | **`NotImplementedError`** | ① `graph=PARENT` ⇒ **`ParentCommand`**（`state.py:1761-1762`）② 忽略（`goto="__parent__"`） | 它是**合法常量**、只是**本版本未实现子图** ⇒ 与「拼错名字」**语义不同** ⇒ 失败信号**可区分**（`ValueError` vs `NotImplementedError`） | spec 裁定 7 · SC-005 · parity **P-08** · 登记项 **R-4** · ⚠️ **2026-11-12 P3**：`graph=PARENT` 已**显式失败**（上游同款）· 异常类型不同 · 语义等价；⚠️ **2026-11-26 P4**：能力归属 = **C26 子图（v2 · 立项书 §4.6）** |
 | **X-3** | **空命令列表** | ~~**无操作**~~ ⇒ **失败** | `InvalidUpdateError`（`_get_updates` 的 `and input` 为假 ⇒ 落到 `else` 分支） | ⚠️ **2026-11-12 上游对齐 P3 已消除** ⇒ **照抄上游**（失败）⇒ freegraph 抛内置 `TypeError`（上游 `InvalidUpdateError`）⇒ **类型不同 · 语义等价** | spec 裁定 15 · SC-021 ④ · parity **P-09** |
 | **X-4** | `update` 的**其它形态** | **显式失败** | `__root__` 通道 ⇒ warning + 静默丢弃 | 与 **X-1** 同款立场（**显式失败优于静默**）⇒ ⚠️ **2026-11-12 P3 维持 · 标注「比上游更严」** | parity **P-14** |
 

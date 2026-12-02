@@ -131,8 +131,8 @@ from freegraph.contracts import (
 | | `metadata` | `Mapping[str, Any]` | 空映射 | |
 | `Edge` | `source` | `str` | —（必填） | C13 / C14 |
 | | `target` | `str` | —（必填） | |
+| | `data` | `str \| None` | `None` | |
 | | `conditional` | `bool` | `False` | |
-| | `condition` | `str \| None` | `None` | |
 | `Graph` | `nodes` | `tuple[Node, ...]` | `()` | C13 |
 | | `edges` | `tuple[Edge, ...]` | `()` | |
 | `Span` | `id` | `str` | —（必填） | C23 / C24 · DF4 |
@@ -151,6 +151,17 @@ from freegraph.contracts import (
 | | `node` | `str \| None` | `None` | |
 | | `start_time` | `str \| None` | `None`（UTC ISO-8601） | |
 | | `end_time` | `str \| None` | `None`（UTC ISO-8601） | |
+
+> ⚠️ **2026-11-26 · 上游对齐批次 P4（回溯修订 · 破 L1 冻结面 · 发起者裁定）**：
+> `Edge` 的第四个字段**原名 `condition`**，**已改名**为上游
+> `langchain_core.runnables.graph.Edge` 的**同一槽位同名** `data`（上游 `:75`），
+> 字段**顺序**亦与上游（`:71` / `:73` / `:75` / `:77`）**同名同序**；
+> **类型收窄**保留（上游 `Stringifiable | None` ⇒ 本版 `str | None`）⇒ **DIFF · 非更严**。
+> 依据 = 宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」+
+> 上游对齐审计 B2F1 **P-14**（原登记为 **① 类 · 照抄可消除** ⇒ **已消除**）。
+> ⚠️ **既有断言一条不删 ⇒ 拆分而不删**：`tests/contracts/test_graph.py` 的
+> `EDGE_FIELDS` 断言**保留**，其**期望值**由 `["source","target","conditional","condition"]`
+> 改为 `["source","target","data","conditional"]`（**同一条断言**、**新期望值**）。
 
 ### 1.3 冻结的行为与不变式
 
@@ -289,6 +300,18 @@ C18 / C26）· **「修订」列非空 4 处**（C17 / C22 / C23 / C27 · 正交
   仅新增 `Command[Literal[...]]` 下标能力，供图渲染类型推断。
 - **T-5**：`Graph` **追加** `draw_mermaid() -> str` 方法；`nodes` / `edges` 字段、构造签名、
   不可哈希、`__all__` **均不变**。
-- **T-6**：`Edge` 不变式放宽——`add_conditional_edges` 分支边 `condition` 仍 MUST 非空；
+- **T-6**：`Edge` 不变式放宽——`add_conditional_edges` 分支边 `data` 仍 MUST 非空；
   节点声明的无标签边（`Command[Literal]` / `destinations` 序列）MAY 为 `None`
   （与上游 `Edge.data=None` 同款）。
+  ⚠️ **2026-11-26 · 上游对齐批次 P4**：本条里的字段名由 `condition` **改名**为
+  **上游同名的 `data`**（**同一槽位**）⇒ 上面的 `condition` 字样按本条**读作 `data`**。
+
+---
+
+## 上游对齐批次 P4 追加注记（2026-11-26 · 发起者裁定 · 破 L1 冻结面）
+
+| # | 事项 | 处置 | 依据 |
+|---|---|---|---|
+| **P4-1** | `Edge` 第四字段**改名** `condition` ⇒ **`data`**（上游**同槽位同名**）· 字段**顺序**对齐上游（`:71` / `:73` / `:75` / `:77`） | **照抄上游命名**（宪法原则 XI 的「照抄的三条纪律 ①」）；**类型收窄**保留（上游 `Stringifiable | None` ⇒ 本版 `str | None`）⇒ **DIFF · 非更严** | 上游对齐审计 B2F1 **P-14**（① 类 · 照抄可消除 ⇒ **已消除**）· `harness/proposals/上游对齐审计.md` §2.2 |
+| **P4-2** | `Edge` 的**不变式**与 **T-6** 的字段名同步 | `conditional=True` ⇒ `data` MUST 非空（分支边）；无标签声明边 `data is None` **合法**（上游同款） | B22F1 阶段 7 · T051 / T055 |
+| **P4-3** | **既有断言一条不删 ⇒ 拆分而不删** | `tests/contracts/test_graph.py::TestEdge::test_field_list_is_exactly_four` **保留**，**期望值**改为 `["source","target","data","conditional"]`；**新增**断言「第四字段名 == 上游 `Edge` 的第三字段名」⇒ 把「同名同序」变成**可判定** | 本文件 §1.2 · 宪法原则 X（证据义务） |

@@ -45,9 +45,9 @@
   全部在「偏离登记」X-01…X-13 留痕。
 - **记注 4（冻结面 · 发起者 2026-11-20 追认）**：为采用上游最优设计，本 feature **破**
   B1F1（`Command` 泛型）· B6F1（`add_node` 增 `destinations`）· B7F2（快照携带声明）·
-  B9F1（原运行期记录 D-8 作废）· B2F1（`Graph` 追加 `draw_mermaid`；`Edge.condition`
+  B9F1（原运行期记录 D-8 作废）· B2F1（`Graph` 追加 `draw_mermaid`；`Edge.data`
   对无标签声明边放宽为 `None`）；逐条落「破冻结面的回溯修订清单」T-1…T-6。
 - **记注 5（clarify 轮用户决策）**：① 原「累积并集」作废，改为上游静态声明（图与运行次数无关）；
-  ② 采用「类型推断 + destinations」两者都做；③ 无标签声明边 `condition=None`（照抄上游）。
+  ② 采用「类型推断 + destinations」两者都做；③ 无标签声明边 `data=None`（照抄上游）。
 - **记注 6（验收映射）**：立项书 §5.2 的 A1–A4 已逐条映射到 SC-001 / SC-003 / SC-004 /
   SC-008 / SC-009，无悬空判据。

@@ -146,3 +146,15 @@
 - C21 `context` 与 `Span.context` 的关系归 **B18F1 / B19F1**（MUST NOT 复用 `Span.context`）。
 - `context_schema` 的声明式校验 / coerce 未实现（Out of Scope）。
 - `Send.arg` 非 `dict` 不注入 `.context`（v1 边界，已登记）。
+
+---
+
+## 追加追认（2026-11-26 · 上游对齐批次 P4 · DR-2「上游支持」误判纠正）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 纠正 `research.md` DR-2：「上游支持 `context` 持久化」**系误判** ⇒ 「**上游亦不持久化**（实测）」；`FR-009` / `D-1` / `D-3` 的**决策本身不变**（`context` MUST NOT 持久化） | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- 实测：`langgraph 1.2.11` 的 checkpoint 本体 / metadata / `snapshot.config.configurable` 均无 `context`；
+  不传 `context` 的后续 invoke ⇒ 节点见 `None` ⇒ **上游也不持久化**。
+- ⇒ 本 feature 的 `context` 语义（单次运行的只读上下文 · 不持久化）**与上游同款**。

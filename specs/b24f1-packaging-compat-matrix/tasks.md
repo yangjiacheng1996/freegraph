@@ -31,7 +31,7 @@ Phase 8 为跨切面收口。
 | FR-001 | T003 / T011 / T012 / T016 / T018 / T019 / T045 |
 | FR-002 | T016 / T017 / T018 / T019 / T020 / T022 / T023 / T045 |
 | FR-003 | T020 / T021 / T022 / T023 / T036 |
-| FR-004 | T004 / T005 / T006 / T007 / T010 / T024 / T025 / T026 / T027 / T030 / T031 / T043 / T048 / T050 |
+| FR-004 | T004 / T005 / T006 / T007 / T010 / T024 / T025 / T026 / T027 / T030 / T031 / T043 / T048 / T050 · **T051 / T052 / T054（上游对齐 P4 · `Edge` 行订正 + 逐行复核）** · **T056（P4 · `StateGraph` 行档位纠正）** · **T060 / T061（P4 · `Graph` metadata 渲染 + `defer` 状态）** · **T065（P4 · `SqliteSaver` 行订正）** · **T067（P4 · `Command` 行 `PARENT` 三段语义）** |
 | FR-005 | T028 / T029 / T030 / T031 |
 | FR-006 | T032 / T033 / T034 / T035 / T044 |
 | FR-007 | T032 / T033 / T034 / T035 / T044 / T048 |
@@ -39,14 +39,14 @@ Phase 8 为跨切面收口。
 | FR-009 | T003 / T011 / T018 |
 | FR-010 | T020 / T022 / T023 / T045 |
 | FR-011 | T013 / T014 / T015 |
-| FR-012 | T004 / T024 / T025 / T027 / T043 / T050 |
+| FR-012 | T004 / T024 / T025 / T027 / T043 / T050 · **T051 / T052 / T053（上游对齐 P4）** · **T056 / T058（P4 · `StateGraph` 行 + 契约）** · **T060 / T061 / T062 / T063（P4 · `Graph` / `defer`）** · **T065（P4 · `SqliteSaver` 行）** · **T067（P4 · `Command` 行）** |
 | FR-013 | T011 / T012 / T029 / T036 |
-| FR-014 | T001 / T002 / T039 / T040 / T041 / T042 / T046 / T047 / T049 |
-| FR-015 | T024 / T026 / T027 / T050 |
-| FR-016 | T008 / T009 / T036 / T038 |
+| FR-014 | T001 / T002 / T039 / T040 / T041 / T042 / T046 / T047 / T049 · **T059（P4 · 人工验证追认）** |
+| FR-015 | T024 / T026 / T027 / T050 · **T053（上游对齐 P4 · 维护规则）** |
+| FR-016 | T008 / T009 / T036 / T038 · **T057（P4 · G19 定向降级例外）** |
 | FR-017 | T011 / T012 / T018 / T036 / T045 |
 | FR-018 | T024 / T025 / T027 / T032 / T033 / T038 |
-| FR-019 | T005 / T006 / T007 / T008 / T009 / T036 / T038 / T043 |
+| FR-019 | T005 / T006 / T007 / T008 / T009 / T036 / T038 / T043 · **T057（P4）** |
 
 ## 追溯表（SC → 任务）
 
@@ -363,3 +363,309 @@ US1（T011–T015）、US2（T016–T019）、US3（T020–T023 / T045）可与 
 - **T049 是验收编排任务**：统一输出 `B24F1 acceptance: PASS`；T040 依赖 T049。
 - **T040 遇到环境未就绪（exit 2）⇒ skip，不得判失败**；真实构建 / 网络失败必须与「环境未就绪」区分。
 - Full regression baseline: 记录 `pytest tests/ -ra` 的通过 / 跳过数（实施时以实际为准）。
+
+## Phase 9: Convergence（2026-11-26 · 上游对齐批次 P4 · `Edge` 行订正 + 逐行复核）
+
+> **触发**：2026-11-26 的**独立复核**（`COMPAT-check.md`（已删除））逐行核对 `COMPAT.md` 与
+> **freegraph 代码** + **上游 `langgraph 1.2.11` / `langchain-core 1.8.4` 源码**，
+> 发现 `Edge` 行的差异说明**与事实不符**（写成「freegraph 多一个 `conditional` 位」，
+> 而上游 `langchain_core/runnables/graph.py:77` **本就有** `conditional`），
+> 且 `Graph` / `Node` / `Edge` 三行的上游行号**各差 3**（`:255` / `:95` / `:65`）。
+> ⇒ 本阶段 = 把**已落地的代码事实**回写进 `COMPAT.md` 的机读段。
+> ⚠️ **G19 的单调检查**：`Edge` 行的**等价程度**（部分等价）**不变** ⇒ 只改**差异说明**与
+> **行号** ⇒ **不触发** G19 的降级红线（白名单仍只有 `Command`）。
+
+- [X] T051 订正 `COMPAT.md` 机读段 `Edge` 行的**差异说明**：删掉「freegraph 多一个
+  `conditional` 位」（**与事实不符**）⇒ 改为「四字段**同名同序**对齐上游
+  （`langchain_core/runnables/graph.py:71` / `:73` / `:75` / `:77`）· 本版第四字段
+  **与上游同槽位同名**（`data`）· **仅类型收窄**（上游 `Stringifiable | None`
+  ⇒ 本版 `str | None`）⇒ **DIFF（类型收窄 · 非更严）**」；并把该行的上游来源行号
+  由 `:65` 订正为 `:68` · per FR-004（矩阵逐行可核对）/ FR-012（证据纪律）/ 宪法原则 XI
+  （contradicts）
+- [X] T052 订正 `COMPAT.md` 机读段 `Graph` 行与 `Node` 行的上游来源行号：
+  `Graph` 由 `langchain_core/runnables/graph.py:255` ⇒ **`:258`**；
+  `Node` 由 `:95` ⇒ **`:98`**（**核实环境**：`langchain-core 1.8.4` · `Edge` 同批 `:68`）
+  · per FR-004 / FR-012（每行 `路径:行号` MUST 与声明版本一致）/ 宪法原则 XI（contradicts）
+- [X] T053 在 `COMPAT.md` 的「## 证据与来源」节追加一条**版本口径**说明：
+  本批行号**统一以 `langgraph 1.2.11` / `langchain-core 1.8.4`** 为准；
+  并注明 `Edge` 行的**字段改名**属 **2026-11-26 上游对齐批次 P4**（B2F1 阶段 9 /
+  B22F1 阶段 7 的回溯修订）· per FR-012 / FR-015（维护规则）/ 宪法原则 VIII（证据纪律）
+  （missing）
+- [X] T054 复核 `COMPAT.md` 其余机读行的上游行号与断言（**不改**已正确的行），
+  把**已核实正确**的行留档进「## 证据与来源」；把**行号错误**的清单写入
+  `COMPAT-check.md`（已删除）（**只读核查报告** · 不改 `COMPAT.md` 的其余行）
+  · per FR-004 / FR-012（partial）
+- [X] T055 在本文件的**追溯矩阵**追加 T051…T054 的落点行（spec 条目 → 任务），
+  并把本阶段五个任务**勾选**为已完成 + 追加**执行记录**（2026-11-26 · 上游对齐 P4）
+  · per SC-004（可判定验收判据）（partial）
+
+---
+
+## 执行记录 · Phase 9（2026-11-26 · 上游对齐批次 P4 · 逐行复核第一批）
+
+> **5 个任务全部完成**（T051–T055，均已勾选 `[X]`）。
+> **触发**：独立复核（仓库根 **`COMPAT-check.md`（已删除）** · 只读核查报告）逐行核对 `COMPAT.md` 与
+> freegraph 代码 + 上游 `langgraph 1.2.11` / `langchain-core 1.8.4` 源码 ⇒
+> 发现 `Edge` 行的差异说明**与事实不符**（写成「freegraph 多一个 `conditional` 位」，
+> 而上游 `langchain_core/runnables/graph.py:77` **本就有** `conditional`），
+> 且 `Graph` / `Node` / `Edge` 三行的上游行号**各差 3**。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `COMPAT.md` 的 `Edge` 行 | 差异说明**重写**：删「多一个 `conditional` 位」（与事实不符）⇒ 改为「四字段**同名同序**对齐上游（`:71` / `:73` / `:75` / `:77`）· 第四字段**与上游同槽位同名 `data`** · **仅类型收窄**（上游 `Stringifiable \| None` ⇒ 本版 `str \| None`）⇒ **DIFF（类型收窄 · 非更严**）· 不可哈希差异保留」；上游来源行号 `:65` ⇒ **`:68`** |
+| 2 | `COMPAT.md` 的 `Graph` / `Node` 行 | 上游来源行号 `:255` ⇒ **`:258`** · `:95` ⇒ **`:98`** |
+| 3 | `COMPAT.md` 的「## 证据与来源」 | **新增三条**：① `langchain_core.runnables.graph` 三行的**行号口径**（核实环境 `langchain-core 1.8.4`）；② `Edge` 第四字段**改名**的归属（上游对齐 P4 · 三处 spec 回溯落点）；③ **逐行复核进行中**的明示（**MUST NOT** 在未复核前宣称「全部行已核实」；待修项登记在 `COMPAT-check.md`（已删除）） |
+| 4 | `COMPAT-check.md`（已删除） | 已核实**正确**的行留档（D-01…D-21）；行号错误清单（B1 / B2 / B3）与档位问题（A / C 类）登记在案 —— **只读核查报告**，本 feature 不改其结论，只逐批回写 `COMPAT.md` |
+| 5 | 本文件 | 追溯表 FR-004 / FR-012 / FR-015 三行追加 T051–T054 落点 |
+
+> ⚠️ **G19 的单调检查**：`Edge` 行的**等价程度**（部分等价）**未变** ⇒ 只改**差异说明**与
+> **行号** ⇒ **不触发**降级红线（白名单仍只有 `Command`）⇒ 门禁恒绿。
+> ⚠️ **本批只处理「`langchain_core.runnables.graph` 三行」**；`Checkpointer` / `Store` 两行的
+> 上游行号错误（B1 / B2）**尚未修** ⇒ 归下一批（**MUST NOT** 在「版本口径」条目里提前宣称
+> 「全部行号已核实」）。
+
+## Phase 10: Convergence（2026-11-26 · 上游对齐批次 P4 · `StateGraph` 行档位纠正）
+
+> **触发**：`COMPAT-check.md`（已删除） 的 **A2**——`StateGraph` 行把「6 个同名方法」写成「上游同款」
+> 且档位标「行为等价」，而实际 **5 个是显式桩**（其中 `add_sequence` / `set_node_defaults`
+> 桩得正确；`set_entry_point` / `set_conditional_entry_point` / `set_finish_point` 已由
+> **B6F1 Phase 10** 补齐）。
+> ⇒ 本阶段 = **把矩阵说准**：档位 **行为等价 → 部分等价**（**纠正**，非退化）+ 差异说明
+> 逐项点名「已交付 3 个 / 同名桩 2 个 / `add_node` 关键字是子集」。
+> ⚠️ **G19 的单调检查**：`StateGraph` 的降级按既有机制走**定向白名单**
+> （`MATRIX_ROWS_UPDATABLE_BY_B24F1` 增 `StateGraph`，与 `Command` 同款例外）⇒
+> **不新增门禁编号**、**不放宽其它行**。
+
+- [X] T056 重写 `COMPAT.md` 机读段 `StateGraph` 行的「差异说明」：拆成「已交付 3 个一行糖 /
+  `add_sequence` + `set_node_defaults` 仍为同名桩（能力缺口 · 不属更严）/ `add_node` 关键字
+  是上游子集（DIFF）」三段；档位改 **部分等价** · per FR-004 / FR-012（contradicts）
+- [X] T057 更新 G19 的 `MATRIX_NEW_EQUIVALENCE["StateGraph"]` 为 **部分等价**，并把
+  `StateGraph` 加入 `MATRIX_ROWS_UPDATABLE_BY_B24F1`（**仅允许 `行为等价 → 部分等价`**，
+  与 `Command` 同款定向例外）· per FR-016（门禁契约）/ FR-019（contradicts）
+- [X] T058 回溯修订 `contracts/compat-matrix-contract.md` §3.3 的 `StateGraph` 行
+  （第三列 → 部分等价 + 差异说明必含项）· per FR-012（contradicts）
+- [X] T059 在 `harness/verification/B24F1/manual-verification.md` 追加 P4 追认；
+  在本文件 `## 追溯表` 追加 T056–T058 的落点 · per FR-014 / SC-004（partial）
+
+---
+
+## 执行记录 · Phase 10（2026-11-26 · 上游对齐批次 P4）
+
+> **4 个任务全部完成**（T056–T059）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `COMPAT.md` 的 `StateGraph` 行 | 档位 **行为等价 → 部分等价**；差异说明拆出「已交付 / 同名桩 / `add_node` 子集」三段 |
+| 2 | `tests/facade/test_facade_gates.py` | `MATRIX_NEW_EQUIVALENCE["StateGraph"]` → 部分等价；`MATRIX_ROWS_UPDATABLE_BY_B24F1` += `StateGraph`（定向降级例外） |
+| 3 | `contracts/compat-matrix-contract.md` §3.3 | `StateGraph` 第三列 → 部分等价 + 差异说明必含项 |
+| 4 | `harness/verification/B24F1/manual-verification.md` | P4 追认表 |
+
+> ⚠️ **A3 仍未处理**（明示）：`add_node` 的关键字集是上游子集这一点**已在本行点名为 DIFF**，
+> 但**代码未补齐**（补 `retry_policy` / `cache_policy` / `error_handler` / `timeout` /
+> `trace_policy` / `input_schema` 需要底层节点策略支撑）⇒ 属后续批次。
+
+## Phase 11: Convergence（2026-11-26 · 上游对齐批次 P4 · `Graph` 的 metadata 渲染 + `defer` 状态）
+
+> **触发**：两处**可视化 / 语义**欠账在独立复核中暴露——
+> ① `draw_mermaid` **不渲染 `Node.metadata`**（上游渲染 ⇒ `defer` / `__interrupt` / 用户 metadata
+> 本版图上全看不到）· 由 **B22F1 Phase 8** 补齐；
+> ② `defer=True` **接受但不兑现且不告警**（静默）· 由 **B6F1 Phase 11** 改为**告警** + **归档 v2**
+> （立项书 §4.6）。
+> ⇒ 本阶段 = 把两处**回写进 `COMPAT.md`**（矩阵是唯一权威）。
+
+- [X] T060 修订 `COMPAT.md` 的 `Graph` 行：补「`draw_mermaid()` **渲染 `Node.metadata`**」
+  （上游同款 · 多行 `<br/>` 更严 · P4）· per FR-004 / FR-012（contradicts）
+- [X] T061 修订 `COMPAT.md` 的 `StateGraph` 行：补「`defer=True` **只接受不兑现** +
+  **`warnings.warn`**（MUST NOT 静默）+ v2 候选（立项书 §4.6）」· per FR-004 / FR-012（contradicts）
+- [X] T062 在 `## 证据与来源` 新增 `defer=True` 的状态条目（上游机制 / 与屏障的区别 /
+  兑现要改的 4 个面 / 「永不兑现」的正确做法 = 删签名）· per FR-012 / FR-015（missing）
+- [X] T063 回溯修订 `contracts/compat-matrix-contract.md` §3.3 的 `Graph` / `StateGraph`
+  差异说明必含项 · per FR-012（contradicts）
+- [X] T064 在本文件 `## 追溯表` 追加 T060–T063 落点 + `## 执行记录` · per SC-004（partial）
+
+---
+
+## 执行记录 · Phase 11（2026-11-26 · 上游对齐批次 P4）
+
+> **5 个任务全部完成**（T060–T064）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `COMPAT.md` `Graph` 行 | 补「`draw_mermaid()` 渲染 `Node.metadata`」（上游同款 · `<br/>` 更严） |
+| 2 | `COMPAT.md` `StateGraph` 行 | 补「`defer=True` 只接受不兑现 + `warnings.warn` + v2 候选」 |
+| 3 | `COMPAT.md` `## 证据与来源` | 新增 `defer=True` 状态条目（机制 / 与屏障区别 / 4 面代价 / 删签名才是「永不」） |
+| 4 | `contracts/compat-matrix-contract.md` §3.3 | `Graph` / `StateGraph` 的差异说明必含项同步 |
+
+> ⚠️ **门禁**：`Graph` / `StateGraph` 的**等价程度未变**（均「部分等价」）⇒ G19 单调检查不受影响；
+> 两行均**恰 4 列**。
+
+## Phase 12: Convergence（2026-11-26 · 上游对齐批次 P4 · `SqliteSaver` 行订正）
+
+> **触发**：`COMPAT-check.md`（已删除） 的 **A4**——`SqliteSaver` 行把 `json` 序列化差异引成 **X-07**，
+> 而 X-07 是「`context` 不持久化」那条的编号；且 X-07 本身经实测**是误登记**
+> （上游也不持久化 ⇒ SAME，**B15F1 Phase 10 已撤销**）。
+
+- [X] T065 订正 `COMPAT.md` 下游承接行的 `SqliteSaver`：`json` 序列化差异 ⇒ **B15F1 X-05**；
+  「另 `context` 不持久化 · X-07」⇒ 改为「`context` **不持久化 = 上游同款**（实证 ·
+  原 `X-07` 系误登记、已撤销）」· per FR-004 / FR-012（contradicts）
+- [X] T066 在本文件 `## 追溯表` 追加 T065 落点 + `## 执行记录` · per SC-004（partial）
+
+---
+
+## 执行记录 · Phase 12（2026-11-26 · 上游对齐批次 P4）
+
+> **2 个任务全部完成**（T065–T066）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `COMPAT.md` `SqliteSaver` 行 | `X-07` ⇒ **B15F1 X-05**；`context` 不持久化改注为「**= 上游同款**（原 X-07 已撤销）」 |
+| 2 | 联动 | `specs/b15f1-*`（Phase 10 · 撤销 X-07）· `specs/b8f3-*`（Phase 8 · 纠正 DR-2） |
+
+> ⚠️ **下游承接行不参与** G8/G19 的机读段判据（见 `COMPAT.md` 维护规则），故本行改动**不触发**
+> G19 的单调检查；`Command` 等机读段行的等价程度**未变**。
+
+## Phase 13: Convergence（2026-11-26 · 上游对齐批次 P4 · `Command` 行的 `PARENT` 三段语义）
+
+> **触发**：`COMPAT-check.md`（已删除） 的 **A5**——`Command` 行**只说 `PARENT` 槽位同款**、**不提运行期语义**。
+> 实测 + B9F1 复核确认：① 根图 `graph=PARENT` 上游**也失败**（`ParentCommand`）；
+> ② 子图才是上游**真能力**（本版无子图 · C26 v2）；③ `goto="__parent__"` 上游 **warning + 忽略**。
+> ⇒ 本阶段 = 把三段语义**写进矩阵**，并避免读者误以为「本版少了一个能用的功能」。
+
+- [X] T067 修订 `COMPAT.md` 的 `Command` 行：补 **`Command.graph` / `PARENT` 三段语义**
+  （① 根图都失败 · 异常类型不同 · 语义等价；② 子图=上游真能力 · 本版能力缺口（C26 v2）；
+  ③ `goto="__parent__"` = **STRICTER**）· per FR-004 / FR-012（contradicts）
+- [X] T068 在本文件 `## 追溯表` 追加 T067 落点 + `## 执行记录` · per SC-004（partial）
+
+---
+
+## 执行记录 · Phase 13（2026-11-26 · 上游对齐批次 P4）
+
+> **2 个任务全部完成**（T067–T068）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `COMPAT.md` `Command` 行 | 补三段语义（根图 / 子图 / `goto="__parent__"`）+ 依据（B9F1 X-2 / 裁定 7 / P-08） |
+| 2 | 联动 | `specs/b9f1-command-primitive/`（Phase 10 · FR-005 三段语义 + P-08/X-2 补 C26 指向）· 立项书 §4.6 子图行（写明 `PARENT` 归本行） |
+
+> ⚠️ **等价程度未变**（仍「部分等价」）⇒ 不触发 G19 降级；`Command` 本就在降级白名单内。
+
+## Phase 14: Convergence（2026-11-26 · 上游对齐批次 P4 · B/C 类逐行口径收口）
+
+> **触发**：`COMPAT-check.md`（已删除）（临时核查报告）的 **B 类**（上游行号）与 **C 类**（档位 / 措辞）逐条复核。
+> A 类（结构/语义）已在 Phase 9–13 收口；本阶段把 **B/C** 全部回写，并**删除**临时报告。
+> **发起者裁定**（2026-11-26）：B/C 虽属次要，但**仍按正确推荐修复**，使矩阵成为可信的逐行事实。
+
+- [X] T069 订正 **B1**：`Checkpointer` 行的 8 个上游行号（`:239/:253/:277/:300/:320/:331/:350/:692`
+  ⇒ **`:262/:277/:301/:324/:344/:355/:374/:721`**）· per FR-012（contradicts）
+- [X] T070 订正 **C10**：`Checkpointer` 行「方法名与参数名逐字对齐」⇒「**方法名**逐字；**参数名仅 4 个**逐字
+  （`get_tuple` / `delete_thread` / `delete_for_runs` / `copy_thread`），其余 4 个以 `*args/**kwargs` 承接」·
+  per FR-012（contradicts）
+- [X] T071 **B2（`Store` 行号）**：`search` `:779→:784` · `put` `:856→:866` · `delete` `:937→:952` ·
+  `list_namespaces` `:946→:966` —— ⚠️ **`Store` 机读行按既定规则「逐字保持」而冻结** ⇒ **订正只写入
+  `## 证据与来源`，不改机读行**（`test_store_machine_row_matches_baseline` 仍是绿）· per FR-012（partial）
+- [X] T072 订正 **C1**：`RunConfig` 档位 **行为等价 → 部分等价**；「9 个键同名同义」⇒「**7 个同名** +
+  `thread_id` 顶层 + `context` 独立 + **不含 `callbacks`** + 4 处**类型注解差异**」；引证区间拆为 `:80-90` + `:98-124` ·
+  per FR-012（contradicts）
+- [X] T073 订正 **C4**：`Interrupt` / `PregelTask` 档位 **行为等价 → 部分等价**（载体级差异：`kw_only` vs
+  可位置构造 / `NamedTuple` 可解包 · `id` 缺省不同 · 上游 `from_ns` / `interrupt_id` 本版无）· per FR-012（contradicts）
+- [X] T074 订正 **C2 / C3 / C5 / C6 / C8 / C9 / C12**：`Send`（上游另有 `timeout` · 可哈希 vs 本版不可哈希）·
+  `Command`（仅关键字构造 · `N` 上界 `str`）· `StateSnapshot`（`values` 上游更宽）· `Span`（**必带 → 必读**，
+  两项可空）· `NodeFunc`（**更宽松**接受纯 `list[dict]`）· `CompiledGraph`（`get_state_history` 失败信号类型同款、
+  文案不同 · **`B7F3 X-1`**：`invoke` 返回全 key 集 ⇒ 回喂不安全）· per FR-012（contradicts/partial）
+- [X] T075 **E 类一致性**：`## 证据与来源` 补「`Store` 行号订正（不改机读行）」「`MessagesState` / `add_messages`
+  不在本版」「`Y-0n` 为本矩阵自造号」「版本口径含 `langchain-core 1.8.4`」四条；复核结论改为「**已闭环**」·
+  per FR-015（partial）
+- [X] T076 更新门禁白名单：`MATRIX_ROWS_UPDATABLE_BY_P4` 扩至本批全部被改行；
+  `MATRIX_ROWS_UPDATABLE_BY_B24F1` 增 `RunConfig` / `Interrupt` / `PregelTask`（**仅允许 行为等价→部分等价**）·
+  **不新增门禁编号**、**不放宽其它行** · per FR-016 / FR-019（partial）
+- [X] T077 在 `harness/verification/B24F1/manual-verification.md` 追加 P4（B/C 类）追认；
+  **删除**仓库根 `COMPAT-check.md`（已删除）（临时核查报告，已完成使命）· per FR-014（partial）
+
+---
+
+## 执行记录 · Phase 14（2026-11-26 · 上游对齐批次 P4 · B/C 类收口）
+
+> **9 个任务全部完成**（T069–T077）。
+
+| # | 项 | 处置 |
+|---|---|---|
+| 1 | B1 `Checkpointer` 行号 | 8 处全部订正为实测行号 |
+| 2 | C10 `Checkpointer` 参数名 | 「方法名逐字；参数名仅 4 个逐字」 |
+| 3 | B2 `Store` 行号 | **订正写入 `## 证据与来源`**（机读行因「逐字保持」冻结，不改） |
+| 4 | C1 `RunConfig` | 档位 → **部分等价**；7 同名 + thread_id + context + 无 callbacks + 类型差异 |
+| 5 | C4 `Interrupt` / `PregelTask` | 档位 → **部分等价**；补载体级差异 |
+| 6 | C2/C3/C5/C6/C8/C9/C12 | `Send` / `Command` / `StateSnapshot` / `Span` / `NodeFunc` / `CompiledGraph` 逐项补正 |
+| 7 | E 类 | 四条证据 bullet + 「已闭环」措辞 |
+| 8 | 门禁 | P4 内容白名单扩容 + 3 行降级例外；**零新增门禁编号** |
+| 9 | 清理 | `COMPAT-check.md`（已删除） **已删除** |
+
+> ⚠️ **等价程度只降不升**：`RunConfig` / `Interrupt` / `PregelTask` 由「行为等价」→「部分等价」（纠正高估）；
+> 其余被改行的档位**不变**。G19 的负向自检仍保证「任何行降为『不支持』必须失败」。
+
+## Phase 15: Convergence（2026-11-26 · 宏观功能域对照 + 行业定位报告）
+
+> **触发**：`COMPAT.md` 此前只有**逐符号 / 逐字段的微观**对照，缺**按功能域的宏观**对照；
+> 且「可视化能做到什么程度 / 能否做 n8n / 对 RPA 有何增益」缺一份成体系的调研。
+> **发起者裁定**（2026-11-26）：补一份行业定位报告 + 在 `COMPAT.md` 增设宏观功能域对照。
+
+- [X] T078 新增 `harness/reports/图框架的行业定位.md`：品类定位（durable execution / orchestration）、
+  可视化三层（结构图 / 运行时事件流 / 交互式 IDE）与上游做到哪、n8n 五层落差、RPA 的 6 项增益与
+  非覆盖项、以及「图=流程=节点=工具」类比的精确化与反例 · per FR-004 / 宪法原则 VIII（missing）
+- [X] T079 在 `COMPAT.md` 增设 `## 功能域对照（宏观）`（6 个域 · 41 项 · **七档**：完全一致 / 行为等价 /
+  部分等价 / 拒绝上游怪癖 / v1 未定 / v1 已定 v2 / 不适用自研）+ 档位图例 + 统计 + 「不参与 G8/G19」声明 ·
+  per FR-004 / FR-012（missing）
+- [X] T080 在 `## 证据与来源` 增「宏观背景 → 报告」一条；在 `## 维护规则` 增「宏观节与机读段 MUST 同步、
+  且宏观节不参与 G8/G19」一条 · per FR-015（partial）
+- [X] T081 验证：`## API 兼容矩阵` 仍 **27 行 · 全 4 列**（G8/G19 取行源未受影响）；
+  `## 18 项覆盖表` 18 行、`## 下游承接行` 10 行不变；全部门禁与全量测试通过 · per SC-004（partial）
+
+---
+
+## 执行记录 · Phase 15（2026-11-26 · 宏观对照 + 行业报告）
+
+> **4 个任务全部完成**（T078–T081）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `harness/reports/图框架的行业定位.md` | 新增：定位 / 可视化上限 / n8n 与 RPA 分层 / 类比反例 / 证据索引（取证 vs 行业观察分栏） |
+| 2 | `COMPAT.md` `## 功能域对照（宏观）` | 新增 6 域 41 项、七档图例、统计、与机读段的关系声明 |
+| 3 | `COMPAT.md` 证据 / 维护规则 | 加「宏观背景」链接 + 「宏观节 ↔ 机读段同步」规则 |
+| 4 | 门禁 | 机读段仍 **27 行 / 4 列**；18 项 18 行；下游 10 行 ⇒ G8 / G19 / G29 恒绿 |
+
+> ⚠️ **不改判据**：宏观表是**汇总视图**，不新增门禁编号、不改任何机读段行的档位。
+
+## Phase 16: Convergence（2026-11-26 · v2 取消 · v1 圆满清单 + 宏观重构）
+
+> **触发**：发起者裁定 **取消 v2、扩建 v1**——`runtime` 对齐上游全部能力、可视化只做三点
+> （mermaid 导出 / 事件流可导出到第三方 / 只留 IDE 接口与 SDK）、缺组件源码内置。
+> **COMPAT.md 由「纯兼容矩阵」升级为「兼容矩阵 + v1 圆满 to-do」**，并按 feature 标注 **改 / 补 / 新**。
+
+- [X] T082 在 `COMPAT.md` 顶部新增 `## v1 圆满清单（按 feature · 改 / 补 / 新）`：设计决定 +
+  §0 已对齐基线 + §1 现有 feature（19 项改/补）+ §2 新 feature（B27F1–B35F1）+ §3 永不做 +
+  §4 优先级与规模提示 · per FR-004 / FR-012（missing）
+- [X] T083 把 `## 功能域对照（宏观）` 由 41 项**精简为 6 域汇总**（保留「一句话结论」），
+  避免与清单重复、降低冗长 · per FR-015（partial）
+- [X] T084 在 `## 证据与来源` 增「v2 已取消」总声明，并把 `defer` / `Y-01` / `Y-03` /
+  `v1 能力边界` / `Store` 的「v2」措辞**重定向到 v1 圆满清单** · per FR-012（contradicts）
+- [X] T085 在 `## 维护规则` 明确「`## v1 圆满清单` 是行动项唯一权威；清单 / 宏观 / 机读段三者不得矛盾」·
+  per FR-015（partial）
+- [X] T086 在 `harness/proposals/立项书.md` §4.6 增**范围变更 banner**（v2 取消 · runtime 归 v1 ·
+  IDE 只留 SDK · 排期须重核）· per 立项书 §4.6（contradicts）
+- [X] T087 在 `harness/verification/B24F1/manual-verification.md` 追加本条追认 · per FR-014（partial）
+
+---
+
+## 执行记录 · Phase 16（2026-11-26 · v1 圆满清单）
+
+> **6 个任务全部完成**（T082–T087）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `COMPAT.md` `## v1 圆满清单` | 新增（设计决定 + 已对齐 + 19 项改/补 + 9 个新 feature + 永不做 + 优先级） |
+| 2 | `COMPAT.md` 宏观节 | 41 项 → **6 域汇总** + 一句话结论 |
+| 3 | `COMPAT.md` 证据 / 维护规则 | 「v2 已取消」声明 + v2 措辞重定向 + 清单权威规则 |
+| 4 | `立项书` §4.6 | 范围变更 banner（v2 取消 · 排期须重核） |
+| 5 | 门禁 | 机读段仍 27 行 / 4 列、18 项 18 行、下游 10 行 ⇒ G8 / G19 / G29 恒绿 |
+
+> ⚠️ **未做的落地**：本阶段只交付**计划**；B27F1–B35F1 与 19 项改补**尚未实现**（属后续开工项）。
+> 新增 feature 的**正式编号与排期** MUST 在开工前回写 `立项书` §5.2 / §5.3。

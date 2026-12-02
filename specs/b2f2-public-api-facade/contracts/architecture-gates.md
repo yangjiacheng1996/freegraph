@@ -182,7 +182,7 @@
 1. 门面符号**各恰有一行**（首列符号集合 == `facade-api.md` §0 的清单；**manifest 驱动、不硬编码个数**）；
 2. 本 feature 补入的 5 行（`StateGraph` / `START` / `END` / `Send` / `interrupt`）**齐全**；
 3. 每行**恰 4 列**，且「等价程度」列的取值 **逐符号**与 `facade-api.md` / spec FR-012 ④ 一致
-   （`StateGraph` = **行为等价**；`Send` / `interrupt` = 部分等价；`START` / `END` = 行为等价）；
+   （`StateGraph` = **部分等价**（⚠️ **2026-11-26 · 上游对齐 P4** 下调：6 个同名构建方法中 2 个仍是桩、`add_node` 关键字是上游子集）；`Send` / `interrupt` = 部分等价；`START` / `END` = 行为等价）；
 4. 新增 5 行**含上游来源 `路径:行号`**（写在「差异说明」单元格末尾 —— 沿用 B2F1 的 4 列纪律）；
 5. **既有契约层行逐字未改**（行数与内容断言，manifest 驱动 —— 与 B2F1 的 G8 同构）。
 

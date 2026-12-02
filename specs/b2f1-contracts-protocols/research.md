@@ -173,13 +173,21 @@
   `Node.id: str`（节点名）/ `Node.name: str | None = None`（别名，缺省在 `__post_init__`
   **归一为 `id`** —— B2F1 复核已统一口径；逐字见 `data-model.md` §3.1 与 spec FR-006）/
   `Node.metadata: Mapping[str, Any]`（缺省 `field(default_factory=dict)`）；
-  `Edge.source: str` / `Edge.target: str` / `Edge.conditional: bool` /
-  `Edge.condition: str | None`（条件名）。
+  `Edge.source: str` / `Edge.target: str` / **`Edge.data: str | None`**（边上的标签）/
+  `Edge.conditional: bool`。
+  > **2026-11-26 · 上游对齐批次 P4（回溯修订 · 发起者裁定）**：第四字段**原名 `condition`**，
+  > **已改名**为上游 `langchain_core.runnables.graph.Edge` 的**同一槽位同名 `data`**
+  > （上游 `:75`），字段**顺序**亦与上游（`:71` / `:73` / `:75` / `:77`）**同名同序**；
+  > **类型收窄**保留（上游 `Stringifiable | None` ⇒ 本版 `str | None`）⇒ **DIFF · 非更严**。
+  > 依据 = 宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」+
+  > 上游对齐审计 B2F1 **P-14**（① 类 · 照抄可消除 ⇒ **已消除**）。
 - **理由**：spec 澄清 Q4 裁定。保留上游 `langchain_core.runnables.graph` 的**核心字段名**
-  （`id` / `name` / `source` / `target` / `conditional`）作兼容锚点；**砍掉** `data`
-  ——上游那里它装的是可调用对象 / pydantic 对象（`langchain_core/runnables/graph.py:72`
+  （`id` / `name` / `source` / `target` / `conditional` / **`data`**）作兼容锚点；
+  **砍掉 `Node` 的 `data`** ——上游那里它装的是可调用对象 / pydantic 对象
+  （`langchain_core/runnables/graph.py:72`
   `data: Stringifiable | None`、`:102` `data: TypeBaseModel | RunnableType[Any, Any] | None`），
-  freegraph 的纯数据纪律**装不下**，留一个永远为空的字段没有意义。
+  freegraph 的纯数据纪律**装不下**，留一个永远为空的字段没有意义；
+  ⚠️ **`Edge` 的 `data` 槽位保留**，但**收窄**为 `str | None`（只装**标签** ⇒ 纯数据纪律成立）。
 - **容器用不可变元组**而非上游的 `dict[str, Node]` / `list[Edge]`：与「不可变记录」自洽，
   且避免 `nodes` 是 dict 时「顺序不保证」的额外语义需要解释。
 - **被否的备选**：① 完全对齐上游字段（含 `data` + dict 容器）——`data` 装不下对象，

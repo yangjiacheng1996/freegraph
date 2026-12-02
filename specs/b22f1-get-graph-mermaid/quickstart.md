@@ -93,7 +93,7 @@ app = g.compile()
 edges = {(e.source, e.target): e for e in app.get_graph().edges}
 assert ("a", "b") in edges and ("a", "c") in edges
 assert edges[("a", "b")].conditional is True
-assert edges[("a", "b")].condition is None
+assert edges[("a", "b")].data is None
 ```
 
 **期望**：**不运行**即可看到 `a→b` 与 `a→c` 两条边（MUST NOT 只有一条）。
@@ -107,11 +107,11 @@ g.add_node("b", b)
 g.add_node("c", c)
 g.add_edge(START, "a")
 edges = {(e.source, e.target): e for e in g.compile().get_graph().edges}
-assert edges[("a", "b")].condition == "to-b"
-assert edges[("a", "c")].condition == "to-c"
+assert edges[("a", "b")].data == "to-b"
+assert edges[("a", "c")].data == "to-c"
 ```
 
-**期望**：`destinations` 的标签成为 `condition`；显式声明**覆盖**返回注解推断。
+**期望**：`destinations` 的标签成为 `data`；显式声明**覆盖**返回注解推断。
 
 ---
 

@@ -213,3 +213,113 @@ $ /home/ctyun/workspace/github/freegraph/.venv/bin/python /home/ctyun/workspace/
 - **质量门禁 5 偏离**：真实模型轮由 **B25F1（M4）** 承接；发起者 2026-11-24 追认。
 - **B15F1 / B16F1 人工验收证据**：链接见 §4。
 - G8 / G19 / G29 的取行源迁移若在后续 feature 变更，MUST 同步更新本记录。
+
+---
+
+## 6. 追加追认（2026-11-26 · 上游对齐批次 P4 · `COMPAT.md` 的 `Edge` 行订正 + 逐行复核第一批）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `COMPAT.md` 的 `Edge` 行**差异说明重写**（删「多一个 `conditional` 位」——与事实不符）· `Graph` / `Node` / `Edge` 三行的上游行号订正（各差 3） | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **门禁**：G19 的**单调检查**不受影响（`Edge` / `Node` / `Graph` 三行的**等价程度一字未动**）⇒
+  按既有机制把这三行加入 `MATRIX_ROWS_UPDATABLE_BY_P4` 白名单（**不新增门禁编号**）。
+- **证据口径**：「## 证据与来源」新增三条 —— ① `langchain_core.runnables.graph` 三行的
+  行号口径（核实环境 `langchain-core 1.8.4`）；② `Edge` 第四字段改名的归属与三处 spec
+  回溯落点；③ **逐行复核进行中**的明示（其余行的待修项登记在仓库根 `COMPAT-check.md`）。
+- **未修项（明示）**：`Checkpointer` / `Store` 两行的上游行号错误**尚未修** ⇒ 归下一批。
+- **实测**：`harness/verification/B24F1/acceptance.py` **PASS（68 checks）** ·
+  `tests/contracts/test_b24f1_compat.py` + `tests/contracts/test_architecture.py` +
+  `tests/facade/test_facade_gates.py` 全绿 · `tests/` **2495 passed / 9 skipped**。
+
+---
+
+## 7. 追加追认（2026-11-26 · 上游对齐批次 P4 · `StateGraph` 行档位纠正）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `COMPAT.md` 的 `StateGraph` 行档位由 **行为等价** 下调为 **部分等价**（纠正此前高估）、差异说明逐项点名「已交付 3 个一行糖 / `add_sequence` + `set_node_defaults` 仍为同名桩 / `add_node` 关键字是上游子集」 | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **门禁**：`StateGraph` 的降级走**既有定向白名单**（`MATRIX_ROWS_UPDATABLE_BY_B24F1`
+  增 `StateGraph`，仅允许 `行为等价 → 部分等价`，与 `Command` 同款例外）⇒ **不新增门禁编号**、
+  **不放宽其它行**；负向自检仍保证「`StateGraph` 从部分等价降为不支持必须失败」。
+- **未修项（明示）**：`add_node` 的关键字集仍是上游子集（A3）——已在矩阵行点名为 **DIFF**，
+  代码未补齐（需底层节点策略支撑）⇒ 归后续批次。
+- **实测**：`tests/facade/test_facade_gates.py` · `tests/contracts/test_b24f1_compat.py` ·
+  `tests/contracts/test_architecture.py` 全绿 · `tests/` **2497 passed / 9 skipped**。
+
+---
+
+## 8. 追加追认（2026-11-26 · 上游对齐批次 P4 · `Graph` metadata 渲染 + `defer` 状态）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `COMPAT.md` 的 `Graph` 行补「`draw_mermaid()` 渲染 `Node.metadata`」；`StateGraph` 行补「`defer=True` 只接受不兑现 + `warnings.warn` + v2 候选」 | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **门禁**：两行**等价程度未变**（均「部分等价」）⇒ G19 单调检查不受影响；两行均**恰 4 列**。
+- **实测**：`harness/verification/B24F1/acceptance.py` PASS · `tests/contracts/test_b24f1_compat.py` +
+  `tests/contracts/test_architecture.py` + `tests/facade/test_facade_gates.py` 全绿。
+
+---
+
+## 9. 追加追认（2026-11-26 · 上游对齐批次 P4 · `SqliteSaver` 行订正）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `COMPAT.md` 的 `SqliteSaver` 行：`json` 序列化差异改引 **B15F1 X-05**；「`context` 不持久化」改为「**= 上游同款**（原 X-07 已撤销）」 | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- 下游承接行**不参与** G8/G19 的机读段判据 ⇒ 本行改动**不触发** G19 单调检查。
+- 联动：`specs/b15f1-*` Phase 10（撤销 X-07 · 有效偏离 6→5）· `specs/b8f3-*` Phase 8（纠正 DR-2）。
+
+---
+
+## 10. 追加追认（2026-11-26 · 上游对齐批次 P4 · `Command` 行 `PARENT` 三段语义）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `COMPAT.md` 的 `Command` 行补 `Command.graph` / `PARENT` 的**三段运行期语义**（根图都失败 / 子图=上游真能力·本版能力缺口 C26 v2 / `goto="__parent__"`=STRICTER） | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- 等价程度**未变**（仍「部分等价」）⇒ 不触发 G19 降级。
+- 联动：`specs/b9f1-command-primitive/` Phase 10（FR-005 / P-08 / X-2）· 立项书 §4.6 子图行。
+
+---
+
+## 11. 追加追认（2026-11-26 · 上游对齐批次 P4 · B/C 类逐行口径收口）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| **B 类**（上游行号）：`Checkpointer` 8 行号订正；`Store` 行号订正**只记入 `## 证据与来源`**（机读行按「逐字保持」冻结，不改） | 同意 | 杨家成（发起者） | 2026-11-26 |
+| **C 类**（档位/措辞）：`RunConfig` / `Interrupt` / `PregelTask` 档位 **行为等价 → 部分等价**（纠正高估）；`Send` / `Command` / `StateSnapshot` / `Span` / `NodeFunc` / `CompiledGraph` / `Checkpointer` 逐项补正 | 同意 | 杨家成（发起者） | 2026-11-26 |
+| 删除临时核查报告 `COMPAT-check.md`（已全部回写 `COMPAT.md`） | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **门禁**：`MATRIX_ROWS_UPDATABLE_BY_P4` 扩容至本批全部被改行；`MATRIX_ROWS_UPDATABLE_BY_B24F1` 增
+  `RunConfig` / `Interrupt` / `PregelTask`（**仅允许 `行为等价 → 部分等价`**）⇒ **零新增门禁编号**、
+  **不放宽其它行**；`Store` 机读行「逐字保持」断言仍绿（`test_store_machine_row_matches_baseline`）。
+- **等价程度只降不升**；G19 负向自检（降为「不支持」必须失败）仍绿。
+- **实测**：`tests/contracts/test_b24f1_compat.py` + `tests/contracts/test_architecture.py` +
+  `tests/facade/test_facade_gates.py` + `tests/runtime/test_parse_contract.py` +
+  `tests/differential/test_b24f1_matrix_parity.py` 全绿；`harness/verification/B24F1/acceptance.py` PASS。
+
+---
+
+## 12. 追加追认（2026-11-26 · 宏观功能域对照 + 行业定位报告）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 新增 `harness/reports/图框架的行业定位.md`（行业调研 · 非契约判据）；`COMPAT.md` 增设 `## 功能域对照（宏观）`（6 域 41 项 · 七档） | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **门禁**：宏观节**不参与** G8 / G19（取行源仍是 `## API 兼容矩阵`）；机读段仍 **27 行 / 恰 4 列**；
+  18 项 18 行、下游 10 行不变 ⇒ G8 / G19 / G29 恒绿。
+- **实测**：全量 `tests/` **2507 passed / 9 skipped**；`harness/verification/B24F1/acceptance.py` PASS。
+
+---
+
+## 13. 追加追认（2026-11-26 · v2 取消 · v1 圆满清单）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| **取消 v2、扩建 v1**：runtime 对齐上游全部能力（不延后）；可视化只做「mermaid 导出 / 事件流导出 / IDE 接口与 SDK」；缺组件源码内置；`COMPAT.md` 新增 `## v1 圆满清单`（19 项改/补 + B27F1–B35F1 新 feature） | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **性质**：本追认只批准**范围与计划**；B27F1–B35F1 与 19 项改补**尚未实现**，属后续开工项。
+- **门禁**：机读段 27 行 / 4 列、18 项 18 行、下游 10 行均未变 ⇒ G8 / G19 / G29 恒绿。
+- **实测**：全量 `tests/` 全绿；`harness/verification/B24F1/acceptance.py` PASS。

@@ -23,7 +23,8 @@ from freegraph.contracts.graph import _escape_label, _safe_id
 NODE_FIELDS = ["id", "name", "metadata"]
 
 #: ``Edge`` 的字段清单（**4 个**，逐字）——``data-model.md`` §3.2。
-EDGE_FIELDS = ["source", "target", "conditional", "condition"]
+#: ⚠️ 2026-11-26 · 上游对齐：第四个字段**改名**为上游的 ``data``（原 ``condition``）。
+EDGE_FIELDS = ["source", "target", "data", "conditional"]
 
 #: ``Graph`` 的字段清单（**2 个**，逐字）——``data-model.md`` §3.3。
 GRAPH_FIELDS = ["nodes", "edges"]
@@ -89,16 +90,16 @@ class TestEdge:
         assert [f.name for f in fields(Edge)] == EDGE_FIELDS
 
     def test_defaults(self) -> None:
-        """``conditional`` 缺省 ``False``；``condition`` 缺省 ``None``。"""
+        """``conditional`` 缺省 ``False``；``data`` 缺省 ``None``。"""
         edge = Edge(source="a", target="b")
         assert edge.conditional is False
-        assert edge.condition is None
+        assert edge.data is None
 
-    def test_conditional_edge_keeps_condition(self) -> None:
-        """条件边 MUST 能表达条件名。"""
-        edge = Edge(source="a", target="b", conditional=True, condition="route")
+    def test_conditional_edge_keeps_data(self) -> None:
+        """条件边 MUST 能表达标签（上游同款槽位名 ``data``）。"""
+        edge = Edge(source="a", target="b", conditional=True, data="route")
         assert edge.conditional is True
-        assert edge.condition == "route"
+        assert edge.data == "route"
 
     def test_is_frozen(self) -> None:
         """构造后改字段 MUST 抛 ``FrozenInstanceError``。"""
@@ -124,6 +125,27 @@ class TestEdge:
         """字段值 MUST 可 JSON 序列化。"""
         payload = json.dumps(asdict(Edge(source="a", target="b")))
         assert json.loads(payload)["source"] == "a"
+
+    def test_field_names_and_order_match_upstream(self) -> None:
+        """字段名与顺序 MUST 与上游 ``langchain_core.runnables.graph.Edge`` **同名同序**。
+
+        宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」——
+        本版 ``Edge`` 的第四字段原名 ``condition``，2026-11-26 改名为上游同槽位同名的
+        ``data``（上游 ``langchain_core/runnables/graph.py:75``）⇒ 本断言把
+        「同名同序」变成**可判定**，上游缺席时 skip（不判失败）。
+        """
+        langchain_core = pytest.importorskip("langchain_core.runnables.graph")
+        assert EDGE_FIELDS == list(langchain_core.Edge._fields)
+
+    def test_data_slot_is_narrowed_to_str(self) -> None:
+        """``data`` 槽位 MUST **收窄**为 ``str | None``（上游 ``Stringifiable | None``）。
+
+        ⇒ 类型收窄是本版与上游**唯一**的残留差异（**DIFF · 非更严**）⇒ 显式断言，
+        免得日后有人「顺手放宽」把纯数据纪律破掉。
+        """
+        hints = get_type_hints(Edge)
+        assert hints["data"] == (str | None)
+        assert hints["conditional"] is bool
 
 
 # ── US3 · Graph ────────────────────────────────────────────────────────
@@ -245,8 +267,8 @@ class TestGraphMermaid:
         graph = Graph(
             nodes=(Node(id="a"), Node(id="b")),
             edges=(
-                Edge(source="a", target="b", conditional=True, condition="route"),
-                Edge(source="a", target="b", conditional=True, condition=None),
+                Edge(source="a", target="b", conditional=True, data="route"),
+                Edge(source="a", target="b", conditional=True, data=None),
             ),
         )
         text = graph.draw_mermaid()
@@ -283,3 +305,58 @@ class TestGraphMermaid:
         assert text.startswith("graph TD;")
         assert "\\4e2d\\6587" in text
         assert "\\1f642" in text
+
+
+# ── B22F1 · 节点 metadata 渲染（C14 · 2026-11-26 上游对齐 P4）─────────────
+
+
+class TestGraphMermaidMetadata:
+    """``draw_mermaid`` MUST 渲染 ``Node.metadata``（**上游同款** · `graph_mermaid.py:183-188`）。
+
+    格式：``name<hr/><small><em>k = v</em></small>``，多行以换行分隔；
+    只有**标量 / 标量序列**可渲染，其余**静默跳过**。
+    """
+
+    def test_scalar_metadata_is_rendered(self) -> None:
+        text = Graph(
+            nodes=(Node(id="a", metadata={"owner": "ops", "defer": True, "n": 3}),)
+        ).draw_mermaid()
+        assert "a<hr/><small><em>owner = ops" in text
+        assert "defer = True" in text
+        assert "n = 3" in text
+        assert "</em></small>" in text
+
+    def test_sequence_metadata_is_rendered_and_set_is_sorted(self) -> None:
+        text = Graph(
+            nodes=(
+                Node(id="a", metadata={"tags": ["x", "y"], "s": {2, 1}}),
+            )
+        ).draw_mermaid()
+        assert "tags = x, y" in text
+        assert "s = 1, 2" in text  # set 先排序（上游同款）
+
+    def test_unrenderable_metadata_is_skipped_silently(self) -> None:
+        text = Graph(
+            nodes=(
+                Node(id="a", metadata={"nested": {"no": 1}, "obj": object(), "keep": "v"}),
+            )
+        ).draw_mermaid()
+        assert "nested" not in text
+        assert "obj" not in text
+        assert "keep = v" in text
+
+    def test_empty_metadata_leaves_label_unchanged(self) -> None:
+        assert Graph(nodes=(Node(id="a"),)).draw_mermaid() == 'graph TD;\n\ta["a"];\n'
+
+    def test_metadata_values_are_escaped_before_html_wrapping(self) -> None:
+        text = Graph(
+            nodes=(Node(id="a", metadata={"k": "x<b>&y"}),)
+        ).draw_mermaid()
+        # 值被转义；而包裹用的 ``<hr/>`` / ``<small>`` / ``<em>`` 标签本身不会被转义。
+        assert "k = x#lt;b#gt;#amp;y" in text
+        assert "<b>" not in text
+        assert "<small><em>" in text
+
+    def test_metadata_rendering_is_deterministic(self) -> None:
+        graph = Graph(nodes=(Node(id="a", metadata={"k": "v", "s": {3, 1, 2}}),))
+        assert graph.draw_mermaid() == graph.draw_mermaid()

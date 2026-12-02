@@ -45,9 +45,9 @@
 | **X-04** | 更严输出约束（STRICTER） | 标签系统转义 | 是 | 否 | 始终合法 mermaid |
 | **X-05** | 自研区 | 无 frontmatter / 样式参数 | 最小文本 | 默认 frontmatter | 零依赖 / 确定性 |
 | **X-06** | 自研区 | 无子图穿透 | `xray` 仅签名 | 递归子图 | C26 v1 |
-| **X-07** | 破冻结面 | `Edge.condition` 非空 | 无标签声明边 `None` | `Edge.data=None` | 发起者 2026-11-20；T-6 |
+| **X-07** | 破冻结面 | `Edge.data` 非空（⚠️ **2026-11-26 上游对齐 P4**：原写作 `Edge.condition`） | 无标签声明边 `None` | `Edge.data=None` | 发起者 2026-11-20；T-6 |
 | **X-08** | 自研区 / DIFF | 不模拟执行 | 静态闭包 | Pregel 模拟 + 末步单源 + 250 截断 | 零执行 / 零副作用 |
-| **X-09** | 自研区 / DIFF（标签） | 条件边标签 | `condition=branch` | `data=None` | prompt 要求虚线 + 标签 |
+| **X-09** | 自研区 / DIFF（标签） | 条件边标签 | `data=branch`（**与上游同槽位同名** · P4 改名） | `data=None` | prompt 要求虚线 + 标签 |
 | **X-10** | 自研区（DIFF） | `get_graph` 的 `config` / 子图入口 | `get_graph(*, xray=False)` | `get_graph(config=None, *, xray=False)` | C26 v1 不实现；P-01 |
 | **X-11** | 自研区（DIFF） | `draw_mermaid` 入口形态 | `Graph.draw_mermaid()` | `draw_mermaid(nodes, edges, ...)` | 自有 `Graph` 已持有节点 / 边；P-05 |
 | **X-12** | 自研区（DIFF · C13 强制重写） | 节点 / 边类型 | `freegraph.contracts.graph` 自有类型 | `langchain_core.runnables.graph` | 原则 I / IX；P-12 |

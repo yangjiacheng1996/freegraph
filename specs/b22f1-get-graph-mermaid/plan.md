@@ -95,7 +95,7 @@ mermaid 渲染 = O(V+E) 字符串拼接；无 I/O / 无网络。MUST NOT 用耗�
 | `get_graph` 只读快照、零执行、运行前后逐项相等 | FR-008 / FR-009 / FR-012 · SC-008 / SC-010 |
 | `xray=True ≡ xray=False`（v1 无子图）；不抛 `TypeError` | FR-007 / FR-021 · SC-003 |
 | 节点 / 边：START+业务+END；不可达节点保留、出边不导出 | FR-002 / FR-004 / FR-028 · SC-016 |
-| 条件边逐分支逐目标；`condition == branch` | FR-005 · SC-006 |
+| 条件边逐分支逐目标；`data == branch` | FR-005 · SC-006 |
 | 节点声明边：推断 + `destinations`（覆盖）；多目标各一条 | FR-010 / FR-011 · SC-007 / SC-013 |
 | join 边：每源一条普通边；组内全源可达才导出 | FR-029 · SC-017 |
 | 去重按 `(source,target)`；条件 / 声明边优先 | FR-023 · SC-018 |
@@ -182,7 +182,7 @@ mermaid 渲染 = O(V+E) 字符串拼接；无 I/O / 无网络。MUST NOT 用耗�
 | T-3 | B7F2 `_NodeRecord` / 快照 | 追加 `destinations` 字段 |
 | T-4 | B9F1 D-8 运行期跳转记录 | 静态声明取代；运行期 `goto` 语义不变 |
 | T-5 | B2F1 `Graph` 2 字段 | 追加 `draw_mermaid()` 方法；字段不变 |
-| T-6 | B2F1 `Edge` 不变式 | 无标签声明边 `condition=None`；分支边仍非空 |
+| T-6 | B2F1 `Edge` 不变式 | 无标签声明边 `data=None`；分支边仍非空 |
 
 ---
 
@@ -339,8 +339,8 @@ draw_mermaid():
         lines.append(f'\t{_safe_id(node.id)}["{_escape_label(node.name)}"];')
     for edge in edges:
         s, t = _safe_id(edge.source), _safe_id(edge.target)
-        if edge.conditional and edge.condition is not None:
-            lines.append(f'\t{s} -. &nbsp;{_escape_label(edge.condition)}&nbsp; .-> {t};')
+        if edge.conditional and edge.data is not None:
+            lines.append(f'\t{s} -. &nbsp;{_escape_label(edge.data)}&nbsp; .-> {t};')
         elif edge.conditional:
             lines.append(f'\t{s} -.-> {t};')
         else:
@@ -359,7 +359,7 @@ draw_mermaid():
 | `Command` 泛型化（T-1） | 上游图渲染依赖 `Command[Literal[...]]` 推断；发起者裁定按最优设计 | 保留非泛型 + 运行期记录 ⇒ 已证伪为更差（依赖运行、丢失分支） |
 | `add_node(destinations=)`（T-2/T-3） | 无类型标注 / 无边图场景的唯一上游声明方式 | 只做泛型 ⇒ 无标注场景无法声明 |
 | `Graph.draw_mermaid` 放 L1（T-5） | `Graph` 是 L1 类型，方法必须同模块；L1 不能 import L3 | 放 L3 ⇒ L1→L3 反向依赖（ARCH-1 违规） |
-| `Edge.condition=None`（T-6） | 与上游 `Edge.data=None` 同款；发起者裁定 | 填 `"goto"` ⇒ 偏离上游标签语义 |
+| `Edge.data=None`（T-6） | 与上游 `Edge.data=None` 同款；发起者裁定 | 填 `"goto"` ⇒ 偏离上游标签语义 |
 | 不模拟执行（X-08） | 宪法/承接要求 `get_graph` 零执行、零副作用 | 复制上游 `_draw.py` 的 Pregel 模拟 ⇒ 引入运行期语义与 250 截断 |
 
 **追认**：发起者 **2026-11-20** 批准 T-1…T-6；追认文字落

@@ -117,3 +117,16 @@ D-17 对齐上游 `if tid not in next_tasks: continue`：仅合并 `snapshot.nex
 
 **发起者确认**：杨家成（2026-11-23 · 依据发起者「人工验收通过」的指示）。
 **日期**：2026-11-23。
+
+---
+
+## 追加追认（2026-11-26 · 上游对齐批次 P4 · 撤销误登记的 X-07）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| **撤销 X-07**（`context` 不持久化）：实测证明**上游也不持久化** ⇒ 本版与上游**同款**（SAME），非偏离；`P-18` / `D-08` 判词改 SAME；有效偏离 **6 → 5** | 同意（编号保留不复用 · 同 X-02 / X-06 先例） | 杨家成（发起者） | 2026-11-26 |
+
+- **实测证据**（`langgraph 1.2.11`）：checkpoint 本体无 `context`；`checkpoint.metadata` 无；
+  `snapshot.config.configurable` 无；**不传 `context` 的后续 invoke ⇒ 节点见 `None`**。
+- **根因**：原判依据「上游 `RunnableConfig.configurable` **可携带**任意值」——**「可携带」≠「持久化」**。
+- **新增可判定断言**：`tests/differential/test_b15f1_state_parity.py::test_d08b_upstream_also_does_not_persist_context`。

@@ -282,6 +282,47 @@ def test_d08_context_not_persisted() -> None:
     assert "context" not in stored.scheduler
 
 
+def test_d08b_upstream_also_does_not_persist_context() -> None:
+    """**两侧同款**（2026-11-26 实测 · 纠正 B15F1 原 `DIFF（X-07）` 的误判）。
+
+    上游 `langgraph 1.2.11`：`context` **不进 checkpoint**，且**不从快照还原**——
+    快照的 `config.configurable` / `metadata` 均无 `context`；不传 `context` 的
+    后续 invoke ⇒ 节点看到 `None`。⇒ 本版「`context` 不持久化」= **SAME**，非偏离。
+    """
+    pytest.importorskip("langgraph")
+    import importlib
+    from dataclasses import dataclass
+
+    graph_mod, memory_mod, _ = _up()
+    runtime_mod = importlib.import_module("langgraph.runtime")
+
+    @dataclass
+    class _Ctx:
+        user: str
+
+    seen: list[object] = []
+
+    def node(state: Any, runtime: Any) -> dict[str, Any]:
+        seen.append(getattr(runtime.context, "user", None))
+        return {"log": ["a"]}
+
+    builder = graph_mod.StateGraph(_State, context_schema=_Ctx)
+    builder.add_node("a", node)
+    builder.add_edge(graph_mod.START, "a")
+    builder.add_edge("a", graph_mod.END)
+    up_app = builder.compile(checkpointer=memory_mod.MemorySaver())
+    cfg = {"configurable": {"thread_id": "ctx"}}
+    up_app.invoke({"log": []}, cfg, context=_Ctx(user="alice"))
+
+    snapshot = up_app.get_state(cfg)
+    assert "context" not in str(snapshot.config.get("configurable", {}))
+    assert "context" not in str(snapshot.metadata)
+    assert seen == ["alice"]
+
+    up_app.invoke({"log": []}, cfg)  # 不传 context
+    assert seen[-1] is None  # ⇒ 不从快照还原
+
+
 def test_d09_no_checkpointer_raises_value_error() -> None:
     fg_compiled = _fg_linear().compile()
     with pytest.raises(ValueError):

@@ -132,3 +132,16 @@ $ .venv/bin/python -m pytest -q tests/
 - **处置**：`Graph` **仅追加** `draw_mermaid_png() -> bytes`；字段 / 构造签名 /
   不可哈希 / 元组容器 / `__all__` / `draw_mermaid()` 语义全部不变。
 - **承接方**：B23F1 · M2。
+
+---
+
+## 追加追认（2026-11-26 · 上游对齐批次 P4 · 跨 feature 的 `Edge` 字段名引用）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 本 feature `data-model.md` §1.2 的**跨 feature** 引用（`Edge.condition=None`）**回溯修订**为 `Edge.data=None` | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **PNG 路径零改动**：字段**名**变；**语义、缺省、PNG 行为全部不变**
+  （本 feature 的「零改动」口径**逐字保留**）。
+- **实测**：`harness/verification/B23F1/acceptance.py` **PASS** ·
+  `harness/demo/visualization.py` 的 PNG 组 **PASS** · `tests/` **2495 passed / 9 skipped**。

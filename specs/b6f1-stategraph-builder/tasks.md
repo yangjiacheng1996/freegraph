@@ -343,3 +343,101 @@ Task: "T026 [US5] GraphSpec compatibility test in tests/facade/test_stategraph_s
 - 差分场景编号为 **D-50…D-73**（D-74 已迁移到 B8F3 D-142）；plan 的设计决策编号为 **DD-01…DD-15**，两者 MUST NOT 混用。
 - 提交前必须完成 **T046–T049 → T042–T044** 的顺序，并把实际输出写入人工验证记录；T050 最后完成。
 - T032a 属 Foundational（与 T008–T010 同批完成，Phase 2 结束必须绿）；T032b 属 Polish。
+
+## Phase 10: Convergence（2026-11-26 · 上游对齐批次 P4 · 3 个「一行糖」交付）
+
+> **触发**：独立复核（`COMPAT-check.md`（已删除） 的 **A2**）发现 `COMPAT.md` 的 `StateGraph` 行把
+> 「6 个同名方法」写成「上游同款」、且档位标「行为等价」，而实际 **5 个是显式桩**。
+> 复核后判定：**`add_sequence` / `set_node_defaults` 桩得正确**（后者的底层节点策略本版
+> 不存在），但 **`set_entry_point` / `set_conditional_entry_point` / `set_finish_point`
+> 是上游的「一行糖」**（分别 ≡ `add_edge(START, key)` / `add_conditional_edges(START, path, path_map)` /
+> `add_edge(key, END)`），而本版 `add_edge` / `add_conditional_edges` **早已具备** ⇒
+> 桩掉**零收益、纯损失**（上游经验用户迁移时最易踩到 `set_entry_point`）。
+> ⇒ 发起者裁定（2026-11-26）：**补齐这 3 个**，`add_sequence` / `set_node_defaults` 保持桩。
+> ⇒ 本阶段 = **回溯修订**本 feature 的 Q9 / 裁定 9 并同步跨 feature 契约（**代码侧已由实现落定**）。
+> ⚠️ **冻结面**：本 feature 的 Q9 裁定（「不交付」）被**部分推翻** ⇒ 走**回溯修订**
+> （既有断言**一条不删** ⇒ **拆分而不删**：原「5 个方法抛 `NotImplementedError`」的断言保留，
+> 其中 3 个改为「已交付且与显式写法逐点等价」，另 2 个继续断言「抛 `NotImplementedError`」）。
+
+- [X] T051 交付 `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` 三个
+  上游同款「一行糖」（`src/freegraph/_stategraph.py`），docstring 标上游锚点
+  （`:1079-1090` / `:1092-1114` / `:1116-1127`）与 P4 来历 · per FR-002（构建器 API）/
+  宪法原则 XI（missing）
+- [X] T052 回溯修订 `spec.md`：**Q9** 增补 P4 修订注记（「不交付」→「3 个已交付 / 2 个仍桩」）·
+  **Out of Scope**（`:361-362`）与 **Assumptions ④**（`:667-671`）与 **裁定 9**（`:722-723`）
+  同步改名 · per Q9 / 裁定 9（contradicts）
+- [X] T053 回溯修订 `plan.md` 的 **DD-12**（`:275`）与 `data-model.md`（`:261-262`）的
+  「不实现方法清单」：由 5 个收窄为 2 个（`add_sequence` / `set_node_defaults`）· per plan: DD-12
+  / data-model（contradicts）
+- [X] T054 **跨 feature 契约同步**（B2F2 的门面契约是 `_stategraph.py` 的冻结说明）：
+  `specs/b2f2-public-api-facade/contracts/facade-api.md`（§2 六方法表行 + §3 未接线语义表行 +
+  §2 顶部「由部分等价升为行为等价」注记）· `specs/b2f2-public-api-facade/contracts/architecture-gates.md`
+  §G19 判定 3（`StateGraph` = 部分等价）· per FR-013（门面契约）/ 宪法原则 XI（contradicts）
+- [X] T055 测试（**拆分而不删**）：`tests/facade/test_facade.py` 的
+  `TestRemainingBuilderMethodsNotWired` 参数化由 5 减为 2 + **新增** `TestEntryFinishPointSugar`
+  断言「糖 ≡ 显式边」；`tests/facade/test_stategraph_validation.py` 的同名用例同步 +
+  新增「糖参与构建期校验」两条 · per SC-004 / SC-010（contradicts）
+- [X] T056 在 `harness/verification/B6F1/manual-verification.md` 追加 P4 追认表；
+  在本文件 `## SC → Tasks 追溯` 追加 T051–T055 的落点 · per FR-014（证据）/ 宪法原则 V（partial）
+
+---
+
+## 执行记录 · Phase 10（2026-11-26 · 上游对齐批次 P4 · 发起者裁定）
+
+> **6 个任务全部完成**（T051–T056）。
+> **发起者裁定**（2026-11-26）：补齐 `set_entry_point` / `set_conditional_entry_point` /
+> `set_finish_point` 三个上游一行糖；`add_sequence` / `set_node_defaults` 保持桩。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `src/freegraph/_stategraph.py` | 三个方法由 `raise NotImplementedError` 改为**一行转发**（`add_edge(_START, key)` / `add_conditional_edges(_START, path, path_map)` / `add_edge(key, _END)`）· `set_node_defaults` 的 docstring 补「为何仍桩」 |
+| 2 | `spec.md` | Q9 增补 P4 回溯修订注记 · Out of Scope · Assumptions ④ · Key Entities（裁定 9 落点）四处由「5 个」收窄为「2 个」 |
+| 3 | `plan.md` / `data-model.md` | DD-12 与「不实现方法清单」同步 |
+| 4 | `specs/b2f2-public-api-facade/**` | `contracts/facade-api.md`（§2 六方法表行 · §3 未接线语义表 · §2 顶部注记）· `contracts/architecture-gates.md` §G19 判定 3 |
+| 5 | `tests/facade/test_facade.py` · `tests/facade/test_stategraph_validation.py` | **拆分而不删**：原 5 参数化保留 2 个「仍抛 `NotImplementedError`」+ 新增「糖 ≡ 显式边」「糖参与构建期校验」 |
+| 6 | `harness/verification/B6F1/manual-verification.md` | 追加 P4 追认表 |
+
+> ⚠️ **不做的事**：① **不改** `add_sequence` / `set_node_defaults` 的桩地位（底层能力不存在）；
+> ② **不改** `add_node` 的关键字集（A3 项 · 另行处理）；③ **不改**任何运行期行为（糖只是转发）。
+
+## Phase 11: Convergence（2026-11-26 · 上游对齐批次 P4 · `defer` 静默问题 + v2 归档）
+
+> **触发**：复核发现 `add_node(..., defer=True)` **接受但不兑现、且不告警** ⇒
+> 用户以为屏障生效，实际照常立即执行 ⇒ **静默语义差异**（比「缺关键字」更危险：
+> 后者至少 `TypeError` 会炸）。
+> **判定**（2026-11-26 · 发起者裁定）：
+> ① `defer` 的运行期语义属**调度能力**（上游「**全图静默后才执行一次**」= 全局 finalizer），
+> **不改可视化** ⇒ **不兑现**，**归档为 v2**（立项书 **§4.6** · 触发条件已写）；
+> ② **但 MUST 消灭静默** ⇒ `add_node(defer=True)` **显式 `warnings.warn`**；
+> ③ `defer` 关键字与 `metadata["defer"]` 标记**继续保留**（签名兼容 + 上图可见）。
+
+- [X] T057 在 `src/freegraph/_stategraph.py::StateGraph.add_node` 增 `warnings.warn`
+  （`defer=True` ⇒ 接受并记录但**不兑现** · 指向 COMPAT.md 的 `StateGraph` 行 / 立项书 §4.6）·
+  per FR-011（`defer` 的边界）/ 宪法原则 V（missing）
+- [X] T058 回溯修订 `spec.md` 的 **FR-011** 与 **X-7**：`defer` 状态由「已知不支持」改为
+  「**v1 不兑现（发 `warnings.warn`）· v2 候选（立项书 §4.6）**」；并补「为何不兑现」的机制
+  （新通道 `LastValueAfterFinish` + 收官阶段 + checkpoint `finished` 位 ⇒ 需改 B5F1 / B7F1 /
+  B14F1 / B15F1）· per FR-011 / X-7（contradicts）
+- [X] T059 回溯修订 **`harness/proposals/立项书.md` §4.6（v2 范围内）** 新增一行
+  `defer=True` 全局 finalizer（触发条件 / 代价 / 6 步切口）· per 立项书 §4.6（missing）
+- [X] T060 测试：`tests/facade/test_stategraph_builder.py` 新增「`defer=True` ⇒ 告警」
+  与「不带 `defer` ⇒ 不告警」；并把既有两处 `defer=True` 的用例改为**显式承认告警**
+  （`pytest.warns` · **拆分而不删**）· per SC-014（contradicts）
+- [X] T061 在本文件 `## 执行记录` 追加本阶段记录 · per SC-010（partial）
+
+---
+
+## 执行记录 · Phase 11（2026-11-26 · 上游对齐批次 P4）
+
+> **5 个任务全部完成**（T057–T061）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `_stategraph.py` | `add_node(defer=True)` ⇒ `warnings.warn(..., stacklevel=2)` |
+| 2 | `spec.md` | FR-011 / X-7 改为「v1 不兑现（告警）· v2 候选」+ 机制说明 |
+| 3 | `harness/proposals/立项书.md` §4.6 | 新增 `defer=True` 全局 finalizer 行（v2 候选 · 触发条件 · 6 步切口 · 「永不兑现」的正确做法 = 删签名） |
+| 4 | 测试 | `pytest.warns` 两条 + 既有两处用例显式承认告警 |
+| 5 | 兼容矩阵 | 见 B24F1 Phase 11（`StateGraph` 行 + `Graph` 行的 metadata 渲染） |
+
+> ⚠️ **口径**：`defer` 关键字**保留**（签名兼容）；`get_graph()` 的 `metadata["defer"]` 标记
+> **保留**（且现在**会渲染到图上** · B22F1 Phase 8）；**只有运行期语义**不兑现。

@@ -510,6 +510,15 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
   —— 属「名字写错了」）⇒ MUST **NOT** 静默忽略。
   ⚠️ **与 `Command.PARENT` 的失败信号分开**（澄清轮 Q2）：本条是 `ValueError`（写错了）·
   `Command.PARENT` 是 `NotImplementedError`（合法常量 · 能力未实现）⇒ 见 FR-005。
+
+  > ⚠️ **2026-11-26 · 上游对齐批次 P4（三段语义 · 实测 `langgraph 1.2.11`）**：
+  > ① **根图**：`graph=Command.PARENT` ⇒ 本版 `NotImplementedError`（V-14），而**上游也失败**
+  >    （抛 `ParentCommand`）⇒ **异常类型不同 · 语义等价（都失败）**；
+  > ② **子图**：`graph=Command.PARENT` 是**上游的真能力**（实测：子图内节点可跳回父图指定节点），
+  >    本版**无子图**（**C26 · v2** · `harness/proposals/立项书.md` **§4.6**）⇒ **能力缺口**；
+  > ③ `goto="__parent__"`：上游 **warning + 静默忽略**（图正常返回），本版**显式失败** ⇒ **STRICTER**。
+  > ⇒ 可判定落点：`tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`；
+  > ⇒ **实现 C26（子图）即同时兑现 `Command.PARENT`**。
   ⚠️ **终止标记** = 字符串 `"__end__"`（与门面 `END` **逐字相等**）⇒ `goto=END` ⇒ **不产生跳转**
   （该位不产生动作 = 「**这一位没有下一站**」）；**更新照常生效**。
   ⚠️ **`END` 不终止整张图**（澄清轮 Q3 · 发起者拍板）：其它触发源（静态边 / 条件边）照常推进

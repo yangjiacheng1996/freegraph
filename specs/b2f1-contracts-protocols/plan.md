@@ -36,7 +36,7 @@ B1F1 的同名文件，后者作为历史快照保留）：
 |---|---|
 | 公开符号面 | **恰 18 个** = B1F1 的 8 个 + 本 feature 新增 10 个（`NodeFunc` / `Checkpointer` / `TraceSink` / `Store` / `CompiledGraph` / `Graph` / `Node` / `Edge` / `Span` / `TraceQuery`）——**该数字的唯一权威 = `contracts/public-api.md` §0**；下游文档**只引用、不另写**（防多处抄写漂移） |
 | 协议方法集 | `NodeFunc.__call__` / `Checkpointer` 六方法 / `TraceSink` 三方法 / `Store` 六方法 / `CompiledGraph` 六方法 —— **恰为**，不多不少，**纯抽象**；**以集合相等判定**（**成员定义顺序不作判据**——`Protocol.__protocol_attrs__` 是 `set`） |
-| 图结构字段 | `Graph.nodes/edges`（不可变元组）/ `Node.id`+`name`+`metadata` / `Edge.source`+`target`+`conditional`+`condition` |
+| 图结构字段 | `Graph.nodes/edges`（不可变元组）/ `Node.id`+`name`+`metadata` / `Edge.source`+`target`+**`data`**+`conditional`（⚠️ **2026-11-26 上游对齐 P4**：第四字段原名 `condition`，**已改名**为上游同槽位同名的 `data`（`langchain_core/runnables/graph.py:75`）· **顺序与上游同名同序** · 类型**收窄**为 `str \| None`） |
 | span 字段 | 11 字段（`id`/`name`/`attributes`/`parent`/`start_time`/`end_time`/`context` + **必带四项** `thread_id`/`run_id`/`node`/`checkpoint_id`） |
 | 查询请求字段 | `TraceQuery` 5 字段（`run_id`/`thread_id`/`node`/`start_time`/`end_time`），全可空、可组合 |
 | 相等 / 哈希 | **五个**数据类**字段级相等**；其中**四个**（`Node` / `Edge` / `Graph` / `Span`）**统一不可哈希**（含 `Edge`——需显式 `__hash__ = None`，见 `data-model.md` §4.3）；`TraceQuery` **有意可哈希**（五字段全为标量、无映射字段） |

@@ -64,9 +64,12 @@ MATRIX_NEW_ROWS = {"StateGraph", "START", "END", "Send", "interrupt"}
 
 #: 5 个新增行的「等价程度」逐符号取值（research D-17 · quickstart §8）。
 MATRIX_NEW_EQUIVALENCE = {
-    # ⚠️ **2026-11-12 上游对齐 P3**：由「部分等价」升为「**行为等价**」——
-    # 门面的参数名与关键字**逐字对齐上游**（上游 `langgraph/graph/state.py`）。
-    "StateGraph": "行为等价",
+    # ⚠️ **2026-11-26 · 上游对齐批次 P4**：由「行为等价」**下调**为「**部分等价**」——
+    # 纠正此前的高估：六个上游同名构建方法里 `add_sequence` / `set_node_defaults`
+    # **仍是显式桩**，且 `add_node` 的关键字集是上游的**子集** ⇒ 不构成「行为等价」。
+    # （同批已把 `set_entry_point` / `set_conditional_entry_point` / `set_finish_point`
+    # 交付为上游同款一行糖 ⇒ 桩数由 5 减为 2。）
+    "StateGraph": "部分等价",
     "START": "行为等价",
     "END": "行为等价",
     "Send": "部分等价",
@@ -82,8 +85,13 @@ MATRIX_NEW_SOURCES = {
     "interrupt": "langgraph/types.py:851",
 }
 
-#: B24F1 的**定向例外**：仅允许 Command 行为等价 → 部分等价。
-MATRIX_ROWS_UPDATABLE_BY_B24F1 = frozenset({"Command"})
+#: B24F1 的**定向例外**：允许 `Command` / `StateGraph` 走 `行为等价 → 部分等价`。
+#: ⚠️ **2026-11-26 · 上游对齐批次 P4**（B24F1 Phase 10）：`StateGraph` 的「行为等价」
+#: 系此前高估（6 个同名构建方法中 2 个是桩 + `add_node` 关键字是上游子集）⇒ **下调**为
+#: 「部分等价」属**纠正**而非「退化」；`Command` 的例外是 B24F1 既有条目。
+MATRIX_ROWS_UPDATABLE_BY_B24F1 = frozenset(
+    {"Command", "StateGraph", "RunConfig", "Interrupt", "PregelTask"}
+)
 
 
 def _degree_downgrade_violations(
@@ -550,6 +558,24 @@ class TestCompatMatrixCoversTheFacade:
     #: 等价程度不得变差。只放行 `Graph` 一行。
     MATRIX_ROWS_UPDATABLE_BY_B23F1 = frozenset({"Graph"})
 
+    #: **2026-11-26 · 上游对齐批次 P4（发起者裁定 · 追认）**：
+    #: `Edge` 第四字段**改名**为上游同槽位同名的 `data`（`condition` ⇒ `data`）
+    #: + 字段**顺序**对齐上游 ⇒ 该行的「差异说明」必须更新；
+    #: `Node` / `Graph` 两行的**上游行号**订正（`langchain_core/runnables/graph.py`
+    #: 三行原引 `:255` / `:95` / `:65`，**各差 3**）⇒ 这两行的「差异说明」必须更新。
+    #: **等价程度均不得变差**（本批三行的等价程度**一字未动**）。
+    #: **2026-11-26 · 上游对齐批次 P4（B/C 类逐行复核 · 发起者裁定）**：
+    #: `Edge` 改名 `data`；`Node` / `Graph` 行号订正；`StateGraph` 档位纠正；`Graph` metadata 渲染；
+    #: `defer` 状态；`SqliteSaver` 行订正；`Command` 的 `PARENT` 三段语义；
+    #: 以及 **B/C 类** 的逐行口径订正（`Checkpointer` / `Store` 行号与参数名、`RunConfig` 7+2 键、
+    #: `Interrupt` / `PregelTask` 载体差异、`StateSnapshot` values 类型、`CompiledGraph` 的 `B7F3 X-1`、
+    #: `Span` 必读、`NodeFunc` 更宽松、`Send` timeout/哈希）——**等价程度只降不升**（见下降级白名单）。
+    MATRIX_ROWS_UPDATABLE_BY_P4 = frozenset({
+        "Edge", "Node", "Graph", "StateGraph", "SqliteSaver",
+        "Command", "StateSnapshot", "RunConfig", "Interrupt", "PregelTask",
+        "NodeFunc", "Checkpointer", "CompiledGraph", "Span", "Send",
+    })
+
     def test_existing_contract_rows_are_unchanged(self, repo_root: Path) -> None:
         """**既有契约层行逐字未改** —— 与 git 中**上一版**逐字节比对。
 
@@ -599,6 +625,7 @@ class TestCompatMatrixCoversTheFacade:
             | self.MATRIX_ROWS_UPDATABLE_BY_B7F3
             | self.MATRIX_ROWS_UPDATABLE_BY_B22F1
             | self.MATRIX_ROWS_UPDATABLE_BY_B23F1
+            | self.MATRIX_ROWS_UPDATABLE_BY_P4
         )
         changed = sorted(
             name

@@ -144,7 +144,7 @@ PY
 | # | 遗留项 | 现状 | 处置 / 承接 |
 |---|---|---|---|
 | **DR-1** | `context_schema` 的声明式 schema / 校验 / coerce | 上游支持；本 feature 不实现 | Out of Scope；`StateGraph(context_schema=...)` 仍「接受但不使用」 |
-| **DR-2** | checkpoint 中的 `context` 持久化 / 恢复 | 上游支持；本 feature 不读写快照 | 归 **B14F1**；`context` 不进 checkpoint |
+| **DR-2** | checkpoint 中的 `context` 持久化 / 恢复 | **上游亦不持久化**（2026-11-26 实测 `langgraph 1.2.11`：checkpoint 本体 / metadata / `snapshot.config.configurable` 均无 `context`；不传 `context` 的后续 invoke ⇒ 节点见 `None`）——⚠️ 原文「上游支持」**系误判** | 归 **B14F1**；`context` 不进 checkpoint ⇒ **与上游同款**（B15F1 **X-07 已撤销**） |
 | **DR-3** | `Send.arg` 非 `dict` 的 `.context` | 无法安全附加属性 | v1 边界：原样传递，不承诺 `.context`；写入 spec / contract / quickstart |
 | **DR-4** | `invoke(..., context=...)` 上游关键字 | freegraph 不新增 | 记录为 **X-1**；`context` 只经 `RunConfig` / mapping |
 

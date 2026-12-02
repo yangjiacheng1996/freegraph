@@ -88,3 +88,37 @@ $ .venv/bin/python -m pytest -q
   - T-5 `Graph.draw_mermaid()` 追加（字段 / 构造 / `__all__` 不变）
   - T-6 无标签声明边 `condition=None`（分支边仍非空）
 - 承接方：**B22F1**。
+
+---
+
+## 6. 追加追认（2026-11-26 · 上游对齐批次 P4 · `Edge` 第四字段改名 `data`）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 本 feature 消费的 `Edge` 第四字段**改名** `condition` ⇒ **`data`**（**上游同槽位同名**）⇒ 本 feature 的全部 `Edge.condition` 表述**回溯修订** | 同意（宪法原则 XI「逐字照抄上游的命名」） | 杨家成（发起者） | 2026-11-26 |
+
+- **追认文字**：四个字段与上游保持一致，同一槽位 · 改名 + 类型收窄。
+- **回溯修订落点**：`data-model.md`（§1.2 / §4.1 / §4.2 / §4.5 / §5.2 / §5.3）·
+  `spec.md`（H-7 / FR-016 / P-04 / P-16 / D-06 / X-07 / X-09 / **新增 X-14** / Edge Cases /
+  Clarifications / FR-018 / SC-015 / 交付物）· `plan.md` · `quickstart.md` · `research.md`
+  （D-11 / D-12 / D-15）· `contracts/graph-export-contract.md`（§3.5 / §5.1.3 / §5.3）。
+- **偏离登记**：**X-09** 改写为「freegraph 的 **`Edge.data`**（与上游同槽位同名）用分支名」；
+  **X-07** 的 `condition=None` 改名 `data=None`；**新增 X-14**（`Edge.data` 的**类型收窄**
+  ⇒ DIFF · 非更严）。
+- **运行期行为**：mermaid 文本、图导出、判重口径 **一字未变**。
+- **实测**：`harness/verification/B22F1/acceptance.py` **PASS** ·
+  `harness/demo/visualization.py` **PASS（22/22）** · `tests/` **2495 passed / 9 skipped**。
+
+---
+
+## 7. 追加追认（2026-11-26 · 上游对齐批次 P4 · 节点 metadata 渲染）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `draw_mermaid` **追加渲染 `Node.metadata`**（上游同款 · `graph_mermaid.py:183-188`；多行用 `<br/>` ⇒ 更严 · 归 X-04） | 同意（补可视化缺口：`defer` / `__interrupt` / 用户 metadata 都能上图） | 杨家成（发起者） | 2026-11-26 |
+
+- 可渲染值 = 标量 或 标量组成的 `list`/`tuple`/`set`（`set` 先排序）；其余**静默跳过**。
+- 转义**先于**HTML 包裹 ⇒ `<hr/>` / `<small>` / `<em>` 标签本身不被转义。
+- 回溯修订落点：`data-model.md`（§5.2 节点行 / §5.3 说明）· `contracts/graph-export-contract.md`
+  （§5.2 / §5.5.4）· `spec.md`（FR-014 / X-04）· `tests/contracts/test_graph.py`（`TestGraphMermaidMetadata`）。
+- 实测：`harness/verification/B22F1/acceptance.py` PASS · `tests/` 全绿。

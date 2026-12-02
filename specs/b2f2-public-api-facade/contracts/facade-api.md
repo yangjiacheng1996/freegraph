@@ -118,6 +118,10 @@ from freegraph.graph import (
 > **现已逐字改为上游的参数名** ⇒
 > ① 立项书 §4.3 的「同名同签名」口径**直接达成**（原先是**偏离**）⇒
 > ② 兼容矩阵的 `StateGraph` 行由「部分等价」升为「行为等价」⇒
+> ⚠️ **2026-11-26 · 上游对齐批次 P4 回退**：该「升为行为等价」**系高估**（6 个同名构建方法中
+> 仍有 2 个是桩、且 `add_node` 的关键字是上游子集）⇒ 兼容矩阵**已下调回「部分等价」**
+> （同批把 `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` 交付为
+> 上游同款一行糖 ⇒ 桩数由 5 减为 2）。⇒
 > ③ **趁门面还是桩**（全部方法都抛 `NotImplementedError`）⇒ **零破坏**（无用户代码依赖旧名）。
 
 | 调用 | 形态 | 依据 |
@@ -126,7 +130,7 @@ from freegraph.graph import (
 | `StateGraph.add_node(node, action=None, *, defer=False, metadata=None)` | 位置 `(node, action)`（**上游同款** · 上游 `:667-682`）· 支持**单 callable 形态**（`add_node(fn)` ⇒ 取 `fn.__name__` · 上游 `:778-787`）· **C25 已正式作废，无 `alias` 关键字** | 宪法原则 III 第 3 项 · **上游对齐 P3** |
 | `StateGraph.add_edge(start_key, end_key)` | `(str \| list[str], str)`，参数名**逐字对齐上游**（上游 `:928`），返回注解 `Self`（链式语义） | 宪法原则 III 第 4 项 · **上游对齐 P3** |
 | `StateGraph.add_conditional_edges(source, path, path_map=None)` | 参数名**逐字对齐上游**（上游 `:982-989`）· `path_map` **同时支持 list 与 dict** · **可省略** | 宪法原则 III 第 5 项 · C7 · **上游对齐 P3** |
-| `StateGraph.add_sequence(nodes)` · `set_entry_point(key)` · `set_conditional_entry_point(path, path_map=None)` · `set_finish_point(key)` · `validate(interrupt=None)` · `set_node_defaults(**kwargs)` | **上游同款**的六个方法（上游 `:1032-1077` / `:1079` / `:1092` / `:1116` / `:1129-1175` / `:272-335`）⇒ 全部为**桩**（归 B6F1 接线） | **上游对齐 P3** |
+| `StateGraph.add_sequence(nodes)` · `set_entry_point(key)` · `set_conditional_entry_point(path, path_map=None)` · `set_finish_point(key)` · `validate(interrupt=None)` · `set_node_defaults(**kwargs)` | **上游同款**的六个方法（上游 `:1032-1077` / `:1079` / `:1092` / `:1116` / `:1129-1175` / `:272-335`）⇒ **`validate` 已交付（B6F1）** · ⚠️ **2026-11-26 上游对齐 P4**：`set_entry_point` / `set_conditional_entry_point` / `set_finish_point` **已交付为上游同款一行糖** · **`add_sequence` / `set_node_defaults` 仍为显式桩** | **上游对齐 P3 / P4** |
 | `StateGraph.compile(checkpointer=None, *, cache=None, store=None, interrupt_before=None, interrupt_after=None, debug=False, name=None, transformers=None)` | **无参可调用**；`checkpointer` **位置或关键字**（上游同款 · 上游 `:1177-1188`）+ 其余**关键字** | 裁定 6 · C10 / C19 / C20 · **上游对齐 P3** |
 | `Send(node, arg)` | **位置或关键字皆可**；**不可变记录** | Q7 · C18 |
 | `interrupt(value)` | **位置或关键字皆可** | Q7 · C17 |
@@ -139,7 +143,7 @@ from freegraph.graph import (
 
 | 调用 | 异常 | 消息 | 归属 |
 |---|---|---|---|
-| `add_node` / `add_edge` / `add_conditional_edges` / `add_sequence` / `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` / `validate` / `set_node_defaults` | `NotImplementedError` | `<方法名> 尚未接线（由 B6F1 交付）` | **B6F1** |
+| ~~`add_node` / `add_edge` / `add_conditional_edges` / `add_sequence` / `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` / `validate` / `set_node_defaults`~~ | ~~`NotImplementedError`~~ | ~~`<方法名> 尚未接线（由 B6F1 交付）`~~ | **历史行（已全部接线）**——⚠️ **2026-11-26 · 上游对齐 P4**：仅 `add_sequence` / `set_node_defaults` 仍抛 `NotImplementedError("本版本不交付 · 另行立项")`；其余均已交付 |
 | `compile` | `NotImplementedError` | `compile 尚未接线（由 B7F2 交付）` | **B7F2** |
 | `interrupt(...)` | `NotImplementedError` | `interrupt 尚未接线（由 B10F1 交付）` | **B10F1** |
 

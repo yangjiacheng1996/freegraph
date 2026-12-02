@@ -675,7 +675,7 @@ freegraph 口径。
 | P-15 | `get_next_version` | `langgraph/checkpoint/base/__init__.py:721-740`（**base 默认** `int+1`） | `int+1`（`None ⇒ 1`） | SAME（对照 **base 默认实现**） | 复用 B14F1 的 X-02 口径。⚠️ SQLite 后端覆写为**字符串版本** ⇒ 与 SQLite 对照为 DIFF，见 **P-21**；两行锚点不同，不矛盾 |
 | P-16 | 保留通道名 | `langgraph/_internal/_constants.py:9,11,13,17` | `__interrupt__` / `__resume__` / `__error__` / `__scheduled__` 逐字 | SAME | B10F1 契约 §5 |
 | P-17 | 配置级 checkpointer / 子图 | `langgraph/pregel/main.py:1396-1398`（`CONFIG_KEY_CHECKPOINTER`）· `:1403-1422`（子图） | v1 只用编译期 saver；无子图 | DIFF | C26 属 v2；不记偏离，属能力边界 |
-| P-18 | `context` 持久化 | 上游 `RunnableConfig.configurable` 可携带任意值 | **不持久化**；`snapshot.config.context is None` | DIFF（X-07） | B8F3 D-1 / D-3 已冻结；本 feature 只执行 |
+| P-18 | `context` 持久化 | **上游也不持久化**（2026-11-26 实测 `langgraph 1.2.11`：checkpoint 本体 / metadata / `snapshot.config.configurable` **均无 context**；不传 `context` 的后续 invoke ⇒ 节点见 `None`） | **不持久化**；`snapshot.config.context is None` | **SAME** | ⚠️ 原判 `DIFF（X-07）` 系**误判**（把「上游 `configurable` **可携带**任意值」误当「上游**持久化** context」）⇒ **2026-11-26 纠正为 SAME · X-07 撤销** |
 | P-19 | 建库 / 建表 | `__init__.py:132-166`（`setup()`：WAL + `checkpoints` / `writes` 表） | 镜像 `checkpoints` / `writes` 表；`checkpoint_ns` v1 恒 `""`；额外内部 `task_path` 列 | SAME（schema 内部细节） | 表结构不对用户承诺；`task_path` 为复用 B14F1 排序 |
 | P-20 | `get_tuple` / `list` 的 pending 排序 | `__init__.py:191-380`（`ORDER BY task_id, idx`） | `(task_path, task_id, idx)` 升序（B14F1 `writes_sort_key`） | DIFF | B14F1 已冻结 `.pending_writes` 排序；内部多存 `task_path`。注：`WRITES_IDX_MAP` / `writes_sort_key` 为**上游名**；freegraph 实际复用私有 `_WRITES_IDX_MAP`、排序键为 `(task_path, task_id, idx)` |
 | P-21 | `put` 的 id 来源 / `get_next_version` | `__init__.py:387-445`（`put` 用调用方 `checkpoint["id"]`）· `:626-644`（**SQLite** 字符串版本） | saver 生成每线程 `f"{n:032d}"`；`get_next_version` 返回 `int` | DIFF（对照 **SQLite 实现**） | B14F1 的 X-01 / X-02 已冻结 id 空间与 int 版本；本行锚点为 SQLite 后端（`put` 用调用方 id / 字符串版本）⇒ 与 P-15 的 base 对照不矛盾 |
@@ -710,7 +710,7 @@ freegraph 口径。
 | D-05 | 静态挂起的历史表示 | `interrupts == ()`；`suspension_kind` / `static_ack` 原样；`next` 可为空 | SAME |
 | D-06 | 动态中断的 `get_state.interrupts` / `tasks` | `interrupts` 与结果 `__interrupt__` 元组逐项一致；`tasks` 为 next-tasks 且带对应 `interrupts`；顺序 = 标准节点名序 / fan-out TaskId 序 | SAME（顺序确定性差异**继承 B12F1 X-7**：上游集合弹出为竞态 · 本 feature 不重复登记；P-08 同款） |
 | D-07 | 真异常 + 中断同现 | `get_state.interrupts` 含 pending `__interrupt__`；`tasks` 从 round-start 快照的 `next` / `fanout` 重建；异常 identity / 类型 / 消息不变 | SAME |
-| D-08 | `context` 不持久化 | 快照 / metadata / scheduler / pending writes 中 `context` 出现次数 == 0 | DIFF（X-07） |
+| D-08 | `context` 不持久化 | 快照 / metadata / scheduler / pending writes 中 `context` 出现次数 == 0（**两侧同款**） | **SAME**（原 `DIFF（X-07）` 已纠正 · 2026-11-26） |
 | D-09 | 无 checkpointer 读取 | 两侧均 `ValueError`（消息含 `No checkpointer set`） | SAME |
 | D-10 | 缺失 `thread_id` 读取 | freegraph `ValueError`；上游实测 `ValueError` / `KeyError`（差异化） | STRICTER（X-08） |
 | D-11 | `checkpoints` 事件 | freegraph：四键信封 + `StateSnapshot`（`tasks` / `interrupts` 为 next-tasks 投影）；上游：dict payload + 不同信封 | DIFF（X-04） |
@@ -735,11 +735,12 @@ freegraph 口径。
 | **X-04** | **有效** | 自研区 ③（诊断事件形态） | P-10：`checkpoints` 事件 = 四键信封 + `StateSnapshot`（上游 dict payload / 不同信封） | B8F2 的四键信封（X-1）与 L1 快照载体已冻结；本 feature 只接线 | **B8F2**（信封）· 本 feature |
 | **X-05** | **有效** | 自研区 ③（零依赖持久化） | P-11：标准库 `sqlite3` + `json`（上游 serde / msgpack） | 零第三方依赖是红线；序列化实现面 DIFF，行为面仍「纯数据」 | 本 feature |
 | **X-06** | **已撤销**（2026-11-22 clarify） | 原「自研区 ③ / 跨平台并发」 | 原 P-12：per-instance 锁 + 短连接 + 有界重试 | **改为上游同款**：单连接 + 每实例锁 + `check_same_thread=False` + WAL；编号保留不复用 | 本 feature · 已按上游对齐 |
-| **X-07** | **有效** | 破已冻结契约面（B8F3 的 D-1 / D-3） | P-18：`context` 不持久化 / 不从快照还原 | B8F3 已拍板 `context` 是运行期上下文；本 feature 只执行 | **B8F3**（已冻结）· 本 feature |
+| **X-07** | **已撤销**（2026-11-26 上游对齐 P4 · 实测） | 原「破已冻结契约面（B8F3 的 D-1 / D-3）」 | 原 P-18：`context` 不持久化 / 不从快照还原 | **实测证明上游也不持久化**（checkpoint 本体 / metadata / `snapshot.config.configurable` 均无 `context`；不传 `context` 的后续 invoke ⇒ 节点见 `None`）⇒ 本版与上游**同款**，**不是偏离** ⇒ 撤销；**编号保留不复用**（宪法原则 VIII · 同 X-02 / X-06 先例） | 本 feature · B8F3 知情 |
 | **X-08** | **有效** | 更明确的失败信号 | D-10：缺失 `thread_id` ⇒ `ValueError`（上游实测 `ValueError` / `KeyError`） | 与 B14F1 的 X-03 同源：显式失败优于共享会话 | 本 feature · B14F1 知情 |
 
-> **当前有效偏离 = 6 条**（X-01 / X-03 / X-04 / X-05 / X-07 / X-08）；
-> **X-02 / X-06 已按 clarify 轮的上游对齐决议撤销**，编号保留不复用（宪法原则 VIII）。
+> **当前有效偏离 = 5 条**（X-01 / X-03 / X-04 / X-05 / X-08）；
+> **X-02 / X-06 已按 clarify 轮的上游对齐决议撤销**；**X-07 于 2026-11-26 按实测撤销**
+> （`context` 不持久化 = 上游同款）；三者的编号均**保留不复用**（宪法原则 VIII）。
 > **X-04 仅指 `checkpoints` 事件载荷形态**；上游额外 `__start__` 快照的差分排除是 B14F1
 > 已记录的测试口径，**不是偏离**、不占 X 编号。
 > 另：P-20 / P-21 / P-22 的 B14F1 冻结差异（`task_path` 排序 / id 来源 / `list(None)` 线程顺序）

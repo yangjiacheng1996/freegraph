@@ -272,7 +272,7 @@ harness/verification/B6F1/
 | **DD-09** | 节点订阅集 | `NodeSpec.subscribes` = 全部状态通道；上游窄 `input_schema` 推断明确 Out of Scope |
 | **DD-10** | 用户函数 | 全部只持有、不调用；不检查返回注解 |
 | **DD-11** | 静态断点 | 构建器侧零动作（不新增字段、不拦截、不改名、不丢弃）；`validate(interrupt=...)` 按上游校验节点存在性；`compile()` 的 `interrupt_before` / `interrupt_after` 与正向透传归 B7F2 |
-| **DD-12** | 其余构建方法 | `add_sequence` / `set_*` / `set_node_defaults` 保持显式 `NotImplementedError` |
+| **DD-12** | 其余构建方法 | `add_sequence` / `set_node_defaults` 保持显式 `NotImplementedError`；⚠️ **2026-11-26 · 上游对齐 P4（回溯修订）**：`set_entry_point` / `set_conditional_entry_point` / `set_finish_point` **已交付**（上游同款一行糖 ⇒ 分别 ≡ `add_edge(START, key)` / `add_conditional_edges(START, path, path_map)` / `add_edge(key, END)`） |
 | **DD-13** | 差分探针 | 在 `parity_probe.py` 内新增 builder-only 场景模型（D-50…D-74），不改既有 runtime 场景 |
 | **DD-14** | facade 测试 | 收窄 `TestNotWired`，不删除公开签名快照断言；新增签名 parity / 最小图测试 |
 | **DD-15** | 文档 | README 与 verification README 只做事实性更新；API 快照不变 |

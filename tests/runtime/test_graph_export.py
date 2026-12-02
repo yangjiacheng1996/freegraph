@@ -32,7 +32,7 @@ def literal_a(state: dict[str, Any]) -> Command[Literal["b", "c"]]:
 
 
 def _edges(graph: Any) -> set[tuple[str, str, bool, str | None]]:
-    return {(e.source, e.target, e.conditional, e.condition) for e in graph.edges}
+    return {(e.source, e.target, e.conditional, e.data) for e in graph.edges}
 
 
 def test_nodes_include_start_business_and_end() -> None:
@@ -73,7 +73,7 @@ def test_literal_and_destinations_produce_multiple_edges() -> None:
     builder.add_edge("b", "a")
     builder.add_edge("c", "a")
     graph = builder.compile().get_graph()
-    declared = {(e.source, e.target, e.condition) for e in graph.edges if e.source == "a"}
+    declared = {(e.source, e.target, e.data) for e in graph.edges if e.source == "a"}
     assert declared == {("a", "b", None), ("a", "c", None)}
 
 
@@ -86,7 +86,7 @@ def test_destinations_override_inference_and_labels() -> None:
     builder.add_edge("b", "a")
     builder.add_edge("c", "a")
     graph = builder.compile().get_graph()
-    declared = {(e.source, e.target, e.condition) for e in graph.edges if e.source == "a"}
+    declared = {(e.source, e.target, e.data) for e in graph.edges if e.source == "a"}
     assert declared == {("a", "c", "only-c")}
 
 
@@ -141,7 +141,8 @@ def test_dedupe_conditional_wins_over_static() -> None:
 
 def test_node_metadata_defer_and_interrupt_markers() -> None:
     builder = StateGraph(State)
-    builder.add_node("a", a, metadata={"k": "v"}, defer=True)
+    with pytest.warns(UserWarning, match="defer=True"):
+        builder.add_node("a", a, metadata={"k": "v"}, defer=True)
     builder.add_node("b", b)
     builder.add_edge(START, "a")
     builder.add_edge("a", "b")

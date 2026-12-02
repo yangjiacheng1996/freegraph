@@ -57,6 +57,42 @@ def _escape_label(text: str) -> str:
     return text
 
 
+#: metadata 值可渲染的**标量**类型（**上游同款** · ``graph_mermaid.py:65-74``）。
+_METADATA_SCALARS = (str, int, float, bool)
+
+
+def _format_metadata_value(value: Any) -> str | None:
+    """把一个 metadata 值格式化为**单行文本**（**上游同款** · ``graph_mermaid.py:65-74``）。
+
+    * 标量（``str`` / ``int`` / ``float`` / ``bool``）⇒ ``str(value)``；
+    * 由标量组成的 ``list`` / ``tuple`` / ``set`` ⇒ 逗号连接（``set`` **先排序**）；
+    * 其余（映射 / 对象 / 嵌套容器）⇒ ``None``（**不渲染**，不报错）。
+    """
+    if isinstance(value, _METADATA_SCALARS):
+        return str(value)
+    if isinstance(value, (list, tuple, set)) and all(
+        isinstance(item, _METADATA_SCALARS) for item in value
+    ):
+        items = [str(item) for item in value]
+        return ", ".join(sorted(items) if isinstance(value, set) else items)
+    return None
+
+
+def _metadata_lines(metadata: Mapping[str, Any]) -> list[str]:
+    """把 ``Node.metadata`` 渲染为若干**已转义**的 ``key = value`` 行（保持插入序）。
+
+    **上游同款**（``graph_mermaid.py:77-83``）：只有可渲染的值才出行；不可渲染的值
+    **静默跳过**（不报错）。转义在**拼装 HTML 标签之前**做 ⇒ ``<hr/>`` / ``<small>`` /
+    ``<em>`` 这几个标签本身**不会被转义**。
+    """
+    rendered: list[str] = []
+    for key, value in metadata.items():
+        formatted = _format_metadata_value(value)
+        if formatted is not None:
+            rendered.append(f"{_escape_label(str(key))} = {_escape_label(formatted)}")
+    return rendered
+
+
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_WIDTH = 64
 _PNG_HEIGHT = 64
@@ -179,13 +215,20 @@ class Edge:
     =============== ================== ========== ==================================
     ``source``       ``str``             —（必填）    起点**节点名**
     ``target``       ``str``             —（必填）    终点**节点名**
+    ``data``         ``str | None``      ``None``    边上的**标签**（条件名；无标签时为空）
     ``conditional``  ``bool``            ``False``   是否**条件边**
-    ``condition``    ``str | None``      ``None``    条件名（非条件边时为空）
     =============== ================== ========== ==================================
 
+    ⚠️ **2026-11-26 · 上游对齐（宪法原则 XI「逐字照抄上游的命名」）**：
+    四字段的**名字与顺序**与上游 ``langchain_core.runnables.graph.Edge``
+    **逐字同构**（上游 ``:71`` / ``:73`` / ``:75`` / ``:77``）——
+    本字段原名 ``condition``，**已改名**为上游的 ``data``（**同一槽位**）：
+    上游的 ``data`` 装「边上的任意载荷」（``Stringifiable | None``），
+    本版**收窄**为 ``str | None``（只装**标签**）⇒ **DIFF（类型收窄 · 非更严）**。
+
     **不变式**（本层**不校验**）：``add_conditional_edges`` 分支边
-    ``conditional=True`` 时 ``condition`` MUST 非空；**节点声明的无标签边**
-    （``Command[Literal]`` / ``destinations`` 序列）``condition is None`` **合法**
+    ``conditional=True`` 时 ``data`` MUST 非空；**节点声明的无标签边**
+    （``Command[Literal]`` / ``destinations`` 序列）``data is None`` **合法**
     （与上游 ``Edge.data=None`` 同款 · T-6）。值级守卫由**生产者**（图定义层）保证。
 
     **不可哈希**：四字段**全是标量**，dataclass **会自动生成** ``__hash__``
@@ -196,8 +239,8 @@ class Edge:
 
     source: str
     target: str
+    data: str | None = None
     conditional: bool = False
-    condition: str | None = None
 
     #: 显式置 ``None`` ⇒ 本类**不可哈希**（dataclass 的 ``_hash_action`` 对
     #: 「类体中显式定义 ``__hash__``」的组合**不做覆盖**）。
@@ -240,19 +283,37 @@ class Graph:
         输出以 ``graph TD;`` 开头；节点 id 经 :func:`_safe_id` 安全化，
         节点 / 边标签经 :func:`_escape_label` 转义；普通边实线、条件边虚线。
         空图返回 ``graph TD;\\n``；同图同文本（确定性）。
+
+        ⚠️ **2026-11-26 · 上游对齐批次 P4**：节点标签**追加渲染** ``Node.metadata``
+        （**上游同款** · ``graph_mermaid.py:183-188``）——格式
+        ``name<hr/><small><em>k = v</em></small>``；**多行以 ``<br/>`` 连接**（上游用
+        裸换行 ⇒ 本版**更严** · 保持「无裸换行」不变量 · B22F1 **X-04**）；不可渲染的值
+        （映射 / 对象 / 嵌套容器）**静默跳过**。⇒ 本版 ``get_graph()`` 写入的
+        ``defer`` / ``__interrupt`` 标记与用户自定义 metadata **都会出现在图上**。
         """
         lines = ["graph TD;"]
         for node in self.nodes:
             name = node.name if node.name is not None else node.id
-            lines.append(f'\t{_safe_id(node.id)}["{_escape_label(name)}"];')
+            label = _escape_label(name)
+            metadata = _metadata_lines(node.metadata)
+            if metadata:
+                # ⚠️ 多行用 `<br/>` 连接（**非**裸换行）——保持契约 §5.5.4 的
+                # 「引号成对 / 无裸换行」不变量；与上游的裸换行相比属**更严的输出**
+                # （沿用 B22F1 **X-04** 的「更严输出约束」登记；mermaid 两者等价）。
+                label = (
+                    f"{label}<hr/><small><em>"
+                    + "<br/>".join(metadata)
+                    + "</em></small>"
+                )
+            lines.append(f'\t{_safe_id(node.id)}["{label}"];')
         for edge in self.edges:
             source = _safe_id(edge.source)
             target = _safe_id(edge.target)
             if edge.conditional:
-                if edge.condition is None:
+                if edge.data is None:
                     lines.append(f"\t{source} -.-> {target};")
                 else:
-                    label = _escape_label(edge.condition)
+                    label = _escape_label(edge.data)
                     lines.append(
                         f"\t{source} -. &nbsp;{label}&nbsp; .-> {target};"
                     )

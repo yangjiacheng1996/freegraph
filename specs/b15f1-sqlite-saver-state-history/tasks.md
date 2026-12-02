@@ -471,3 +471,47 @@ Task: "T036 [US3] src/freegraph/_stategraph.py get_state_history"
 - 不越界：不实现 `update_state` / 时间旅行 / `Store` / Postgres / async / 子图 / 运行级删除 / 线程复制。
 - 文档纪律：README 只做事实订正；兼容矩阵行由 B24F1 纳入。
 - 人工记录 MUST 由执行者如实转录，禁止代签。
+
+## Phase 10: Convergence（2026-11-26 · 上游对齐批次 P4 · 撤销误登记的 `X-07`）
+
+> **触发**：复核 `COMPAT.md` 的 `SqliteSaver` 行（`COMPAT-check.md`（已删除） 的 **A4**）时发现两层问题：
+> ① **编号错**——`json` 序列化差异应引 **X-05**，却引了 `context` 那条的 **X-07**；
+> ② **X-07 本身是误登记**——它把「`context` 不持久化」登记为 **DIFF**，依据是
+> 「上游 `RunnableConfig.configurable` **可携带**任意值」。但**「可携带」≠「持久化」**。
+> **2026-11-26 实测 `langgraph 1.2.11`**（声明核实环境）：checkpoint 本体
+> （`channel_values` / `channel_versions` / `id` / `ts` / `updated_channels` / `v` /
+> `versions_seen`）、`checkpoint.metadata`（`parents` / `source` / `step`）、
+> `snapshot.config.configurable`（`thread_id` / `checkpoint_ns` / `checkpoint_id`）
+> **均无 `context`**；且**不传 `context` 的后续 invoke ⇒ 节点见 `None`** ⇒ **上游也不持久化**。
+> ⇒ 「`context` 不持久化」= **SAME**，**不是偏离** ⇒ **撤销 X-07**（编号保留不复用 · 同 X-02 / X-06 先例）。
+
+- [X] T071 改写 **P-18**：判词 `DIFF（X-07）` ⇒ **SAME**；上游栏补实测证据（三个位置均无 `context` +
+  不传 context 的后续 invoke 见 `None`）· per 上游对照纪律（contradicts）
+- [X] T072 改写 **D-08**：判词 `DIFF（X-07）` ⇒ **SAME**（差分断言**保留**——它现在断言的是
+  「**两侧同款**」）· per D-08（contradicts）
+- [X] T073 **撤销 X-07**（状态 → 「已撤销（2026-11-26 实测）」+ 撤销理由 + 编号不复用）；
+  有效偏离计数 **6 → 5**（X-01 / X-03 / X-04 / X-05 / X-08）· per 偏离登记纪律（contradicts）
+- [X] T074 `src/freegraph/persistence/sqlite.py` 模块 docstring 的「`context` 不持久化」
+  补「**= 上游同款**（2026-11-26 实测）」· per FR（文档如实）（partial）
+- [X] T075 差分测试**新增** `test_d08b_upstream_also_does_not_persist_context`：用上游
+  `MemorySaver` + `context_schema` 实证「快照无 context / 不传 context 则节点见 `None`」
+  ⇒ 把「SAME」变成**可判定**（`test_d08` 保留为 freegraph 侧不变量）· per SC（差分）（missing）
+- [X] T076 在本文件 `## 执行记录` 追加本阶段记录 · per SC（partial）
+
+---
+
+## 执行记录 · Phase 10（2026-11-26 · 上游对齐批次 P4）
+
+> **6 个任务全部完成**（T071–T076）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `spec.md` P-18 | 判词 **DIFF → SAME** + 上游实测证据 |
+| 2 | `spec.md` D-08 | 判词 **DIFF → SAME**（断言保留，改为「两侧同款」） |
+| 3 | `spec.md` X-07 | **撤销**（理由=实测 · 编号保留不复用）；有效偏离 **6 → 5** |
+| 4 | `persistence/sqlite.py` | docstring 注明「`context` 不持久化 = 上游同款」 |
+| 5 | `tests/differential/test_b15f1_state_parity.py` | **新增** `test_d08b_*`（上游侧实证） |
+| 6 | `COMPAT.md` | 见 **B24F1 Phase 12** |
+
+> ⚠️ **撤销 ≠ 删除**：`X-07` 的编号与历史行**保留**（宪法原则 VIII）；差分断言 **D-08 保留**，
+> 只是从「登记偏离」变成「断言同款」。

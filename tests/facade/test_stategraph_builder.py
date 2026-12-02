@@ -65,7 +65,8 @@ def test_alias_is_removed_and_defer_metadata_and_single_callable_are_recorded() 
     builder = StateGraph(State)
     with pytest.raises(TypeError, match="alias"):
         builder.add_node("a", node_a, alias="model")
-    builder.add_node("a", node_a, defer=True, metadata=metadata)
+    with pytest.warns(UserWarning, match="defer=True"):
+        builder.add_node("a", node_a, defer=True, metadata=metadata)
     builder.add_node(node_b)
     builder.add_edge(START, "a")
     builder.add_edge("a", END)
@@ -338,3 +339,23 @@ def test_invalid_destinations_shape_fails_at_registration() -> None:
     """FR-026：非法形态 ⇒ 登记期 TypeError。"""
     with pytest.raises(TypeError):
         StateGraph(State).add_node("a", _dest_a, destinations=123)  # type: ignore[arg-type]
+
+
+def test_add_node_defer_warns_because_v1_does_not_honor_it() -> None:
+    """`defer=True` 在 v1 **只接受不兑现** ⇒ MUST 显式告警（MUST NOT 静默）。
+
+    依据：B6F1 X-7 · B7F4 X-03 · 立项书 §4.6（v2 候选 · 触发条件见该处）。
+    """
+    builder = StateGraph(State)
+    with pytest.warns(UserWarning, match="defer=True"):
+        builder.add_node("a", node_a, defer=True)
+
+
+def test_add_node_without_defer_does_not_warn() -> None:
+    import warnings
+
+    builder = StateGraph(State)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        builder.add_node("a", node_a)
+    assert not [w for w in caught if "defer" in str(w.message)]

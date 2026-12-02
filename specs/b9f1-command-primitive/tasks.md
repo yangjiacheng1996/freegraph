@@ -481,3 +481,37 @@ Task: "T017 [US2] 在 tests/runtime/test_command_merge_parity.py 写用例：三
 > ⑤ **`Command.__repr__`** 改为上游口径（跳过假值字段）。
 > ⇒ 上面的**执行记录**保持原样（历史事实），**判据面**见 `spec.md` / `data-model.md` /
 > `contracts/command-contract.md` / `contracts/upstream-parity.md`。
+
+## Phase 10: Convergence（2026-11-26 · 上游对齐批次 P4 · `Command.PARENT` 的三段语义登记）
+
+> **触发**：`COMPAT-check.md`（已删除） 的 **A5**——`COMPAT.md` 的 `Command` 行**只字未提** `PARENT` 的
+> 运行期语义。复核（含实测）确认本 feature 的 `X-2` / `P-08` / `FR-005` **判定本身是对的**，
+> 但需把**三段语义**讲清，并把它与 **C26（子图 · v2）** 显式挂钩（此前只说「子图属 v2 能力」，
+> 未落到 `PARENT` 的**能力归属**）。
+> **实测（`langgraph 1.2.11`）**：① 根图 `graph=PARENT` ⇒ 上游抛 **`ParentCommand`**（硬失败）；
+> ② 根图 `goto="__parent__"` ⇒ 上游 **warning + 静默忽略**（图正常返回）；③ **子图**
+> `graph=PARENT` ⇒ 上游**真能力**（实测可跳回父图节点）。
+
+- [X] T044 在 `spec.md` 的 **FR-005** 内补**三段语义**：① 根图 `graph=PARENT` ⇒ 本版
+  `NotImplementedError`、上游 `ParentCommand`（**异常类型不同 · 语义等价（都失败）**）；
+  ② 子图 `graph=PARENT` = **上游真能力**、本版**无子图**（**C26 · v2** · 立项书 §4.6）⇒ **能力缺口**；
+  ③ `goto="__parent__"` ⇒ 上游 **warning + 静默忽略**、本版**显式失败** ⇒ **STRICTER**
+  · per FR-005 / X-2（missing）
+- [X] T045 改写 parity **P-08** 与偏离 **X-2** 的「备注」：把「子图属 v2 能力」**显式**指向
+  **C26 / 立项书 §4.6**（实现 C26 即同时兑现 `Command.PARENT`）· per X-2（partial）
+- [X] T046 在本文件 `## 执行记录` 追加本阶段记录 · per SC（partial）
+
+---
+
+## 执行记录 · Phase 10（2026-11-26 · 上游对齐批次 P4）
+
+> **3 个任务全部完成**（T044–T046）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `spec.md` FR-005 | 补三段语义（根图都失败 / 子图=上游真能力·本版缺口 / `goto="__parent__"`=STRICTER） |
+| 2 | `spec.md` P-08 / X-2 | 「子图属 v2」显式指向 **C26 / 立项书 §4.6** |
+| 3 | 可判定 | `tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`（上游 `ParentCommand` / warning+忽略 / 本版 `NotImplementedError`） |
+
+> ⚠️ **决策未变**：v1 **不实现子图**（C26 v2）⇒ `Command.PARENT` 运行期**显式失败**；
+> 本阶段只是把「**为什么失败 / 上游哪部分也是失败 / 哪部分是真能力缺口**」讲准，并挂到 C26。

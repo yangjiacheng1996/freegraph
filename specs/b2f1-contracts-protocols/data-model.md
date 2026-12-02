@@ -203,11 +203,21 @@
 |---|---|---|---|
 | `source` | `str` | —（必填） | 起点**节点名** |
 | `target` | `str` | —（必填） | 终点**节点名** |
+| `data` | `str \| None` | `None` | 边上的**标签**（条件名；无标签时为空） |
 | `conditional` | `bool` | `False` | 是否**条件边** |
-| `condition` | `str \| None` | `None` | 条件名（非条件边时为空） |
 
-- **不变式**：`conditional` 为真时 `condition` **MUST** 非空——本层**不校验**（值级守卫会与
+- ⚠️ **2026-11-26 · 上游对齐批次 P4（回溯修订 · 破 L1 冻结面 · 发起者裁定）**：
+  第四个字段原名 `condition`，**已改名**为上游 `langchain_core.runnables.graph.Edge`
+  的**同一槽位同名** `data`（上游 `:75`），字段**顺序**亦与上游
+  （`:71` / `:73` / `:75` / `:77`）**同名同序** ⇒ 依据 = 宪法原则 XI「照抄的三条纪律 ①
+  **逐字**照抄（含上游的**命名**）」+ 上游对齐审计 B2F1 **P-14**（该差异原登记为
+  **① 类 · 照抄可消除** ⇒ 本批次**已消除**）。
+  **类型收窄**（**DIFF · 非更严**）：上游 `data: Stringifiable | None`（任意可字符串化对象）
+  ⇒ 本版 `data: str | None`（**只装标签**）。
+- **不变式**：`conditional` 为真时 `data` **MUST** 非空——本层**不校验**（值级守卫会与
   后续 30 个 feature 的实际用法反复冲突），由生产者（图定义层）保证。
+  ⚠️ **B22F1 T-6 的回溯修订**：节点声明的**无标签**边（`Command[Literal]` /
+  `destinations` 序列）`data is None` **合法**（与上游 `Edge.data=None` 同款）。
 - **对应契约**：C13 / C14（C14 的 mermaid 渲染消费本类型）。
 
 ### 3.3 `Graph` —— 图结构
@@ -268,7 +278,7 @@
 | 类型 | 构造期**做**什么 | 构造期**不**做什么 |
 |---|---|---|
 | `Node` | `name` 缺省归一为 `id`；`metadata` 浅拷贝 | 不校验 `id` 非空 / 唯一 / 类型 |
-| `Edge` | —（`condition` 不校验） | 不校验 `source` / `target` 指向存在的节点 |
+| `Edge` | —（`data` 不校验） | 不校验 `source` / `target` 指向存在的节点 |
 | `Graph` | — | 不校验节点唯一 / 边端点存在 |
 | `Span` | `attributes` / `context` 浅拷贝 | 不校验 `run_id` 非空 / 时间格式 / `parent` 指向存在的 span |
 | `TraceQuery` | — | 不校验时间范围先后（`start > end` 归查询实现处理） |

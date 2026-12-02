@@ -38,11 +38,34 @@
   形态最终定成什么？ → **A**：字段清单**逐字冻结**为 ——
   `Graph.nodes: tuple[Node, ...]` / `Graph.edges: tuple[Edge, ...]`；
   `Node.id`（节点名）/ `Node.name`（别名，缺省归一为 id）/ `Node.metadata`（可选附加信息）；
-  `Edge.source` / `Edge.target` / `Edge.conditional: bool` /
-  `Edge.condition: str | None`（条件名）。理由：保留上游 `langchain_core.runnables.graph`
+  `Edge.source` / `Edge.target` / `Edge.data: str | None`（边上的标签）/ `Edge.conditional: bool`。
+  理由：保留上游 `langchain_core.runnables.graph`
   的**核心字段名**（`id` / `name` / `source` / `target` / `conditional`）作兼容锚点，
   同时**砍掉**装对象引用的 `data`（上游那里装的是可调用对象 / pydantic 对象，
   freegraph 的纯数据纪律装不下），容器用**不可变元组**（与不可变记录自洽）。
+  > **2026-11-26 · 上游对齐批次 P4（回溯修订 · 发起者裁定）**：`Edge` 的第四个字段
+  > **原名 `condition`**，**已改名**为上游的**同一槽位同名 `data`**
+  > （上游 `langchain_core/runnables/graph.py:75`），字段**顺序**亦与上游
+  > （`:71` / `:73` / `:75` / `:77`）**同名同序**；**类型收窄**保留
+  > （上游 `Stringifiable | None` ⇒ 本版 `str | None`）⇒ **DIFF · 非更严**。
+  > 依据 = 宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」+
+  > 上游对齐审计 B2F1 **P-14**（该差异原登记为 **① 类 · 照抄可消除** ⇒ **已消除**）。
+  > ⚠️ 上面「**砍掉**装对象引用的 `data`」一句**仅指 `Node.data`**（装可调用对象 /
+  > pydantic 对象）⇒ **`Edge` 的 `data` 槽位保留但收窄为 `str | None`**（只装标签）。
+
+  > **上游对照 · `Edge` 字段集（2026-11-26 · 上游对齐批次 P4）**
+  > —— 上游 `langchain_core.runnables/graph.py:68-78`（核实环境 `langchain-core 1.8.4`）：
+  >
+  > | 上游字段（`path:行号`） | 上游类型 | 本版字段 | 本版类型 | 判词 |
+  > |---|---|---|---|---|
+  > | `source`（`:71`） | `str` | `source` | `str` | **同名同义** |
+  > | `target`（`:73`） | `str` | `target` | `str` | **同名同义** |
+  > | `data`（`:75`） | `Stringifiable \| None` | **`data`** | `str \| None` | **同名同槽位** · **类型收窄** ⇒ **DIFF（非更严）** |
+  > | `conditional`（`:77`） | `bool` | `conditional` | `bool` | **同名同义** |
+  >
+  > ⇒ **四字段同名同序**（**无**「多一个位」）；**唯一**残留差异 = `data` 的**类型收窄**
+  > （上游可装任意可字符串化对象 ⇒ 本版只装**标签**）。
+  > ⇒ 上游对齐审计 B2F1 **P-14** 的「`Edge` 用 `condition` 代替 `data`」**① 类已消除**。
 - **Q5（`Checkpointer` 协议的冻结粒度）**：检查点协议在本 feature 冻结到多细（只冻结方法名
   与语义，还是连参数与返回结构一起定死）？ → **A：只冻结「方法名 + 语义 + 最小约束」**——
   恰为六个方法；读写面 MUST 能承载**检查点标识**；载荷 MUST 为**纯数据**；
@@ -407,9 +430,14 @@ C1–C27 全部条目且无遗漏——即算独立交付。
     **归一为 `id`**——构造后恒为字符串）/ `Node.metadata: Mapping[str, Any]`（可选附加信息，
     可为空映射；构造期**浅拷贝**）；
   - `Edge.source: str`（起点节点名）/ `Edge.target: str`（终点节点名）/
-    `Edge.conditional: bool`（是否条件边）/ `Edge.condition: str | None`（条件名，
-    非条件边时为空）。
-  MUST NOT 引入承载**对象引用**的字段（如上游的 `data`——纯数据纪律）。
+    `Edge.data: str | None`（边上的**标签**；非条件边时为空）/
+    `Edge.conditional: bool`（是否条件边）—— **字段顺序与上游
+    `langchain_core.runnables.graph.Edge`（`:71` / `:73` / `:75` / `:77`）同名同序**
+    （2026-11-26 · 上游对齐批次 P4 回溯修订：第四字段原名 `condition`，**已改名**
+    为上游同槽位同名的 `data`；**类型收窄**保留 ⇒ 上游 `Stringifiable | None`
+    ⇒ 本版 `str | None` ⇒ **DIFF · 非更严**）。
+  MUST NOT 引入承载**对象引用**的字段（如上游 `Node` 的 `data`——装可调用对象 /
+  pydantic 对象——纯数据纪律装不下；⚠️ **`Edge` 的 `data` 槽位只装 `str | None`**）。
   **相等与哈希语义（Q12 裁定）**：MUST 保证**字段级相等**（同字段值 → 相等）；
   MUST **不可哈希**（放入 `set` / 作字典键 MUST 失败）——`Node` / `Span` 因**含映射字段**，
   `Graph` 因**元素不可哈希**；**`Edge` 四字段全为标量**，dataclass 会自动生成 `__hash__`，
@@ -593,7 +621,9 @@ C1–C27 全部条目且无遗漏——即算独立交付。
 - **图结构数据类（`Graph` / `Node` / `Edge`）**: 图结构的自有类型 —— 字段清单逐字冻结
   （Q4）：`Graph.nodes: tuple[Node, ...]` / `Graph.edges: tuple[Edge, ...]`；
   `Node.id`（节点名）/ `Node.name`（别名，缺省归一为 id）/ `Node.metadata`；
-  `Edge.source` / `Edge.target` / `Edge.conditional` / `Edge.condition`（条件名）；
+  `Edge.source` / `Edge.target` / `Edge.data`（边上的标签）/ `Edge.conditional`
+  （⚠️ **2026-11-26 上游对齐 P4**：第四字段原名 `condition`，**已改名**为上游同槽位同名的
+  `data` · **类型收窄**为 `str | None`）；
   对应契约 C13 / C14 / C15（C25 已正式作废）；**必须自有重写**，不得复用外部库类型；
   **不得有承载对象引用的字段**（上游的 `data` 被砍）；**不可哈希**（Q12）。
 - **span 类型（`Span`）**: 可观测事件的数据载体 —— **11 字段逐字冻结**（Q6）：

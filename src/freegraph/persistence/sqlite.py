@@ -10,7 +10,7 @@ freegraph **面向真实使用的默认后端**（零第三方依赖、零配置
 
 * **B14F1 冻结面逐字复用**：``put`` / ``put_writes`` 关键字、``CheckpointTuple``
   三字段、checkpoint 顺位 id（每线程 ``f"{n:032d}"``）、``.pending_writes`` 按
-  ``(task_path, task_id, idx)`` 升序、``context`` 不持久化；
+  ``(task_path, task_id, idx)`` 升序、``context`` 不持久化（**= 上游同款** · 2026-11-26 实测）；
 * **上游同款连接模型**：单连接 + 每实例一把 ``threading.Lock`` +
   ``check_same_thread=False`` + ``PRAGMA journal_mode=WAL``；支持 ``:memory:``；
 * **序列化**：标准库 ``json``（``._json``）；``__interrupt__`` 走 channel-aware 投影；

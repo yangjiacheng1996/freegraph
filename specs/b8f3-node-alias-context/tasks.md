@@ -331,3 +331,35 @@ Task: "T035 downstream D-1…D-4 wiring"
 - C25 is **formally retired**: number not reused, C26/C27 not renumbered; future alias requires a new contract number (e.g. C28).
 - `manual-verification.md` is single-owner and strictly serial.
 - After T037, T038/T039 guards must pass; after T040, the feature is ready for manual review.
+
+## Phase 8: Convergence（2026-11-26 · 上游对齐批次 P4 · `context`「上游支持」误判纠正）
+
+> **触发**：`research.md` **DR-2** 原写「checkpoint 中的 `context` 持久化 / 恢复 —— **上游支持**」，
+> 这是 B15F1 把「`context` 不持久化」登记成 **X-07（DIFF）** 的依据。
+> **2026-11-26 实测 `langgraph 1.2.11` 证明「上游支持」是误判**：上游 checkpoint 本体 /
+> metadata / `snapshot.config.configurable` **均无 `context`**；不传 `context` 的后续 invoke
+> ⇒ 节点见 `None` ⇒ **上游也不持久化**。
+> ⇒ 本 feature 的 `FR-009` / `D-1` / `D-3`（`context` 不持久化）**与上游同款**，**无需任何改动**
+> （决策不变）；只需**纠正派生文档里那条错误的「上游对照」**。
+
+- [X] T041 改写 `research.md` **DR-2** 的「上游实现」栏：「上游支持」⇒「**上游亦不持久化**
+  （2026-11-26 实测 + 三处证据）」；备注补「⇒ 与上游**同款** · B15F1 **X-07 已撤销**」
+  · per DR-2（contradicts）
+- [X] T042 在 `spec.md` 的 **`D-1`** 行补一句**指向**：「本决策**与上游同款**（2026-11-26 实测 ·
+  非偏离 · 见 B15F1 已撤销的 X-07）」——**决策本身（MUST NOT 持久化）一字不动** · per D-1（partial）
+- [X] T043 在本文件 `## 执行记录` 追加本阶段记录 · per SC（partial）
+
+---
+
+## 执行记录 · Phase 8（2026-11-26 · 上游对齐批次 P4）
+
+> **3 个任务全部完成**（T041–T043）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `research.md` DR-2 | 「上游支持」⇒「上游**亦**不持久化（实测）」 |
+| 2 | `spec.md` D-1 | 补「与上游同款」指向（**决策不变**） |
+| 3 | `spec.md` FR-009 / D-3 / plan.md / data-model.md | **不动**（决策正确，仅上游对照的措辞错） |
+
+> ⚠️ **决策未变**：`context` 仍是「单次运行的只读上下文」，**MUST NOT 持久化 / MUST NOT 从快照还原**。
+> 纠正的只是「上游是否也这样」——**答案是「上游也这样」**。

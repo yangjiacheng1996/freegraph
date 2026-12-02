@@ -238,16 +238,46 @@ def test_route_channels_are_built_once_and_end_is_not_a_channel() -> None:
     assert conditional.route_channels == ("branch:to:a", "branch:to:b")
 
 def test_not_delivered_methods_raise_not_implemented() -> None:
+    """**2 个**仍未交付的构建方法保持显式桩（2026-11-26 · 上游对齐 P4 由 5 减为 2）。"""
     builder = StateGraph(State)
     for method, args in (
         ("add_sequence", ([],)),
-        ("set_entry_point", ("a",)),
-        ("set_conditional_entry_point", (router, ["a"])),
-        ("set_finish_point", ("a",)),
         ("set_node_defaults", ()),
     ):
         with pytest.raises(NotImplementedError):
             getattr(builder, method)(*args)
+
+
+def test_entry_and_finish_point_sugar_validate_like_explicit_edges() -> None:
+    """**3 个一行糖**已交付：与显式边**逐点等价**，且照样参与构建期校验。"""
+    sugar = StateGraph(State)
+    sugar.add_node("a", node_a)
+    sugar.set_entry_point("a")
+    sugar.set_finish_point("a")
+    spec_sugar = sugar._build_spec()  # type: ignore[attr-defined]
+
+    explicit = StateGraph(State)
+    explicit.add_node("a", node_a)
+    explicit.add_edge(START, "a")
+    explicit.add_edge("a", END)
+    spec_explicit = explicit._build_spec()  # type: ignore[attr-defined]
+
+    assert spec_sugar.edges == spec_explicit.edges
+
+    conditional = StateGraph(State)
+    conditional.add_node("a", node_a)
+    conditional.set_conditional_entry_point(router, ["a"])
+    spec_conditional = conditional._build_spec()  # type: ignore[attr-defined]
+    assert [d.source for d in spec_conditional.conditional_edges] == [START]
+
+
+def test_sugar_pointing_at_unknown_node_fails_at_build_time() -> None:
+    builder = StateGraph(State)
+    builder.add_node("a", node_a)
+    builder.set_entry_point("a")
+    builder.set_finish_point("ghost")
+    with pytest.raises(ValueError):
+        builder._build_spec()  # type: ignore[attr-defined]
 
 
 def test_conditional_source_and_path_type_errors() -> None:

@@ -66,8 +66,8 @@
 |---|---|---|
 | `Command` | **部分等价** | `goto` 缺省 `()` vs `None` = **DIFF（Y-01 · 成功路径可观察差异 · 不得写成「更严」）** · 非法目标 / 非 dict `update` 的显式失败 = **STRICTER（X-06 · B9F1 X-1 / X-4）** · X-2 / X-3 异常类型差异（B9F1 编号） · 纠正 P3/`99d43aa` 漂移的来源注记（B22F1 仅措辞） |
 | `NodeFunc` | **不支持** | 契约 C5 / C6；**无上游同名协议**；返回形态已冻结（含命令列表 / `Send`） |
-| `Graph` | **部分等价** | `draw_mermaid()` 本地；`draw_mermaid_png()` v1 占位 PNG；**v2 `[png]` 真实渲染升级路径**（B23F1） |
-| `StateGraph` | **行为等价** | **含 `interrupt_before` / `interrupt_after` / `recursion_limit` 的 dict 载体**（B13F1 · H-4） |
+| `Graph` | **部分等价** | `draw_mermaid()` 本地 **+ 渲染 `Node.metadata`**（上游同款 · P4）；`draw_mermaid_png()` v1 占位 PNG；**v2 `[png]` 真实渲染升级路径**（B23F1） |
+| `StateGraph` | **部分等价** | **含 `interrupt_before` / `interrupt_after` / `recursion_limit` 的 dict 载体**（B13F1 · H-4）· ⚠️ **2026-11-26 · 上游对齐 P4 下调**：六个上游同名构建方法中 **`add_sequence` / `set_node_defaults` 仍是桩**（差异说明须点名「同名桩 · 能力缺口 · 不属更严」）· `add_node` 的关键字集是上游**子集**（须点名为 DIFF）· **`defer=True` 只接受不兑现（须点名 + `warnings.warn`，MUST NOT 静默；v2 候选 · 立项书 §4.6）** |
 | `Send` | **部分等价** | 形状等价；**freegraph 侧不可变（上游可变）**；**fan-out 运行期语义已落地**（B11F1 · H-3） |
 | `CompiledGraph` | **部分等价** | `invoke` / `stream` / `get_state` / `get_state_history` / `update_state` 已交付；**`get_state` 无快照返回 `None` vs 上游空 `StateSnapshot` = DIFF（Y-02 · B15F1 X-01）**；`update_state` 无 `task_id` / 时间旅行线性重放属 **v1 能力边界**（非「更严」· B16F1） |
 | `Checkpointer` | **行为等价** | 八方法对齐；`MemorySaver` 由 B14F1 落地 |

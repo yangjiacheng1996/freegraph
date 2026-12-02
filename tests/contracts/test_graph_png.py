@@ -63,8 +63,8 @@ def _conditional_graph() -> Graph:
     return Graph(
         nodes=(Node(id="a"), Node(id="b"), Node(id="c")),
         edges=(
-            Edge(source="a", target="b", conditional=True, condition="route"),
-            Edge(source="a", target="c", conditional=True, condition=None),
+            Edge(source="a", target="b", conditional=True, data="route"),
+            Edge(source="a", target="c", conditional=True, data=None),
         ),
     )
 

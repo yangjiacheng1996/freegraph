@@ -258,8 +258,10 @@ SNAPSHOT_READY
   `EphemeralValue`；上游对 defer 目标用 `LastValueAfterFinish`，该差异登记为 **X-7**（已知不支持），由 B7F4 X-03 在 defer 落地时一并处理。
 - 不实现上游窄 `input_schema` 自动推断；`NodeSpec.subscribes` = 全部状态通道。
 - 不承载非 callable `Runnable` / Runnable-like 对象（X-6）；只接受普通 callable。
-- 不实现 `add_sequence` / `set_entry_point` / `set_conditional_entry_point` /
-  `set_finish_point` / `set_node_defaults`。
+- 不实现 `add_sequence` / `set_node_defaults`。
+  （⚠️ **2026-11-26 · 上游对齐批次 P4**：`set_entry_point` / `set_conditional_entry_point` /
+  `set_finish_point` **已交付**为上游同款一行糖 ⇒ 分别 ≡ `add_edge(START, key)` /
+  `add_conditional_edges(START, path, path_map)` / `add_edge(key, END)`。）
 - 不实现静态断点关键字；`compile()` 的 `interrupt_before` / `interrupt_after` 归 B7F2。
 - 空节点表保留为比上游更严的失败（X-5）；上游 `START -> END` 空图接受。
 - 多源边的 **V-16 形态**（目标为 `END` / 目标数 ≠ 1）不在本层失败；由 B7F2 的

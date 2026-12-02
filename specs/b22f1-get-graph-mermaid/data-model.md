@@ -29,14 +29,19 @@
 |---|---|---|---|
 | `source` | `str` | — | 起点节点名 |
 | `target` | `str` | — | 终点节点名（`END` 统一写 `__end__`） |
+| `data` | `str \| None` | `None` | 边上的**标签**：分支名或 `destinations` 标签；无标签声明边为 `None` |
 | `conditional` | `bool` | `False` | 是否条件 / 节点声明 / 条件终结边 |
-| `condition` | `str \| None` | `None` | 分支名或 `destinations` 标签；无标签声明边为 `None` |
 
+- ⚠️ **2026-11-26 · 上游对齐批次 P4（回溯修订 · 发起者裁定）**：第四个字段原名 `condition`，
+  **已改名**为上游 `langchain_core.runnables.graph.Edge` 的**同一槽位同名 `data`**
+  （上游 `:75`），字段**顺序**亦与上游（`:71` / `:73` / `:75` / `:77`）**同名同序**；
+  **类型收窄**保留（上游 `Stringifiable | None` ⇒ 本版 `str | None`）⇒ **DIFF · 非更严**。
+  依据 = 宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」。
 - `frozen=True, slots=True, kw_only=True`；`__hash__ = None`（不可哈希）。
 - **不变式（本 feature 放宽 · T-6）**：
-  - `add_conditional_edges` 的分支边：`conditional=True ⇒ condition` **非空**（`branch`）；
+  - `add_conditional_edges` 的分支边：`conditional=True ⇒ data` **非空**（`branch`）；
   - 节点声明的无标签边（`destinations` 序列 / `Command[Literal]` 推断）：
-    `conditional=True` 且 `condition is None` **合法**（上游 `Edge.data=None` 同款）。
+    `conditional=True` 且 `data is None` **合法**（上游 `Edge.data=None` 同款）。
 
 ### 1.3 `Graph`（`freegraph.contracts.graph.Graph`）
 
@@ -148,22 +153,22 @@ else:
 |---|---|---|
 | `sources` | `tuple[str, ...]` | 边长起点集合；单源 = 1 元组；join = 多源元组 |
 | `target` | `str` | 终点（`END` 已归一为 `__end__`） |
+| `data` | `str \| None` | 分支名 / `destinations` 标签（**与 `Edge.data` 同名** · 2026-11-26 上游对齐 P4） |
 | `conditional` | `bool` | 条件 / 声明 / 终结标记 |
-| `condition` | `str \| None` | 分支名 / `destinations` 标签 |
 
 - `sources == ("__start__",)` 表示入口组。
 - 组只存在于导出函数内部；**不**成为公开类型。
 
 ### 4.2 组的来源与顺序
 
-| # | 来源 | `sources` | `conditional` | `condition` |
+| # | 来源 | `sources` | `data` | `conditional` |
 |---|---|---|---|---|
-| 1 | `_spec.edges` 单源键 | `(key,)` | `False` | `None` |
-| 2 | `_builder_spec.edges` 中 `END` 目标（被过滤部分） | `(key,)` | `False` | `None` |
-| 3 | `_spec.edges` 多源键（join） | `key` | `False` | `None` |
-| 4 | `_conditional_edges[source][i].targets` | `(source,)` | `True` | `branch` |
-| 5 | `node_records[name].destinations` | `(name,)` | `True` | `label`（可为 `None`） |
-| 6 | 终结补边（§5.3） | `(name,)` | `False` | `None` |
+| 1 | `_spec.edges` 单源键 | `(key,)` | `None` | `False` |
+| 2 | `_builder_spec.edges` 中 `END` 目标（被过滤部分） | `(key,)` | `None` | `False` |
+| 3 | `_spec.edges` 多源键（join） | `key` | `None` | `False` |
+| 4 | `_conditional_edges[source][i].targets` | `(source,)` | `branch` | `True` |
+| 5 | `node_records[name].destinations` | `(name,)` | `label`（可为 `None`） | `True` |
+| 6 | 终结补边（§5.3） | `(name,)` | `None` | `False` |
 
 顺序 = 上表 1→6；同组内目标按声明顺序。
 
@@ -188,7 +193,7 @@ else:
 
 - 键 = `(source, target)`。
 - 保留优先级：`conditional=True` > `conditional=False`；同级先出现者优先。
-- `condition` **不参与**去重键；同端点两条条件边只保留一条（上游同款）。
+- `data` **不参与**去重键；同端点两条条件边只保留一条（上游同款）。
 
 ---
 
@@ -220,7 +225,7 @@ id = "".join(ch if ch in allowed else "\\" + format(ord(ch), "x") for ch in labe
 | `\` | `#92;` |
 | 其它 | 原样 |
 
-- 节点标签与边标签（`condition`）使用**同一个** `_escape_label`。
+- 节点标签与边标签（`data`）使用**同一个** `_escape_label`。
 - 普通名（`a` / `b` / `__start__`）字面出现 ⇒ 满足 SC-002。
 
 ### 5.3 行格式
@@ -228,9 +233,10 @@ id = "".join(ch if ch in allowed else "\\" + format(ord(ch), "x") for ch in labe
 | 元素 | 格式 |
 |---|---|
 | 头部 | `graph TD;` |
-| 节点 | `\t{id}["{escaped_name}"];` |
+| 节点（无 metadata） | `\t{id}["{escaped_name}"];` |
+| 节点（有 metadata） | `\t{id}["{escaped_name}<hr/><small><em>{escaped_meta_lines 以 `<br/>` 连接}</em></small>"];`（**2026-11-26 · P4** · 上游同款 · 不可渲染值静默跳过） |
 | 普通边 | `\t{src} --> {tgt};` |
-| 条件边（有标签） | `\t{src} -. &nbsp;{escaped_condition}&nbsp; .-> {tgt};` |
+| 条件边（有标签） | `\t{src} -. &nbsp;{escaped_data}&nbsp; .-> {tgt};` |
 | 条件边（无标签） | `\t{src} -.-> {tgt};` |
 | 空图 | `graph TD;\n`（非空） |
 

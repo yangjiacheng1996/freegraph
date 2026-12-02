@@ -142,7 +142,7 @@ START 入口 → 静态单源边（含 END）→ join 边 → 条件边 → 节�
 
 - 键 = `(source, target)`。
 - 若重复：`conditional=True` 优先；同为普通 / 同为条件 ⇒ **先出现者**优先。
-- `condition` 不参与判重。
+- `data` 不参与判重。
 - 同一端点不得同时出现实线与虚线（上游 `add_edge` 同款）。
 
 ### 3.6 `END` 的写法
@@ -237,7 +237,7 @@ def draw_mermaid(self) -> str: ...
 |---|---|
 | 5.1.1 | 无参数；仅用 `self.nodes` / `self.edges` |
 | 5.1.2 | 纯本地：零网络、零子进程、零环境变量、零第三方 |
-| 5.1.3 | 对任何 `Graph`（含空图、`condition=None`）**返回 `str`**，永不抛 |
+| 5.1.3 | 对任何 `Graph`（含空图、`data=None`）**返回 `str`**，永不抛 |
 | 5.1.4 | 确定性：同图同文本（逐字相等） |
 | 5.1.5 | 输出 MUST 以 `graph TD;` 开头；**不含** YAML frontmatter |
 | 5.1.6 | 输出 MUST 非空（空图 = 至少头部 + 换行） |
@@ -245,21 +245,33 @@ def draw_mermaid(self) -> str: ...
 ### 5.2 节点行
 
 ```text
-\t{_safe_id(node.id)}["{_escape_label(node.name)}"];
+\t{_safe_id(node.id)}["{label}"];
 ```
 
-- 顺序 = `Graph.nodes` 顺序。
+其中 `label` =
+- **无 metadata**（或 metadata 全部不可渲染）⇒ `_escape_label(node.name)`；
+- **有 metadata** ⇒ `_escape_label(node.name) + "<hr/><small><em>" + "<br/>".join(lines) + "</em></small>"`。
+
+- `lines` = 每个 `key = value`（`key` / `value` **各自**先 `_escape_label`）；
+  可渲染的值 = **标量**（`str`/`int`/`float`/`bool`）或**由标量组成的 `list` / `tuple` / `set`**
+  （`set` **先排序**）⇒ 其余（映射 / 对象 / 嵌套容器）**静默跳过**（**上游同款** · `graph_mermaid.py:65-83`）。
+- 顺序 = `Graph.nodes` 顺序；`lines` 内保持 `metadata` 的**插入序**。
 - `_safe_id`：`[A-Za-z0-9_-]` 原样；其它 → `\` + 小写十六进制码点。
 - `_escape_label`：见 §5.4。
 - 普通名（`a` / `b`）字面出现 ⇒ SC-002。
+- ⚠️ **多行用 `<br/>` 连接**（上游用**裸换行**）⇒ 本版**更严**（保持 §5.5.4「无裸换行」·
+  **X-04**）。
+- ⚠️ **2026-11-26 · 上游对齐批次 P4**：本条为 metadata 渲染的**新增**能力
+  （上游 `graph_mermaid.py:183-188` 同款）；本版 `get_graph()` 写入的
+  `defer` / `__interrupt` 标记与用户自定义 metadata **都会上图**。
 
 ### 5.3 边行
 
 | 类型 | 格式 |
 |---|---|
 | 普通边 | `\t{src} --> {tgt};` |
-| 条件边（`condition` 非 `None`） | `\t{src} -. &nbsp;{escaped_condition}&nbsp; .-> {tgt};` |
-| 条件边（`condition is None`） | `\t{src} -.-> {tgt};` |
+| 条件边（`data` 非 `None`） | `\t{src} -. &nbsp;{escaped_data}&nbsp; .-> {tgt};` |
+| 条件边（`data is None`） | `\t{src} -.-> {tgt};` |
 
 - `src` / `tgt` = `_safe_id(source)` / `_safe_id(target)`。
 - 条件边 MUST 为**虚线**；普通边 MUST 为**实线**。
@@ -289,7 +301,7 @@ def draw_mermaid(self) -> str: ...
 | 5.5.1 | 首行 == `graph TD;` |
 | 5.5.2 | 每条节点 / 边行以 `;` 结尾 |
 | 5.5.3 | 节点 id 只含 `[A-Za-z0-9_\\-]`（编码后） |
-| 5.5.4 | 引号成对；无裸换行（换行已转 `<br/>`） |
+| 5.5.4 | 引号成对；无裸换行（换行已转 `<br/>`；metadata 多行亦用 `<br/>` 连接 · P4） |
 | 5.5.5 | 条件边使用 `-.` / `.->`；普通边使用 `-->` |
 | 5.5.6 | `condition is None` 的条件边无 `&nbsp;` 标签段 |
 | 5.5.7 | 无 `mermaid.ink` / `http://` / `https://` 字样 |

@@ -104,6 +104,14 @@
   本 feature **只交付** 4 个核心方法与 `validate()`（构建期校验入口）。其余方法保持
   **显式 `NotImplementedError`**（MUST NOT 静默成功 / 返回 `None`），等待后续立项。
   ⇒ 落点：Out of Scope · 裁定 9 · SC-010。
+  > ⚠️ **2026-11-26 · 上游对齐批次 P4（发起者裁定 · 回溯修订 Q9）**：上述「不在」的范围
+  > **由 5 个收窄为 2 个**——`set_entry_point` / `set_conditional_entry_point` /
+  > `set_finish_point` **已在本 feature 内交付**（它们是上游的**一行糖**：分别 ≡
+  > `add_edge(START, key)` / `add_conditional_edges(START, path, path_map)` /
+  > `add_edge(key, END)`，而上游 `add_edge` / `add_conditional_edges` 本版早已具备
+  > ⇒ 桩掉零收益、且是上游经验用户迁移时最易踩的坑）；**`add_sequence` /
+  > `set_node_defaults` 仍为显式桩**（后者的 `retry_policy` / `cache_policy` /
+  > `error_handler` / `timeout` 等节点策略本版**不存在** ⇒ 不得假装实现）。
 - **Q10（接口载体的发起者确认）**：构建器把结果交给 B7F2 时，用私有 `_build_spec()` +
   `_BuilderSpec`、直接返回 `GraphSpec` + 独立分支规格，还是新增公开 `build()`？
   → **A：选项 A —— 私有 `_build_spec()` + 冻结 `_BuilderSpec`**。不新增公开 API，
@@ -358,8 +366,9 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 - **节点函数 / 路由函数 / 归约器**：构建期 MUST NOT 被调用。
 - **`interrupt_before` / `interrupt_after`**：构建器不接受、不存储、不改名；`compile()`
   关键字由 B7F2 处理。
-- **`add_sequence` / `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` /
-  `set_node_defaults`**：本 feature 不交付；保持显式 `NotImplementedError`。
+- **`add_sequence` / `set_node_defaults`**：本 feature 不交付；保持显式 `NotImplementedError`。
+  （⚠️ **2026-11-26 · 上游对齐 P4**：`set_entry_point` / `set_conditional_entry_point` /
+  `set_finish_point` **已交付**为上游同款一行糖 ⇒ 从本条**移出**。）
 - **`compile()`**：本 feature 不交付；仍为显式 `NotImplementedError`，消息点名 B7F2。
 
 ---
@@ -447,7 +456,7 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 | **X-4** | 更严失败信号 | `add_node` 缺 `action` / 单 callable 形态同时传 `action` ⇒ `TypeError` | 上游缺 `action` 抛 `RuntimeError`，单 callable 时静默忽略 `action`；freegraph 统一用 `TypeError` 明确拒绝，避免「参数被静默忽略」 | 本 feature 内闭合 · **Q12 发起者确认选项 A** · 差分 D-58 / D-66 |
 | **X-5** | 更严失败信号 | 空节点表 ⇒ `ValueError` | 上游 `START -> END` 空图可通过 `validate()`；freegraph 的 L2 `GraphSpec` V-3 要求节点表非空，且空图无可执行语义 ⇒ 提前显式失败。`validate()` 顺序已与上游一致，本项仅保留「空表更严」 | 本 feature 内闭合 · 差分 D-72 · E-20 |
 | **X-6** | 必须自研区（零依赖 duck-typing 边界） | 非 callable `Runnable` / Runnable-like 对象 | freegraph MUST NOT import langchain / langchain-core；只接受**普通 callable**（`__call__`）。上游对 Runnable 的 `.get_name()` / `.name` 取值不承载；非 callable 对象不承载 | 本 feature 内登记 · 差分 D-73 |
-| **X-7** | 结构差异（DIFF · 已知不支持） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | defer 节点屏障不在 v1 本 feature 实现（B7F4 X-03 同源）；freegraph 只接受并记录 `defer=True`，不改变路由通道类型 ⇒ 不伪装成已实现 | 本 feature 只记录 · 由 **B7F4 X-03** 在 defer 落地时一并处理 · 差分 D-50…D-74 不含该运行期行为 |
+| **X-7** | 结构差异（DIFF） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | ⚠️ **2026-11-26 · 上游对齐 P4**：状态由「已知不支持」精确化为「**v1 不兑现 · v2 候选**」——`add_node(defer=True)` **发 `warnings.warn`**（MUST NOT 静默）；关键字与 `metadata["defer"]` 标记**保留**；运行期语义归 **立项书 §4.6**（触发条件已写） | 本 feature 只记录 + 告警 · 由 **B7F4 X-03** 在 defer 落地时一并处理 · 差分 D-50…D-74 不含该运行期行为 |
 
 ### 破冻结面的回溯修订清单
 
@@ -619,6 +628,21 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   `EphemeralValue` 路由通道；上游对 defer 目标用 `LastValueAfterFinish`，该差异登记为
   **X-7**（已知不支持），由 **B7F4 X-03** 在 defer 落地时一并处理。若用户需要 `defer` 屏障，MUST 另行立项。
 
+  > ⚠️ **2026-11-26 · 上游对齐批次 P4（发起者裁定）**：`defer` 的状态由「已知不支持」精确化为
+  > 「**v1 不兑现 · v2 候选**」，并**消灭静默**：
+  > 1. **`add_node(..., defer=True)` MUST 发 `warnings.warn`**（MUST NOT 静默）——用户须当场知道
+  >    「已接受并记录，但运行期语义不兑现」；
+  > 2. **关键字与 `get_graph()` 的 `metadata["defer"]` 标记保留**（签名兼容 + 现会**渲染到图上** ·
+  >    B22F1 Phase 8）；
+  > 3. **归档**：`harness/proposals/立项书.md` **§4.6（v2 范围内）** 新增一行（触发条件 = 出现
+  >    「发散 / 循环跑完后统一收口」且**列表边屏障表达不了**）；
+  > 4. **为何不兑现**（机制，不是偷懒）：上游把 defer 节点的**入边路由通道**换成
+  >    `LastValueAfterFinish`（`state.py:1525-1530`）+ 循环的**收官阶段**调 `finish()`
+  >    （`_algo.py:338`）⇒ 需同时改 **B5F1（第 4 类通道）/ B7F1（收官阶段）/
+  >    B14F1+B15F1（checkpoint 加 `finished` 位）**（+ B7F4 的屏障变体）⇒ 约 1 个 feature（M 档）；
+  > 5. **若最终决定永不兑现**：正确做法是**从签名删除 `defer`**（让 `TypeError` 早炸）——
+  >    **留着接受却沉默是三者中最差的**。
+
 - **FR-012（静态断点透传）**：构建器 MUST NOT 新增 `interrupt_before` / `interrupt_after`
   字段或校验；其 `add_node` / `add_edge` / `add_conditional_edges` 方法不接收这两个配置
   ⇒ 不存在「丢弃 / 改名 / 改写」的路径。它们仍是 `compile()` 的关键字，由 B7F2 接受并
@@ -664,11 +688,14 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   按上游（`langgraph/graph/state.py:1168-1174`）校验：每个名字 MUST 是已登记节点，
   否则 `ValueError`（消息含该名字）；参数缺省 / `None` ⇒ 不校验。静态断点的
   **编译期可达性**仍归 B7F2 的 compile 入口层。
-  ④ 其余上游同款构建方法（`add_sequence` / `set_entry_point` /
-  `set_conditional_entry_point` / `set_finish_point` / `set_node_defaults`）本 feature
+  ④ 其余上游同款构建方法中，**`add_sequence` / `set_node_defaults`** 本 feature
   MUST NOT 交付，且 MUST 保持显式 `NotImplementedError`（不得静默成功）；其 docstring /
   `NotImplementedError` 消息 MUST NOT 继续写「由 B6F1 交付」，MUST 写「本版本不交付 ·
   另行立项」。
+  ⚠️ **2026-11-26 · 上游对齐批次 P4（回溯修订 ④）**：原 ④ 含 5 个方法 ⇒
+  `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` **已交付**
+  （上游同款一行糖）⇒ 本条范围**收窄为 2 个**；交付的 3 个 MUST 与显式写法**逐点等价**
+  （由 `tests/facade/test_facade.py::TestEntryFinishPointSugar` 可判定）。
 
 ### Key Entities
 
@@ -719,8 +746,9 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 - `defer=True` 的节点专用屏障 —— B7F4 的 X-03；本 feature 只接受并记录，路由通道对
   defer 目标仍用 `EphemeralValue`（与上游 `LastValueAfterFinish` 的差异登记为 **X-7**，
   由 B7F4 X-03 在 defer 落地时一并处理）。
-- `add_sequence` / `set_entry_point` / `set_conditional_entry_point` /
-  `set_finish_point` / `set_node_defaults` —— 本 feature 不交付（裁定 9）。
+- `add_sequence` / `set_node_defaults` —— 本 feature 不交付（裁定 9）。
+  ⚠️ **2026-11-26 · 上游对齐批次 P4**：`set_entry_point` / `set_conditional_entry_point` /
+  `set_finish_point` **已交付**（上游同款一行糖 · 见 Q9 的 P4 注记）。
 - 上游 `add_node` 的可选关键字 `input_schema` / `retry_policy` / `cache_policy` /
   `error_handler` / `timeout` / `trace_policy` / `destinations` —— **不在 B2F2 冻结签名内**，
   本 feature 不交付；`NodeSpec.subscribes` 固定为**全部状态通道**，不实现上游的窄
@@ -804,7 +832,9 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   未来若重启 alias，使用新契约编号（如 C28）并重新论证。
 - `path_map=None` 的 `Literal[...]` 注释推断按上游复制；推断不到时 `targets=()`、
   `route_channels=()` 且只记录 `None`，实际求值归 B8F1。
-- `defer=True` 的节点屏障不在 v1 本 feature 实现；用户需要时另行立项。`defer=True` 目标的
+- `defer=True` 的节点屏障不在 v1 本 feature 实现；用户需要时另行立项。
+  ⚠️ **2026-11-26 · 上游对齐 P4**：已**归档 v2**（立项书 §4.6）⇒ `add_node(defer=True)`
+  **发 `warnings.warn`**（不再静默）；关键字与 `metadata["defer"]` 标记保留。`defer=True` 目标的
   路由通道类型差异登记为 **X-7**（已知不支持），由 B7F4 X-03 在 defer 落地时一并处理。
 - `add_node` 的签名以 B2F2 快照为准；上游额外的 `input_schema` / `retry_policy` 等可选
   关键字不属于宪法原则 III 的「同名同签名」硬要求，本 feature 不交付，也不据此扩展

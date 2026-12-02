@@ -23,12 +23,12 @@
 |---|---|
 | FR-001 / FR-007 / FR-019 / FR-021 | T021 / T029 |
 | FR-002 / FR-004 | T017 / T024 |
-| FR-003 / FR-005 / FR-023 | T017 / T019 / T022 / T024 / T027 |
+| FR-003 / FR-005 / FR-023 | T017 / T019 / T022 / T024 / T027 · **T051–T055（上游对齐 P4 · `Edge` 第四字段改名 `data`）** |
 | FR-006 / FR-025 | T019 / T020 / T027 / T028 |
 | FR-008 / FR-009 / FR-012 / FR-024 | T021 / T024 / T028 / T029 |
 | FR-010 / FR-011 / FR-026 / FR-027 | T005 / T006 / T007 / T009 / T010 / T011 / T012 |
 | FR-013 / FR-014 / FR-015 / FR-016 / FR-018 / FR-020 | T032 / T033 / T034 / T035 / T036 / T037 |
-| FR-017 | T004 / T040 |
+| FR-017 | T004 / T040 · **T051–T055（上游对齐 P4）** |
 | FR-022 | T022 / T024 |
 | FR-028 / FR-029 | T019 / T024 / T026 |
 
@@ -45,7 +45,7 @@
 | SC-009 | T021 / T043 / T049 |
 | SC-011 / SC-012 | T021 / T029 / T032 / T037 |
 | SC-014 | T006 / T012 |
-| SC-015 | T006 / T010 / T034 |
+| SC-015 | T006 / T010 / T034 · **T051–T055（上游对齐 P4）** |
 | SC-016 / SC-017 / SC-018 | T019 / T024 / T026 / T027 |
 | 全部 SC | T042 / T044 / T045 / T046 / T048 |
 
@@ -83,7 +83,7 @@
 - [X] T012 Extend `StateGraph._validate_targets` in `src/freegraph/_stategraph.py`（按符号定位）: `node_records[name].destinations` 的每个目标必须是已登记节点或 `END`；否则 `ValueError` 点名目标（编译期）
 - [X] T013 Update B2F2 facade snapshot + facade contract: `.venv/bin/python -m pytest tests/facade/test_api_snapshot.py --update-api-snapshot` 后提交 `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 的 `add_node(...destinations...)` 行；同步 `specs/b2f2-public-api-facade/contracts/facade-api.md`（若含签名示例）
 - [X] T014 Update **exact** B6F1 docs: `specs/b6f1-stategraph-builder/contracts/builder-contract.md` §1（`add_node` 签名行）· §1.2（语义）· §2（失败信号表）；`specs/b6f1-stategraph-builder/contracts/upstream-parity.md` 的 P-02 / X-1 附近**追加** `destinations` 行与 T-2 追认；只追加，既有断言不改写
-- [X] T015 Update **exact** B1F1 / B2F1 docs: `specs/b1f1-contracts-core/spec.md`（`Command` 泛型注记 T-1）· `specs/b2f1-contracts-protocols/contracts/public-api.md` 与 `research.md`（`Edge.condition=None` 注记 T-6 · `Graph.draw_mermaid` 注记 T-5）；`README.md` 的 API 兼容矩阵统一由 T047 负责，本任务不重复改 README
+- [X] T015 Update **exact** B1F1 / B2F1 docs: `specs/b1f1-contracts-core/spec.md`（`Command` 泛型注记 T-1）· `specs/b2f1-contracts-protocols/contracts/public-api.md` 与 `research.md`（`Edge.condition=None` 注记 T-6 · `Graph.draw_mermaid` 注记 T-5；⚠️ **2026-11-26 上游对齐 P4**：该字段名**已改名**为上游同槽位同名的 `data` ⇒ 见**阶段 7**）；`README.md` 的 API 兼容矩阵统一由 T047 负责，本任务不重复改 README
 - [X] T016 Run `.venv/bin/python -m pytest -q tests/contracts/test_types.py tests/facade/test_stategraph_builder.py tests/facade/test_api_snapshot.py`; record the exact output in `harness/verification/B22F1/manual-verification.md` §2.0
 
 **Checkpoint**: `Command` 泛型可用、`destinations` 可登记 / 推断 / 校验、快照与文档更新、既有测试不弱化。
@@ -172,7 +172,7 @@
 - [X] T044 Create `tests/runtime/test_graph_acceptance.py`（署名头）: subprocess 真跑 `harness/verification/B22F1/acceptance.py`；断言退出码 0 且 stdout 含 `B22F1 acceptance: PASS`
 - [X] T045 Update `harness/verification/B22F1/manual-verification.md`: 五段式实际输出（MUST NOT 伪造）；A1–A4 逐条结论；T-1…T-6 追认文字（发起者 2026-11-20 · 承接方 B22F1）
 - [X] T046 **必做**：新增/扩展 `tests/runtime/test_graph_manual_record_guard.py`（署名头；参考既有 `test_manual_record_guard.py` 模式）：断言 `harness/verification/B22F1/manual-verification.md` 存在、五个必需段落非空、A1–A4 与 T-1…T-6 追认文字非空、实测输出段非占位；安排在 T045 之后，MUST NOT 造成永久红 CI
-- [X] T047 Update `README.md` 的 API 兼容矩阵：`Command` 泛型 · `add_node(destinations=)` · `Graph.draw_mermaid` · `Edge.condition=None`（节点声明边）；MUST NOT 漏记（原则 X）
+- [X] T047 Update `README.md` 的 API 兼容矩阵：`Command` 泛型 · `add_node(destinations=)` · `Graph.draw_mermaid` · `Edge.condition=None`（节点声明边）；MUST NOT 漏记（原则 X；⚠️ **2026-11-26 上游对齐 P4**：该字段名**已改名**为 `data` ⇒ 见**阶段 7**）
 - [X] T048 Re-run the full baseline `.venv/bin/python -m pytest -q`; 逐条核对 plan.md「变红清单」R-01…R-08；确认无新增红；把最终计数写入 `harness/verification/B22F1/manual-verification.md` §5
 - [X] T049 Run `quickstart.md` §1–§8 的手工命令；核对 §1 / §2 / §3 / §4 / §5 / §6 的期望输出；§9 为人工记录说明，其结果由 T045 写入 `harness/verification/B22F1/manual-verification.md`
 - [X] T050 [P] Update `specs/b9f1-command-primitive/spec.md` 下游承接 D-8：**只补注记**「已被 B22F1 的静态声明取代（T-4，发起者 2026-11-20）」；运行期 `goto` 语义/断言全部保留
@@ -275,3 +275,106 @@ Task: "replace get_graph stub"
 - [X] D-01…D-15 全部按判词通过（上游缺席时 skip）。
 - [X] T-1…T-6 的回溯修订、兼容矩阵、人工追认全部落库。
 - [X] `harness/verification/B22F1/manual-verification.md` 五段式完整、实测输出非空、无伪造。
+
+## Phase 7: Convergence（2026-11-26 · 上游对齐批次 P4 · `Edge` 第四字段改名 `data`）
+
+> **触发**：宪法原则 XI「上游优先」的「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」——
+> 本 feature 消费的 `Edge`（B2F1 冻结面）第四个字段原名 `condition`，上游
+> `langchain_core.runnables.graph.Edge` 的**同一槽位**名为 **`data`**（上游 `:75`）
+> ⇒ 本 feature 的**全部** `Edge.condition` 表述随之**逐字失效**。
+> ⇒ 发起者裁定（2026-11-26）：「四个字段与上游保持一致，同一槽位 · 改名 + 类型收窄」。
+> ⇒ 本阶段 = **回溯修订**本 feature 的 spec 侧文档（**代码侧已由实现落定**）。
+> ⚠️ **冻结面**：B2F1 的 L1 冻结面被破（字段名 + 顺序）⇒ 走**回溯修订**流程
+> （既有断言**一条不删** ⇒ **拆分而不删**）+ **发起者裁定**记录。
+
+- [X] T051 回溯修订 `data-model.md`：`Edge` 字段表（`:33`）第四字段 `condition` ⇒ `data`
+  （**同一槽位** · 上游 `:75` 同名）+ 字段顺序对齐上游；`_EdgeGroup` 字段表（`:152`）同步改名；
+  并改写 `:191`（不参与去重键）/ `:223`（标签转义）/ `:233`（mermaid 文本模板）的字段名，
+  在 §1.2 追加**类型收窄**注记（上游 `Stringifiable | None` ⇒ 本版 `str | None`）
+  · per FR-016（自有 `Graph` 类型）/ 宪法原则 XI（contradicts）
+- [X] T052 回溯修订 `spec.md` 的全部 `Edge.condition` 表述 ⇒ `Edge.data`：
+  H-7（`:42`）· FR-016 段（`:138-139`）· 上游对照 P-16（`:186`）· 差分 D-06（`:204`）·
+  偏离登记 X-07 / X-09（`:225` 及偏离表）· Edge Cases / Clarifications（`:318-320` / `:350` /
+  `:365` / `:377` / `:397` / `:422`）· FR-018（`:429`）· SC-015（`:503-504`）· 交付物（`:545`）
+  · per FR-016 / SC-006 / SC-015 / 宪法原则 XI（contradicts）
+- [X] T053 回溯修订 `plan.md`（`:98` 条件边判据 · `:185` T-6 不变式 · `:343` mermaid 代码片段 ·
+  `:362` 偏离口径）与 `quickstart.md`（`:96` / `:110-114` 断言与期望）里的字段名
+  · per plan: 图导出实现决策 / quickstart: 可复现示例（contradicts）
+- [X] T054 回溯修订 `research.md`（`:131` mermaid 标签口径 · `:140-142` D-12 决策与理由 ·
+  `:167` T-6 注记）与 `contracts/graph-export-contract.md`（`:145` 判重口径 · `:240` 契约行 ·
+  `:261` mermaid 文本模板）里的字段名 · per research: D-12 / contract: §5.1.3（contradicts）
+- [X] T055 改写**偏离登记 X-09** 的表述：原「freegraph 的 `Edge.condition` 用分支名」⇒
+  「freegraph 的 **`Edge.data`**（**与上游同槽位同名**）用分支名；上游同名字段恒为 `None`
+  ⇒ **DIFF**」；并把 **X-07** 的「`condition=None`」改名为「`data=None`」；
+  另**新增一条 DIFF**：本版 `Edge.data` 的**类型收窄**（上游 `Stringifiable | None`
+  ⇒ 本版 `str | None`）· per 宪法原则 XI / 偏离登记纪律（missing）
+- [X] T056 在本文件的**追溯矩阵**追加 T051…T055 的落点行（spec 条目 → 任务），
+  并把本阶段六个任务**勾选**为已完成 + 追加**执行记录**（2026-11-26 · 上游对齐 P4）
+  · per SC-004（可判定验收判据）（partial）
+
+---
+
+## 执行记录 · Phase 7（2026-11-26 · 上游对齐批次 P4 · 发起者裁定）
+
+> **6 个任务全部完成**（T051–T056，均已勾选 `[X]`）。
+> **触发**：宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」——
+> 本 feature 消费的 `Edge`（B2F1 冻结面）第四字段原名 `condition`，上游
+> `langchain_core.runnables.graph.Edge` 的**同一槽位**名为 `data`（上游 `:75`）
+> ⇒ 本 feature 的**全部** `Edge.condition` 表述随之**逐字失效**。
+> **发起者裁定**（2026-11-26）：「四个字段与上游保持一致，同一槽位 · 改名 + 类型收窄」。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `data-model.md` | §1.2 `Edge` 字段表（第四行 + 顺序对齐上游 + 类型收窄注记 + T-6 不变式）· §4.1 `_EdgeGroup` 字段表 · §4.2 来源表的列名 · §4.5 去重口径 · §5.2 转义 · §5.3 mermaid 模板 |
+| 2 | `spec.md` | H-7 · FR-016 段 · 上游对照 P-04 / P-16 · 差分 D-06 · 偏离登记 X-07 / X-09 · Edge Cases · Clarifications · FR-018 · SC-015 · 交付物 |
+| 3 | `plan.md` + `quickstart.md` | 条件边判据 · T-6 不变式行 · mermaid 代码片段 · 偏离口径行；quickstart 的三处断言与期望 |
+| 4 | `research.md` + `contracts/graph-export-contract.md` | D-11 标签口径 · D-12 决策与理由 · D-15 追认清单；契约 §3.5 判重 · §5.1.3 · §5.3 边行格式 |
+| 5 | 偏离登记 | **X-09** 改写为「freegraph 的 **`Edge.data`**（**与上游同槽位同名**）用分支名」；**X-07** 的 `condition=None` 改名 `data=None`；**新增 X-14**（`Edge.data` 的**类型收窄** ⇒ DIFF · 非更严）并补进「X ↔ P 对应」 |
+| 6 | 本文件 | 追溯矩阵 FR-005 / FR-017 / SC-015 三行追加 T051–T055 落点；T015 / T047 的历史描述**加指向注记**（不改历史原文） |
+
+> ⚠️ **不做的事**（明示，避免误读）：① **不改**任何**运行期行为**（mermaid 文本、图导出、
+> 判重口径**一字不变**）；② **不改** `_EdgeGroup` 的**私有**性质（仍是 L3 内部类型）；
+> ③ **不改** X-07 的**放宽语义**（无标签声明边仍可 `data=None`）。
+
+## Phase 8: Convergence（2026-11-26 · 上游对齐批次 P4 · 节点 metadata 渲染）
+
+> **触发**：实测发现 freegraph 的 `draw_mermaid` **完全不渲染 `Node.metadata`**，
+> 而上游 `graph_mermaid.py:150-196` 会把 metadata 画在节点标签下
+> （`name<hr/><small><em>k = v</em></small>`）。
+> ⇒ 后果：上游图上能看到 `defer = True` / `__interrupt = before` / 用户自定义 metadata，
+> freegraph 图上**什么都看不到**（`_export_nodes` 已写 metadata，渲染器把它扔了）
+> ⇒ **直接违背「可视化」目标**，且与 `defer` 是否兑现**无关**。
+> ⇒ 发起者裁定（2026-11-26）：**渲染 metadata**（本 feature 的 `draw_mermaid` 属地）。
+
+- [X] T057 在 `src/freegraph/contracts/graph.py` 追加 `_format_metadata_value` /
+  `_metadata_lines`（**上游同款** · `graph_mermaid.py:65-83`：标量 / 标量序列可渲染，
+  `set` 先排序，其余静默跳过），并在 `draw_mermaid` 的节点标签追加
+  `<hr/><small><em>…</em></small>` · per FR-016（mermaid 文本）/ 宪法原则 XI（missing）
+- [X] T058 多行**用 `<br/>` 连接**（非上游的裸换行）⇒ 保持契约 §5.5.4「无裸换行」不变量 ⇒
+  归入既有 **X-04（更严输出约束）** 的登记 · per 契约 §5.5.4 / X-04（contradicts）
+- [X] T059 回溯修订 `data-model.md`（§5.2 节点行 + §5.3 边行下方的标签说明）与
+  `contracts/graph-export-contract.md` §5.2（节点行格式）、§5.5.4（裸换行的例外）·
+  per FR-016 / 契约 §5.2（contradicts）
+- [X] T060 回溯修订 `spec.md`：mermaid 输出的 **FR** 段补「节点 metadata 渲染」；
+  **X-04** 的登记补「metadata 多行用 `<br/>`」· per FR-016 / 偏离登记纪律（contradicts）
+- [X] T061 测试：`tests/contracts/test_graph.py::TestGraphMermaidMetadata`（标量 / 序列 /
+  set 排序 / 不可渲染跳过 / 空 metadata 不变 / 转义先于 HTML 包裹 / 确定性）·
+  per SC-004（contradicts）
+- [X] T062 在本文件 `## 执行记录` 追加本阶段记录（2026-11-26 · P4）· per SC-004（partial）
+
+---
+
+## 执行记录 · Phase 8（2026-11-26 · 上游对齐批次 P4）
+
+> **6 个任务全部完成**（T057–T062）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `contracts/graph.py` | 新增 `_METADATA_SCALARS` / `_format_metadata_value` / `_metadata_lines`；`draw_mermaid` 节点标签追加 metadata 段 |
+| 2 | 多行连接 | **`<br/>`**（非裸换行）⇒ 保持 §5.5.4；属 **X-04 更严输出** |
+| 3 | `data-model.md` / `contracts/graph-export-contract.md` | §5.2 节点行格式 + §5.5.4 例外 + 说明 |
+| 4 | `spec.md` | FR（mermaid 输出）补 metadata 渲染；X-04 补 `<br/>` |
+| 5 | `tests/contracts/test_graph.py` | 新增 `TestGraphMermaidMetadata`（7 条） |
+
+> ⚠️ **效果**：`get_graph()` 写入的 `defer` / `__interrupt` 标记与用户自定义 metadata
+> **都会上图**；不可渲染的值（映射 / 对象 / 嵌套容器）**静默跳过**（不报错）。

@@ -364,3 +364,34 @@ Task: "T024 [P] [US3] tests/differential/parity_probe.py + test_parity_probe.py 
 - 新文件首行必须是仓库既有署名头，模块 docstring 为首个语句（G30）。
 - 全量回归命令：`.venv/bin/python -m pytest -q tests/`；门禁：G21 / G22 / G23 / G26 /
   G27 / G28 / G29 / G30。
+
+## Phase 7: Convergence（2026-11-26 · 上游对齐批次 P4 · 跨 feature 的 `Edge` 字段名引用）
+
+> **触发**：本 feature 的 `data-model.md` §1.2 以**跨 feature 的方式**引用了
+> B2F1 的 `Edge` 第四字段名（`Edge.condition=None` 的既有语义）⇒ 该字段在
+> **2026-11-26 · 上游对齐 P4** 中**改名**为上游同名的 **`data`** ⇒ 本 feature 的
+> 该行引用**逐字失效**（PNG 路径本身**零改动** —— 字段语义与 PNG 行为**不变**）。
+> ⇒ 本阶段 = **回溯修订**本 feature 的 spec 侧文档（**代码侧零改动**）。
+
+- [X] T042 回溯修订 `data-model.md` §1.2（`:29`）里「`Edge.condition=None` 的既有语义」
+  ⇒ 「`Edge.data=None` 的既有语义」，并补一句**指向**（B2F1 阶段 9 · T060 / T061 的回溯修订）；
+  ⚠️ **PNG 路径的零改动口径**（`:29-30`）**逐字保留**（字段名改动**不触及** PNG 行为）
+  · per FR-002（零出站 / 零改动）/ 宪法原则 XI（contradicts）
+- [X] T043 把本阶段两个任务**勾选**为已完成 + 追加**执行记录**（2026-11-26 · 上游对齐 P4）
+  ⚠️ 本文件**无**「追溯矩阵」表 ⇒ 该子项**不适用**（MUST NOT 为凑齐子项而新造表）
+  · per SC-004（可判定验收判据）（partial）
+
+---
+
+## 执行记录 · Phase 7（2026-11-26 · 上游对齐批次 P4）
+
+> **2 个任务全部完成**（T042–T043，均已勾选 `[X]`）。
+> **触发**：本 feature 的 `data-model.md` §1.2 **跨 feature** 引用了 B2F1 的 `Edge`
+> 第四字段名（`Edge.condition=None` 的既有语义）⇒ 该字段在 **2026-11-26 · 上游对齐 P4**
+> 中**改名**为上游同槽位同名的 `data` ⇒ 本 feature 的该行引用**逐字失效**。
+> ⇒ **PNG 路径本身零改动**（字段语义与 PNG 行为**一字未变**）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `data-model.md` §1.2 | `Edge.condition=None` ⇒ `Edge.data=None`；补一行**指向**（B2F1 阶段 9 · T060 / T061）；「**零改动**」口径**逐字保留** |
+| 2 | 本文件 | T043 的「追溯矩阵」子项**不适用**（本文件无该表 ⇒ MUST NOT 新造表）；两个任务勾选 + 本执行记录 |

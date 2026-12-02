@@ -1,6 +1,87 @@
-# API 兼容矩阵
+# 兼容矩阵 · v1 圆满清单
 
-> 本文件是**唯一权威**的逐符号 / 逐项兼容矩阵；`README.md` 只保留能力处置表与指向本文件的链接。
+> 本文件是**唯一权威**的兼容矩阵与**v1 圆满 to-do 清单**；`README.md` 只保留能力处置表与指向本文件的链接。
+> **先读 `## v1 圆满清单（按 feature · 改 / 补 / 新）`**（行动项）；`## API 兼容矩阵` 是逐符号的**参考附录**（G8 / G19 / G29 的取行源）。
+
+
+## v1 圆满清单（按 feature · 改 / 补 / 新）
+
+> **设计决定（2026-11-26 · 发起者裁定）**
+> 1. **取消原 v2 范围**，**扩建 v1**；本文件其余处（机读段 / 证据节）凡出现「v2」一律按本清单**重读**。
+> 2. **runtime 是唯一第一目标**：v1 MUST **对齐上游 LangGraph 的全部 runtime 能力**，**不允许**把 runtime 能力留给后续版本。
+> 3. **可视化只做三件事**：① `draw_mermaid()` 文本可导出（已具备 · 保持**零出站**）；② **运行时事件流可导出**到第三方（OTLP → Langfuse / Phoenix / OpenLIT）；③ **不实现交互式 IDE 本体**，但 MUST 留下**可调用的接口 / 钩子 / SDK**。
+> 4. **缺组件不 pip**：渲染 / 序列化所需**源码内置**（自研或源码级集成），避免上游组件变动影响本项目。
+> 5. **数据可导出、可被调用 = 圆满**。
+>
+> **处置口径**：`改` = 已有 feature 调整行为/载体；`补` = 已有 feature 增能力；`新` = 从 0 新建（编号按立项书 §3.3「追加 B27 起、既有编号不变」暂定）。
+
+### 0. 已对齐（基线 · 无需改动）
+
+触发模型（纯边触发）· 同轮/写入顺序（节点名序）· 递归上限 10007 · 多会话隔离 · 稀疏读 / fresh 读 ·
+三类通道 API（`guard` / `update([])` / 空值推导）· 条件边路由（`path_map` 三形态 / `END` / 多目标 / `Send`）·
+多源汇合边（AND / 屏障）· 静态中断点 · 流式 7 mode · mermaid 文本（零出站 + `metadata` 渲染）·
+trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法输入显式失败（更严）·
+`MemorySaver` / `SqliteSaver` 主体 · `get_state` / `get_state_history` / `update_state` 主体。
+
+### 1. 现有 feature：`改` / `补`
+
+| feature | 处置 | 要做的事 | 上游依据 |
+|---|---|---|---|
+| **B1F1** 契约层 | **改** | `Send` → **可变 + 可哈希 + `timeout`**（撤销 Y-03）；`Command.goto` 缺省 → `()`（撤销 Y-01）；`RunConfig` 注解 → `run_id: uuid.UUID 或 None`、`recursion_limit: int`；`Interrupt` 补 `from_ns` / `interrupt_id`、`id` 缺省 `placeholder-id`；`PregelTask` 载体对齐 | `types.py:704-792` · `:821-824` · `:575-624` · `:637-646` · `runnables/config.py:109,124` |
+| **B2F1** 协议 / 数据类 | **补** | `Checkpointer` 补 `config_specs` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist` + 全部 async；`Store` 补 `batch` 形态 + async；`CompiledGraph` 补 `stream(version=, subgraphs=)` / `get_state(subgraphs=)` / `update_state(task_id=)` | `checkpoint/base/__init__.py:242,250,398,607,742` · `store/base/__init__.py:733` · `pregel/main.py:1392,1480,2515,2655` |
+| **B2F2** 门面 | **改** | 导出 `MessagesState` / `add_messages`（新增符号 ⇒ 破 G7/G15 冻结面，需追认；`add_messages` 需消息类型 ⇒ 最小内置或 freechain） | `graph/message.py:61,372` |
+| **B4F1** schema | **补** | 接受 pydantic / dataclass / `__root__`；`Required` / `NotRequired` **递归**剥离 | `graph/state.py:1818-1823,1853-1858` · `channels/binop.py:22-30` |
+| **B5F1** 通道 | **补** | 新增 `LastValueAfterFinish` / `NamedBarrierValueAfterFinish`（defer 必需）；可选 `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` / `Overwrite` | `channels/last_value.py:81-150` · `named_barrier_value.py` |
+| **B6F1** 构建器 | **补** | `add_node` 6 关键字（依赖 B29F1）；`add_sequence` 真实实现；`set_node_defaults` 真实实现；`defer=True` **兑现**（去告警） | `graph/state.py:667-682,1032-1077,272-335` |
+| **B7F1** superstep | **补** | `finish()` 收官阶段 + `defer` 全局静默门（依赖 B28F1）；`checkpoint_ns` 维度（依赖 B27F1） | `pregel/_algo.py:326-342` |
+| **B7F2** compile | **补** | `cache` 生效（节点结果缓存）；`store` 生效；`checkpointer=True/False` 运行期语义；`transformers` 生效 | `graph/state.py:1177-1188` · `pregel/main.py:2579-2583` |
+| **B7F3** invoke | **补** | 节点签名注入 **`Runtime`**（`context` / `store` / `stream_writer` / `previous` / `execution_info`）；`invoke` 返回键集口径（X-1 裁定：对齐上游「省略无值 key」或保留更严并文档化） | `runtime.py:114-119` · `pregel/main.py:3783` |
+| **B8F1** 条件边 | **补** | `path` 接受 `Runnable` / async callable | `graph/state.py:982-989` |
+| **B8F2** stream | **补** | `version="v2"` 统一信封 `{type, ns, data}`；`stream(subgraphs=)`；`stream_events` / `astream_events` | `types.py`（`StreamPart`）· `streaming.md:88-100` |
+| **B8F3** context | **补** | 落地 **`Runtime`** 对象；`context_schema` 校验 / coerce | `runtime.py:114-119,198-219` |
+| **B9F1** Command | **补** | `Command.PARENT` 兑现（依赖 B27F1） | `graph/state.py:1464,1761` · `pregel/_io.py:58` |
+| **B10F1** interrupt | **补** | 多中断 **`resume` map**（按 id）；子图跨层中断传播（依赖 B27F1）；`.id` 算法对齐 `xxh3_128`（可选：内置 xxh3 或保留 blake2b 登记 DIFF）；失败信号类型（可保留 `InterruptError` 登记 DIFF） | `pregel/_loop.py:910-919` · `types.py:599-624` |
+| **B11F1** Send | **补** | 随 B1F1 的 `Send` 载体对齐（可变 / 可哈希 / `timeout`） | 同 B1F1 |
+| **B12F1** 并发 | **补** | 失败 / 取消语义对齐（X-1…X-6）；async 并发（依赖 B30F1） | `pregel/_algo.py` · `_retry.py` |
+| **B14F1** MemorySaver | **补** | `delete_for_runs` / `copy_thread` **真实现**（现抛 `NotImplementedError`）；补 `prune` / `config_specs` / `with_allowlist` / `get_delta_channel_history`；async 变体 | `checkpoint/base/__init__.py:355,374,398,607,742` |
+| **B15F1** SqliteSaver | **补** | 同上（8 + 5 方法 + async）；serde 差异保留（`json` vs msgpack · 登记 DIFF） | 同上 · `langgraph-checkpoint-sqlite` |
+| **B16F1** 时间旅行 | **补** | `update_state(task_id=)`；`bulk_update_state` / `StateUpdate`；分叉 / 回放全对齐 | `pregel/main.py:2515,1590` |
+| **B18F1–B21F1** 可观测 | **补** | **OTLP 真部署验证** + 第三方后端（Langfuse / Phoenix / OpenLIT）对接；`Runtime.execution_info`；trace 字段对齐 OTel GenAI semconv | 见 **B35F1** |
+| **B22F1** mermaid | **补** | `xray` 子图穿透（依赖 B27F1）；样式参数（可选） | `graph/state.py:845-870` · `use-graph-api.md:2316+` |
+| **B23F1** PNG | **补** | 真实渲染（依赖 **B33F1**） | `graph_mermaid.py` · `use-graph-api.md:2422-2464` |
+| **B24F1** 打包 / 矩阵 | **改** | 本清单落库 + 新 feature 登记 + 排期更新 | 本文件 |
+| **B25F1** 验收 | **改** | 扩展验收覆盖新能力（子图 / defer / async / store / SDK / OTLP） | — |
+
+### 2. 新 feature：`新`（从 0 开发）
+
+| 暂定编号 | 名称 | 为什么（上游有） | 关键内容 |
+|---|---|---|---|
+| **B27F1** | **子图（C26）** | 编译图可作节点；`checkpoint_ns` / 跨层中断 / `Command.PARENT` / `xray` | `checkpoint_ns` 贯穿 config / checkpoint / saver；父↔子状态 schema 映射；子图作为节点；跨层 `interrupt` / `resume`；`get_graph(xray=True)` 递归；`Command.PARENT` 传播 |
+| **B28F1** | **`defer` 全局 finalizer** | 上游 `defer=True` | `LastValueAfterFinish` 通道 + `finish()` 收官阶段 + checkpoint `finished` 位 + 去告警 |
+| **B29F1** | **节点策略 + `set_node_defaults` / `add_sequence`** | `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy` / `input_schema` | 重试引擎 / 节点缓存 / 错误钩子 / 超时 / trace 策略 / 每节点输入通道收窄；`add_sequence` 组合糖 |
+| **B30F1** | **async 全套** | `ainvoke` / `astream` / `aget` / `aput` / … | 异步节点 / 异步调度 / 异步 checkpointer + store / 异步流式 |
+| **B31F1** | **`Store` 实现 + `Runtime.store`** | 上游 `BaseStore` 实现 | `MemoryStore`（+ 可选 `SqliteStore`）；`compile(store=)` 生效；`get_store()`；`Runtime.store` |
+| **B32F1** | **非 TypedDict schema** | pydantic / dataclass / `__root__` | 可选 `[pydantic]` extra；与 B4F1 的「补」二选一落地（建议独立 feature，因要引入可选依赖） |
+| **B33F1** | **纯本地图渲染（SVG / PNG）** | 上游 `draw_mermaid_png` 真渲染 | **自研零依赖渲染器**（直接渲染 `Graph` → SVG + PNG；**不引入 mermaid.js / 浏览器**）；最小样式集；`draw_png`（可选） |
+| **B34F1** | **IDE 接口 / 钩子 / SDK** | 上游 Studio 是 SaaS；本版只留接口 | 形式待定（候选：`GraphIntrospection` 协议 + 稳定 JSON schema + SSE / 迭代器事件流 + `get_state_history` / `update_state` 稳定 API）；**零出站、可被第三方进程调用** |
+| **B35F1** | **OTLP 生产验证与第三方对接** | 上游用 LangSmith；本版用 OTLP | 起本地 collector（或 stub server）实跑；断言导出 span 正确；Langfuse / Phoenix / OpenLIT 三后端示例；失败隔离 |
+
+### 3. 明确**不做**（永不做）
+
+托管部署 / Agent Server / 扩缩（付费墙）· 评测 / 数据集 / Prompt Hub / Annotation Queue（平台范畴）·
+交互式 IDE **前端本体**（只留 SDK · B34F1）· 账号 / 云 UI / 市场 / Agent Registry ·
+`RunConfig.callbacks`（不引入 `langchain-core` 依赖 · 走自有 `TraceSink`）· 读取环境变量（含 `LANGGRAPH_DEFAULT_RECURSION_LIMIT` · 零环境变量红线）。
+
+### 4. 建议优先级（分批推进）
+
+- **P0 · runtime 完整性（阻塞「圆满」）**：上表 **B1F1 / B2F1 / B2F2 / B4F1 / B5F1 / B6F1 / B7F1 / B7F2 / B7F3 / B8F1 / B8F2 / B8F3 / B9F1 / B10F1 / B11F1 / B12F1 / B14F1 / B15F1 / B16F1** 的改补 + **B27F1 子图 · B28F1 defer · B29F1 节点策略 · B31F1 Store · B32F1 schema · B30F1 async**。
+- **P1 · 可视化与可调用**：**B33F1 渲染器 · B34F1 IDE SDK · B35F1 OTLP 验证** + `B21F1 / B22F1 / B23F1` 的补。
+- **P2 · 周边 / 可选**：B5F1 额外通道（`Topic` / `AnyValue` / …）· B22F1 样式参数 · Postgres（作为 `[postgres]` extra）。
+
+> ⚠️ **规模提示**：原 v1 为 **32 feature**；本清单**新增 9 个 feature** + 对 19 个既有 feature 的改补 ⇒
+> **工期与报价须重新排期**（`立项书` §5.2 与 §7.2）。建议按 **P0 → P1 → P2** 分批交付，
+> 每批完成即更新本清单状态与 `## 功能域对照（宏观）`。
+
 
 ## API 兼容矩阵
 
@@ -10,30 +91,30 @@
 | freegraph 符号 | 对应上游符号 | 等价程度 | 差异说明 |
 |---|---|---|---|
 | `StateDict` | （LangGraph 1.2.19 无同名公开符号） | 行为等价 | 与 `dict[str, Any]` 完全等价；上游把同一形状内联为 `dict[str, Any]`，未单列类型名 |
-| `Command` | `langgraph.types.Command` | 部分等价 | **B22F1 起泛型化**（`Command[N]`；字段 / 构造 / `PARENT` / 运行期语义不变，仅用于图渲染推断）；四个语义位 `goto` / `update` / `resume` / `graph` **同名同义**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langgraph/types.py:821-824`）；**无构造期校验**（上游同款 · `Command()` 合法）；`goto` 目标**可以是节点名或 `Send`**（上游同款 · B11F1）；**运行期语义已落地**（B9F1 · `goto` 落到**边触发源**空间 · `update` 与普通返回值**共用同一条合并路径**）；节点亦可返回**命令列表**（上游同款）；**`update` 接受 list/tuple of 2-tuples**（上游同款 · 上游 `langgraph/types.py:836-840`）；**节点返回 `None` ⇒ 无写入**（上游同款 · 上游 `langgraph/graph/state.py:1459-1460`） **B24F1 纠漂移（Y-01 / X-06）**：B1F1 原为「部分等价」；上游对齐批次 P3（commit `99d43aa`，2026-11-13）改为「行为等价」属未授权漂移（B22F1 `125ba0f` 仅追加泛型化措辞、未改第三列），本 feature 恢复并登记纠正来源。**Y-01**：`Command().goto` 缺省值上游 `()` vs freegraph `None`（B1F1 冻结）= **DIFF**（成功路径可观察差异，**不属「更严」**）。**X-06**：非法 `goto` 目标 / 非 dict `update` 显式失败 = **STRICTER**（B9F1 X-1 / X-4）。**X-2 / X-3**：B9F1 的异常类型差异（不是本 spec 的 X-02 / X-03）。 |
-| `StateSnapshot` | `langgraph.types.StateSnapshot` | 行为等价 | **8** 个字段**同名同序**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langgraph/types.py:683-701`）；`created_at` / `metadata` **可空**（上游同款）；`tasks` / `interrupts` 的元素类型 = `PregelTask` / `Interrupt`（上游同款）；`config` / `parent_config` 的类型是 freegraph 自有的 `RunConfig`，不是 `RunnableConfig` |
-| `RunConfig` | `langchain_core.runnables.RunnableConfig` | 行为等价 | **9** 个键**同名同义**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langchain_core/runnables/config.py:80-124`）：`tags` / `metadata` / `max_concurrency` / `recursion_limit` / `run_name` / `run_id` / `configurable` **齐备**；`thread_id` **顶层**保留（上游放在 `configurable` 内 ⇒ 由 `resolved_thread_id()` **两种写法都解析**）；**不含** `callbacks`（上游的类型在 `langchain_core` ⇒ 照抄即引入依赖 ⇒ 回调走 freegraph 自有的 `TraceSink`）；`context` 是**独立通道**（契约 C21），**不塞进 `configurable`** |
+| `Command` | `langgraph.types.Command` | 部分等价 | **B22F1 起泛型化**（`Command[N]`；**字段名 / 语义 / `PARENT` / 运行期语义不变**，仅用于图渲染推断）——⚠️ **载体级差异**：本版**仅关键字构造**（`kw_only=True`），上游可**位置构造**且字段序为 `graph` / `update` / `resume` / `goto`；`N` 上界 **`str`**（上游 `Hashable`）；四个语义位 `goto` / `update` / `resume` / `graph` **同名同义**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langgraph/types.py:821-824`）；**无构造期校验**（上游同款 · `Command()` 合法）；`goto` 目标**可以是节点名或 `Send`**（上游同款 · B11F1）；**运行期语义已落地**（B9F1 · `goto` 落到**边触发源**空间 · `update` 与普通返回值**共用同一条合并路径**）；节点亦可返回**命令列表**（上游同款）；**`update` 接受 list/tuple of 2-tuples**（上游同款 · 上游 `langgraph/types.py:836-840`）；**节点返回 `None` ⇒ 无写入**（上游同款 · 上游 `langgraph/graph/state.py:1459-1460`） **B24F1 纠漂移（Y-01 / X-06）**：B1F1 原为「部分等价」；上游对齐批次 P3（commit `99d43aa`，2026-11-13）改为「行为等价」属未授权漂移（B22F1 `125ba0f` 仅追加泛型化措辞、未改第三列），本 feature 恢复并登记纠正来源。**Y-01**：`Command().goto` 缺省值上游 `()` vs freegraph `None`（B1F1 冻结）= **DIFF**（成功路径可观察差异，**不属「更严」**）。**X-06**：非法 `goto` 目标 / 非 dict `update` 显式失败 = **STRICTER**（B9F1 X-1 / X-4）。**X-2 / X-3**：B9F1 的异常类型差异（不是本 spec 的 X-02 / X-03）。⚠️ **`Command.graph` / `PARENT` 槽位形态同款，但运行期语义三段**：① **根图**下 `graph=PARENT` ⇒ 本版 `NotImplementedError`（V-14），而**上游也失败**（`ParentCommand`）⇒ **异常类型不同 · 语义等价（都失败）**；② **子图**下 `graph=PARENT` 是**上游真能力**（实测可跳回父图节点），本版**无子图**（**C26 · v2** · 立项书 §4.6）⇒ **能力缺口**；③ `goto="__parent__"` ⇒ 上游 **warning + 静默忽略**，本版**显式失败** ⇒ **STRICTER**。依据：B9F1 **X-2** / 裁定 7 / parity **P-08**。 |
+| `StateSnapshot` | `langgraph.types.StateSnapshot` | 行为等价 | **8** 个字段**同名同序**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langgraph/types.py:683-701`）；`created_at` / `metadata` **可空**（上游同款）；`tasks` / `interrupts` 的元素类型 = `PregelTask` / `Interrupt`（上游同款）；`config` / `parent_config` 的类型是 freegraph 自有的 `RunConfig`，不是 `RunnableConfig`；⚠️ `values` 的类型**上游更宽**（`dict[str, Any]` 或 `Any`）⇒ 本版收紧为 `StateDict`；`tasks` / `interrupts` 的**元素载体**差异见 `PregelTask` / `Interrupt` 两行 |
+| `RunConfig` | `langchain_core.runnables.RunnableConfig` | 部分等价 | **9 个字段**：其中 **7 个与上游 `RunnableConfig` 同名**（`tags` / `metadata` / `max_concurrency` / `recursion_limit` / `run_name` / `run_id` / `configurable` · 上游 `langchain_core/runnables/config.py:80-90` + `:98-124`）· `thread_id` **顶层**保留（上游在 `configurable` 内 ⇒ `resolved_thread_id()` **两种写法都解析**）· `context` **独立通道**（契约 C21 · 上游 `RunnableConfig` 无对应键）· **不含** `callbacks`（上游 `:92`；其类型在 `langchain_core` ⇒ 照抄即引入依赖 ⇒ 回调走 freegraph 自有的 `TraceSink`）——⚠️ **类型注解差异**（运行期不校验）：`run_id` 上游 `uuid.UUID` 或 None ⇒ 本版 `str` 或 None；`recursion_limit` 上游 `int` ⇒ 本版 `int` 或 None；`metadata` / `tags` / `configurable` 上游 `dict` / `list` ⇒ 本版 `Mapping` / `Sequence`（**更宽松**）⇒ **DIFF**（缺 `callbacks` + 4 处注解差异）；实测：带 `callbacks` 的 `RunnableConfig` 原样传给 `invoke` **不报错**（未知键被忽略） |
 | `FreegraphError` | （无对应） | 不支持 | freegraph 自创的统一基类——上游三个错误分属 `Exception` / `RecursionError` / `GraphBubbleUp` 三棵互不相干的继承树，无法只捕获一个基类兜住全部内核错误 |
 | `InvalidUpdateError` | `langgraph.errors.InvalidUpdateError` | 部分等价 | 同名、同触发条件；freegraph 额外暴露 `.invalid_keys`（上游只有消息字符串） |
 | `GraphRecursionError` | `langgraph.errors.GraphRecursionError` | 部分等价 | 同名、同触发条件；freegraph 额外暴露 `.recursion_limit` / `.current_step`（上游只有消息字符串） |
 | `GraphInterrupt` | `langgraph.errors.GraphInterrupt` | 行为等价 | 同名、同触发条件；`.payload` 是**中断序列**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langgraph/errors.py:102-107`），异常实参 `args[0]` 即该序列（上游同款）；元素为 `Interrupt`（带 `.value` / `.id` · 契约 C17）；两者均可被 `except Exception` 捕获 |
-| `Interrupt` | `langgraph.types.Interrupt` | 行为等价 | **上游同款**（2026-11-12 上游对齐 P3 · 上游 `langgraph/types.py:575-620`）：`.value` / `.id` **同名同义** ⇒ 契约 C17 的「元素须带 `.value` 与 `.id`」有了**类型载体**；`.id` 的**自动生成**归 **B10F1**（上游按 checkpoint 命名空间派生） |
-| `PregelTask` | `langgraph.types.PregelTask` | 行为等价 | **上游同款**（2026-11-12 上游对齐 P3 · 上游 `langgraph/types.py:637-646`）：七字段**同名同义**（`id` / `name` / `path` / `error` / `interrupts` / `state` / `result`）⇒ 快照的 `tasks` 元素类型与上游**一致** |
+| `Interrupt` | `langgraph.types.Interrupt` | 部分等价 | `.value` / `.id` **同名同义** ⇒ 契约 C17 的「元素须带 `.value` 与 `.id`」有了**类型载体**；`.id` 的**自动生成**归 **B10F1**（上游按 checkpoint 命名空间派生）——⚠️ **载体级差异（DIFF）**：本版 `kw_only`（上游可**位置构造** `Interrupt(value, id=...)`）、`id` 缺省空串（上游 `placeholder-id`）、**无**上游的 `from_ns` / `interrupt_id`；上游来源 `langgraph/types.py:575-620`（核实环境 `langgraph 1.2.11`） |
+| `PregelTask` | `langgraph.types.PregelTask` | 部分等价 | 七字段**同名同义**（`id` / `name` / `path` / `error` / `interrupts` / `state` / `result`）——⚠️ **载体级差异（DIFF）**：本版为 `frozen` + `kw_only` **数据类**，上游为 **`NamedTuple`**（可**位置构造**、可**解包 / 索引**）；上游来源 `langgraph/types.py:637-646`（核实环境 `langgraph 1.2.11`） |
 | `StreamWriter` | `langgraph.types.StreamWriter` | 行为等价 | **上游同款**（B8F2）：`Callable[[Any], None]` 类型别名（上游 `langgraph/types.py:138`）；由 `get_stream_writer()` 取得 · 无流时 no-op · 节点签名声明 `writer` 时按关键字注入 |
-| `NodeFunc` | 无上游对应（自由设计） | 不支持 | 契约条目 **C5 / C6**（节点函数签名 / 节点返回值合并）——上游以普通 `dict` 调用节点函数，**无同名协议类**；返回**形态**已冻结（部分状态字典 / 命令原语 / **命令列表** / **`Send` / `list[Send]` / `tuple[Send, ...]`** / 空值），逐 key 归约语义**已落地**（B4F1 / B5F1）——**`Command` 的运行期语义已落地**（B9F1 · **命令列表**形态与上游 `ToolNode` 自身即用的形态同款） **无上游同名协议**（C5 / C6）；返回形态含**命令列表**与 `Send` / `list[Send]` / `tuple[Send, ...]`。 |
-| `Checkpointer` | `langgraph.checkpoint.base.BaseCheckpointSaver` | 行为等价 | **八**方法的**方法名与参数名**逐字对齐（**上游同款** · 2026-11-12 上游对齐 P3 · 由六增八：新增 `delete_for_runs` / `copy_thread` —— 二者在**上游是必须实现**的 ⇒ **上游形状的 saver 直接满足本协议**）；freegraph **纯抽象、无默认实现**，上游是带实现的基类；**未含**上游的**异步变体**（v1 无 async）；**返回类型与载荷形状已由 B14F1 的 `MemorySaver` 落地**；上游来源 `langgraph/checkpoint/base/__init__.py:239`（`get_tuple`）/ `:253`（`list`）/ `:277`（`put`）/ `:300`（`put_writes`）/ `:320`（`delete_thread`）/ `:331`（`delete_for_runs`）/ `:350`（`copy_thread`）/ `:692`（`get_next_version`） |
+| `NodeFunc` | 无上游对应（自由设计） | 不支持 | 契约条目 **C5 / C6**（节点函数签名 / 节点返回值合并）——上游以普通 `dict` 调用节点函数，**无同名协议类**；返回**形态**已冻结（部分状态字典 / 命令原语 / **命令列表** / **`Send` / `list[Send]` / `tuple[Send, ...]`** / 空值），逐 key 归约语义**已落地**（B4F1 / B5F1）——**`Command` 的运行期语义已落地**（B9F1 · **命令列表**形态与上游 `ToolNode` 自身即用的形态同款） **无上游同名协议**（C5 / C6）；返回形态含**命令列表**与 `Send` / `list[Send]` / `tuple[Send, ...]`；⚠️ **本版更宽松**：节点返回**纯 `list[dict]`**（不含 `Command`）本版**接受**（上游仅在列表**含 `Command`** 时才走命令分支 ⇒ 纯 `list[dict]` 上游抛 `InvalidUpdateError`） |
+| `Checkpointer` | `langgraph.checkpoint.base.BaseCheckpointSaver` | 行为等价 | **八**方法的**方法名逐字对齐**（**上游同款** · 由六增八：`delete_for_runs` / `copy_thread` 在**上游是必须实现**的 ⇒ **上游形状的 saver 直接满足本协议**）；⚠️ **参数名仅 4 个逐字对齐**（`get_tuple(config)` / `delete_thread(thread_id)` / `delete_for_runs(run_ids)` / `copy_thread(source_thread_id, target_thread_id)`），其余 4 个以 `*args, **kwargs` 承接（`list` / `put` / `put_writes` / `get_next_version`）⇒ 上游形状**仍满足**；freegraph **纯抽象、无默认实现**，上游是带实现的基类；**未含**上游的**异步变体**（v1 无 async）；**返回类型与载荷形状已由 B14F1 的 `MemorySaver` 落地**；上游来源 `langgraph/checkpoint/base/__init__.py:262`（`get_tuple`）/ `:277`（`list`）/ `:301`（`put`）/ `:324`（`put_writes`）/ `:344`（`delete_thread`）/ `:355`（`delete_for_runs`）/ `:374`（`copy_thread`）/ `:721`（`get_next_version`）（核实环境 `langgraph 1.2.11`） |
 | `TraceSink` | 无上游对应（自由设计） | 不支持 | 契约条目 **C23 / C24**（可观测挂钩 / 当前 span 上下文）——上游**无 span 推送协议**，其 `callbacks` / `tracers` 是**非同名**物 |
 | `Store` | `langgraph.store.base.BaseStore` | 行为等价 | 六方法与**参数名**逐字镜像上游（`search` 的 `namespace_prefix` 是位置参数、`list_namespaces` 的 `prefix` 是关键字参数——上游的这个命名分歧**照抄不统一**）；**命名空间类型收紧为 `tuple[str, ...]`**（**上游同款** · 2026-11-12 上游对齐 P3 · 上游 `langgraph/store/base/__init__.py:311` 的 `NamespacePath`）⇒ **上游形状的 store 直接满足本协议**；**未含**上游的**异步变体**（v1 无 async）；`batch` 操作表示挂起 v2；上游来源 `langgraph/store/base/__init__.py:733`（`batch`）/ `:756`（`get`）/ `:779`（`search`）/ `:856`（`put`）/ `:937`（`delete`）/ `:946`（`list_namespaces`） |
-| `CompiledGraph` | `langgraph.pregel.Pregel` | 部分等价 | 六方法的**返回类别**与**参数名（占位名）**已对齐（`invoke` → 完整状态字典 / `stream` → `dict[str, Any]` 事件迭代器 / `get_state` 查不到返回空值）；**`stream` 已交付**（B8F2 · 七种 mode · 四键信封 · `custom` 轮末批量 X-6）· **`get_state` / `get_state_history` 已交付**（B15F1 · 上游 **next-tasks** 语义 · 历史按 `checkpoint_id` 倒序 · `checkpoints` 档已接线）· **`update_state` / 时间旅行已交付**（B16F1 · `update_state` 返回 `RunConfig` · `invoke(None, snapshot.config)` 重放 · 分叉不污染原历史）；上游来源 `langgraph/pregel/main.py:3783`（`invoke`）/ `:2655`（`stream`）/ `:845`（`get_graph`）/ `:1392`（`get_state`）/ `:1480`（`get_state_history`）/ `:2515`（`update_state`） **Y-02**：`get_state` 无快照返回 `None` vs 上游空 `StateSnapshot` = **DIFF**（B15F1 P-02 / X-01）；`update_state` 无 `task_id` / 时间旅行线性重放 = **v1 能力边界**（非「更严」· B16F1）。 |
-| `Graph` | `langchain_core.runnables.graph.Graph` | 部分等价 | **同名但自有实现**——不复用、不复制上游代码；freegraph 的节点 / 边集合是**不可变元组**（上游是 `dict[str, Node]` / `list[Edge]`）；**B22F1 起**提供 `draw_mermaid()`（纯本地、零出站）；**B23F1 起**提供 `draw_mermaid_png()`（v1 固定示意图标占位 PNG，零出站、离线不阻断）；上游来源 `langchain_core/runnables/graph.py:255` **v1.0 PNG = 合法占位图（非真实图形渲染）**；**v2.0 `[png]` 真实渲染升级路径**（B23F1 D-3 / FR-018）。 |
-| `Node` | `langchain_core.runnables.graph.Node` | 部分等价 | **同名但自有实现**；freegraph 的 `name` 缺省**归一为 `id`**、`metadata` 是纯映射（上游 `Node.data` 装的是可调用对象 / pydantic 对象）；上游来源 `langchain_core/runnables/graph.py:95` |
-| `Edge` | `langchain_core.runnables.graph.Edge` | 部分等价 | **同名但自有实现**；freegraph 多一个 `conditional` 位并显式**不可哈希**（上游是 `NamedTuple`，可哈希）；上游来源 `langchain_core/runnables/graph.py:65` |
-| `Span` | 无上游对应（自由设计） | 不支持 | 契约条目 **C23 / C24**（可观测挂钩 / 当前 span 上下文）· 数据格式 **DF4**——11 字段、必带 `thread_id` / `run_id` / `node` / `checkpoint_id`；上游的近似物是 LangSmith 的 `RunTree`（**非同名**物） |
+| `CompiledGraph` | `langgraph.pregel.Pregel` | 部分等价 | 六方法的**返回类别**与**参数名（占位名）**已对齐（`invoke` → 完整状态字典 / `stream` → `dict[str, Any]` 事件迭代器 / `get_state` 查不到返回空值）；**`stream` 已交付**（B8F2 · 七种 mode · 四键信封 · `custom` 轮末批量 X-6）· **`get_state` / `get_state_history` 已交付**（B15F1 · 上游 **next-tasks** 语义 · 历史按 `checkpoint_id` 倒序 · `checkpoints` 档已接线）· **`update_state` / 时间旅行已交付**（B16F1 · `update_state` 返回 `RunConfig` · `invoke(None, snapshot.config)` 重放 · 分叉不污染原历史）；上游来源 `langgraph/pregel/main.py:3783`（`invoke`）/ `:2655`（`stream`）/ `:845`（`get_graph`）/ `:1392`（`get_state`）/ `:1480`（`get_state_history`）/ `:2515`（`update_state`） **Y-02**：`get_state` 无快照返回 `None` vs 上游空 `StateSnapshot` = **DIFF**（B15F1 P-02 / X-01）；`update_state` 无 `task_id` / 时间旅行线性重放 = **v1 能力边界**（非「更严」· B16F1）；**`invoke` 返回全 schema key 集**（未写者填 `None`，上游**省略**）⇒ **STRICTER**（**B7F3 X-1**）· **返回值 MUST NOT 原样回喂**（回喂会把 `None` 写进通道 ⇒ 上游回喂安全）；`get_state_history` 在**无 checkpointer** 时的失败信号**类型同款**（`ValueError`）· **文案不同**。 |
+| `Graph` | `langchain_core.runnables.graph.Graph` | 部分等价 | **同名但自有实现**——不复用、不复制上游代码；freegraph 的节点 / 边集合是**不可变元组**（上游是 `dict[str, Node]` / `list[Edge]`）；**B22F1 起**提供 `draw_mermaid()`（纯本地、零出站）· **渲染 `Node.metadata`**（**上游同款** · `graph_mermaid.py:183-188` · 多行用 `<br/>` ⇒ **更严** · 2026-11-26 上游对齐 P4）——`defer` / `__interrupt` 标记与用户自定义 metadata **都会上图**；**B23F1 起**提供 `draw_mermaid_png()`（v1 固定示意图标占位 PNG，零出站、离线不阻断）；上游来源 `langchain_core/runnables/graph.py:258` **v1.0 PNG = 合法占位图（非真实图形渲染）**；**v2.0 `[png]` 真实渲染升级路径**（B23F1 D-3 / FR-018）。 |
+| `Node` | `langchain_core.runnables.graph.Node` | 部分等价 | **同名但自有实现**；freegraph 的 `name` 缺省**归一为 `id`**（构造后恒为字符串）、`metadata` 是纯映射（上游 `Node.data` 装的是可调用对象 / pydantic 对象）——⚠️ **`Node.id` 是「图路由键」**（用户起的节点名，**必须人类可读**，因为要写进 `add_edge`），**不是 UUID 机器身份**：上游 `langchain_core` 的 `Graph.add_node(data)` 在 `id` 省略时**自动生成 `uuid4().hex`**（`graph.py:310-316`）并让 `name` 从 `data` 派生（`node_data_str` · `:183-200`），但**上游 LangGraph 的导出节点 `id` 同样是用户节点名**（`langgraph/pregel/_draw.py:231` 把节点名当 `id` 传入 ⇒ `node_data_str` 对非 UUID 返回 `id`）⇒ **本版 `id == name == 节点名` 与上游 LangGraph 逐字同构**（`Edge.source` / `Edge.target` 亦同：装的是节点名，不是 UUID）；上游来源 `langchain_core/runnables/graph.py:98` |
+| `Edge` | `langchain_core.runnables.graph.Edge` | 部分等价 | **同名但自有实现**；**四字段同名同序**对齐上游（`langchain_core/runnables/graph.py:71` / `:73` / `:75` / `:77`）——本版第四字段**与上游同槽位同名** `data`（**上游同款命名** · 2026-11-26 上游对齐 P4 · 原名 `condition`）· **仅类型收窄**（上游 `Stringifiable` 或 `None` ⇒ 本版 `str` 或 `None`）⇒ **DIFF（类型收窄 · 非更严）**——⚠️ **上游的宽类型是「通用关联载荷槽」的产物，不是「条件对象必需」**：① `langchain_core` 的 **13 处 `add_edge` 调用点无一处传 `data`** ⇒ 该字段**上游自身从未使用**（`data` 恒 `None`）；② **可执行条件在上游不住在 `Edge` 里**（langchain-core 放 `Branch.condition` · LangGraph 放 `StateGraph` 的路由表 + `branch:to:` 通道）；③ **LangGraph 导出时装的是标签字符串**（`langgraph/pregel/_draw.py:243` ⇒ `data=label`）⇒ ⇒ 本版 `str 或 None` **不是能力缺口**，而是**与上游实际用法同构的收窄**（且是纯数据纪律 **G13** 的硬要求：`Stringifiable` 装得下对象引用）；freegraph 显式**不可哈希**（上游是 `NamedTuple` ⇒ **可哈希**）；上游来源 `langchain_core/runnables/graph.py:68` |
+| `Span` | 无上游对应（自由设计） | 不支持 | 契约条目 **C23 / C24**（可观测挂钩 / 当前 span 上下文）· 数据格式 **DF4**——11 字段、**必读四项** `thread_id` / `run_id` / `node` / `checkpoint_id`（其中 `thread_id` / `checkpoint_id` **可空**）；上游的近似物是 LangSmith 的 `RunTree`（**非同名**物） |
 | `TraceQuery` | 无上游对应（自由设计） | 不支持 | 契约条目 **C27**（本地 trace 存储与查询）——5 字段全可空、可组合，全空 = 取全部；freegraph 自有的本地 trace 查询契约 |
-| `StateGraph` | `langgraph.graph.StateGraph` | 行为等价 | **参数名与关键字逐字对齐上游**（**上游同款** · 2026-11-12 上游对齐 P3）：构造 `state_schema` / `context_schema` / `input_schema` / `output_schema` · `add_node(node, action=None, *, defer=False, metadata=None, destinations=None)`（含**单 callable** 形态 `add_node(fn)`）· `add_edge(start_key, end_key)` · `add_conditional_edges(source, path, path_map=None)` · `compile(checkpointer=None, *, cache, store, interrupt_before, interrupt_after, debug, name, transformers)` · 另补上游同款的 `add_sequence` / `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` / `validate` / `set_node_defaults` 六个方法· **构建器已交付（B6F1）；`compile` 已交付（B7F2）；`invoke` 已交付（B7F3）；**条件边路由求值已交付（B8F1）** —— 路由函数在源节点任务**成功落回**后被求值（**fresh 读**：看到「当前值 + 本节点本次写入」）、`path_map` 支持 **list / dict / `None`** 三形态、返回 `END` 终止整张图、返回序列 ⇒ 多目标同轮并行、返回 `Send` ⇒ 复用 **B11F1** 的 fan-out 构造器；上游来源 `langgraph/graph/state.py:131`（类本体）/ `:216-224`（构造）/ `:667-682`（`add_node`）/ `:928`（`add_edge`）/ `:982-989`（`add_conditional_edges`）/ `:1032-1077`（`add_sequence`）/ `:1079` · `:1092` · `:1116` · `:1129-1175` · `:272-335` / `:1177-1188`（`compile`） **H-4 / B13F1**：`interrupt_before` / `interrupt_after` 关键字与 `recursion_limit` 的 dict 载体均已交付。 |
+| `StateGraph` | `langgraph.graph.StateGraph` | 部分等价 | **参数名与关键字逐字对齐上游**（**上游同款** · 2026-11-12 上游对齐 P3）：构造 `state_schema` / `context_schema` / `input_schema` / `output_schema` · `add_node(node, action=None, *, defer=False, metadata=None, destinations=None)`（含**单 callable** 形态 `add_node(fn)`）· `add_edge(start_key, end_key)` · `add_conditional_edges(source, path, path_map=None)` · `compile(checkpointer=None, *, cache, store, interrupt_before, interrupt_after, debug, name, transformers)`——⚠️ `add_node` 的关键字集**是上游的子集**（上游另有 `input_schema` / `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy`）⇒ 上游形状的调用在本版 **`TypeError`** = **DIFF（能力缺口）**；⚠️ **`defer=True` 在 v1 只接受并记录、运行期语义不兑现**（上游的「全图静默后执行一次」= 全局 finalizer 属 **v2** · 立项书 §4.6）⇒ **`warnings.warn`**（MUST NOT 静默）· 关键字与 `get_graph()` 的 `metadata["defer"]` 标记**保留**（B6F1 **X-7** / B7F4 **X-03**）；六个上游同名构建方法：**`validate` 已交付** · **`set_entry_point` / `set_conditional_entry_point` / `set_finish_point` 已交付**（**上游同款一行糖**：分别 ≡ `add_edge(START, key)` / `add_conditional_edges(START, path, path_map)` / `add_edge(key, END)` · 2026-11-26 上游对齐 P4）· **`add_sequence` / `set_node_defaults` 仍为同名桩**（`raise NotImplementedError("本版本不交付 · 另行立项")` ⇒ **能力缺口** · **不属「更严」**；后者是因上游设的 `retry_policy` / `cache_policy` / `error_handler` / `timeout` 这些**节点策略在本版不存在**）· **构建器已交付（B6F1）；`compile` 已交付（B7F2）；`invoke` 已交付（B7F3）；**条件边路由求值已交付（B8F1）** —— 路由函数在源节点任务**成功落回**后被求值（**fresh 读**：看到「当前值 + 本节点本次写入」）、`path_map` 支持 **list / dict / `None`** 三形态、返回 `END` 终止整张图、返回序列 ⇒ 多目标同轮并行、返回 `Send` ⇒ 复用 **B11F1** 的 fan-out 构造器；上游来源 `langgraph/graph/state.py:131`（类本体）/ `:216-224`（构造）/ `:667-682`（`add_node`）/ `:928`（`add_edge`）/ `:982-989`（`add_conditional_edges`）/ `:1032-1077`（`add_sequence`）/ `:1079` · `:1092` · `:1116` · `:1129-1175` · `:272-335` / `:1177-1188`（`compile`） **H-4 / B13F1**：`interrupt_before` / `interrupt_after` 关键字与 `recursion_limit` 的 dict 载体均已交付。 |
 | `START` | `langgraph.constants.START` | 行为等价 | 值与语义均一致（`'__start__'`）；上游来源 `langgraph/constants.py:30`（核实环境 `langgraph 1.2.11`） |
 | `END` | `langgraph.constants.END` | 行为等价 | 值与语义均一致（`'__end__'`）；上游来源 `langgraph/constants.py:28`（核实环境 `langgraph 1.2.11`） |
-| `Send` | `langgraph.types.Send` | 部分等价 | 形状等价（`node` / `arg`）；**freegraph 侧不可变**（上游可变）；**fan-out 行为已落地**（B11F1 · `Command.goto` 可装 `Send` · 类型定义在 L1）；上游来源 `langgraph/types.py:704`（核实环境 `langgraph 1.2.11`） **freegraph 侧不可变（上游可变） = DIFF（Y-03）**；**运行期语义已落地**（B11F1 fan-out）；**`Send` 类型定义住 L1**（`freegraph/contracts/types.py`）。 |
+| `Send` | `langgraph.types.Send` | 部分等价 | 形状等价（`node` / `arg`）；**freegraph 侧不可变**（上游可变）；**fan-out 行为已落地**（B11F1 · `Command.goto` 可装 `Send` · 类型定义在 L1）；上游来源 `langgraph/types.py:704`（核实环境 `langgraph 1.2.11`） **freegraph 侧不可变（上游可变） = DIFF（Y-03）**；**运行期语义已落地**（B11F1 fan-out）；**`Send` 类型定义住 L1**（`freegraph/contracts/types.py`）；⚠️ 上游另有 **`timeout`** 字段（`TimeoutPolicy` · 本版无）· 上游**可哈希**（`types.py:778`）/ 本版**不可哈希**。 |
 | `get_stream_writer` | `langgraph.config.get_stream_writer` | 行为等价 | **上游同名函数**（B8F2）：返回当前 `StreamWriter`；无流时为 no-op；上游来源 `langgraph/config.py:126` |
 | `interrupt` | `langgraph.types.interrupt` | 部分等价 | 形状等价（`value`，**位置或关键字**皆可）；**中断 / 恢复行为已落地**（B10F1）—— 节点内首次调用抛 `GraphInterrupt`（载荷 = **1-元组**）· 恢复时**返回** resume 值（**从节点起点重跑** · **不**保存局部变量）· **恢复 MUST 挂 checkpointer**（未挂 ⇒ `InterruptError`，**不**静默降级）；⚠️ **失败信号**的**类型**与上游不同（上游内置 `RuntimeError` ⇒ freegraph `InterruptError` · 属内核异常族 · **消息要点**逐字同款）⇒ **`.id` 的摘要算法**不同（上游 `xxh3_128` ⇒ freegraph 标准库 `blake2b-128` · **同长 32 位十六进制** ⇒ **零第三方依赖**）；上游来源 `langgraph/types.py:851`（核实环境 `langgraph 1.2.11`） |
 
@@ -72,29 +153,58 @@
 | `MemorySaver` | 行为等价 | B14F1 D-07 |
 | `InMemorySaver` | 行为等价（与 `MemorySaver` **同一对象 / 别名**） | B14F1 D-07 |
 | `CheckpointTuple` | 行为等价（**恰三公开字段**） | B14F1 D-07 |
-| `SqliteSaver` | 部分等价（MIT 改编；`json` 序列化差异 · X-07） | B15F1 D-04 |
+| `SqliteSaver` | 部分等价（MIT 改编；**`json` 序列化差异 · B15F1 X-05**）· `context` **不持久化 = 上游同款**（2026-11-26 实证 · 原 `X-07` 系误登记、**已撤销**） | B15F1 D-04 |
 | `CompiledGraph.get_state` | **部分等价**（**Y-02**：无快照返回 `None` vs 上游空 `StateSnapshot` · B15F1 P-02 / X-01） | B15F1 D-04 |
 | `CompiledGraph.get_state_history` | **行为等价**（排序 / `filter` / `before` / `limit` 对齐上游 · P-04 / P-05，注明 B14F1 冻结差异） | B15F1 D-04 |
 | `CompiledGraph.update_state` | 部分等价（返回 `RunConfig` · `as_node` · **无 `task_id`**） | B16F1 D-01 |
 | 时间旅行重放 / 分叉 | 部分等价（`invoke(None, snapshot.config)` + `update_state` + `Command(resume)`；v1 线性） | B16F1 D-01 |
 | `OtlpExporter` | 不支持（无上游对应 / 自由设计；Upstream Parity 关系 = DIFF） | B21F1 D-1 |
 
+## 功能域对照（宏观）
+
+> **汇总视图 · 不参与 G8 / G19**。逐项行动项见 `## v1 圆满清单（按 feature · 改 / 补 / 新）`；逐符号见 `## API 兼容矩阵`。
+> **档位**：`已对齐`（含「更严」）· `待改` · `待补` · `新开发` · `不做`。
+
+| 功能域 | 上游 | 本版现状 | 去向 |
+|---|---|---|---|
+| **A 图构建与 schema** | 完整 | 构建器主体 / 三元糖 / `validate` **已对齐**；缺 `add_sequence` / `set_node_defaults` / `add_node` 6 关键字；**仅 `TypedDict`**；无 `MessagesState` | `B6F1` 补 · `B29F1` 新 · `B4F1` / `B32F1` 补/新 · `B2F2` 改 |
+| **B 状态·通道·执行内核** | 完整 | 触发模型 / 同轮与写入顺序 / 递归上限 / 多会话隔离 / 三类通道 / 多源屏障 / 整轮原子 / 显式失败 **已对齐**；缺 `LastValueAfterFinish` · `finish()` · `checkpoint_ns` | `B5F1` / `B7F1` 补 · `B27F1` / `B28F1` 新 |
+| **C 控制流与高级原语** | 完整 | 条件边 / 汇合 / `Send` fan-out / `Command` 主体 **已对齐**；缺 `Command.PARENT` · 子图 · `defer`；`Send` 载体有差异 | `B1F1` / `B9F1` / `B11F1` 改补 · `B27F1` / `B28F1` 新 |
+| **D 中断·持久化·时间旅行** | 完整 | 静态中断 / `interrupt` / `get_state(_history)` / `update_state` 主体 **已对齐**；缺 `delete_for_runs` / `copy_thread` 真实现 + `prune` 等 5 方法 + async；缺 `task_id`；无 Store / Postgres / async | `B2F1` / `B14F1` / `B15F1` / `B16F1` 补 · `B30F1` / `B31F1` 新 |
+| **E 流式与可观测** | 完整（LangSmith） | 7 mode / trace·span·本地存储·OTLP 基础 **已有**；**信封形态不同**；**OTLP 未真部署验证** | `B8F2` 补 · `B35F1` 新 |
+| **F 可视化·部署·交付** | 完整（含 Studio） | **mermaid 文本已对齐（零出站 + metadata）**；PNG 占位；无样式 / 无 `xray`；IDE 不做 | `B22F1` / `B23F1` 补 · `B33F1` / `B34F1` 新 · 平台化 **不做** |
+
+**一句话结论**：**runtime 的「行为面」大部分已对齐**；剩余 gap 集中在 ① **未实现的高级 runtime 原语**（子图 / `defer` / 节点策略 / Store / async / 非 TypedDict schema / `Runtime` 对象）② **契约与持久化的补全**（`Checkpointer` 全方法 + `task_id` + stream v2 信封）③ **可视化的三点**（真实渲染 / OTLP 生产验证 / IDE SDK）。
+
 ## 证据与来源
 
+- **v2 已取消（2026-11-26 · 发起者裁定）**：本文件其余处（机读段 / 本节）出现的「v2」一律按 `## v1 圆满清单（按 feature · 改 / 补 / 新）` **重读**——runtime 能力不再延后，归 v1 待补；交互式 IDE 前端**不做**、只留 SDK（B34F1）。
 - **机读段**每行在「差异说明」中附上游 `路径:行号`、Q3 §3.4 或对应 feature 的实测锚点；禁止无依据的兼容性断言。
 - **18 项覆盖表**逐项引用 Q3 §3.4 的编号；#4 另引 B7F4 D-6（多源汇合边）。
 - **下游承接行**引用 B7F4 / B14F1 / B15F1 / B16F1 / B21F1 的 spec 与实测。
-- **Store 澄清**：`Store` 为**协议等价 · v1 无实现**（`compile(store=...)` 仅接受并 warning）· `batch` 操作表示挂起 v2；机读行逐字保持既有，澄清仅在本节。
+- **Store 澄清**：`Store` 为**协议等价 · v1 无实现**（`compile(store=...)` 仅接受并 warning）· `batch` 操作表示挂起 v2 ⇒ **v2 已取消，`Store` 实现归 B31F1**；机读行逐字保持既有，澄清仅在本节。
+- **宏观背景**：`## 功能域对照（宏观）` 的行业定位 / 可视化上限 / n8n 与 RPA 的分层判断，展开见 `harness/reports/图框架的行业定位.md`（**行业调研 · 非契约判据**；上游断言均带 `路径:行号`，行业对比标注为「非本仓库取证」）。
 - **差分场景**：G-01…G-07 的覆盖映射落在 `tests/differential/test_differential.py` / `tests/differential/parity_probe.py` / `tests/differential/test_b15f1_state_parity.py` / `tests/differential/test_b16f1_time_travel_parity.py` / `tests/differential/test_b21f1_otlp_parity.py` / `tests/differential/test_b24f1_matrix_parity.py` 的真实场景名；不得把 `G-xx` 直接当作测试用例名。
-- **版本口径**：既有行保留原引用版本（如 `StateDict` 的 `1.2.19`）；新增 / 复核行与差分测试统一以 `langgraph 1.2.11` 为准；每行 `路径:行号` 与声明版本一致。
-- **Y-01**：`Command.goto` 缺省 `()` vs `None` = DIFF；**具名承接 B25F1（M4）**，运行时对齐归 v2。
+- **版本口径**：既有行保留原引用版本（如 `StateDict` 的 `1.2.19`）；新增 / 复核行与差分测试统一以 `langgraph 1.2.11` / **`langchain-core 1.8.4`** 为准；每行 `路径:行号` 与声明版本一致。
+- **`Store` 行的上游行号订正（2026-11-26 复核 · `langchain-core 1.8.4`）**：`search` `:779`→**`:784`** · `put` `:856`→**`:866`** · `delete` `:937`→**`:952`** · `list_namespaces` `:946`→**`:966`**（`batch` `:733` / `get` `:756` / `NamespacePath` `:311` 正确）——⚠️ **`Store` 机读行按本文件既定规则「逐字保持既有」而冻结**（由 `tests/contracts/test_b24f1_compat.py` 的专用断言核验）⇒ **订正只记在本节，不改机读行**。
+- **`MessagesState` / `add_messages` 不在本版（2026-11-26 复核）**：18 项覆盖表 #2 的 `StateGraph(MessagesState)` 只保证**构造形态**（单位置参数）；`MessagesState` 与 `add_messages` **本版不提供**（上游 `langgraph.graph.MessagesState`；`add_messages` 依赖消息类型 ⇒ 归 freechain）⇒ 用户须自建。
+- **`Y-0n` 是本矩阵自造的全局登记号**（`Y-01` / `Y-02` / `Y-03`）：与各 feature spec 的 `X-nn` **局部编号不同源**，在 specs 里按该编号**找不到**（它们是本矩阵跨 feature 汇总时新编的）⇒ 溯源以行内「B<feature>」前缀为准。
+- **`langchain_core.runnables.graph` 三行的行号口径（2026-11-26 复核 · 核实环境 `langchain-core 1.8.4`）**：`Graph` ⇒ `:258` · `Node` ⇒ `:98` · `Edge` ⇒ `:68`（**类本体**行号）。⚠️ 该文件的三行原引 `:255` / `:95` / `:65`（**各差 3**）⇒ **已订正**。
+- **`Edge` 第四字段改名（2026-11-26 · 上游对齐批次 P4）**：本版 `Edge` 的第四个字段原名 `condition`，**已改名**为上游 `langchain_core.runnables.graph.Edge` 的**同一槽位同名 `data`**（上游 `:75`），字段**顺序**亦与上游**同名同序**；**类型收窄**保留（上游 `Stringifiable | None` ⇒ 本版 `str | None` ⇒ **DIFF · 非更严**）。依据 = 宪法原则 XI「照抄的三条纪律 ① **逐字**照抄（含上游的**命名**）」+ 上游对齐审计 B2F1 **P-14**（**① 类已消除**）。回溯修订落点 = `specs/b2f1-contracts-protocols/`（阶段 9）· `specs/b22f1-get-graph-mermaid/`（Phase 7）· `specs/b23f1-draw-mermaid-png-offline/`（Phase 7）。
+- **逐行复核（2026-11-26 · 已闭环）**：机读段**全部 22 行**（+ 18 项表 + 下游承接行）已逐行对照 freegraph 代码与上游 `langgraph 1.2.11` / `langchain-core 1.8.4` 源码复核；A 类（结构/语义）与 B 类（行号）× C 类（档位/措辞）的订正**均已回写本文件**（A 类含逐 feature 的 spec 回溯修订；B/C 类为本矩阵的逐行口径订正）⇒ 复核用的临时报告 `COMPAT-check.md` **已完成使命并删除** ⇒ 后续复核**直接以本文件为唯一权威**。
+- **`Node.id` 的语义澄清（2026-11-26 · 上游双跑实测）**：本版 `Node.id`（以及 `Edge.source` / `Edge.target`）是**图路由键**——用户起的**节点名**，**必须人类可读**（要写进 `add_edge`），**不是 UUID 机器身份**。上游要分两层看：① **`langchain_core` 的通用图构建器**里，`Graph.add_node(data)` 省略 `id` ⇒ **自动 `uuid4().hex`**（机器身份），`name` 从 `data` 派生（类名 / 函数名）⇒ 符合「id 机器身份 / name 展示名」的一般惯例；② **上游 LangGraph 的导出节点**里，`_draw.py:231` 把**用户节点名**当 `id` 传入 ⇒ `node_data_str` 对非 UUID 返回 `id` ⇒ **`id == name == 用户节点名`**。本版镜像的是**第 ②层** ⇒ `name` 缺省归一为 `id` 是**逐字对齐上游 LangGraph**，不是「违背 id 惯例」。⚠️ 由此本版**没有**「由 `data` 派生的类名标签」这条能力——因为本版 `Node` **无 `data` 字段**（须纯数据 · G13），该派生路径在本版**不适用**。
+- **`defer=True` 的状态（2026-11-26 · 上游双跑实测）**：**v1 不兑现 ⇒ 归 `## v1 圆满清单` 的 B28F1**（**v2 已取消**）。上游语义 = 被 `defer` 节点的**入边路由通道**换成 `LastValueAfterFinish`（`graph/state.py:1525-1530`），靠 `finish()` 在**全图静默**时置为可用（`pregel/_algo.py:338`）⇒ 「**全图无 pending task 才执行一次**」——**≠** 列表边屏障（屏障要求列出的源全跑，某个没跑则节点**永不执行**）。⇒ 兑现需同时改 **B5F1**（第 4 类通道）/ **B7F1**（收官阶段）/ **B14F1 + B15F1**（checkpoint 加 `finished` 位）/ **B7F4**（屏障变体）。⚠️ **本版 MUST 告警、MUST NOT 静默**；若最终决定永不兑现，正确做法是**删签名**（`TypeError` 早炸）——**留着接受却沉默是三者中最差的**。
+- **`Edge.data` 宽窄之辨（2026-11-26 · 上游双跑实测）**：上游 `data: Stringifiable 或 None` 的宽度是**「通用关联载荷槽」的防御性宽度**，**不是「条件对象必需」**——① `langchain_core` **13 处 `add_edge` 调用点无一处传 `data`**（`data` 恒 `None`）；② 可执行条件在上游**不住在 `Edge` 里**（langchain-core 住 `Branch.condition`；LangGraph 住 `StateGraph` 路由表 + `branch:to:` 通道）；③ LangGraph 导出时装的是**标签字符串**（`_draw.py:243` ⇒ `data=label`）。⇒ 本版 `str 或 None` **零能力损失**，且是纯数据纪律（**G13**）的硬要求。
+- **Y-01**：`Command.goto` 缺省 `()` vs `None` = DIFF；运行时对齐见 `## v1 圆满清单` 的 **B1F1（改）**。
 - **Y-02**：`get_state` 无快照 `None` vs 上游空 `StateSnapshot` = DIFF（B15F1 X-01）；本 feature 只登记。
-- **Y-03**：`Send` 不可变 vs 上游可变 = DIFF（B11F1）；本 feature 只登记。
-- **v1 能力边界**：`update_state` 无 `task_id`、时间旅行线性重放；非「更严」。
+- **Y-03**：`Send` 不可变 vs 上游可变 = DIFF；对齐见 `## v1 圆满清单` 的 **B1F1 / B11F1（改/补）**。
+- **v1 能力边界**：`update_state` 无 `task_id`、时间旅行线性重放；非「更严」⇒ 均归 `## v1 圆满清单` 的 **B2F1 / B16F1（补）**。
 
 ## 维护规则
 
 - 新增公开符号 / 兼容面 / 上游版本变化 ⇒ 同一个 feature 更新本文件。
 - `README.md` MUST 链接本文件（**绝对 GitHub URL**：`https://github.com/yangjiacheng1996/freegraph/blob/main/COMPAT.md`），**MUST NOT** 复制完整矩阵。
 - G8 / G19 / G29 的取行源均为本文件的 `## API 兼容矩阵` 章节；门禁编号零新增。
+- **`## v1 圆满清单` 是行动项的唯一权威**：新增 / 完成 / 改变优先级时 MUST 更新该节；完成后同一 feature MUST 同步其机读段行（若涉及公开符号/契约面）。
+- **`## 功能域对照（宏观）` 是汇总视图**：**不参与** G8 / G19；新增 / 变更功能域时 MUST 与清单、机读段**三者不矛盾**。
 - `COMPAT.md` / `THIRD_PARTY_NOTICES` MUST NOT 进入 wheel / sdist。

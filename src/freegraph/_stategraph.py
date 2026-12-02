@@ -172,8 +172,8 @@ class _EdgeGroup:
 
     sources: tuple[str, ...]
     target: str
+    data: str | None = None
     conditional: bool = False
-    condition: str | None = None
 
 
 def _branch_name(path: Callable[..., Any]) -> str:
@@ -455,8 +455,8 @@ def _export_groups(
                     _EdgeGroup(
                         sources=(source,),
                         target=target,
+                        data=branch,
                         conditional=True,
-                        condition=branch,
                     )
                 )
     for name in spec.nodes:
@@ -465,8 +465,8 @@ def _export_groups(
                 _EdgeGroup(
                     sources=(name,),
                     target=target,
+                    data=label,
                     conditional=True,
-                    condition=label,
                 )
             )
     return groups
@@ -496,8 +496,8 @@ def _export_edges(groups: Sequence[_EdgeGroup], spec: GraphSpec) -> tuple[Edge, 
                 Edge(
                     source=source,
                     target=group.target,
+                    data=group.data,
                     conditional=group.conditional,
-                    condition=group.condition,
                 )
             )
 
@@ -1076,6 +1076,18 @@ class StateGraph:
             metadata=metadata,
             destinations=effective_destinations,
         )
+        if defer:
+            # ⚠️ **2026-11-26 · 上游对齐批次 P4**：`defer=True` 在 v1 **只接受并记录**
+            # （签名兼容 + `get_graph()` 的 metadata 标记），**运行期语义不兑现**
+            # （上游的「全局 finalizer」属 v2）⇒ MUST **显式告警**，MUST NOT 静默。
+            # 依据：B6F1 **X-7** · B7F4 **X-03** · 立项书 §4.6（v2 候选）· COMPAT.md 的
+            # `StateGraph` 行。
+            warnings.warn(
+                "add_node(..., defer=True) 已接受并记录（签名兼容 + get_graph() 的 "
+                "metadata 标记），但 v1 **不兑现**其运行期语义（上游的「全局 finalizer」"
+                "属 v2；见 COMPAT.md 的 StateGraph 行 / 立项书 §4.6）",
+                stacklevel=2,
+            )
         return self
 
     def add_edge(self, start_key: str | list[str], end_key: str) -> Self:
@@ -1160,20 +1172,41 @@ class StateGraph:
         raise NotImplementedError("add_sequence 本版本不交付 · 另行立项")
 
     def set_entry_point(self, key: str) -> Self:
-        """**本版本不交付**（上游同款方法 · 另行立项）。"""
-        raise NotImplementedError("set_entry_point 本版本不交付 · 另行立项")
+        """指定**入口节点** —— **上游同款糖**：等价于 ``add_edge(START, key)``。
+
+        上游 ``langgraph/graph/state.py:1079-1090``：``return self.add_edge(START, key)``。
+
+        ⚠️ **2026-11-26 · 上游对齐批次 P4（发起者裁定）**：本方法原为「本版本不交付」
+        的显式桩（B6F1 裁定 9）⇒ 因它只是**对已有 ``add_edge`` 的一行转发**（补齐零风险、
+        且能消除上游经验用户的迁移坑）⇒ **已交付**；`add_sequence` / `set_node_defaults`
+        仍为显式桩（底层能力不存在）。
+        """
+        return self.add_edge(_START, key)
 
     def set_conditional_entry_point(
         self,
         path: Callable[..., str | list[str]],
         path_map: list[str] | dict[str, str] | None = None,
     ) -> Self:
-        """**本版本不交付**（上游同款方法 · 另行立项）。"""
-        raise NotImplementedError("set_conditional_entry_point 本版本不交付 · 另行立项")
+        """指定**条件入口** —— **上游同款糖**：等价于 ``add_conditional_edges(START, path, path_map)``。
+
+        上游 ``langgraph/graph/state.py:1092-1114``：
+        ``return self.add_conditional_edges(START, path, path_map)``。
+
+        ⚠️ **2026-11-26 · 上游对齐批次 P4（发起者裁定）**：原为显式桩 ⇒ **已交付**
+        （理由同 :meth:`set_entry_point`）。
+        """
+        return self.add_conditional_edges(_START, path, path_map)
 
     def set_finish_point(self, key: str) -> Self:
-        """**本版本不交付**（上游同款方法 · 另行立项）。"""
-        raise NotImplementedError("set_finish_point 本版本不交付 · 另行立项")
+        """指定**结束节点** —— **上游同款糖**：等价于 ``add_edge(key, END)``。
+
+        上游 ``langgraph/graph/state.py:1116-1127``：``return self.add_edge(key, END)``。
+
+        ⚠️ **2026-11-26 · 上游对齐批次 P4（发起者裁定）**：原为显式桩 ⇒ **已交付**
+        （理由同 :meth:`set_entry_point`）。
+        """
+        return self.add_edge(key, _END)
 
     def validate(self, interrupt: Sequence[str] | None = None) -> Self:
         """构建期校验入口；成功返回 ``self``，失败不修改构建器状态。"""
@@ -1183,7 +1216,14 @@ class StateGraph:
         return self
 
     def set_node_defaults(self, **kwargs: Any) -> Self:
-        """**本版本不交付**（上游同款方法 · 另行立项）。"""
+        """**本版本不交付**（上游同款方法 · 另行立项）。
+
+        ⚠️ **2026-11-26 · 上游对齐批次 P4**：本方法**保持显式桩**（与
+        ``set_entry_point`` / ``set_finish_point`` / ``set_conditional_entry_point`` 不同）——
+        它设的是 ``retry_policy`` / ``cache_policy`` / ``error_handler`` / ``timeout``
+        这些**节点策略**，而 freegraph 的 ``add_node`` **本就没有这些关键字**
+        （见 `COMPAT.md` 的 ``StateGraph`` 行）⇒ 底层能力不存在 ⇒ **不得**假装实现。
+        """
         raise NotImplementedError("set_node_defaults 本版本不交付 · 另行立项")
 
     def _validate_sources(self) -> None:

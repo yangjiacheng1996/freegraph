@@ -72,3 +72,38 @@
 > 门禁 4 / 5 的 fake 轮与真实模型轮承接 B25F1（M4）。判据未放宽，红线照常执行。
 
 **发起者签字 / 日期**：杨家成 · **2026-11-15**
+
+---
+
+## 追加追认（2026-11-26 · 上游对齐批次 P4 · 3 个「一行糖」交付）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 回溯修订 **Q9 / 裁定 9**：`set_entry_point` / `set_conditional_entry_point` / `set_finish_point` **交付为上游同款一行糖**；`add_sequence` / `set_node_defaults` **保持显式桩** | 同意（补齐零收益损失、消除上游经验用户的迁移坑） | 杨家成（发起者） | 2026-11-26 |
+
+- **新增能力（逐点等价，已可判定）**：
+  - `set_entry_point(key)` ≡ `add_edge(START, key)`（上游 `state.py:1079-1090`）
+  - `set_finish_point(key)` ≡ `add_edge(key, END)`（上游 `:1116-1127`）
+  - `set_conditional_entry_point(path, path_map=None)` ≡ `add_conditional_edges(START, path, path_map)`（上游 `:1092-1114`）
+- **仍为桩（理由）**：`add_sequence`（组合糖 · 可讨论）· `set_node_defaults`（设的是
+  `retry_policy` / `cache_policy` / `error_handler` / `timeout`，本版**没有这些节点策略**
+  ⇒ 不得假装实现）。
+- **破冻结面的处置**：**既有断言一条不删 ⇒ 拆分而不删**——原「5 个方法抛 `NotImplementedError`」
+  的断言保留，其中 3 个改判「已交付且与显式写法逐点等价」，另 2 个继续断言「抛 `NotImplementedError`」。
+- **回溯修订落点**：`spec.md`（Q9 / Out of Scope / Assumptions ④ / Key Entities）· `plan.md`（DD-12）·
+  `data-model.md` · `specs/b2f2-public-api-facade/contracts/{facade-api,architecture-gates}.md`。
+- **实测**：`tests/facade/` 全绿（含新增 `TestEntryFinishPointSugar`）· `tests/` **2497 passed / 9 skipped**。
+
+---
+
+## 追加追认（2026-11-26 · 上游对齐批次 P4 · `defer` 静默问题 + v2 归档）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `add_node(..., defer=True)` 在 v1 **只接受不兑现** ⇒ **`warnings.warn`**（MUST NOT 静默）；`defer` 运行期语义**归档 v2**（立项书 §4.6），关键字与 `metadata["defer"]` 标记保留 | 同意 | 杨家成（发起者） | 2026-11-26 |
+
+- **为什么不兑现**：上游把 defer 节点的**入边路由通道**换成 `LastValueAfterFinish`（`state.py:1525-1530`）
+  + 循环的**收官阶段**调 `finish()`（`_algo.py:338`）⇒ 需同时改 **B5F1 / B7F1 / B14F1 / B15F1**
+  （+ B7F4 屏障变体）⇒ 约 1 个 feature（M 档）。
+- **若最终永不兑现**：正确做法是**从签名删除 `defer`**（让 `TypeError` 早炸）——**留着接受却沉默最差**。
+- 实测：`tests/facade/test_stategraph_builder.py`（`pytest.warns` 两条）· `tests/` 全绿。

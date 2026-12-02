@@ -66,7 +66,7 @@
 
 | # | 承接方 | 里程碑 | 动作 | 本 spec 落点 |
 |---|---|---|---|---|
-| **D-1** | **B8F3 → B14F1** | **M3** | **`context` 不持久化**：本 feature **不**把 `context` 写入 checkpoint、**不**在恢复时从快照还原 `context`；恢复路径的 `context` 归属由 B14F1 按其 checkpoint 契约决定。B8F3 MUST NOT 预留「内存态 context 恢复」旁路。 | FR-009 / Out of Scope |
+| **D-1** | **B8F3 → B14F1** | **M3** | **`context` 不持久化**：本 feature **不**把 `context` 写入 checkpoint、**不**在恢复时从快照还原 `context`；恢复路径的 `context` 归属由 B14F1 按其 checkpoint 契约决定。B8F3 MUST NOT 预留「内存态 context 恢复」旁路。⚠️ **2026-11-26 实测**：**上游亦不持久化** `context`（checkpoint 本体 / metadata / `snapshot.config.configurable` 均无 · 不传 `context` 的后续 invoke ⇒ 节点见 `None`）⇒ 本决策**与上游同款**、**非偏离**（B15F1 原登记的 X-07 已撤销）。 | FR-009 / Out of Scope |
 | **D-2** | **B8F3 → B18F1 / B19F1** | **M3** | **`context` 与 trace 的关系**：`context` 是节点只读运行期上下文，**不是** trace span 的 `context` 字段；span 的 `context` 由 B18F1 / B19F1 按 C23 定义。B8F3 MUST NOT 复用 `TraceSink` 的 `context` 字段承载 C21 的 `context`。 | FR-003 / FR-008 / 裁定 5 |
 | **D-3** | **B8F3 → B14F1 / B15F1 / B16F1 / B18F1 / B19F1** | **M3** | **context 的 M3 边界**：本 feature 完成后，上述 feature MUST 以「`context` 已接线、alias 已移除」为前提；持久化侧（B14F1 / B15F1 / B16F1）MUST NOT 把 `context` 写入 checkpoint 或从快照恢复；可观测侧（B18F1 / B19F1）MUST NOT 复用 `Span.context` 承载 C21 的 `context`；任何 M3 feature MUST NOT 回退到 `configurable` 承载 context，也不得重新引入节点别名。 | FR-003 / FR-008 / FR-009 · 裁定 5 · 里程碑 |
 | **D-4** | **B8F3 → 文档 / 验收面** | **M2** | **别名移除的收尾**：`harness/features/` 的历史提示词保留；但 `harness/demo/`、`README.md`、`tests/` 与已发布契约中的 alias 承诺 MUST 按 **T-2…T-7** 修订，MUST NOT 留下「可传 alias」的误导。 | 契约修订一节 |

@@ -779,3 +779,16 @@ harness/verification/B7F1/acceptance.py:135:FORBIDDEN_NAMES = (
 
 ⇒ **判据 3/3 + SC 25/25 + FR 23/23** 全部有来源 ⇒ **无来源项数 == 0**
 （**SC-018 / FR-019 的追认栏已闭合** · 2026-11-11 · 由**发起者本人**作出）。
+
+---
+
+## 追加追认（2026-11-26 · 上游对齐批次 P4 · `Command.PARENT` 三段语义）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 在 FR-005 / P-08 / X-2 补 `Command.PARENT` 的**三段语义**，并显式挂到 **C26（子图 · v2 · 立项书 §4.6）**：① 根图 `graph=PARENT` 上游**也失败**（`ParentCommand`）· 异常类型不同 · 语义等价；② 子图 = 上游**真能力** · 本版**能力缺口**；③ `goto="__parent__"` 上游 warning+忽略 · 本版**显式失败 = STRICTER** | 同意（决策不变：v1 不实现子图 ⇒ 显式失败） | 杨家成（发起者） | 2026-11-26 |
+
+- **实测证据**（`langgraph 1.2.11`）：根图 `graph=PARENT` ⇒ `ParentCommand`；根图 `goto="__parent__"` ⇒
+  warning `wrote to unknown channel branch:to:__parent__, ignoring it.` + 正常返回；子图
+  `graph=PARENT, goto="after"` ⇒ `{'log': ['child','after']}`（跳回父图）。
+- **可判定**：`tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`。

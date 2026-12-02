@@ -79,3 +79,77 @@ def test_b24f1_d03_get_state_without_snapshot_is_diff() -> None:
     assert upstream.values == {} and upstream.next == ()
     assert free is None
     assert "Y-02" in _compat_rows()["CompiledGraph"][3]
+
+
+def test_b24f1_d04_command_parent_semantics_are_three_way() -> None:
+    """**A5**：`Command.PARENT` / `goto="__parent__"` 的三段语义（与矩阵行一致）。
+
+    ① **根图** `graph=PARENT` ⇒ 本版 `NotImplementedError`；**上游亦失败**（`ParentCommand`）
+       ⇒ 异常类型不同 · 语义等价（都失败）；
+    ② **子图** `graph=PARENT` 才是上游真能力（本版无子图 · **C26 v2**）；
+    ③ `goto="__parent__"` ⇒ 上游 **warning + 静默忽略**，本版**显式失败** ⇒ **STRICTER**。
+    """
+    pytest.importorskip("langgraph")
+    from typing import TypedDict
+
+    from freegraph.contracts import Command as FreeCommand
+    from langgraph.errors import ParentCommand
+    from langgraph.graph import END as UEND
+    from langgraph.graph import START as USTART
+    from langgraph.graph import StateGraph as USG
+    from langgraph.types import Command as UCommand
+
+    cells = _compat_rows()["Command"][3]
+    assert "ParentCommand" in cells and "C26" in cells and "STRICTER" in cells
+
+    class _S(TypedDict, total=False):
+        x: int
+
+    def _graph(parent: bool, goto_parent: bool):
+        builder = USG(_S)
+
+        def node(state):
+            if goto_parent:
+                return UCommand(goto="__parent__")
+            return UCommand(graph=UCommand.PARENT, goto="b")
+
+        builder.add_node("a", node)
+        builder.add_node("b", lambda state: {"x": 2})
+        builder.add_edge(USTART, "a")
+        builder.add_edge("b", UEND)
+        return builder.compile()
+
+    # ① 根图 graph=PARENT ⇒ 上游 ParentCommand（硬失败）
+    with pytest.raises(ParentCommand):
+        _graph(False, False).invoke({"x": 0})
+
+    # ③ 根图 goto="__parent__" ⇒ 上游 warning + 忽略（正常返回）
+    import warnings
+
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("always")
+        assert _graph(False, True).invoke({"x": 0}) == {"x": 0}
+
+    # freegraph 侧：两者都显式失败（NotImplementedError）
+    from freegraph.graph import END as FEND
+    from freegraph.graph import START as FSTART
+    from freegraph.graph import StateGraph as FSG
+
+    def fg_graph(goto_parent: bool):
+        builder = FSG(_S)
+
+        def node(state):
+            if goto_parent:
+                return FreeCommand(goto="__parent__")
+            return FreeCommand(graph=FreeCommand.PARENT, goto="b")
+
+        builder.add_node("a", node)
+        builder.add_node("b", lambda state: {"x": 2})
+        builder.add_edge(FSTART, "a")
+        builder.add_edge("b", FEND)
+        return builder.compile()
+
+    with pytest.raises(NotImplementedError):
+        fg_graph(False).invoke({"x": 0})
+    with pytest.raises(NotImplementedError):
+        fg_graph(True).invoke({"x": 0})
