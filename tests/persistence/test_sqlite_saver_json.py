@@ -66,14 +66,14 @@ def test_pending_interrupt_channel_roundtrip() -> None:
 
 def test_task_error_or_state_non_none_raises_type_error() -> None:
     saver = _saver()
-    bad_error = PregelTask(id="a", name="a", error=ValueError("x"))
+    bad_error = PregelTask(id="a", name="a", path=(), error=ValueError("x"))
     with pytest.raises(TypeError):
         saver.put(
             RunConfig(thread_id="t"),
             values={},
             metadata=_metadata(tasks=(bad_error,)),
         )
-    bad_state = PregelTask(id="a", name="a", state=RunConfig(thread_id="t"))
+    bad_state = PregelTask(id="a", name="a", path=(), state=RunConfig(thread_id="t"))
     with pytest.raises(TypeError):
         saver.put(
             RunConfig(thread_id="t"),

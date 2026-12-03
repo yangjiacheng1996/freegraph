@@ -8,6 +8,11 @@
 > 逐条落成**可执行的决策**，并记录被否掉的备选与理由。
 > 依据纪律：每条决策的「依据」列给出来源标记（`本地路径:行号` / 契约编号 / 上游源码核实），
 > 满足宪法原则 VIII。
+>
+> **📌 2026-12-03 增量**：`D-01…D-21` 是 **2026-11-05 的历史决策台账**。凡与
+> spec 的 `## 2026-12-03 B1F1 载体对齐（增量）` 冲突处，**以新增的 D-22…D-28 为准**；
+> 旧决策中已被代码 / 上游证伪的条目（`Command()` 全空校验、8 符号面、四字段、七字段等）
+> 仅作历史记录。
 
 ---
 
@@ -245,6 +250,121 @@
 
 ---
 
+## 2026-12-03 载体对齐决策（D-22…D-28）
+
+> 本节取代 `D-02 / D-04 / D-05 / D-09 / D-17` 中与 2026-12-03 spec 增量冲突的部分。
+> 上游核实环境：**`langgraph 1.2.11` / `langchain-core 1.8.4`**（本地实测
+> `langchain-core 1.6.3` 的 `config.py:109/124` 与 1.8.4 口径一致；plan 阶段复核行号）。
+
+## D-22 · `Send` 载体：可变 + 可哈希 + `timeout`
+
+- **决策**：`Send` 改为**可变类**（`frozen=False`），字段 `node: str` / `arg: Any` /
+  `timeout: TimeoutPolicy | None = None`；构造接受位置 `node, arg` 与关键字写法，`timeout`
+  接受 `float | timedelta | TimeoutPolicy | None` 并经 `TimeoutPolicy.coerce` 归一。
+  显式实现 `__hash__ = hash((node, arg, timeout))`、逐字段 `__eq__`、`timeout is None` 时
+  省略 `timeout` 的 `__repr__`。**`arg` 不可哈希时 `hash(send)` 抛 `TypeError`**（上游同款）。
+- **理由**：COMPAT 的 B1F1 行**撤销 Y-03**；上游 `Send` 本来就是可变 + 可哈希
+  （`langgraph/types.py:704-792`，`__hash__` 在 `:778`）。B1F1 只改载体，fan-out 仍归 B11F1。
+- **被否的备选**：① 保持 frozen / 不可哈希（= 保留 Y-03）；② 只加 `timeout` 而不改可变性
+  （不满足 COMPAT）；③ 把 `timeout` 由 B29F1 直接实现（越界）。
+- **依据**：spec FR-101；COMPAT B1F1 行；上游 `langgraph/types.py:704-792`。
+
+## D-23 · 新增公开 `TimeoutPolicy`（22 → 23 符号）
+
+- **决策**：新增 `@dataclass(frozen=True, slots=True, kw_only=True)` 的 `TimeoutPolicy`，字段
+  `run_timeout: float | timedelta | None = None` / `idle_timeout: float | timedelta | None = None` /
+  `refresh_on: Literal["auto", "heartbeat"] = "auto"`；提供 `coerce` 类方法。
+  **构造期不做值校验**；非正超时 / 非法 `refresh_on` 只在 `coerce` 拒绝（上游同款）。
+  `coerce` 的 `timedelta` 入参归一为 **float 秒**（`value.total_seconds()`），不保留 `timedelta` 字段。
+- **理由**：上游 `Send.timeout` 的类型是 `TimeoutPolicy | None`（`types.py:755`），
+  `TimeoutPolicy` 自身是上游公开类型（`:452-513`）。不新增它就只能留下「无对象形态」的 DIFF。
+- **被否的备选**：① 只加 `timeout: float | timedelta | None`（Q3-A，少一个符号但载体不完整）；
+  ② 不加 `timeout`（Q3-C，与 COMPAT 冲突）；③ 只做私有类型不导出（公开注解会泄漏未导出类型）。
+- **影响 / 追认**：公开符号面 **22 → 23**，**破冻结面** ⇒ MUST 在
+  `harness/verification/B1F1/manual-verification.md` 记录发起者追认；B2F1 public-api / G7 / G12 /
+  6 个计数门禁同批更新。**超时执行**归 B29F1。
+- **依据**：spec FR-106 / FR-107；上游 `langgraph/types.py:452-513` / `:755`。
+
+## D-24 · `Command.goto` 缺省 `()` 与无构造期校验
+
+- **决策**：`goto` 缺省 `None → ()`；注解冻结为
+  `goto: str | Send | Sequence[str | Send] | None = ()`；**删除**「三语义位全空抛
+  `FreegraphError`」的构造期校验（`Command()` 合法）。显式 `goto=None` 与缺省 / 空序列
+  在运行期同为「不跳转」，但载体值可区分。
+- **理由**：COMPAT **撤销 Y-01**（缺省值）；上游 `Command` 无任何构造期校验
+  （`langgraph/types.py:798-848`）；B9F1 的 `_parse_goto_targets` 已同时处理 `None` 与空
+  `Sequence`，运行期无需改动。
+- **被否的备选**：① 保留 `None` 缺省（= 保留 Y-01）；② 去掉注解里的 `| None` 以逐字对齐上游
+  —— 会失去「显式 `None`」与「缺省 `()`」的载体区分，且需额外载体制裁；本 plan 保留 `| None`
+  并登记为**非更严的注解 DIFF**。
+- **依据**：spec FR-102；COMPAT Y-01；上游 `langgraph/types.py:821-824` / `:798-848`。
+
+## D-25 · `RunConfig` 注解对齐（运行期不变）
+
+- **决策**：九字段不变；`run_id: uuid.UUID | None = None`、`recursion_limit: int = 10007`；
+  契约层**不校验值**（字符串 `run_id` / `None` 的 `recursion_limit` 仍被接受）。
+  运行期继续用 `uuid4().hex` 字符串，`RunConfig.run_id` 仍被忽略；`resolve_limit` 不变。
+- **理由**：上游 `RunnableConfig` 的注解是 `run_id: uuid.UUID | None`（`runnables/config.py:124`）
+  与 `recursion_limit: int`（`:109`）；langgraph 的有效默认是 **10007**
+  （`langgraph/_internal/_config.py:32`，不是 langchain-core 的 25）。
+- **被否的备选**：① 保留 `run_id: str | None`（Q2-B，留 DIFF）；② 运行期全量迁移为
+  `uuid.UUID`（Q2-C，波及 stream / span / trace / 存储）；③ 保留 `recursion_limit: int | None`
+  （Q1-A，与上游注解不一致）。
+- **回溯修订**：B13F1 的 `int | None` / 「None = 未提供」措辞（运行期不变）。
+- **依据**：spec FR-103；上游 `runnables/config.py:109,124` + `langgraph/_internal/_config.py:32`。
+
+## D-26 · `Interrupt` 载体（严格对齐）
+
+- **决策**：改 `@final @dataclass(init=False, slots=True)`（**非 frozen**）；自定义
+  `__init__(value, id="placeholder-id")`；新增 `from_ns(value, ns)`（
+  `hashlib.blake2b(ns.encode("utf-8"), digest_size=16).hexdigest()`）与
+  `interrupt_id` 属性（返回 `.id` + `DeprecationWarning`）；**可变且不可哈希**。
+  上游 deprecated 的 `ns` 关键字**不承载**。
+- **理由**：上游 `Interrupt` 就是非 frozen `dataclass(init=False, slots=True)`，`id` 缺省
+  `"placeholder-id"`，有 `from_ns` / `interrupt_id`（`langgraph/types.py:570-624`）。
+  摘要用标准库 blake2b-128，与 B10F1 的 `make_interrupt_id` 同算法（上游 `xxh3_128` ⇒
+  **DIFF · 非更严** · 零第三方依赖）。
+- **被否的备选**：① 保留 frozen dataclass、只补字段（Q4-A，载体不完整）；② 引入 `xxhash`
+  （违反零第三方依赖）；③ 承载上游 deprecated `ns` 别名（v1 无历史包袱，无能力收益）。
+- **运行期承接方**：B10F1；运行期始终传真实 `id`，缺省值只服务用户构造 / 缺 `id` 的载荷。
+- **依据**：spec FR-104；上游 `langgraph/types.py:570-624`。
+
+## D-27 · `PregelTask` 载体（严格对齐）
+
+- **决策**：改 `NamedTuple`，字段顺序 `id` / `name` / `path`（**无缺省，必填**）/ `error` /
+  `interrupts` / `state` / `result`；支持位置构造、下标、解包。
+- **理由**：上游 `PregelTask` 是 `NamedTuple`（`langgraph/types.py:637-646`）。
+- **被否的备选**：保留 frozen dataclass（Q4-A，载体不完整）。
+- **影响**：现有源码调用点**已全部显式传入 `path=`**（`runtime/superstep.py` /
+  `runtime/_state_read.py` / `persistence/_json.py`）⇒ **不改运行期**；仅
+  `tests/persistence/test_sqlite_saver_json.py` 的两处测试构造需补 `path=()`。
+- **依据**：spec FR-105；上游 `langgraph/types.py:637-646`。
+
+## D-28 · 同批测试 / 文档与符号计数门禁
+
+- **决策**：B1F1 **同批更新**受影响测试与文档，合入时全绿；B11F1 只补运行期 fan-out。
+  公开符号面 22 → 23 的计数门禁（6 个文件）与 `dataclasses.fields(PregelTask)` 断言同批更新。
+- **理由**：宪法「MUST NOT 留下永久红的 CI」+「每 feature 可独立合入」；`TimeoutPolicy`
+  一落地，任何硬编码 22 的断言都会红。
+- **清单**：`test_architecture.py` · `test_command_purity.py` · `test_parse_contract.py` ·
+  `test_read_contract.py` · `test_interrupt_contract.py` · `test_b19f1_contracts.py` ·
+  `test_b20f2_contracts.py` · `test_sqlite_saver_json.py` · `test_send_contract.py` ·
+  `test_b24f1_matrix_parity.py` · `README.md` · `COMPAT.md` · 两份 `contracts/public-api.md`。
+- **依据**：spec FR-109 / FR-110；宪法原则 VI / X。
+
+## D-29 · §E1–§E3 收口（2026-12-04 · 发起者裁定）
+
+- **§E1 摘要算法**：保留契约层与 B10F1 两份 blake2b-128 实现；在
+  `tests/runtime/test_interrupt_parity.py` 加「同一 `ns` → 相同 id」对拍断言（T043；
+  放在 runtime 以避开 `tests/contracts` 的内部 import 门禁）；**不改运行期**。
+- **§E2 `Send.timeout` 落盘**：`persistence/_json.py` **不序列化** `Send` ⇒ B1F1 不改持久化；
+  B14F1 / B15F1 若将来落盘 `Send`，须处理 `TimeoutPolicy`。
+- **§E3 静态类型**：**B1F1 不启用类型检查门禁**；测试保留字符串 `run_id`（契约层不校验值）；
+  若将来加门禁再加 `# type: ignore`。**不改运行期**。
+- **依据**：spec §E；2026-12-04 一致性分析裁定。
+
+---
+
 ## 决策索引（速查）
 
 | # | 决策 | 影响面 |
@@ -270,6 +390,14 @@
 | D-19 | 防御性拷贝：快照拷 `metadata`、配置拷 `metadata` + `tags`（均浅拷贝） | 数据模型 |
 | D-20 | 兼容矩阵与 `THIRD_PARTY_NOTICES` 本 feature 建立（活文档） | 文档合规 |
 | **D-21** | **剥离 `typing-extensions`（基础安装零依赖）+ 最低 Python 抬至 3.11** | **依赖声明 / 版本下限** |
+| **D-22** | `Send` 可变 + 可哈希 + `timeout`（arg 不可哈希 ⇒ `hash` 失败） | 动态 fan-out 载体 |
+| **D-23** | 新增公开 `TimeoutPolicy`（22 → 23 符号，需追认） | 载体 / 公开面 |
+| **D-24** | `Command.goto` 缺省 `()` + `Command()` 合法（撤销 Y-01） | 命令原语 |
+| **D-25** | `RunConfig` 注解 `run_id: uuid.UUID \| None` / `recursion_limit: int = 10007` | 运行配置 |
+| **D-26** | `Interrupt` 非 frozen + `id="placeholder-id"` + `from_ns` / `interrupt_id` | 中断载荷 |
+| **D-27** | `PregelTask` → `NamedTuple`（`path` 必填） | 任务定格 |
+| **D-28** | 同批测试 / 文档 + 符号计数门禁 22 → 23 | 交付纪律 |
+| **D-29** | §E1–§E3 收口：摘要对拍 / `Send.timeout` 不落盘 / 不启用类型门禁 | 实现边界 |
 
 ---
 
@@ -277,9 +405,13 @@
 
 | 项 | 移交对象 | 性质 |
 |---|---|---|
-| `GraphInterrupt.payload` 的具体类型 | B2F1 / B10F1 | 注解收紧（属性名已冻结，非契约破坏） |
-| `tasks` / `interrupts` 元素类型 | B2F1 | 同上 |
-| `RunConfig` 四字段的**最终注解**（`Mapping` vs `dict` 等） | — | **已在本 feature 冻结**（字段注解随字段一并冻结）—— B4F1 / B8F3 只能**新增字段**、不得改动已有字段的注解；`tasks` / `interrupts` / `payload` 的**元素类型**另归 B2F1 |
+| `GraphInterrupt.payload` 的**现行类型** | 已落地 | **`tuple[Interrupt, ...]` 序列**（P3 / B2F1 现行）；旧「单个对象」为历史 |
+| `tasks` / `interrupts` 元素类型 | 已落地 | `tuple[PregelTask, ...]` / `tuple[Interrupt, ...]`（P3 收紧） |
+| `RunConfig` **九字段的最终注解** | — | **已在本 feature 冻结**：`run_id: uuid.UUID \| None` / `recursion_limit: int = 10007`；B4F1 / B8F3 只能**新增字段**、不得改动已有字段的注解 |
+| **`Send.timeout` 的 checkpoint JSON 投影** | **B14F1 / B15F1** | **§E2 已定**：`persistence/_json.py` 不序列化 `Send` ⇒ B1F1 不改持久化；B14F1 / B15F1 若落盘须处理 `TimeoutPolicy` |
+| **`Interrupt.from_ns` 与 B10F1 摘要助手共享** | **B10F1** | **§E1 已定**：保留两份 + 在 `tests/runtime/test_interrupt_parity.py` 加对拍断言（T043） |
+| **`Command.goto` 注解保留 `\| None`** | **发起者（可选）** | 登记为「非更严的注解 DIFF」；若要求逐字对齐上游须额外载体制裁 |
+| **`TimeoutPolicy` 的超时执行** | **B29F1** | B1F1 只交付载体 / `coerce`，不实现计时 / 取消 |
 | `invoke` 入口「容忍裸 dict」行为本身 | B7F3 | 运行时行为（本 feature 只冻结 `from_dict` 提供了构造路径） |
 | 节点名 `__parent__` 的保留名校验 | B7F2 / B9F1 | 运行时行为 |
 | 架构断言接入 CI 流水线 | B3F1 | 工程设施 |

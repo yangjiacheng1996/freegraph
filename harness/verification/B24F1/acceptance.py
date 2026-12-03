@@ -111,7 +111,7 @@ def _a2_compat_and_notices() -> None:
     text = compat.read_text(encoding="utf-8")
     check("不构成 affiliation" in text, "A2 affiliation 声明")
     rows = _compat_rows(text)
-    check(len(rows) == 27, "A2 机读段 27 行")
+    check(len(rows) == 28, "A2 机读段 28 行")
     check(rows.get("Command", [None, None, None])[2] == "部分等价", "A2 Command = 部分等价")
     items = _section_rows(text, "## 18 项覆盖表")
     check(len(items) == 18, "A2 18 项覆盖表齐备")

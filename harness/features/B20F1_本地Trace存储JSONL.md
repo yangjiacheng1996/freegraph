@@ -165,3 +165,5 @@ span 落盘成一行一条的 JSON 记录。本 feature 的判定是：**trace �
 
 - **D-05（B16F1 → B20F1 · M3 · 两套存储）**：checkpoint 与 trace 是两套存储；时间旅行 / `update_state` MUST NOT 写 trace 存储；重放产生的 trace 由既有 tracer 记录，与 checkpoint 历史互不影响。
 - **落点**：`specs/b16f1-update-state-time-travel/spec.md` 的「下游承接」D-05。
+
+> **2026-12-03 B1F1 载体对齐**：`RunConfig.run_id` 注解已对齐 `uuid.UUID | None`；运行时仍用字符串 `run_id`；JSONL 格式不变。

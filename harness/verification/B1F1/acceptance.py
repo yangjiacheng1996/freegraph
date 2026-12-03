@@ -156,6 +156,11 @@ def case_preflight(contracts: Any, mode: str) -> None:
         "Command",
         "StateSnapshot",
         "RunConfig",
+        "StreamWriter",
+        "Send",
+        "Interrupt",
+        "PregelTask",
+        "TimeoutPolicy",
         "FreegraphError",
         "InvalidUpdateError",
         "GraphRecursionError",
@@ -215,14 +220,23 @@ def case_core_types(contracts: Any) -> None:
     eq(cmd.update, {"a": 1}, "C16 Command.update 可读")
     eq(cmd.resume, None, "C16 Command.resume 缺省为 None")
     eq(contracts.Command.PARENT, "__parent__", "C16 Command.PARENT 常量取值")
-    try:
-        contracts.Command()
-        check(
-            True,
-            "C16 Command 四个语义位全空时**不抛错**（上游同款）",
-        )
-    except contracts.FreegraphError:
-        check(True, "C16 Command 三个语义位全空时抛 FreegraphError")
+    eq(contracts.Command().goto, (), "C16 Command() 的 goto 缺省为 ()（撤销 Y-01）")
+    check(
+        contracts.Send.__dataclass_params__.frozen is False,
+        "B1F1 Send 是可变类（上游同款 · 撤销 Y-03）",
+    )
+    eq(
+        contracts.RunConfig().recursion_limit,
+        10007,
+        "B1F1 RunConfig.recursion_limit 缺省为 10007",
+    )
+    eq(
+        contracts.Interrupt(value="v").id,
+        "placeholder-id",
+        "B1F1 Interrupt.id 缺省为 placeholder-id",
+    )
+    check(issubclass(contracts.PregelTask, tuple), "B1F1 PregelTask 是 NamedTuple")
+    check(hasattr(contracts, "TimeoutPolicy"), "B1F1 导出 TimeoutPolicy")
 
     # C11 · StateSnapshot 八字段（**上游同款** · 2026-11-12 上游对齐 P3）
     snap_fields = [f.name for f in fields(contracts.StateSnapshot)]
@@ -396,6 +410,10 @@ def _dependency_closure(pkg: str) -> set[str]:
             return []
         out: list[str] = []
         for spec in specs:
+            # **基础安装**的闭包 MUST 剥离 extras marker（`; extra == "..."`）。
+            _, _, marker = spec.partition(";")
+            if "extra" in marker:
+                continue
             head = spec.split(";")[0]
             dep = head.split("[")[0].split(">")[0].split("<")[0].split("=")[0].strip()
             if dep:

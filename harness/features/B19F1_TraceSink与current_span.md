@@ -217,3 +217,5 @@ trace 记录**（`TraceRecord` / 可选 `on_trace_record` / 触发源 / 并发�
 - **D-1（B18F1 → B19F1 · M3 · 生产接缝可消费 + 双绑定）**：B18F1 的 span 生产结果（开始 / 结束两个同 id 快照）MUST 被本 feature 原样消费；本 feature **MUST NOT** 重新实现 span 生产、MUST NOT 改 `Span` 的 11 字段。本 feature 的公开注入点 MUST 构造 `SpanProducer`（接收端 = 用户 `TraceSink`），并把**同一个 `SpanProducer`** 同时绑定 L2 `runtime._span_hook.bind_span_tracer` 与 L5 `observability._producer.bind_tracer`（双绑定）。B18F1 不代做公开注入。绑定 MUST 是 run-scoped（作用域结束即失效；同一作用域内所有 span 共享一个 `run_id`，FR-003 / T059）。
 - **D-6（B18F1 → B19F1 / B20 · M3 · invoke 路径逐节点记录）**：`invoke()` 路径的逐节点输入状态 / 输出状态 / 错误 MUST 由本 feature（`TraceSink` / `current_span`）或 B20（trace 存储 / 查询）提供等价记录；**承接机制 MUST 在本 feature / B20 的 spec 写死**：本 feature MUST 通过 L2 既有节点接缝（或其扩展 hook）捕获 `(node, input_state, output_state, error)` 并转换为 `TraceSink` / record，或 B20 MUST 从 `PregelTask` / `SuperStepResult` 快照取等价记录；**错误载体 = 原样抛出的异常（+ `add_note`）**（节点名 / 耗时已由 B18F1 节点 span 承担）。
 - 落点：`specs/b18f1-span-production/spec.md` 的 **D-1 / D-6** · plan **R-4 / R-7** · tasks **T057**。
+
+> **2026-12-03 B1F1 载体对齐**：`RunConfig.run_id` 注解已对齐 `uuid.UUID | None`；运行时仍用字符串 `run_id`；本 feature 的 trace 行为不变。

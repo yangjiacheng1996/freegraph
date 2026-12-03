@@ -136,7 +136,7 @@ print(json.dumps({
     "record": len(dataclasses.fields(TraceRecord)),
     "query": len(dataclasses.fields(TraceQuery)),
     "run_config": len(dataclasses.fields(RunConfig)),
-    "task": len(dataclasses.fields(PregelTask)),
+    "task": len(PregelTask._fields),
     "sink": sorted(name for name in vars(TraceSink) if not name.startswith("_")),
 }))
 """

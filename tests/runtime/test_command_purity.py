@@ -285,7 +285,7 @@ print(json.dumps({
 """
     )
 
-    assert payload["contracts"] == 22
+    assert payload["contracts"] == 23
     assert payload["facade"] == 8
 
 

@@ -903,3 +903,12 @@
 | **形态已定** | 本 feature 落地后该断言的**形态已定**：① 首次执行 ⇒ 结果含 `__interrupt__`（元素带 `.value` / `.id`）② 挂 checkpointer ⇒ 以 `Command(resume=...)` 恢复 ⇒ 节点**从头重跑**并拿到 resume 值 |
 | **升级时机（裁定）** | 该软断言 **MUST** 在 **B14F1** 结束时升级为**硬断言**（`check`）—— 理由：**B10F1** 只提供 L2 入口（**无** `compile()` / `invoke()` · 属 B7F2 / B7F3）⇒ **门面色**的断言在 M1 **物理不可达**；**B14F1** 是「**挂上真实 saver**」的第一个 feature ⇒ ⇒ 两者齐备的最早时点 = **B14F1** ⇒ ⇒ **升级动作 MUST 落在 B14F1**（MUST **NOT** 在 B10F1 里改 `graph_core.py` 的断言等级 —— 那会**必红**） |
 | **验收判据的落点** | ⇒ 本 spec 的 **SC-002 / SC-003** MUST 在 **B7F3** 落地后由 `harness/demo/graph_core.py` 的**门面色**用例覆盖；⇒ **B14F1** 的 tasks MUST 含「把该软断言升级为硬断言」的一条（承接 **D-1** 所在的同一个 feature） |
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`Interrupt` 已改为**非 frozen** `@dataclass(init=False, slots=True)`，`id` 缺省 `"placeholder-id"`，
+补 `from_ns` / `interrupt_id`；运行期生成 / resume 语义**不变**（B10F1 实现无需改动）。

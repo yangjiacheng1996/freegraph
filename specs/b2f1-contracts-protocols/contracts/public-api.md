@@ -29,7 +29,7 @@ from freegraph.contracts import (
     GraphRecursionError,   # ├ 递归超限
     GraphInterrupt,        # └ 节点主动中断
 
-    # ── B2F1 / B11F1 新增的 11 个（含 Send）──
+    # ── B2F1 / B11F1 新增的 12 个（含 Send + B1F1 2026-12-03 的 TimeoutPolicy）──
     NodeFunc,              # 节点函数协议（Callable[[StateDict], StateDict | Command | list[Command | StateDict] | None]）
     Checkpointer,          # 检查点协议（6 方法）
     TraceSink,             # 可观测接收端协议（3 方法）
@@ -41,6 +41,7 @@ from freegraph.contracts import (
     Span,                  # 可观测事件载体
     TraceQuery,            # trace 查询请求（C27 数据面）
     Send,                  # 动态 fan-out 载荷（目标节点 + 自定义入参）—— B11F1
+    TimeoutPolicy,         # 超时策略（Send.timeout 的载体）—— B1F1 2026-12-03
 
     # ── B8F2 新增的 1 个 ──
     StreamWriter,          # 流写入器（Callable[[Any], None]）—— B8F2
@@ -51,7 +52,7 @@ from freegraph.contracts import (
 )
 ```
 
-**恰好 22 个**。不多、不少：
+**恰好 23 个**。不多、不少：
 
 > ⚠️ **2026-11-13 订正（上游对齐批次 P3 · 发起者已批准）**：本节清单原为 **18** 个
 > （= B1F1 的 8 + B2F1 的 10）⇒ **批次 P3**（`harness/proposals/上游对齐审计.md` §3 · P3-2 / P3-4 / P3-5）
@@ -63,10 +64,15 @@ from freegraph.contracts import (
 > ⇒ **B2F1 spec 的「18 个」为交付时点记述**（B2F1 交付时确为 18）⇒ **不改写历史**，
 > 以**回溯注记**标明当前权威为本节。
 
+> ⚠️ **2026-12-03 订正（B1F1 载体对齐增量 · 发起者已批准）**：B1F1 新增公开
+> **`TimeoutPolicy`**（`Send.timeout` 的类型载体）⇒ **公开符号面由 22 扩为 23**。
+> 本节是**唯一手工维护点**；`TimeoutPolicy` 计入「B2F1 / B11F1 新增」桶（清单驱动 ⇒
+> `test_architecture.py` 的 §0 解析器按注释前缀归桶）。**只增**，不删既有 22 个。
+
 > 本节是**公开符号面的唯一手工维护点** —— spec / plan / tasks / `README.md` 兼容矩阵中的同款
 > 清单均以本节为准（spec FR-012）。
 
-- `__all__` **集合相等**断言为这 22 个名字（集合断言才能抓住「偷偷多导出一个」）。
+- `__all__` **集合相等**断言为这 23 个名字（集合断言才能抓住「偷偷多导出一个」）。
 - 契约层导出 `Send`（**B11F1**）但**不得**出现名为 `interrupt` 的公开符号（归 B10F1 · 由门面转出）。
 - `import freegraph.contracts` **不得**连带加载任何 freegraph 内部层模块。
 
@@ -261,7 +267,7 @@ C18 / C26）· **「修订」列非空 4 处**（C17 / C22 / C23 / C27 · 正交
 
 | 门禁 | 内容 | 状态 |
 |---|---|---|
-| G7 | 公开符号面**恰为 18 个**（由 8 扩展）⚠️ **2026-11-13 订正**：**当前为 20 个**（批次 P3 新增 `Interrupt` / `PregelTask`）—— 门禁**清单驱动**（期望值从本节 §0 解析 ⇒ **不硬编码个数**）⇒ 判据零改动 | 本 feature 修改 |
+| G7 | 公开符号面**清单驱动**（期望值从本节 §0 解析 ⇒ **不硬编码个数**）⚠️ **2026-12-03 订正**：**当前为 23 个**（B1F1 新增 `TimeoutPolicy`；此前 P3 新增 `Interrupt` / `PregelTask`）⇒ 判据零改动 | 本 feature 修改 |
 | G8 | 文档合规门禁：**兼容矩阵逐符号覆盖 `public-api.md` §0 所列符号**（期望值从 §0 解析）；**保持 4 列**（既有 8 行逐字不动 ⇒ 不可新增列），**行内上游来源行号只对「有上游同名符号」的**新增 10 行**成立**——**写在「差异说明」单元格末尾**；**无上游同名符号者**——`NodeFunc` / `TraceSink` / `Span` / `TraceQuery`——写「无上游对应」+ 契约条目号） | 本 feature 修改（改为清单驱动 + 逐符号；**本 feature 起即可启用**——本层 10 行已在本 feature 补入） |
 | G10 | 协议**纯抽象**（方法体只有 `...`） | 本 feature 新增 |
 | G11 | 结构化子类型判定可用（完整实现判真 / 缺方法判假） | 本 feature 新增 |

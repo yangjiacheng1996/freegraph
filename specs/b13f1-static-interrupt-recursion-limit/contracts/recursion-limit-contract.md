@@ -139,3 +139,12 @@ GraphRecursionError(
 | **I-R6** | 0 / 负数 ⇒ `ValueError`；非 int / bool / 浮点 ⇒ `TypeError`；入口立即失败。 |
 | **I-R7** | dict 未知键忽略；`recursion_limit` 非法值不忽略。 |
 | **I-R8** | `GraphRecursionError` 原样传播，不被包装。 |
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`RunConfig.recursion_limit` 现为 **`int = 10007`**（上游有效默认）；显式 `None` 仍按
+「未提供」容错；运行期 `resolve_limit` **不变**。

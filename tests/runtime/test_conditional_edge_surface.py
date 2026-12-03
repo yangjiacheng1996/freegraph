@@ -9,7 +9,7 @@
 
 ① ``freegraph.graph.__all__`` == **7** 个符号；
 ② ``freegraph.runtime.__all__`` == **23** 个符号（**清单**口径 · 非硬编码）；
-③ ``freegraph.contracts.__all__`` == **21** 个符号；
+③ ``freegraph.contracts.__all__`` == **23** 个符号；
 ④ ``vars(compiled)`` 的键数 == **12**（4 私有 + 8 公开 · B19F1 新增 `_tracer`）；
 ⑤ ``freegraph.runtime.errors`` 的符号集合**不变**（**零新增错误类型** · **I-14**）；
 ⑥ **未实现**的 L1 协议方法（**恰 5** 个）仍抛内置 ``NotImplementedError``
@@ -66,9 +66,9 @@ def test_the_runtime_export_face_is_unchanged() -> None:
     assert len(runtime.__all__) == 23
 
 
-def test_the_contract_layer_exports_exactly_twenty_two_symbols() -> None:
-    """③ 契约层 ``freegraph.contracts.__all__`` == **22** 个符号（B8F2 +1）。"""
-    assert len(contracts.__all__) == 22
+def test_the_contract_layer_exports_exactly_twenty_three_symbols() -> None:
+    """③ 契约层 ``freegraph.contracts.__all__`` == **23** 个符号（2026-12-03 +TimeoutPolicy）。"""
+    assert len(contracts.__all__) == 23
 
 
 def test_the_compiled_product_still_holds_eleven_keys() -> None:

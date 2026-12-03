@@ -361,3 +361,38 @@ class PregelTask:
 > ⚠️ **2026-11-12 上游对齐 P3 的例外（已登记 · 需追认）**：为对齐上游，`RunConfig` **新增 5 个字段**、
 > `StateSnapshot` **新增 1 个字段**且 2 个字段**放宽为可空**、`Command` **新增 1 个字段**且**删除**一条
 > 构造期校验 ⇒ 既有字段的**名字**未变、**语义**只**放宽**（可空 ⇒ 更宽）⇒ 不构成破坏性变更。
+
+---
+
+## 2026-12-03 B1F1 载体对齐（增量 · 本文件为历史快照）
+
+> **📌 权威提示**：公开符号面的**唯一权威**仍是
+> [`specs/b2f1-contracts-protocols/contracts/public-api.md`](../../b2f1-contracts-protocols/contracts/public-api.md)
+> §0。本节只登记 **B1F1 载体增量**，**不改写**上方 8 符号历史；经本增量后符号面为 **23 个**
+> （B2F1 的 22 个 + `TimeoutPolicy`）。
+
+### 1. 载体变更（现行）
+
+| 类型 | 2026-11-05 旧口径 | 2026-12-03 现行口径 | 来源 |
+|---|---|---|---|
+| `Send` | frozen、不可哈希、无 `timeout` | **可变 + 可哈希**；`node` / `arg` / `timeout: TimeoutPolicy \| None = None`；`arg` 不可哈希 ⇒ `hash` 抛 `TypeError` | `langgraph/types.py:704-792`；撤销 **Y-03** |
+| `Command.goto` | `str \| Sequence[str] \| None = None` | `str \| Send \| Sequence[str \| Send] \| None = ()`；**`Command()` 合法**、无构造期校验 | `types.py:821-824` / `:798-848`；撤销 **Y-01** |
+| `RunConfig` | 四字段；`run_id: str \| None`、`recursion_limit: int \| None` | **九字段**；`run_id: uuid.UUID \| None`、`recursion_limit: int = 10007`（运行期仍忽略 `run_id`、`resolve_limit` 不变） | `runnables/config.py:109,124` + `langgraph/_internal/_config.py:32` |
+| `Interrupt` | frozen、`id=""`、无 `from_ns` / `interrupt_id` | **非 frozen** `@dataclass(init=False, slots=True)`；`id="placeholder-id"`；`from_ns`（blake2b-128）/ `interrupt_id`（DeprecationWarning）；不可哈希 | `types.py:570-624` |
+| `PregelTask` | frozen dataclass、`path=()` | **`NamedTuple`**；`path` 必填；支持位置构造 / 下标 / 解包 | `types.py:637-646` |
+| `TimeoutPolicy` | 不存在 | **新增公开符号**；frozen dataclass；`run_timeout` / `idle_timeout` / `refresh_on` + `coerce` | `types.py:452-513`；**22 → 23 · 需追认** |
+
+### 2. 填写规则（现行）
+
+- `Command()`（未给 `goto`）⇒ `goto == ()`；`Command(goto=None)` ⇒ `goto is None`；
+  `Command(goto=())` ⇒ `goto == ()`。三者运行期同为「不跳转」，但载体值可区分。
+- `Command` 的**任何**语义位组合合法；**不再**有「三语义位全空 ⇒ 抛 `FreegraphError`」。
+- `Interrupt.id` 缺省 `"placeholder-id"`；运行期始终传真实 `id`（B10F1）。
+- `PregelTask.path` **无缺省**，构造必须提供。
+
+### 3. 运行期红线
+
+本节**只改载体**：`Send` fan-out 仍归 **B11F1**；`Send.timeout` 执行归 **B29F1**；
+`Command.goto` 解析归 **B9F1**；`Interrupt` 生成 / resume 归 **B10F1**；
+`RunConfig.run_id` 事件 / span 归 **B8F2 / B18F1 / B19F1**；`recursion_limit` 归 **B13F1**；
+`PregelTask` 生成归 **B8F2 / B12F1 / B14F1**。

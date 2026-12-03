@@ -154,3 +154,5 @@
 - 源码参照：`langgraph/types.py:799`（`Command` 定义）。
 - 契约权威：`harness/reports/Q8-图运行时最小契约.md` §3.4（C16 标注为「通用语义」）。
 - 验收脚本：`harness/demo/graph_core.py`（`Command(update=)` 与 `Command(goto=)` 用例）。
+
+> **2026-12-03 B1F1 载体对齐**：`Command.goto` 缺省已由 `None` 改为 **`()`**；`Command()` **合法**（无构造期校验）。本 feature 的 `goto` / `update` 运行期语义不变。

@@ -96,7 +96,7 @@ print(json.dumps({
 def test_frozen_field_counts_are_unchanged(src_dir: Path) -> None:
     assert len(dataclasses.fields(Span)) == 11
     assert len(dataclasses.fields(RunConfig)) == 9
-    assert len(dataclasses.fields(PregelTask)) == 7
+    assert len(PregelTask._fields) == 7
     output = _python(
         src_dir,
         """

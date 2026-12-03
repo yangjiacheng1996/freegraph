@@ -1,13 +1,16 @@
 # Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
 
-"""freegraph 契约层的**五个核心类型** + ``StreamWriter`` 类型别名。
+"""freegraph 契约层的**核心类型** + ``StreamWriter`` 类型别名。
 
 本模块定义后续全部 feature 都会引用的类型地基：
 
 * :data:`StateDict` —— 状态字典（类型别名，与 ``dict[str, Any]`` 完全等价）；
 * :data:`StreamWriter` —— 流写入器（类型别名，``Callable[[Any], None]``）；
-* :class:`Send` —— 动态 fan-out 载荷（目标节点 + 自定义入参）；
-* :class:`Command` —— 命令原语（跳转 / 写入 / 恢复三个语义位）；
+* :class:`TimeoutPolicy` —— 超时策略（``run_timeout`` / ``idle_timeout``）；
+* :class:`Send` —— 动态 fan-out 载荷（目标节点 + 自定义入参 + 超时策略）；
+* :class:`Command` —— 命令原语（跳转 / 写入 / 恢复 / 目标图四个语义位）；
+* :class:`Interrupt` —— 中断信息（``value`` / ``id``）；
+* :class:`PregelTask` —— 一个任务的定格（``NamedTuple``）；
 * :class:`StateSnapshot` —— 状态快照（某一时刻的完整定格）；
 * :class:`RunConfig` —— 运行配置（单次运行的配置载体）。
 
@@ -15,9 +18,22 @@
 因此可被外部项目单独消费（如 freechain 只取契约而不拖进运行时）。
 """
 
+import hashlib
+import uuid
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
-from typing import Any, ClassVar, Generic, Literal, TypeAlias, TypeVar
+from datetime import timedelta
+from typing import (
+    Any,
+    ClassVar,
+    Generic,
+    Literal,
+    NamedTuple,
+    TypeAlias,
+    TypeVar,
+    final,
+)
 
 from .errors import FreegraphError
 
@@ -41,22 +57,121 @@ StreamWriter: TypeAlias = Callable[[Any], None]
 """
 
 
-@dataclass(frozen=True, slots=True)
+def _coerce_timeout_seconds(
+    value: float | timedelta | None, *, field_name: str
+) -> float | None:
+    """把 ``float`` / ``timedelta`` 归一为**正数秒**（上游同款）。
+
+    非正值 MUST 抛 ``ValueError``；``None`` 原样返回。
+    """
+    if value is None:
+        return None
+    seconds = value.total_seconds() if isinstance(value, timedelta) else float(value)
+    if seconds <= 0:
+        raise ValueError(f"{field_name} must be greater than 0")
+    return seconds
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TimeoutPolicy:
+    """**超时策略** —— 节点尝试级超时的载体（**上游同款** · 2026-12-03 增量）。
+
+    ================== ==================================== ==========
+    字段               类型                                  缺省
+    ================== ==================================== ==========
+    ``run_timeout``    ``float | timedelta | None``          ``None``
+    ``idle_timeout``   ``float | timedelta | None``          ``None``
+    ``refresh_on``     ``Literal["auto", "heartbeat"]``       ``"auto"``
+    ================== ==================================== ==========
+
+    **构造期不做值校验**（与契约层「只注解、不校验」一致）；非正超时 /
+    非法 ``refresh_on`` 的**拒绝只发生在** :meth:`coerce`。``coerce`` 把
+    ``timedelta`` 字段归一为 **float 秒**（上游 ``langgraph/types.py:484-513``）。
+
+    ⚠️ **超时执行**归 **B29F1**；本类只承载策略，不实现计时 / 取消。
+    """
+
+    run_timeout: float | timedelta | None = None
+    idle_timeout: float | timedelta | None = None
+    refresh_on: Literal["auto", "heartbeat"] = "auto"
+
+    @classmethod
+    def coerce(
+        cls, value: "float | timedelta | TimeoutPolicy | None"
+    ) -> "TimeoutPolicy | None":
+        """**归一**一个超时值（**上游同款** · ``langgraph/types.py:484-513``）。
+
+        * ``None`` → ``None``；
+        * ``float`` → ``TimeoutPolicy(run_timeout=value)``；
+        * ``timedelta`` → ``TimeoutPolicy(run_timeout=value.total_seconds())``；
+        * ``TimeoutPolicy`` → 校验 / 归一（``timedelta`` 字段归一为 float 秒）；
+        * 两项超时均为 ``None`` → ``None``；
+        * 非正超时 / 非法 ``refresh_on`` → ``ValueError``。
+        """
+        if value is None:
+            return None
+        if isinstance(value, TimeoutPolicy):
+            run_timeout = value.run_timeout
+            idle_timeout = value.idle_timeout
+            refresh_on = value.refresh_on
+        else:
+            run_timeout = value
+            idle_timeout = None
+            refresh_on = "auto"
+
+        if refresh_on not in ("auto", "heartbeat"):
+            raise ValueError("refresh_on must be 'auto' or 'heartbeat'")
+
+        run_seconds = _coerce_timeout_seconds(run_timeout, field_name="run_timeout")
+        idle_seconds = _coerce_timeout_seconds(idle_timeout, field_name="idle_timeout")
+        if run_seconds is None and idle_seconds is None:
+            return None
+        return cls(
+            run_timeout=run_seconds,
+            idle_timeout=idle_seconds,
+            refresh_on=refresh_on,
+        )
+
+
+@dataclass(slots=True, eq=False)
 class Send:
     """**动态 fan-out 的载荷** —— 把某个 ``arg`` 投递给目标节点 ``node``。
 
     * ``node`` —— 目标节点名（**必须是图中存在的节点** · 运行期校验归 B11F1）；
-    * ``arg`` —— **逐字**传给目标节点的入参（**不校验** · 可为任意对象 / ``None``）。
+    * ``arg`` —— **逐字**传给目标节点的入参（**不校验** · 可为任意对象 / ``None``）；
+    * ``timeout`` —— 本次推送任务的超时策略（**keyword-only** · 执行归 B29F1）。
 
-    形状与上游 ``langgraph.types.Send`` 的 ``node`` / ``arg`` 两字段一致；
-    freegraph 侧为 **frozen dataclass** 且**不可哈希**（``__hash__ = None``）——
-    与 ``Node`` / ``Edge`` / ``Graph`` / ``Span`` 同构。
+    **2026-12-03 上游对齐**：本类为**可变类**（非 frozen）、**可哈希**；
+    ``hash`` 为 ``hash((node, arg, timeout))`` ⇒ **``arg`` 不可哈希时 ``hash``
+    抛 ``TypeError``**（上游同款 · ``langgraph/types.py:778``）。``repr`` 在
+    ``timeout is None`` 时不显示 ``timeout``（上游同款）。
     """
 
     node: str
     arg: Any
+    timeout: TimeoutPolicy | None = field(default=None, kw_only=True)
 
-    __hash__ = None
+    def __post_init__(self) -> None:
+        self.timeout = TimeoutPolicy.coerce(self.timeout)
+
+    def __hash__(self) -> int:
+        return hash((self.node, self.arg, self.timeout))
+
+    def __eq__(self, value: object) -> bool:
+        return (
+            isinstance(value, Send)
+            and self.node == value.node
+            and self.arg == value.arg
+            and self.timeout == value.timeout
+        )
+
+    def __repr__(self) -> str:
+        if self.timeout is None:
+            return f"Send(node={self.node!r}, arg={self.arg!r})"
+        return (
+            f"Send(node={self.node!r}, arg={self.arg!r}, "
+            f"timeout={self.timeout!r})"
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -66,16 +181,18 @@ class Command(Generic[N]):
     ============== ==================================== ==========
     字段            类型                                   缺省
     ============== ==================================== ==========
-    ``goto``       ``str | Send | Sequence[str | Send] | None``  ``None``
+    ``goto``       ``str | Send | Sequence[str | Send] | None``  ``()``
     ``update``     ``StateDict | None``                    ``None``
     ``resume``     ``Any | None``                          ``None``
     ``graph``      ``str | None``                          ``None``
     ============== ==================================== ==========
 
-    **填写规则（冻结 · 2026-11-12 上游对齐 P3 订正）**：各语义位**可任意组合**
-    （「跳转 + 写入」「恢复 + 跳转」均合法），互不排斥；**MUST NOT** 再要求「至少填一个」
-    —— 上游 ``Command`` **无任何构造期校验**（``langgraph/types.py:798-848``）⇒
-    四位全为 ``None`` **合法**（= 什么都不做）。
+    **填写规则（冻结 · 2026-11-12 上游对齐 P3 + 2026-12-03 增量）**：各语义位
+    **可任意组合**（「跳转 + 写入」「恢复 + 跳转」均合法），互不排斥；**MUST NOT**
+    再要求「至少填一个」—— 上游 ``Command`` **无任何构造期校验**
+    （``langgraph/types.py:798-848``）⇒ 四位全为 ``None`` **合法**（= 什么都不做）。
+    **2026-12-03**：``goto`` 缺省由 ``None`` 改为 **``()``**（撤销 Y-01）；显式
+    ``goto=None`` 仍**容忍**；两者在运行期同为「不跳转」，但作为载体值可区分。
     某位**显式给了但内容为空**（``update={}`` / ``goto=()``）亦合法，
     语义为「该位不产生动作」——与「未提供」（``None``）**严格区分**。
 
@@ -89,7 +206,7 @@ class Command(Generic[N]):
        ``str`` 本身也是 ``Sequence[str]``，顺序判断会把它拆成字符序列。
     """
 
-    goto: str | Send | Sequence[str | Send] | None = None
+    goto: str | Send | Sequence[str | Send] | None = ()
     #: ⚠️ **2026-11-12 上游对齐 P3**：``update`` 放宽为 ``Any | None``（**上游同款** ·
     #: 上游 ``langgraph/types.py:822``）⇒ 运行期**接受**的形态随之放宽为
     #: **dict** · **list/tuple of 2-tuples**（上游 ``types.py:836-840``）· 其余形态
@@ -125,9 +242,10 @@ class Command(Generic[N]):
         return f"Command({contents})"
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@final
+@dataclass(init=False, slots=True)
 class Interrupt:
-    """**中断信息** —— 一次中断的载荷（**上游同款** · 2026-11-12 上游对齐 P3）。
+    """**中断信息** —— 一次中断的载荷（**上游同款** · 2026-12-03 增量）。
 
     ============== ============ ====================================
     字段            类型          语义
@@ -137,27 +255,52 @@ class Interrupt:
     ============== ============ ====================================
 
     ⚠️ **契约 C17**：中断结果的元素 MUST 带 ``.value`` 与 ``.id`` ⇒ 本类就是该结构的
-    **载体**（此前 freegraph 的中断载荷是裸 ``Any`` ⇒ 无处安放 ``.id``）。
+    **载体**。
 
-    ⚠️ **``id`` 的自动生成不在本类**（上游按 checkpoint 的**命名空间**派生 · 上游
-    ``langgraph/types.py:599-614``）⇒ freegraph 的命名空间概念归 **B10F1**
-    （``interrupt()`` 的实现）⇒ 本类**只**承载已给定的 ``id``。
+    **2026-12-03 上游对齐**：非 frozen ``@dataclass(init=False, slots=True)``；
+    自定义 ``__init__(value, id="placeholder-id")``；``id`` 缺省
+    **``"placeholder-id"``**（上游同款 · ``langgraph/types.py:570,602``）。
+    ``from_ns(value, ns)`` 用标准库 ``hashlib.blake2b``（digest_size=16）派生
+    **32 位十六进制** ``id``（与 **B10F1** 的 ``make_interrupt_id`` 同算法；
+    上游用 ``xxh3_128`` ⇒ DIFF · 非更严）。``interrupt_id`` 是 ``id`` 的
+    deprecated 别名（发 ``DeprecationWarning``）。非 frozen ⇒ **可变且不可哈希**。
     """
 
-    value: Any = None
-    id: str = ""
+    value: Any
+    id: str
+
+    def __init__(self, value: Any, id: str = "placeholder-id") -> None:
+        self.value = value
+        self.id = id
+
+    @classmethod
+    def from_ns(cls, value: Any, ns: str) -> "Interrupt":
+        """由**命名空间**派生 ``id``（与 B10F1 ``make_interrupt_id`` 同算法）。"""
+        digest = hashlib.blake2b(
+            ns.encode("utf-8"), digest_size=16
+        ).hexdigest()
+        return cls(value=value, id=digest)
+
+    @property
+    def interrupt_id(self) -> str:
+        """``id`` 的 deprecated 别名（上游同款）。"""
+        warnings.warn(
+            "`interrupt_id` is deprecated. Use `id` instead.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return self.id
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PregelTask:
-    """**一个任务的定格** —— 某一时刻某个任务的记录（**上游同款** · 2026-11-12 上游对齐 P3）。
+class PregelTask(NamedTuple):
+    """**一个任务的定格** —— 某一时刻某个任务的记录（**上游同款** · 2026-12-03 增量）。
 
     ==================== ================================== ==============
     字段                  类型                                缺省
     ==================== ================================== ==============
     ``id``               ``str``                             —（必填）
     ``name``             ``str``                             —（必填）
-    ``path``             ``tuple[str | int | tuple, ...]``   空元组
+    ``path``             ``tuple[str | int | tuple, ...]``   —（**必填**）
     ``error``            ``Exception | None``                ``None``
     ``interrupts``       ``tuple[Interrupt, ...]``           空元组
     ``state``            ``RunConfig | StateSnapshot | None`` ``None``
@@ -165,12 +308,12 @@ class PregelTask:
     ==================== ================================== ==============
 
     ⚠️ **上游同款**（``langgraph/types.py:637-646`` 的 ``PregelTask`` NamedTuple）⇒
-    字段名与语义**逐字对齐** ⇒ 下游 langchain 可直接消费。
+    本类为 ``NamedTuple``（**可位置构造 / 下标 / 解包**）；``path`` **无缺省**。
     """
 
     id: str
     name: str
-    path: tuple[str | int | tuple, ...] = ()
+    path: tuple[str | int | tuple, ...]
     error: Exception | None = None
     interrupts: tuple[Interrupt, ...] = ()
     state: "RunConfig | StateSnapshot | None" = None
@@ -190,9 +333,9 @@ class RunConfig:
     ``tags``            ``Sequence[str]``             空序列
     ``configurable``    ``Mapping[str, Any]``         空映射
     ``max_concurrency`` ``int | None``                ``None``
-    ``recursion_limit`` ``int | None``                ``None``
+    ``recursion_limit`` ``int``                       ``10007``
     ``run_name``        ``str | None``                ``None``
-    ``run_id``          ``str | None``                ``None``
+    ``run_id``          ``uuid.UUID | None``          ``None``
     ==================== ============================ ==========
 
     九字段**全部可选**，构造无前置条件。``thread_id`` 是**会话**标识
@@ -204,6 +347,9 @@ class RunConfig:
     ``recursion_limit`` / ``run_name`` / ``run_id`` 五个键（**上游同款** · 上游
     ``langchain_core/runnables/config.py:98,103,109,115,124``）⇒ **下游 langchain 传的
     ``RunnableConfig`` 可**原样**落进本类型 ⇒ 兼容性闭环。
+    ⚠️ **2026-12-03 增量**：``recursion_limit: int = 10007``（上游有效默认 ·
+    ``langgraph/_internal/_config.py:32``）、``run_id: uuid.UUID | None``（上游注解）；
+    运行期**不校验值**、``run_id`` 仍被运行时忽略（B8F2 / B18F1）。
     ⚠️ 上游把 ``thread_id`` 放在 ``configurable`` **子字典**里（``langgraph/_internal/_constants.py:52``）⇒
     freegraph 保留**顶层** ``thread_id``（B1F1 的冻结面）**并**接受 ``configurable["thread_id"]``
     ⇒ 两种写法都work ⇒ 见 :meth:`resolved_thread_id`。
@@ -225,9 +371,9 @@ class RunConfig:
     tags: Sequence[str] = field(default_factory=tuple)
     configurable: Mapping[str, Any] = field(default_factory=dict)
     max_concurrency: int | None = None
-    recursion_limit: int | None = None
+    recursion_limit: int = 10007
     run_name: str | None = None
-    run_id: str | None = None
+    run_id: uuid.UUID | None = None
 
     def __post_init__(self) -> None:
         """构造期把 ``metadata`` / ``tags`` 拷为自身持有的新容器。
@@ -267,7 +413,7 @@ class RunConfig:
         智能体上下文本就是 JSON，用户手上天然是裸 dict——有了这条路，
         运行入口将来（归 B7F3）就能容忍裸 dict 传入，调用方不必逐字段搬运。
 
-        * **默认严格**：``d`` 中出现四字段之外的键时抛 :class:`FreegraphError`，
+        * **默认严格**：``d`` 中出现九字段之外的键时抛 :class:`FreegraphError`，
           消息**点名该键**——当场暴露 ``threadId`` 这类拼写错误，
           而不是静默吞掉（那会表现为「会话没记住」，极难查的 bug）。
         * **``ignore_unknown=True``** 走宽松：忽略未知键，正常构造。

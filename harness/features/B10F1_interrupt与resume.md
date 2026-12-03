@@ -218,3 +218,5 @@
 - 契约权威：`harness/reports/Q8-图运行时最小契约.md` §3.4（C17）。
 - 验收脚本：`harness/demo/graph_core.py`（`case_interrupt_resume`）、
   `harness/demo/README.md`（软断言清单）。
+
+> **2026-12-03 B1F1 载体对齐**：`Interrupt` 已改为非 frozen `@dataclass(init=False, slots=True)`，`id` 缺省 `placeholder-id`，补 `from_ns` / `interrupt_id`；中断 / resume 运行期语义不变。

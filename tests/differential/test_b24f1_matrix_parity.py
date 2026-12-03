@@ -30,17 +30,17 @@ def _compat_rows() -> dict[str, list[str]]:
     return dict(_gatesupport.compat_matrix_rows(text))
 
 
-def test_b24f1_d01_command_goto_default_is_diff() -> None:
+def test_b24f1_d01_command_goto_default_is_aligned() -> None:
     pytest.importorskip("langgraph")
     from freegraph.contracts import Command as FreeCommand
     from langgraph.types import Command as UpstreamCommand
 
     assert UpstreamCommand().goto == ()
-    assert FreeCommand().goto is None
-    assert "Y-01" in _compat_rows()["Command"][3]
+    assert FreeCommand().goto == ()
+    assert "Y-01 已撤销" in _compat_rows()["Command"][3]
 
 
-def test_b24f1_d02_send_mutability_is_diff() -> None:
+def test_b24f1_d02_send_mutability_is_aligned() -> None:
     pytest.importorskip("langgraph")
     from freegraph.contracts import Send as FreeSend
     from langgraph.types import Send as UpstreamSend
@@ -50,9 +50,9 @@ def test_b24f1_d02_send_mutability_is_diff() -> None:
     assert upstream.node == "other"
 
     free = FreeSend("node", 1)
-    with pytest.raises(AttributeError):
-        free.node = "other"
-    assert "Y-03" in _compat_rows()["Send"][3]
+    free.node = "other"
+    assert free.node == "other"
+    assert "Y-03 已撤销" in _compat_rows()["Send"][3]
 
 
 def test_b24f1_d03_get_state_without_snapshot_is_diff() -> None:

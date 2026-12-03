@@ -43,7 +43,7 @@ def test_frozen_dataclasses_are_unchanged() -> None:
         "run_name",
         "run_id",
     }
-    assert len(dataclasses.fields(PregelTask)) == 7
+    assert len(PregelTask._fields) == 7
 
 
 def test_tracesink_has_exactly_three_methods() -> None:
@@ -72,4 +72,4 @@ print(json.dumps({
     )
     assert proc.returncode == 0, proc.stderr
     payload = json.loads(proc.stdout)
-    assert payload == {"graph": 8, "contracts": 22, "runtime": 23, "steps": 5}
+    assert payload == {"graph": 8, "contracts": 23, "runtime": 23, "steps": 5}

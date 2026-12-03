@@ -444,8 +444,8 @@ def test_the_ci_installs_the_upstream_only_through_the_differential_group() -> N
 
 
 def test_public_api_surface_is_unchanged() -> None:
-    """T049 · SC-015 · FR-015：契约层 **22** 个 · 门面 **8** 个符号（B8F2 +1 / +1）。"""
-    assert len(_public_symbols("src/freegraph/contracts/__init__.py")) == 22
+    """T049 · SC-015 · FR-015：契约层 **23** 个 · 门面 **8** 个符号（2026-12-03 +TimeoutPolicy）。"""
+    assert len(_public_symbols("src/freegraph/contracts/__init__.py")) == 23
     assert len(_public_symbols("src/freegraph/graph.py")) == 8
 
 
@@ -520,7 +520,7 @@ def test_compat_matrix_has_no_new_row_for_this_feature() -> None:
     """T055 / T043 · SC-015：兼容矩阵**零新增行**（双向防漂移）。
 
     唯一权威矩阵是 ``COMPAT.md``；其 freegraph 符号集合 MUST 恒等于
-    「契约层清单 ∪ 门面层清单」（manifest 驱动，当前 22 ∪ 8 = 27）。
+    「契约层清单 ∪ 门面层清单」（manifest 驱动，当前 23 ∪ 8 = 28）。
     """
     compat = (REPO_ROOT / "COMPAT.md").read_text(encoding="utf-8")
     section = re.search(
@@ -539,7 +539,7 @@ def test_compat_matrix_has_no_new_row_for_this_feature() -> None:
     )
 
     assert names == expected, (
-        f"兼容矩阵的符号集合与「契约层 22 ∪ 门面层 8」不一致："
+        f"兼容矩阵的符号集合与「契约层 23 ∪ 门面层 8」不一致："
         f"多出 {sorted(names - expected)} · 缺少 {sorted(expected - names)}"
     )
 

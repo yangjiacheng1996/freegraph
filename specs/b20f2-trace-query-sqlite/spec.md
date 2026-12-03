@@ -880,3 +880,12 @@ C27 读取侧的最小价值切片。按 thread 查覆盖多轮会话复盘。
   `harness/verification/README.md` 的 B20F2 行，并生成
   `harness/verification/B20F2/manual-verification.md`；该记录 MUST 由自动文档守卫
   核验，且 MUST 含质量门禁 5 偏离声明与发起者追认文字。
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`RunConfig.run_id` 注解已对齐 **`uuid.UUID | None`**；运行期 trace 查询仍用字符串 `run_id`；
+SQLite trace 查询格式**不变**。

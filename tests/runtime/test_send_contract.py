@@ -11,7 +11,7 @@ import pytest
 
 import freegraph.contracts as contracts
 import freegraph.graph as facade
-from freegraph.contracts import Command, Send
+from freegraph.contracts import Command, Send, TimeoutPolicy
 
 
 def test_send_is_defined_in_l1_and_reexported_by_the_facade() -> None:
@@ -20,17 +20,23 @@ def test_send_is_defined_in_l1_and_reexported_by_the_facade() -> None:
     assert "Send" in contracts.__all__
 
 
-def test_send_shape_and_immutability_are_unchanged() -> None:
+def test_send_shape_mutability_and_hashability() -> None:
     positional = Send("worker", {"n": 1})
     keyword = Send(node="worker", arg={"n": 1})
     assert positional == keyword
     assert dataclasses.is_dataclass(Send)
-    assert Send.__dataclass_params__.frozen is True
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        positional.node = "other"  # type: ignore[misc]
-    assert Send.__dict__["__hash__"] is None
+    assert Send.__dataclass_params__.frozen is False
+    positional.node = "other"
+    assert positional.node == "other"
+
+    assert hash(Send("w", 1)) == hash(Send("w", 1))
     with pytest.raises(TypeError):
-        hash(positional)
+        hash(Send("w", [1]))  # arg 不可哈希 ⇒ hash 也失败
+
+    assert repr(Send("w", 1)) == "Send(node='w', arg=1)"
+    with_timeout = Send("w", 1, timeout=1.5)
+    assert with_timeout.timeout == TimeoutPolicy(run_timeout=1.5)
+    assert "timeout=" in repr(with_timeout)
 
 
 def test_command_goto_annotation_widened_to_include_send() -> None:

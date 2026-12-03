@@ -30,7 +30,7 @@
 
 | 步 | feature | 文件 | 层 | 里程碑 | 依赖 | 行数 | 小目标（可判定验收判据） | ★ |
 |---|---|---|---|---|---|---|---|---|
-| 1 | **B1F1** | [B1F1_契约层骨架.md](B1F1_契约层骨架.md) | L1 | M0 | — | 900 | `import freegraph.contracts` 成功；**依赖零（闭包为空集）**；C1/C11/C16/C22 类型冻结；契约层不 import 任何内部模块 | |
+| 1 | **B1F1** | [B1F1_契约层骨架.md](B1F1_契约层骨架.md) | L1 | M0 | — | 900 | `import freegraph.contracts` 成功；**依赖零（闭包为空集）**；C1/C11/C16/C22 类型冻结；契约层不 import 任何内部模块 | ✅ **已交付（2026-12-04 · 含 2026-12-03 载体对齐）** |
 | 2 | **B2F1** | [B2F1_四类协议与图数据类.md](B2F1_四类协议与图数据类.md) | L1 | M0 | B1F1 | 820 | 协议齐全；契约层可被单独消费；ARCH-2 通过；**冻结前置：D11 已批准** | |
 | 3 | **B2F2** | [B2F2_公开API门面与快照测试.md](B2F2_公开API门面与快照测试.md) | L1 | M0 | B1F1,B2F1 | 560 | `from freegraph.graph import StateGraph, START, END` 可用；签名快照入库 | |
 | 4 | **B3F1** | [B3F1_项目脚手架与CI门禁.md](B3F1_项目脚手架与CI门禁.md) | — | M0 | B1F1,B2F1 | 1,100 | 门禁生效：故意引入 `langchain` 依赖 → CI 必须失败 | |
@@ -100,6 +100,12 @@
 > 全量 **2489 passed / 13 skipped**）⇒ **M4 完成 · v1.0 收口条件满足**。
 > 本目录原有 32 个 feature 初稿；**2026-12-03 起按 `COMPAT.md` 的 v1 圆满清单补入新
 > feature 提示词**（见 §1.1；v2 / B26 不在本目录）。
+>
+> **状态更新（2026-12-04）**：**B1F1 已交付**（2026-12-03 载体对齐增量：`Send` 可变 /
+> 可哈希 / `timeout`、`Command.goto=()`、`RunConfig` 注解对齐、`Interrupt` 非 frozen /
+> `from_ns` / `interrupt_id`、`PregelTask` NamedTuple、新增 `TimeoutPolicy`；公开符号面
+> **23**；B1F1 acceptance **59/59 PASS**）⇒ 下游 feature 提示词已补「2026-12-03 载体对齐」
+> 承接注记（B9F1 / B10F1 / B11F1 / B13F1 / B14F1 / B15F1 / B18F1 / B19F1 / B20F1 / B20F2）。
 
 > **B17（`Store` 长期记忆）已于 2026-11-05 砍掉**——理由：freegraph 是**通用图框架**
 > （智能体 / RPA 自动化 / 脚本编排 / 在一定程度上替代 `main` 函数 / 可视化工作流编排），

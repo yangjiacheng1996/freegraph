@@ -289,3 +289,5 @@
 
 - **D-4（B18F1 → B14F1 · M3 · `checkpoint_id` 补值）**：B18F1 的节点 span 接受运行期 `checkpoint_id`（v1 `None`），模型 / 工具 span 从节点 span 继承；本 feature 挂接 checkpointer 后 MUST 通过既有运行期接缝把当前 checkpoint 标识填入**节点 span**，**MUST NOT** 回改 `Span` 的 11 字段，MUST NOT 要求 B18F1 重新实现子 span 的继承逻辑。
 - 落点：`specs/b18f1-span-production/spec.md` 的下游承接 **D-4** · plan **D-05** · tasks **T057**。
+
+> **2026-12-03 B1F1 载体对齐**：`PregelTask` 现为 `NamedTuple`（`path` 必填）；当前 `persistence/_json.py` 不序列化 `Send`（若将来落盘须处理 `TimeoutPolicy`）。

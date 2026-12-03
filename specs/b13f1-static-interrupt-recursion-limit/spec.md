@@ -957,3 +957,12 @@ after 时，before 先挂起，恢复后 after 在**下一次**执行后挂起�
   D-2 / D-7 时 MUST 写成「**B11F1 的** D-2 / D-7」。
 - **三态标注 MUST 一致**（宪法 v1.12.0）：上游对照表的 `SAME` / `STRICTER` / `DIFF` 与
   偏离登记表逐条对应；标 `DIFF` 的分叉 MUST 在偏离登记里有对应行（本 spec 为 **X-1…X-8**）。
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`RunConfig.recursion_limit` 现为 **`int = 10007`**（上游有效默认）；显式 `None` 仍按
+「未提供」容错；运行期 `resolve_limit` **不变**。

@@ -657,3 +657,12 @@ span 专用 `run_id` 绑定数 == 0；再设置 `LANGSMITH_TRACING=true` / 任�
 | A5 | 与 `stream()` 同源同 id | 同一次运行的 `run_id` / `thread_id` 逐字相同 |
 | A6 | 补充记录与节点 span 对齐 | `record 数 == 节点 span 数`；触发源 / 并发组 / 屏障组可判定（SC-014 / SC-017） |
 | A7 | 零依赖 / 零环境变量 / 零出站 | 依赖闭包空、env 读取 0、`LANGSMITH_TRACING` 不改变行为（SC-005） |
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`RunConfig.run_id` 注解已对齐 **`uuid.UUID | None`**；运行期仍用字符串、仍忽略该字段；
+`TraceSink` / `current_span` 行为**不变**。

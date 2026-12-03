@@ -60,7 +60,7 @@ READ_CONTRACT_PATH = (
 EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 12))
 
 #: 契约层（``freegraph.contracts``）的**冻结符号数**。
-CONTRACT_SYMBOL_COUNT = 22
+CONTRACT_SYMBOL_COUNT = 23
 
 #: 门面（``freegraph.graph``）的**冻结符号数**。
 FACADE_SYMBOL_COUNT = 8

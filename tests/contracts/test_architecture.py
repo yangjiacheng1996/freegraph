@@ -498,7 +498,7 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         if stripped.startswith("#"):
             if "B1F1 已冻结的 8 个" in stripped:
                 bucket = existing
-            elif "B2F1 / B11F1 新增的 11 个" in stripped:
+            elif "B2F1 / B11F1 新增的" in stripped:
                 bucket = new
             elif "B8F2 新增的 1 个" in stripped:
                 bucket = new
@@ -512,8 +512,8 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         bucket.append(name)
 
     symbols = existing + new + aligned
-    assert len(symbols) == 22, (
-        f"{manifest} §0 解析出的符号数 MUST 为 22，实得 {len(symbols)}：{symbols}"
+    assert len(symbols) == 23, (
+        f"{manifest} §0 解析出的符号数 MUST 为 23，实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
         f"{manifest} §0 的「既有」段 MUST 恰为 8 个，实得 {len(existing)}"
@@ -523,6 +523,7 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "PregelTask",
         "Send",
         "StreamWriter",
+        "TimeoutPolicy",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
@@ -800,12 +801,12 @@ class TestPyTypedMarker:
 
 
 class TestPublicSymbolSurface:
-    """G7 · 公开符号面恰为 **20** 个（FR-012 · **清单驱动** · 期望值从 public-api.md §0 解析）。"""
+    """G7 · 公开符号面恰为 **23** 个（FR-012 · **清单驱动** · 期望值从 public-api.md §0 解析）。"""
 
-    def test_manifest_splits_into_eight_existing_eleven_b2f1_one_b8f2_and_two_aligned(
+    def test_manifest_splits_into_eight_existing_twelve_b2f1_one_b8f2_and_two_aligned(
         self, repo_root: Path
     ) -> None:
-        """**新增集合段** —— 既有 8 个；新增 = B2F1/B11F1 11 个 + B8F2 1 个 + 对齐 2 个。"""
+        """**新增集合段** —— 既有 8 个；新增 = B2F1/B11F1 12 个（含 TimeoutPolicy）+ B8F2 1 个 + 对齐 2 个。"""
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         assert len(existing) == 8
         assert set(new) == FR012_NEW_SYMBOLS | {
@@ -813,6 +814,7 @@ class TestPublicSymbolSurface:
             "PregelTask",
             "Send",
             "StreamWriter",
+            "TimeoutPolicy",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1598,7 +1600,7 @@ class TestPureDataDiscipline:
 class TestPublicSymbolAnnotations:
     """SC-010 / FR-012 · 公开符号面（**清单驱动**）的注解 MUST 可被完整解析。"""
 
-    def test_all_twenty_two_symbols_have_resolvable_annotations(
+    def test_all_twenty_three_symbols_have_resolvable_annotations(
         self, repo_root: Path
     ) -> None:
         """清单里的符号逐一解析——无未解析的字符串注解、无解析异常。
@@ -1610,7 +1612,7 @@ class TestPublicSymbolAnnotations:
 
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         symbols = existing + new
-        assert len(symbols) == 22
+        assert len(symbols) == 23
 
         for name in symbols:
             symbol = getattr(contracts, name)

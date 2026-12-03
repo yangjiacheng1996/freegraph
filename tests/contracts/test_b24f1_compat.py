@@ -45,7 +45,7 @@ def _table_rows(section: str) -> list[list[str]]:
 
 def test_machine_section_is_exactly_two_layers(repo_root: Path) -> None:
     rows = _gatesupport.compat_matrix_rows(_compat(repo_root))
-    assert len(rows) == 27
+    assert len(rows) == 28
     assert all(len(cells) == 4 for _, cells in rows)
     names = [name for name, _ in rows]
     assert len(names) == len(set(names))
@@ -97,17 +97,15 @@ def test_command_and_related_rows(repo_root: Path) -> None:
     command = rows["Command"]
     assert command[2] == "部分等价"
     diff = command[3]
-    for needle in ("Y-01", "DIFF", "X-06", "STRICTER", "X-2", "X-3", "P3", "99d43aa"):
+    for needle in ("Y-01", "已撤销", "X-06", "STRICTER", "X-2", "X-3", "P3", "99d43aa"):
         assert needle in diff, needle
-    assert "更严" in diff  # 说明 goto 缺省不属「更严」
-
     node_func = rows["NodeFunc"]
     assert node_func[2] == "不支持"
     for needle in ("命令列表", "Send", "list[Send]", "tuple[Send, ...]", "无上游同名协议"):
         assert needle in node_func[3], needle
 
     send = rows["Send"]
-    for needle in ("fan-out", "运行期语义已落地", "不可变", "Y-03", "L1"):
+    for needle in ("fan-out", "运行期语义已落地", "可变", "Y-03", "已撤销", "L1"):
         assert needle in send[3], needle
 
     state_graph = rows["StateGraph"]

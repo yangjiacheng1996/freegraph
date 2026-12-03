@@ -232,3 +232,5 @@
 - **D-02（B14F1 → B15F1 · M3 · `checkpoints` 档消费端）**：`stream(..., stream_mode="checkpoints")` 的消费端接线由本 feature 完成：消费 B14F1 已交付的 `on_checkpoint` / `list()` 数据源，事件与 `get_state()` 同形；MUST NOT 在 `StreamSession` 里另立 checkpoint 路径或伪造事件。
 - **D-08（B14F1 → B15F1 · M3 · `NotImplementedError` 边界）**：B14F1 的 `MemorySaver.delete_for_runs` / `copy_thread` 在 v1 抛 `NotImplementedError`；本 feature 实现运行级删除 / 线程复制时 MUST 重新评估该边界，且 MUST NOT 回改 B14F1 的 `MemorySaver` 行为。
 - **落点**：`specs/b14f1-checkpointer-memory-saver/spec.md` 的「下游承接」D-01 / D-02 / D-08。
+
+> **2026-12-03 B1F1 载体对齐**：`PregelTask` 现为 `NamedTuple`（`path` 必填）；当前 `persistence/_json.py` 不序列化 `Send`（若将来落盘须处理 `TimeoutPolicy`）。

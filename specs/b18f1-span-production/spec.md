@@ -656,3 +656,12 @@
 - 语义约定：`github.com/open-telemetry/semantic-conventions-genai`（Apache-2.0）——`docs/gen-ai/gen-ai-spans.md` · `docs/gen-ai/client-inference.md` · `docs/gen-ai/execute-tool.md` · `docs/registry/attributes/gen-ai.md` · `docs/general/recording-errors.md`。
 - 宪法 `.specify/memory/constitution.md`：原则 I / II / IV / V / VI / VII / VIII / IX / XI / XII。
 - 承接来源：`specs/b8f2-stream-modes/spec.md` 下游承接 **D-3** · `specs/b8f3-node-alias-context/spec.md` 下游承接 **D-2 / D-3**。
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`RunConfig.run_id` 注解已对齐 **`uuid.UUID | None`**；运行期仍生成 `uuid4().hex` 字符串，
+`RunConfig.run_id` 仍被忽略；span 行为**不变**。

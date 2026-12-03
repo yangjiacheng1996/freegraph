@@ -3,8 +3,8 @@
 **feature**: B1F1（契约层骨架：四个核心类型 + 异常体系）
 **验收依据**: `specs/b1f1-contracts-core/spec.md` · `plan.md` · `tasks.md`
 **验收指南**: [`specs/b1f1-contracts-core/quickstart.md`](../../../specs/b1f1-contracts-core/quickstart.md)
-**记录日期**: 2026-11-05
-**记录人**: 实现者（单人串行推进 · 立项书 §5.2）
+**记录日期**: 2026-11-05（初版）· **2026-12-04（2026-12-03 载体对齐增量）**
+**记录人**: 实现者（单人串行推进 · 立项书 §5.2）· **增量实现 / 验收：AI coding agent（2026-12-04）**
 
 > **📌 术语与编号对照**：本记录写于「F1P1」时代。2026-11-05 全仓库统一术语（宪法 **v1.4.0**）：
 > **Phase → feature**（最小开发单位 = speckit 一次闭环）、**Feature → 功能块**（`B<n>`）、
@@ -470,3 +470,77 @@ OK: 在 300 ms 预算内
 `typing-extensions` 的许可证记为 **MIT**；隔离环境实测其发行元数据为
 `License-Expression: PSF-2.0`。该包现已**整体剥离**，§2 登记表清空，
 故该笔误**不再适用**——但记录在此以留痕。
+
+---
+
+## 9. 2026-12-03 载体对齐增量（2026-12-04 实测）
+
+**范围**：B1F1 载体层与 `COMPAT.md` 的「B1F1 契约层 · 改」对齐（撤销 **Y-01** / **Y-03**）。
+**运行期**：零改动（`src/freegraph/runtime/` / `persistence/` / `_stategraph.py` 未改）。
+**改前基线（2026-12-03 采集）**：`freegraph.contracts.__all__` = **22**；
+`git status --short` 无 `src/` / `tests/` 未提交改动；B1F1 相关测试基线全绿（可选 extras 跳过）。
+
+### 9.1 公开符号面（23 个）
+
+`StateDict` / `Command` / `StateSnapshot` / `RunConfig` / `StreamWriter` /
+`Send` / `Interrupt` / `PregelTask` / **`TimeoutPolicy`** / `FreegraphError` /
+`InvalidUpdateError` / `GraphRecursionError` / `GraphInterrupt` /
+`NodeFunc` / `Checkpointer` / `TraceSink` / `Store` / `CompiledGraph` /
+`Graph` / `Node` / `Edge` / `Span` / `TraceQuery`
+
+### 9.2 发起者追认（`TimeoutPolicy` 破 22 符号冻结面）
+
+2026-12-04 经发起者裁定 **A**：新增最小公开 `TimeoutPolicy`（`Send.timeout` 的类型载体），
+公开符号面 **22 → 23**。上游 `langgraph.types.TimeoutPolicy`（`langgraph/types.py:452-513`）；
+`coerce` 把 `timedelta` 归一为 float 秒；**超时执行仍归 B29F1**。
+
+### 9.3 实测输出（真实）
+
+```text
+$ PYTHONPATH=src python3 harness/verification/B1F1/acceptance.py
+...
+── B1F1 人工验收 汇总 ──
+硬断言 59 条 · 通过 59 · 失败 0
+结论：PASS
+
+$ PYTHONPATH=src python3 -m pytest \
+    tests/contracts/test_types.py tests/contracts/test_timeout_policy.py \
+    tests/contracts/test_interrupt.py tests/runtime/test_send_contract.py \
+    tests/facade/test_facade.py -q
+126 passed
+
+$ PYTHONPATH=src python3 -m pytest \
+    tests/contracts/test_b19f1_contracts.py tests/contracts/test_b20f1_contracts.py \
+    tests/contracts/test_b20f2_contracts.py tests/persistence/test_sqlite_saver_json.py -q
+18 passed
+
+$ PYTHONPATH=src python3 -m pytest \
+    tests/contracts/test_architecture.py tests/runtime/test_command_purity.py \
+    tests/runtime/test_parse_contract.py tests/runtime/test_read_contract.py \
+    tests/runtime/test_interrupt_contract.py tests/runtime/test_channel_contract.py \
+    tests/runtime/test_conditional_edge_contract.py \
+    tests/runtime/test_conditional_edge_surface.py \
+    tests/contracts/test_b24f1_compat.py \
+    tests/differential/test_b24f1_matrix_parity.py \
+    tests/runtime/test_interrupt_parity.py -q
+206 passed, 1 skipped
+
+$ PYTHONPATH=src python3 -m pytest tests/contracts tests/runtime tests/facade \
+    tests/persistence tests/differential -q -k "not b21f1" \
+    --ignore=tests/differential/test_b21f1_otlp_parity.py
+2282 passed, 11 skipped, 25 deselected
+```
+
+### 9.4 遗留
+
+- `Send.timeout` 的**执行**归 **B29F1**；本 feature 只交付载体。
+- `RunConfig.run_id` 运行期仍忽略（B8F2 / B18F1）；`recursion_limit` 运行期 `resolve_limit` 不变。
+- 本次全量排除的是 **B21F1 的可选 OTLP 测试**（本机未装 `[otlp]` / gRPC）；
+  **B1F1 的契约 / 运行时 / 门面 / 持久化 / 差分测试**均在上面的 2282 passed 内。
+
+### 9.5 收尾签署
+
+- **实现者**：AI coding agent（2026-12-04）
+- **发起者追认**：2026-12-04 裁定 **A**（`TimeoutPolicy` 破 22 符号冻结面，22 → 23）
+- **验收结论**：**通过**；B1F1 acceptance **59/59 PASS**；B1F1 相关套件 **2282 passed / 11 skipped**。
+- **遗留**：仅可选 `[otlp]` / B21F1 环境前置，不属于 B1F1 交付范围。

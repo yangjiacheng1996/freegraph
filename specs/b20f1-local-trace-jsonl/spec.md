@@ -737,3 +737,12 @@ span 与 trace 记录只停在内存里，用户拿不到任何可归档证据�
   `harness/verification/B20F1/manual-verification.md`；该记录 MUST 由
   `tests/runtime/test_b20f1_manual_record_guard.py` 自动守卫，且 MUST 含
   质量门禁 5 偏离声明与发起者追认文字。
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`RunConfig.run_id` 注解已对齐 **`uuid.UUID | None`**；运行期事件 / trace 仍用字符串 `run_id`；
+本地 trace JSONL 格式**不变**。

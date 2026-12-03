@@ -1,75 +1,200 @@
-# Implementation Plan: 契约层骨架（四个核心类型 + 异常体系）
+# Implementation Plan: 契约层骨架（四核心类型 + 异常体系 → 23 符号载体）
 
-**Branch**: `b1f1-contracts-core` | **Date**: 2026-11-05 | **Spec**: [spec.md](./spec.md)
+**Branch**: `b1f1-contracts-core` | **Date**: 2026-11-05（**2026-12-03 载体对齐增量修订**） | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/b1f1-contracts-core/spec.md`
 
-**feature ID**: `B1F1`（M0 地基 · 31 个 feature 中的第 1 个）
+**feature ID**: `B1F1`（M0 地基 · v1 首个 feature）
 
 ---
 
 ## Summary
 
-交付 freegraph 的**唯一数据与类型契约层**——一个位于 `src/freegraph/contracts/` 的子模块，
-定义四类核心类型（状态字典 `StateDict`、命令原语 `Command`、状态快照 `StateSnapshot`、
-运行配置 `RunConfig`）与一套统一异常体系（`FreegraphError` + 三个子异常）。
-
+交付 freegraph 的**唯一数据与类型契约层**——一个位于 `src/freegraph/contracts/` 的子模块。
 本 feature **不交付任何运行时行为**：无调度、无 channel、无状态读写、无公开 API 门面。
-它交付的是「此后 30 个 feature 全部要引用的类型地基」，并且这块地基**不依赖任何 freegraph 内部模块**
+它交付的是后续全部 feature 都要引用的类型地基，并且这块地基**不依赖任何 freegraph 内部模块**
 （ARCH-2），使跨仓库姊妹项目 freechain 能只取契约而不拖进运行时。
 
-技术上，本 feature 的全部实现由三个标准库机制承载：
-`typing` 的类型别名与 `ClassVar`、`dataclasses` 的冻结数据类、`ast` + `subprocess` 的架构断言。
-**基础安装零第三方运行时依赖**（`dependencies = []`）——`typing-extensions` 已于
-宪法 **v1.2.0** 剥离（最低 Python 抬至 3.11 后 `Self` / `NotRequired` / `Required` /
-`TypeVarTuple` / `Unpack` / `LiteralString` / `dataclass_transform` 全部进入标准库）。
+**2026-11-05 基线**：8 个公开符号（四核心类型 + 异常体系）。
+**当前代码（P3 + B11F1）**：22 个公开符号。
+**2026-12-03 增量后**：**23 个**（+`TimeoutPolicy`，见 spec FR-106 / FR-107）。
 
-冻结面（后续 30 个 feature 引用、不可轻改）——**下表的「公开符号面」清单以 `contracts/public-api.md` §0 为唯一手工维护点**：
+本计划以 **2026-12-03 载体对齐增量**为主体；2026-11-05 的计划内容保留为历史基线，凡与新载体
+冲突处以本计划与 spec 的 `## 2026-12-03 B1F1 载体对齐（增量）` 为准。
+
+### 当前冻结面（增量后）
 
 | 冻结项 | 内容 |
 |---|---|
-| 公开符号面 | 恰好 8 个：`StateDict` / `Command` / `StateSnapshot` / `RunConfig` / `FreegraphError` / `InvalidUpdateError` / `GraphRecursionError` / `GraphInterrupt` |
-| `StateSnapshot` 字段 | `values` / `next` / `config` / `metadata` / `created_at` / `tasks` / `interrupts`（七字段，类型逐个冻结） |
-| `RunConfig` 字段 | `thread_id` / `context` / `metadata` / `tags`（四字段） |
-| `Command` 语义位 | `goto` / `update` / `resume`（三选一必填、可任意组合）+ `Command.PARENT` |
-| 异常属性名 | `invalid_keys` / `recursion_limit` + `current_step` / `payload` |
-| 文档合规 | `THIRD_PARTY_NOTICES` + `README.md` 的「API 兼容矩阵」—— 两份**活文档**，覆盖本层 8 个符号（FR-016） |
+| 公开符号面 | **恰好 23 个**：22 个现行符号 + `TimeoutPolicy`（权威：B2F1 `contracts/public-api.md` §0） |
+| `Send` | 可变类、可哈希、字段 `node` / `arg` / `timeout: TimeoutPolicy \| None` |
+| `Command` | 四语义位；`goto: str \| Send \| Sequence[str \| Send] \| None = ()`；`Command()` 合法；`PARENT == "__parent__"` |
+| `StateSnapshot` | **八字段**（`values` / `next` / `config` / `metadata` / `created_at` / `parent_config` / `tasks` / `interrupts`） |
+| `RunConfig` | **九字段**；`run_id: uuid.UUID \| None`；`recursion_limit: int = 10007` |
+| `Interrupt` | 非 frozen `dataclass(init=False, slots=True)`；`id="placeholder-id"`；`from_ns` / `interrupt_id` |
+| `PregelTask` | `NamedTuple`（七字段；`path` 必填） |
+| `TimeoutPolicy` | frozen dataclass；`run_timeout` / `idle_timeout` / `refresh_on` + `coerce` |
+| 异常属性名 | `invalid_keys` / `recursion_limit` + `current_step` / `payload`（`payload` 为 `tuple[Interrupt, ...]`） |
+| 文档合规 | `THIRD_PARTY_NOTICES` + `README.md` 的「API 兼容矩阵」—— 覆盖 **23 个**符号 |
+
+---
+
+## 2026-12-03 载体对齐增量（本计划的主体）
+
+### 目标与边界
+
+**目标**：让 B1F1 的**载体层**与 `COMPAT.md` 的「B1F1 契约层 · 改」（撤销 **Y-01** / **Y-03**）以及
+上游 `langgraph 1.2.11` / `langchain-core 1.8.4` 对齐。
+
+**边界**：只改 `src/freegraph/contracts/` 的载体 + 同批测试 / 文档；**MUST NOT** 改运行期行为。
+逐项承接方：`Send` fan-out = **B11F1**；`Send.timeout` 执行 = **B29F1**；`Command.goto` 解析 =
+**B9F1**；`Interrupt` 生成 / resume = **B10F1**；`RunConfig.run_id` 事件 / span =
+**B8F2 / B18F1 / B19F1**；`recursion_limit` = **B13F1**；`PregelTask` 生成 =
+**B8F2 / B12F1 / B14F1**。
+
+### 变更清单（C-101…C-107）
+
+| # | 变更 | spec | 运行期承接方 | 同批测试 / 文档 |
+|---|---|---|---|---|
+| **C-101** | `Send` 可变 + 可哈希 + `timeout`；`hash` 含 `arg` / `timeout`；arg 不可哈希时 `hash` 抛 `TypeError` | FR-101 | B11F1 / B29F1 | `tests/runtime/test_send_contract.py` |
+| **C-102** | `Command.goto` 缺省 `None → ()`；`Command()` 合法、无构造期校验；显式 `None` 与空序列可区分 | FR-102 | B9F1 | `tests/contracts/test_types.py`、`test_b24f1_matrix_parity.py` |
+| **C-103** | `RunConfig` 注解：`run_id: uuid.UUID \| None`、`recursion_limit: int = 10007` | FR-103 | B8F2 / B18F1 / B19F1 / B13F1 | `tests/contracts/test_types.py`、`test_span_ids.py` 等 |
+| **C-104** | `Interrupt` 非 frozen、`id="placeholder-id"`、`from_ns` / `interrupt_id`；不可哈希 | FR-104 | B10F1 | `test_superstep_errors.py`、持久化 JSON 用例 |
+| **C-105** | `PregelTask` → `NamedTuple`（`path` 必填、可位置构造 / 下标 / 解包） | FR-105 | B8F2 / B12F1 / B14F1 | `test_b19f1_contracts.py`、`test_b20f2_contracts.py`、`test_sqlite_saver_json.py` |
+| **C-106** | 新增公开 `TimeoutPolicy` + `coerce`；`Send.timeout` 归一为 `TimeoutPolicy \| None` | FR-106 | B29F1（执行） | 新载体测试 + 22→23 计数门禁 |
+| **C-107** | 公开符号面 22 → 23；B2F1 public-api §0 / G7 / G12 同步 | FR-107 | — | `test_architecture.py` 等 6 个计数门禁 + 文档 |
+
+### 实施阶段
+
+**P0 · 契约载体（`src/freegraph/contracts/types.py`）**
+
+1. `Send`：去掉 `frozen=True` 与 `__hash__ = None`；新增
+   `timeout: TimeoutPolicy | None = field(default=None, kw_only=True)`（**keyword-only**，
+   上游 `Send.__init__(..., *, timeout=...)`）；构造时经 `TimeoutPolicy.coerce` 归一；
+   实现 `__hash__ = hash((node, arg, timeout))`、逐字段 `__eq__`、
+   `timeout is None` 时省略 `timeout` 的 `__repr__`。
+2. `TimeoutPolicy`：新增 `@dataclass(frozen=True, slots=True, kw_only=True)`，字段
+   `run_timeout` / `idle_timeout` / `refresh_on`；新增 `coerce` 类方法（**构造期不校验**，
+   非正超时 / 非法 `refresh_on` 只在 `coerce` 拒绝；`timedelta` 入参归一为
+   `value.total_seconds()` 的 **float 秒**）。
+3. `Command`：`goto` 缺省改 `()`；删除「三语义位全空抛 `FreegraphError`」的构造期校验
+   （当前代码已删除，确认 docstring 与测试同步）。
+4. `Interrupt`：改 `@final @dataclass(init=False, slots=True)`（非 frozen）；自定义
+   `__init__(value, id="placeholder-id")`；新增 `from_ns`（`hashlib.blake2b(..., digest_size=16)`）
+   与 `interrupt_id` 属性（`DeprecationWarning`）。
+5. `PregelTask`：改 `NamedTuple`，字段顺序与上游一致、`path` 无缺省。
+6. `RunConfig`：`run_id: uuid.UUID | None`、`recursion_limit: int = 10007`；`__post_init__`
+   仍只做容器拷贝、不做值校验。
+
+**P1 · 公开面（`src/freegraph/contracts/__init__.py`）**
+
+- `__all__` 增加 `"TimeoutPolicy"`（23 个）；docstring 的「22 个」改为「23 个」。
+- **不**要求 `freegraph.graph` 门面转出 `TimeoutPolicy`（B2F2 快照不变）。
+
+**P2 · 同批测试（B1F1 合入时必须全绿）**
+
+- 载体断言：`test_types.py`（`Command().goto == ()`、`RunConfig` 注解 / 默认值）、
+  `test_send_contract.py`（可变 / 可哈希 / `timeout` / arg 不可哈希）、
+  **`test_timeout_policy.py`（新建）**、**`test_interrupt.py`（新建；缺省 id /
+  from_ns / interrupt_id / 不可哈希）**、**`test_interrupt_parity.py`（新建；与 B10F1 摘要对拍）**、
+  **`tests/facade/test_facade.py` 的 `TestSend`**（frozen / unhashable / 字段
+  `node,arg` → 可变 / 可哈希 / `node,arg,timeout`）。
+- 载体形态：`test_b19f1_contracts.py` 与 `test_b20f2_contracts.py`
+  （`dataclasses.fields(PregelTask)` → `PregelTask._fields`）；
+  `test_sqlite_saver_json.py` 两处 `PregelTask` 构造补 `path=()`。
+- DIFF 撤销：`test_b24f1_matrix_parity.py` 的 `Y-01` / `Y-03` 断言改为「已撤销 / SAME」；
+  **`tests/contracts/test_b24f1_compat.py`** 的 API 矩阵 `27 → 28`，`Command` 行的
+  `Y-01` / `DIFF` 与 `Send` 行的 `不可变` / `Y-03` 断言同步。
+- 符号计数（22 → 23）：`test_architecture.py`（**三处**：解析器 `len(symbols)`、
+  `set(new)` 内联集合、`test_all_twenty_two...` 的 `len(symbols)`；并改 20/22 docstring）·
+  `test_command_purity.py` · `test_parse_contract.py` · `test_read_contract.py` ·
+  `test_interrupt_contract.py` · `test_b19f1_contracts.py`。
+- 门面快照：`Send` / `Command` / `RunConfig` 的签名变化 ⇒ **必须**用
+  `pytest tests/facade/test_api_snapshot.py --update-api-snapshot` 重新生成
+  `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 并提交；
+  `TimeoutPolicy` 不进面门，但不是「快照不变」的理由。
+
+**P3 · 文档与冻结面**
+
+- `specs/b1f1-contracts-core/contracts/public-api.md`：**历史快照**，加「已被 2026-12-03 增量取代、
+  符号面以 B2F1 为准」的指路注记；**不改写 8 符号历史**。
+- `specs/b2f1-contracts-protocols/contracts/public-api.md`：§0 增 `TimeoutPolicy`（22 → 23）、
+  更新 G7 / G12、`Send` / `Interrupt` / `PregelTask` / `RunConfig` 行。
+- `COMPAT.md`：**撤销 Y-01 / Y-03**；更新 B1F1 / B11F1 行与 `Command` / `Send` / `RunConfig` /
+  `Interrupt` / `PregelTask` 行、`## 4` 第 2 步、`## 4.3` 依赖边说明；**第三列等价程度保持
+  「部分等价」不变**，只改差异说明（发起者 2026-12-04 裁定 A）。
+- `README.md` 兼容矩阵：补 `TimeoutPolicy` 行并更新 `Send` / `Command` / `Interrupt` /
+  `PregelTask` / `RunConfig` 的差异说明；**第三列等价程度保持「部分等价」不变**。
+- `harness/verification/B1F1/manual-verification.md`：记录 **TimeoutPolicy 破 22 符号冻结面**
+  的发起者追认。
+
+**§E 收口（2026-12-04 · 发起者裁定）**
+
+- **§E1 摘要算法**：保留契约层与 B10F1 两份 blake2b-128 实现；在
+  **`tests/runtime/test_interrupt_parity.py`** 加「同一 `ns` → 相同 id」对拍断言（T043；
+  放在 runtime 以避免 `tests/contracts` 的内部 import 门禁）。**不改运行期**。
+- **§E2 `Send.timeout` 落盘**：确认 `persistence/_json.py` **不序列化** `Send` ⇒ B1F1 不改持久化；
+  B14F1 / B15F1 若将来落盘 `Send`，须自行处理 `TimeoutPolicy`。
+- **§E3 静态类型**：**B1F1 不启用类型检查门禁**；测试保留字符串 `run_id`（契约层不校验值）；
+  若将来加门禁再加 `# type: ignore`。**不改运行期**。
+
+**P4 · 下游回溯修订**
+
+- **B9F1**：`goto` 缺省 `()`（运行期已兼容，仅文档 / 契约措辞）。
+- **B10F1**：`Interrupt` 载体（`from_ns` / `interrupt_id` / 非 frozen / 缺省 id）。
+- **B11F1**：`Send` 载体（可变 / 可哈希 / `timeout`）；只补运行期 fan-out，不重复改载体。
+- **B13F1**：`recursion_limit: int = 10007` 与「None = 未提供」措辞（运行期 `resolve_limit` 不变）。
+- **B18F1 / B19F1 / B20F1 / B20F2**：`run_id` 注解对齐 / 运行期仍为字符串。
+- **B14F1 / B15F1**：`PregelTask` / checkpoint JSON 载荷；**已确认 `_json.py` 不序列化 `Send`**，若将来落盘须处理 `TimeoutPolicy`。
+
+**P5 · 验收**
+
+- 全量 pytest 绿（含运行期既有用例）。
+- 公开符号面集合相等断言 = 23。
+- `git diff` 只落在 `contracts/` 载体与同批测试 / 文档（不触碰运行期模块）。
+- 人工验证记录含发起者追认。
+
+### 退出条件
+
+- spec 的 FR-101…FR-111 与 SC-101…SC-107 全部有可判定断言；
+- `TimeoutPolicy` 的 22 → 23 变更已在 B2F1 public-api、COMPAT、README、manual-verification 四处登记；
+- **Y-01 / Y-03 不再作为「现行 DIFF」出现**（改为「已撤销 / SAME」）；
+- 不改变任何运行期行为（由既有运行期测试全绿证明）。
 
 ---
 
 ## Technical Context
 
-**Language/Version**: Python ≥ 3.11（仓库 `pyproject.toml` 的 `requires-python = ">=3.11"`；本机开发环境实测 CPython 3.12.3，隔离验收另在 CPython 3.11.16 上实测）。**typing 构件上限 = 3.11**（宪法「运行时环境基线」v1.3.0）：MUST NOT 使用 `TypeAliasType`(3.12) / `override`(3.12) / `ReadOnly`(3.13) / `TypeIs`(3.13) 或 PEP 695 `type` 语句——由**架构门禁 G9** 静态断言把关
+**Language/Version**: Python ≥ 3.11（仓库 `pyproject.toml` 的 `requires-python = ">=3.11"`；本机开发环境实测 CPython 3.12.3，隔离验收另在 CPython 3.11.16 上实测）。**typing 构件上限 = 3.11**：MUST NOT 使用 `TypeAliasType`(3.12) / `override`(3.12) / `ReadOnly`(3.13) / `TypeIs`(3.13) 或 PEP 695 `type` 语句——由**架构门禁 G9** 静态断言把关。**新增载体只用 3.11 标准库**：`uuid.UUID` / `datetime.timedelta` / `hashlib` / `typing.NamedTuple` / `typing.final`。
 
-**Primary Dependencies**: **无**（基础安装零第三方运行时依赖）。契约层用到的 `TypeAlias`（3.10）、`Literal`（3.8）、`ClassVar`（3.8）、`Mapping` / `Sequence`（3.9）均已是标准库成员，**无需** `typing_extensions` 兜底。
-测试期依赖 `pytest`（开发期工具，**不进发行包**的 `dependencies`，extras 与 CI 门禁归 B3F1）
+**Primary Dependencies**: **无**（基础安装零第三方运行时依赖）。`TimeoutPolicy` 的 `coerce` 只用标准库 `float` / `timedelta`，**不引入** `xxhash`（`Interrupt.from_ns` 用 `hashlib.blake2b`，与 B10F1 同算法）。测试期依赖 `pytest`（开发期工具，**不进发行包**的 `dependencies`）。
 
-**Storage**: N/A —— 本 feature 无持久化。`StateSnapshot` 仅为**类型定义**（承载检查点快照的形状），其存取由 B14F1 / B15F1 实现
+**Storage**: N/A —— 本 feature 无持久化。`StateSnapshot` 仅为**类型定义**；其存取由 B14F1 / B15F1 实现。**已确认** `persistence/_json.py` 不序列化 `Send`（见 spec §E2 / 下方 §E 收口）；若 B14F1 / B15F1 将来落盘 `Send`，须处理 `TimeoutPolicy`。
 
-**Testing**: pytest（开发期实测 7.4.4）+ 标准库 `unittest.mock` / `subprocess` / `ast`。架构断言（顶层包惰性、契约层零内部 import、依赖闭包）**必须在子进程中执行**——测试进程自身已导入 pytest，无法用同进程 `sys.modules` 判定
+**Testing**: pytest（开发期实测 7.4.4）+ 标准库 `unittest.mock` / `subprocess` / `ast`。架构断言（顶层包惰性、契约层零内部 import、依赖闭包）**必须在子进程中执行**——测试进程自身已导入 pytest，无法用同进程 `sys.modules` 判定。
 
-**Target Platform**: 任意 CPython 3.11+ 平台（Linux / macOS / Windows）。本 feature 无平台特定代码、无 C 扩展、无文件 IO 契约
+**Target Platform**: 任意 CPython 3.11+ 平台（Linux / macOS / Windows）。无平台特定代码、无 C 扩展、无文件 IO 契约。
 
-**Project Type**: library（Python 库；发行名 = 导入名 = `freegraph`，契约层为**主发行包内的子模块**，不拆独立发行包 —— D1 已拍板）
+**Project Type**: library（Python 库；发行名 = 导入名 = `freegraph`，契约层为**主发行包内的子模块**，不拆独立发行包 —— D1 已拍板）。
 
-**Performance Goals**: 隔离 venv 中 `python -c "import freegraph.contracts"` 的**墙钟 < 300 ms**（含解释器冷启动）。
-本机实测基线（用于设定阈值）：解释器启动 ≈ 30 ms ⇒ 预算取 300 ms 留足余量，
-同时仍能拦住「契约层偷偷拉起重量级依赖」这类退化。
-（**基础安装零依赖后不再有 `import typing_extensions` 的 ≈ 90 ms 开销**；
-阈值仍取 300 ms，以覆盖将来引入可选 extra 依赖的情形。）
+**Performance Goals**: 隔离 venv 中 `python -c "import freegraph.contracts"` 的**墙钟 < 300 ms**（含解释器冷启动）。本机实测基线：解释器启动 ≈ 30 ms ⇒ 预算取 300 ms 留足余量。
 
 **Constraints**:
-- **零**第三方运行时依赖（基础安装闭包 MUST 为空集）；**不得**引入 pydantic（避免把可选 extras 的依赖拉成必装）
-- **typing 构件上限 = 3.11**：MUST NOT 使用 3.12+ / 3.13+ 的 typing 构件（`TypeAliasType` / `override` / `ReadOnly` / `TypeIs` / PEP 695 `type` 语句）——宪法 v1.3.0，由 **G9** 静态断言把关
-- **构造期只做两条冻结校验**：`Command()` 三语义位全空、`RunConfig.from_dict` 遇未知键；其余**只做类型注解、不校验值**（`created_at` 格式 / `thread_id` 实际类型 / `tags` 元素类型均不在构造期校验）——见 spec Assumptions
-- **容器防御性拷贝**：`StateSnapshot` 只拷 `metadata`；`RunConfig` 拷 `metadata` + `tags`；均为**浅拷贝**
-- 契约层**零** freegraph 内部模块 import（ARCH-2 / FR-008）
-- 顶层包**惰性**：`import freegraph` MUST NOT 连带加载任何子模块（FR-011）
-- **零出站**、**不读任何环境变量**（FR-013）
-- 每个新源文件携带署名头（FR-010 / 宪法原则 X）
-- 发行产物须带 `py.typed`（FR-009 / PEP 561）
 
-**Scale/Scope**（实现后回填实测值）：实现 **354 行**（3 个源文件：`types.py` 209 + `errors.py` 121 + `contracts/__init__.py` 24）+ 测试 **1589 行**（4 个测试文件：`test_architecture.py` 972 + `test_types.py` 416 + `test_errors.py` 140 + `conftest.py` 61 —— 含 **9 条**门禁断言与门禁自检，共 **143** 个用例）+ 文档 ≈ 100 行（`THIRD_PARTY_NOTICES` + README 兼容矩阵章节 —— **两份已先行起草，本 Phase 为复核并对齐**）；公开符号面恰好 8 个；本 Phase 是 31 个 Phase 中唯一的「纯类型地基」，后续 30 个 Phase 全部引用本层
+- **零**第三方运行时依赖（基础安装闭包 MUST 为空集）；**不得**引入 pydantic / xxhash。
+- **typing 构件上限 = 3.11**（宪法 v1.3.0 · G9）。
+- **构造期校验现行只剩一条**：`RunConfig.from_dict` 遇未知键；`Command()` 三语义位全空的校验
+  **已删除**（FR-102）；其余一律只做类型注解、不校验值。
+- **容器防御性拷贝**：`StateSnapshot` 只拷 `metadata`（`None` 时跳过）；`RunConfig` 拷
+  `metadata` + `tags` + `configurable`；均为**浅拷贝**。
+- **载体形态**：`Command` / `StateSnapshot` / `RunConfig` / `TimeoutPolicy` = frozen dataclass；
+  `Send` = 可变类；`Interrupt` = 非 frozen dataclass；`PregelTask` = `NamedTuple`。
+- 契约层**零** freegraph 内部模块 import（ARCH-2 / FR-008）。
+- 顶层包**惰性**；**零出站**、**不读任何环境变量**；每个新源文件带署名头；`py.typed` 随包发布。
+
+**Scale/Scope**（实现后回填实测值）：当前 `types.py` 341 行 + `errors.py` 129 行 +
+`contracts/__init__.py` 54 行；增量后预计新增 `TimeoutPolicy` / `Interrupt.from_ns` /
+`Send` 可变化 / `PregelTask` NamedTuple 约 80–120 行。公开符号面 **23 个**。
 
 ---
 
@@ -79,18 +204,21 @@
 
 | 宪法条款 | 要求 | 本 feature 的满足方式 | 判定 |
 |---|---|---|---|
-| **原则 I** 零 LangSmith 依赖 | 依赖树无 `langsmith` / `langchain*` / `langgraph*`；不读 `LANGSMITH_*` / `LANGCHAIN_*`；不向 `*.langchain.com` / `mermaid.ink` 出站 | FR-007（**零**第三方运行时依赖，闭包为空集）+ FR-013（零环境变量、零出站）；SC-002 断言依赖闭包为空；架构断言扫描源码中无 `os.environ` / `os.getenv` | ✅ 通过 |
-| **原则 II** 内核纯净 | 核心层不 import langchain；状态 schema 用标准 `TypedDict`，**不得自带并行状态类型体系** | FR-002（`StateDict` = 与 `dict[str, Any]` 兼容的**别名**，非新造类）；FR-008（契约层零内部 import）；架构断言扫描源码无 `langchain` / `langsmith` | ✅ 通过（**C4 / C8 回归测试子项本 feature 不适用**——契约层无运行时，回归测试分别归 B5F2 / B8F1，已显式记录、非忽略） |
-| **原则 III** 验收契约优先 | `harness/demo/target.py` 原样可跑 | 本 feature **不修改** `target.py`；它当前依赖尚未交付的 `freegraph.graph` 门面（B2F2）与运行时（B7F3），故「原样可跑」在本 feature **不适用**——不得为凑这条门禁而提前交付门面 | ✅ 不适用（记录在案） |
-| **原则 IV** 可诊断性是一等功能 | 失败可被上层结构化读取，而非只能解析日志字符串 | FR-006：三个异常各暴露结构化属性（`invalid_keys` / `recursion_limit`+`current_step` / `payload`），错误消息仅为摘要 | ✅ 通过 |
-| **原则 V** 人工验收是最终验收标准 | 本 feature 结束须有人工验证记录（环境 / 步骤 / 实际输出 / 结论 / 遗留问题）；MVP 验收基线须 fake 模型 + 真实模型**各跑一遍** | `quickstart.md` 给出可复制的验证步骤；人工记录落 `harness/verification/B1F1/manual-verification.md`。**「双跑」子项在本 feature 不适用**（无运行时、无模型调用；C4 稀疏状态与 C8 条件边的回归测试分别归 B5F2 / B8F1），已显式记录、非忽略 | ✅ 通过（双跑子项不适用） |
-| **原则 VI** 规格驱动开发 | 有 proposal 与 spec，再进 tasks 与实现 | 本 feature：spec（`specs/b1f1-contracts-core/spec.md`，含 **18** 条澄清记录）→ 本 plan → tasks → 实现 | ✅ 通过 |
-| **原则 VII** 职责边界与内核契约 | 不做 freechain 能力；契约清单以 Q8 C1–C27 为唯一权威 | 不实现 `Store` / 4 类协议（B2F1）、不做 LangChain 层能力；本 feature 冻结的类型逐条对应 C1 / C4 / C6 / C11 / C16 / C17 / **C19（checkpointer 协议所承载的「快照形状」；协议本身归 B2F1）** / C21 / C22 | ✅ 通过 |
-| **原则 VIII** 证据与术语纪律 | 事实性结论带来源标记；术语准确 | `research.md` 每条决策标注依据（Q8 §3.4 / 立项书 §5.3.1 / LangGraph 1.2.19 源码核实）；术语统一用「状态字典 / 命令原语 / 状态快照 / 运行配置」 | ✅ 通过 |
-| **原则 IX** 依赖许可证与商标红线 | 无 Elastic-2.0 / AGPL / SSPL；API 同名对齐不得暗示 affiliation | **零**第三方运行时依赖（闭包为空集，许可证白名单校验随之恒通过）；**FR-016** 落两份活文档——`THIRD_PARTY_NOTICES` + `README.md` 的「API 兼容矩阵」，其中含「兼容意图为互操作，**不构成 affiliation**」声明；**FR-016 另要求 `README.md` 含「独立实现、非 LangChain Inc. 产品」声明**（原则 IX 商标禁令的明文要求，不以「不构成 affiliation」一句替代） | ✅ 通过 |
-| **原则 X** 文档合规义务 | 每个源文件带署名头；发布 `py.typed`；第三方代码入 `THIRD_PARTY_NOTICES`；**API 兼容矩阵 MUST 维护**；**MUST NOT 在清单缺项的情况下宣布该特性完成** | FR-010（署名头，**范围含 `tests/` 下的 4 个测试文件**——原则 X 的「仓库内的脚本」按「本仓库新增的一切 `.py`」执行）+ FR-009（`py.typed`）+ **FR-016**：本 feature **建立并填入** `THIRD_PARTY_NOTICES` 与 `README.md` 的「API 兼容矩阵」两份**活文档**（两份文件已先行起草，本 feature 的动作是**复核并对齐**而非从零创建），并填入本层 8 个符号的等价判定（补全与定稿归 B24F1，但**建立与填写在本 feature**） | ✅ 通过 |
+| **原则 I** 零 LangSmith 依赖 | 依赖树无 `langsmith` / `langchain*` / `langgraph*`；不读相关环境变量；不出站 | FR-007（零第三方运行时依赖）+ FR-013（零环境变量、零出站）；SC-002 断言闭包为空 | ✅ 通过 |
+| **原则 II** 内核纯净 | 核心层不 import langchain；状态 schema 用标准 `TypedDict` | FR-002（`StateDict` 别名）；FR-008（零内部 import） | ✅ 通过 |
+| **原则 III** 验收契约优先 | `harness/demo/target.py` 原样可跑 | 本 feature 不修改 `target.py`；其依赖尚未交付的门面 / 运行时 ⇒ 本 feature 不适用 | ✅ 不适用（记录在案） |
+| **原则 IV** 可诊断性 | 失败可被结构化读取 | FR-006：三个异常暴露结构化属性；`payload` 为 `tuple[Interrupt, ...]` | ✅ 通过 |
+| **原则 V** 人工验收 | 结束须有人工验证记录 | `quickstart.md` + `harness/verification/B1F1/manual-verification.md`；双跑子项不适用 | ✅ 通过 |
+| **原则 VI** 规格驱动 | 有 proposal 与 spec，再进 tasks 与实现 | spec（含 2026-12-03 增量）→ 本 plan → tasks → 实现 | ✅ 通过 |
+| **原则 VII** 职责边界 | 契约清单以 Q8 C1–C27 为唯一权威 | 本 feature 冻结 C1 / C4 / C6 / C11 / C16 / C17 / C19 形状 / C21 / C22；不越界 | ✅ 通过 |
+| **原则 VIII** 证据与术语 | 事实性结论带来源；术语准确 | `research.md` 标注 `路径:行号` + 版本（`langgraph 1.2.11` / `langchain-core 1.8.4`） | ✅ 通过 |
+| **原则 IX** 许可证与商标 | 无 Elastic-2.0 / AGPL / SSPL；不暗示 affiliation | 零第三方运行时依赖；`THIRD_PARTY_NOTICES` + README 声明；`TimeoutPolicy` 为自有实现 | ✅ 通过 |
+| **原则 X** 文档合规 | 署名头、`py.typed`、第三方登记、兼容矩阵维护 | FR-010 / FR-009 / FR-016；兼容矩阵覆盖 **23 个**符号；`TimeoutPolicy` 入矩阵 | ✅ 通过 |
+| **原则 XI** 上游对齐纪律 | 有上游同名能力者照抄；偏离须登记 | 本增量逐项对齐 `Send` / `Command` / `RunConfig` / `Interrupt` / `PregelTask` / `TimeoutPolicy`；DIFF 见 spec §D 与 research D-22…D-28 | ✅ 通过 |
+| **原则 XII** 载体形态最优 | 载体形态的正确性是产品价值的一部分 | 严格对齐：`PregelTask` NamedTuple、`Interrupt` 非 frozen、`Send` 可变 / 可哈希、`TimeoutPolicy` frozen dataclass | ✅ 通过 |
 
-**门禁结论**：无违反项 ⇒ **Complexity Tracking 表不适用**（不填）。
+**门禁结论**：无违反项。**Complexity Tracking** 仅记录「`TimeoutPolicy` 破 22 符号冻结面」这一项
+（已由发起者追认，见 spec Q3 / FR-106）。
 
 ---
 
@@ -100,50 +228,68 @@
 
 ```text
 specs/b1f1-contracts-core/
-├── plan.md              # 本文件（/speckit.plan 输出）
-├── spec.md              # 特性规格（/speckit.specify + 两轮 clarify 的产出）
-├── research.md          # feature 0 输出：设计决策台账
-├── data-model.md        # feature 1 输出：四类型 + 异常体系的数据模型
-├── quickstart.md        # feature 1 输出：可运行的验收指南
+├── plan.md              # 本文件（/speckit.plan 输出 · 2026-12-03 增量修订）
+├── spec.md              # 特性规格（含 2026-12-03 载体对齐增量）
+├── research.md          # feature 0 输出：设计决策台账（D-01…D-21 历史 + D-22…D-28 增量）
+├── data-model.md        # feature 1 输出：23 符号的载体数据模型
+├── quickstart.md        # feature 1 输出：可运行的验收指南（含新载体冒烟）
 ├── contracts/
-│   ├── public-api.md    # 公开 API 冻结契约（8 个符号的签名与语义）
-│   └── architecture-gates.md  # 架构门禁契约（9 条门禁及其判定方式）
+│   ├── public-api.md    # B1F1 历史快照 + 2026-12-03 增量指路（权威在 B2F1）
+│   └── architecture-gates.md  # 架构门禁（G7/G8 更新为 23 符号）
 ├── checklists/
-│   └── requirements.md  # 规格质量清单（/speckit.specify 维护）
+│   └── requirements.md  # 规格质量清单（16/16）
 └── tasks.md             # feature 2 输出（/speckit.tasks 创建，本命令不生成）
-
-仓库根（本 feature · 活文档 · 补全与定稿归 B24F1）——**两份文件已先行起草，本 feature 的动作是「复核并对齐」而非从零创建**：
-
-THIRD_PARTY_NOTICES     # 第三方代码归属 + 依赖登记 + 「不构成 affiliation」声明（FR-016）—— 已存在
-README.md                # 「API 兼容矩阵」章节 —— 8 个公开符号的等价判定（FR-016）—— 章节已存在
 ```
+
+仓库根（本 feature · 活文档 · 补全与定稿归 B24F1）：`THIRD_PARTY_NOTICES` + `README.md` 的
+「API 兼容矩阵」——本 feature 的动作是**复核、对齐并补 `TimeoutPolicy`**。
 
 ### Source Code (repository root)
 
 ```text
 src/freegraph/
 ├── __init__.py                 # 既有 · 顶层包保持惰性（只暴露 __version__）
-├── py.typed                    # 既有 · PEP 561 标记（顶层一个即覆盖全部子包）
-└── contracts/                  # ★ 本 feature 新增
-    ├── __init__.py             # 公开符号面（8 个）+ __all__
-    ├── types.py                # StateDict / Command / StateSnapshot / RunConfig
-    └── errors.py               # FreegraphError / InvalidUpdateError / GraphRecursionError / GraphInterrupt
+├── py.typed                    # 既有 · PEP 561 标记
+└── contracts/                  # ★ 本 feature
+    ├── __init__.py             # 公开符号面 23 个 + __all__
+    ├── types.py                # StateDict / StreamWriter / Send / Command / Interrupt /
+    │                           # PregelTask / RunConfig / StateSnapshot / TimeoutPolicy
+    ├── errors.py               # FreegraphError / 三个子异常
+    ├── graph.py / protocols.py / trace.py  # 既有（B2F1 等）
+    └── ...
 
 tests/
-└── contracts/                  # ★ 本 feature 新增
-    ├── conftest.py             # 让 pytest 能找到 src/ 下的包（开发期免安装）
-    ├── test_types.py           # 四类型的字段、构造、校验、冻结语义
-    ├── test_errors.py          # 异常体系结构、属性、基类捕获
-    └── test_architecture.py    # 架构门禁（惰性 / 零内部+零第三方 import / 依赖闭包 / 零环境变量 / 署名头 / py.typed / __all__ / 文档合规 / **运行时环境基线**）
+├── contracts/
+│   ├── test_types.py           # 载体字段 / 构造 / 冻结语义（需更新 Command / RunConfig）
+│   ├── test_errors.py          # 异常体系
+│   ├── test_timeout_policy.py  # 新建 · TimeoutPolicy.coerce
+│   ├── test_interrupt.py       # 新建 · Interrupt 缺省 id / from_ns / interrupt_id
+│   ├── test_architecture.py    # 架构门禁（三处 22 → 23 + docstring）
+│   ├── test_b24f1_compat.py    # API 矩阵 27 → 28 + Y-01/Y-03/不可变 断言
+│   └── test_b19f1_contracts.py / test_b20f2_contracts.py  # PregelTask 载体
+├── runtime/
+│   ├── test_send_contract.py   # Send 可变 / 可哈希 / timeout
+│   ├── test_interrupt_parity.py # 新建 · Interrupt.from_ns ↔ B10F1 摘要对拍
+│   ├── test_command_*.py       # Command.goto 语义（运行期不变）
+│   ├── test_superstep_errors.py# Interrupt(value="no-id") 只断言 value（不改 id 断言）
+│   └── test_*_contract.py      # 符号计数门禁
+├── facade/
+│   ├── test_facade.py          # TestSend：frozen/unhashable → 可变/可哈希
+│   └── test_api_snapshot.py    # 门面快照比对 / 更新入口
+├── persistence/
+│   └── test_sqlite_saver_json.py  # PregelTask 补 path
+└── differential/
+    └── test_b24f1_matrix_parity.py # Y-01 / Y-03 撤销
 ```
+
+门面快照产物（**必须重新生成**）：`specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt`。
+`TimeoutPolicy` 不进面门，但 `Send` / `Command` / `RunConfig` 的签名变化会改变它。
 
 **结构决策**：
 
-- **单包 + 单发行包**（D1 已拍板，2026-11-04）。契约层是主发行包 `freegraph` 内的**子模块** `freegraph.contracts`，不新增第二个发行包 —— 将来若重开 D1，拆分成本 = 移动目录 + 加 shim 包，**零契约变更**。
-- **契约层拆 3 个文件而非 1 个**：`types.py` 与 `errors.py` 分开，使后续 B2F1（4 类协议）可新增 `protocols.py` 而不与本层纠缠；`__init__.py` 只做再导出与 `__all__` 声明。SC-006 已明确「契约层自身的子模块不受 `sys.modules` 判定限制」，故此拆分不违反惰性门禁。
-- **顶层包不动**：`src/freegraph/__init__.py` 现状已满足 FR-011（只暴露 `__version__`），本 feature 仅补一段说明惰性契约的注释，不新增任何导入。
-- **测试放 `tests/contracts/`**（仓库当前无 `tests/` 目录，本 feature 首次建立）。架构断言用**子进程**执行，因为 `sys.modules` 判定不能在已导入 pytest 的测试进程内做。
-- **不新建 `harness/` 下的门禁脚本**：CI 门禁归 B3F1；本 feature 的门禁以 pytest 断言交付（B3F1 时把这些断言接进流水线即可）。
+- 契约层仍拆 `types.py` / `errors.py` / `__init__.py`；`TimeoutPolicy` 住 `types.py`（与 `Send` 同模块）。
+- `PregelTask` 改 `NamedTuple` 后仍住 `types.py`；`Interrupt` 同。
+- `TimeoutPolicy` **不**从 `freegraph.graph` 门面转出（B2F2 快照不变）。
 
 ---
 
@@ -151,24 +297,27 @@ tests/
 
 | feature | 产出 | 状态 |
 |---|---|---|
-| feature 0 | `research.md`（20 条设计决策） | ✅ 已完成 |
-| feature 1 | `data-model.md`、`contracts/public-api.md`、`contracts/architecture-gates.md`（**8** 条门禁）、`quickstart.md` | ✅ 已完成 |
+| feature 0 | `research.md`（D-01…D-21 历史 + D-22…D-28 增量） | ✅ 已完成（2026-12-03 增补） |
+| feature 1 | `data-model.md`、`contracts/public-api.md`、`contracts/architecture-gates.md`、`quickstart.md` | ✅ 已完成（2026-12-03 增补） |
 
-**feature 1 后复核**：宪法门禁逐条重新过一遍 —— 结论与上方「Constitution Check」一致，**无新增违反项**。
-feature 1 期间的三项实质性收紧：
-① 「契约层零内部 import」由 spec 层的 MUST 落到**可执行的 AST 断言**（G2）；
-② SC-001 的「同量级」落到**可判定的 300 ms 阈值**；
-③ 宪法原则 X 的**文档合规门禁**（立项书 §9.1 门禁 7）从「人工评审、延后到 B24F1」改为
-**本 feature 即建立并填写**两份活文档（FR-016：`THIRD_PARTY_NOTICES` + `README.md` 的「API 兼容矩阵」），
-并落成**可自动判定的 G8 断言**（断言兼容矩阵覆盖全部 8 个公开符号）——
-「文档有没有跟上代码」从此不再依赖人记得去更新。
+**feature 1 后复核**：宪法门禁逐条重新过一遍 —— 结论与上方「Constitution Check」一致，
+**无新增违反项**。2026-12-03 增量新增的实质收紧：
+
+1. 公开符号面 22 → 23（`TimeoutPolicy`），需发起者追认；
+2. 载体形态严格对齐上游（`Send` 可变 / 可哈希、`Interrupt` 非 frozen、`PregelTask` NamedTuple）；
+3. `Command.goto` 缺省 `()`、`Command()` 合法（撤销 Y-01）；
+4. `RunConfig` 注解对齐（`run_id` / `recursion_limit`），运行期不变；
+5. 同批测试 / 文档更新，保证 B1F1 合入时全绿。
 
 ---
 
 ## Complexity Tracking
 
-**无违反项** —— Constitution Check 十条门禁全部通过（原则 III 因 `target.py` 依赖尚未交付的
-B2F2 门面与 B7F3 运行时而「不适用」，已在门禁表中显式记录，非忽略），故本表不适用。
+| 项 | 为什么需要 | 被否的更简方案 | 追认 |
+|---|---|---|---|
+| **`TimeoutPolicy`（22 → 23 符号）** | 上游 `Send.timeout` 的类型是 `TimeoutPolicy \| None`；不新增该符号就无法逐字对齐载体 | 只加 `timeout: float \| timedelta \| None`（Q3-A）—— 会留下「无 `TimeoutPolicy` 对象形态」的 DIFF | **需发起者追认**（spec Q3 / FR-106；`manual-verification.md`） |
+
+其余无违反项；原则 III 因 `target.py` 依赖尚未交付的门面 / 运行时而「不适用」，已显式记录。
 
 ---
 
@@ -176,6 +325,12 @@ B2F2 门面与 B7F3 运行时而「不适用」，已在门禁表中显式记录
 
 | 风险 | 影响 | 缓解 |
 |---|---|---|
-| `GraphInterrupt.payload` 的**具体类型**属 B2F1 / B10F1（`Send` / `interrupt` 归 B2F1），本 feature 只能以宽松类型承载 | 属性**名**已冻结（`payload`），但其类型注解在 B2F1 落地时会被收紧 | 收紧**元素类型**不属契约破坏（spec Assumptions 已授权：`tasks` / `interrupts` / `payload` 的**元素类型**归 B2F1，**字段注解本身不动**）；属性名与载荷结构（`.value` / `.id`）已冻结。**注意**：字段**注解**本身（`RunConfig` 四字段 / `StateSnapshot` 七字段）自本 feature 起**一并冻结** —— B4F1 / B8F3 只能新增字段、不得改动已有字段的注解 |
-| `Command.PARENT` 的字符串哨兵 `"__parent__"` 理论上可与用户节点名撞名 | 极低概率 | 已写入 spec Edge Cases：该名字视为**保留名**，节点名校验归 B7F2 / B9F1 |
-| 本 feature 交付的类型被后续 feature 反复引用，改名成本极高 | 一次冻结、长期引用 | spec 已把 8 个符号名、字段名、属性名、常量值逐个写死（**18** 条澄清记录）；SC-008 要求把冻结记录写入 feature 验收记录 |
+| `TimeoutPolicy` 破 22 符号冻结面 | B2F1 public-api / G7 / G12 / 6 个计数门禁同时变红 | 本 plan P1 / P2 / P3 同批更新；发起者追认后再合入 |
+| **门面快照** `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 过期 | `Send` / `Command` / `RunConfig` 的签名变化 ⇒ `test_api_snapshot.py` 红 | P2 明确用 `--update-api-snapshot` 重新生成并提交（T058）；**不得**手工编辑 |
+| `PregelTask` 改 `NamedTuple` 后 `dataclasses.fields` / 位置参数行为变化 | 下游测试与 `persistence/_json.py` 的构造 | 源码调用点**已全部传 `path=`**；仅测试补 `path=()`；`dataclasses.fields` → `_fields` |
+| `Interrupt` 改非 frozen / 不可哈希 | 若有代码把 `Interrupt` 当 dict key / set 元素会失败 | 已检索：当前无此用法；测试显式断言「不可哈希」 |
+| `RunConfig.run_id` 注解 `uuid.UUID` 与运行期字符串不一致 | 类型检查器可能报错；测试传字符串 | 契约层不校验值；**§E3 已定**：B1F1 不启用类型检查门禁；测试保留字符串，若将来加门禁再加 `# type: ignore` |
+| `Command.goto` 注解保留 `| None` | 与上游注解不完全逐字一致 | 登记为「非更严的注解 DIFF」（spec §D / FR-102）；如需逐字对齐须额外载体制裁 |
+| `Send.timeout` 的 checkpoint JSON 投影 | 可能波及 B14F1 / B15F1 | **§E2 已定**：`persistence/_json.py` 不序列化 `Send` ⇒ B1F1 不改持久化；B14F1 / B15F1 若落盘须处理 `TimeoutPolicy` |
+| `Interrupt.from_ns` 与 B10F1 摘要算法两份实现 | 可能漂移 | **§E1 已定**：保留两份 + 在 `tests/contracts/test_interrupt.py` 加「同一 `ns` → 相同 id」对拍断言（T043） |
+| 本 feature 的类型被后续 feature 反复引用，改名成本极高 | 一次冻结、长期引用 | spec 已把 23 个符号、字段名、属性名、常量值逐个写死；SC-106 要求追认记录 |

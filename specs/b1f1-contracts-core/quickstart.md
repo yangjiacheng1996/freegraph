@@ -216,13 +216,19 @@ done
 # G6 · py.typed
 test -f src/freegraph/py.typed && [ ! -s src/freegraph/py.typed ] && echo "OK: py.typed 存在且为空"
 
-# G7 · 公开符号面恰为 8 个
+# G7 · 公开符号面恰为 23 个（权威 = B2F1 public-api §0；2026-12-03 +TimeoutPolicy）
 /tmp/fg-verify/bin/python -c "
 import freegraph.contracts as c
-want = {'StateDict','Command','StateSnapshot','RunConfig','FreegraphError','InvalidUpdateError','GraphRecursionError','GraphInterrupt'}
-assert set(c.__all__) == want, c.__all__
-assert not hasattr(c, 'Send') and not hasattr(c, 'interrupt')
-print('OK: 公开符号面恰为 8 个')
+want = {
+ 'StateDict','Command','StateSnapshot','RunConfig','StreamWriter',
+ 'Send','Interrupt','PregelTask','TimeoutPolicy',
+ 'FreegraphError','InvalidUpdateError','GraphRecursionError','GraphInterrupt',
+ 'NodeFunc','Checkpointer','TraceSink','Store','CompiledGraph',
+ 'Graph','Node','Edge','Span','TraceQuery',
+}
+assert set(c.__all__) == want, set(c.__all__) ^ want
+assert not hasattr(c, 'interrupt')
+print('OK: 公开符号面恰为 23 个')
 "
 
 # G8 · 文档合规门禁（THIRD_PARTY_NOTICES + API 兼容矩阵）
@@ -233,62 +239,134 @@ readme = pathlib.Path("README.md").read_text(encoding="utf-8")
 m = re.search(r"^## API 兼容矩阵\s*$(.*?)(?=^## |\Z)", readme, re.S | re.M)
 assert m, "README.md 缺少「## API 兼容矩阵」章节"
 rows = re.findall(r"^\|\s*`([A-Za-z_]+)`\s*\|", m.group(1), re.M)
-want = {"StateDict", "Command", "StateSnapshot", "RunConfig",
-        "FreegraphError", "InvalidUpdateError", "GraphRecursionError", "GraphInterrupt"}
+want = {
+    "StateDict", "Command", "StateSnapshot", "RunConfig", "StreamWriter",
+    "Send", "Interrupt", "PregelTask", "TimeoutPolicy",
+    "FreegraphError", "InvalidUpdateError", "GraphRecursionError", "GraphInterrupt",
+    "NodeFunc", "Checkpointer", "TraceSink", "Store", "CompiledGraph",
+    "Graph", "Node", "Edge", "Span", "TraceQuery",
+}
 assert set(rows) == want, set(rows) ^ want
 assert "不构成 affiliation" in m.group(1)
-print("OK: 兼容矩阵覆盖全部 8 个公开符号")
+print("OK: 兼容矩阵覆盖全部 23 个公开符号")
 PY
+```
+
+### 2.6 载体对齐冒烟（2026-12-03 增量）
+
+```bash
+/tmp/fg-verify/bin/python -c "
+import uuid
+from datetime import timedelta
+from typing import get_type_hints
+from freegraph.contracts import Command, Interrupt, PregelTask, RunConfig, Send, TimeoutPolicy
+
+# Send：可变 + 可哈希 + timeout 归一
+s = Send('worker', {'n': 1}, timeout=1.5)
+s.node = 'worker2'                    # 可变
+assert s.timeout == TimeoutPolicy(run_timeout=1.5)
+assert hash(Send('w', 1)) == hash(Send('w', 1))
+try:
+    hash(Send('w', [1, 2]))           # arg 不可哈希
+except TypeError:
+    pass
+else:
+    raise AssertionError('unhashable arg must fail hash')
+
+# Command：缺省 () / 显式 None / 显式空序列
+assert Command().goto == ()
+assert Command(goto=None).goto is None
+assert Command(goto=()).goto == ()
+
+# RunConfig：注解 + 默认值；运行期忽略 run_id
+assert RunConfig().recursion_limit == 10007
+assert get_type_hints(RunConfig)['recursion_limit'] is int
+assert get_type_hints(RunConfig)['run_id'] is not None
+assert RunConfig(run_id='user-supplied').run_id == 'user-supplied'  # 不校验
+
+# Interrupt：缺省 id / from_ns / interrupt_id
+assert Interrupt(value='v').id == 'placeholder-id'
+assert Interrupt.from_ns('v', 'ns').id == Interrupt.from_ns('v', 'ns').id
+assert len(Interrupt.from_ns('v', 'ns').id) == 32
+try:
+    hash(Interrupt(value='v'))
+except TypeError:
+    pass
+else:
+    raise AssertionError('Interrupt must be unhashable')
+
+# PregelTask：NamedTuple / path 必填
+assert issubclass(PregelTask, tuple)
+try:
+    PregelTask(id='t', name='n')
+except TypeError:
+    pass
+else:
+    raise AssertionError('PregelTask.path is required')
+
+print('OK: 2026-12-03 载体冒烟通过')
+"
 ```
 
 **期望输出**：每条均为 `OK: ...`（`grep` 无命中时输出 `OK: 未发现环境变量读取或网络访问`）。
 
 ---
 
-## 3. 冒烟：亲手用一遍四个类型
+## 3. 冒烟：亲手用一遍契约层符号
 
 ```bash
 /tmp/fg-verify/bin/python - <<'PY'
 from freegraph.contracts import (
-    StateDict, Command, StateSnapshot, RunConfig,
-    FreegraphError, InvalidUpdateError, GraphRecursionError, GraphInterrupt,
+    StateDict, Command, StateSnapshot, RunConfig, Send, Interrupt, PregelTask,
+    TimeoutPolicy, FreegraphError, InvalidUpdateError, GraphRecursionError, GraphInterrupt,
 )
 
-# 1) 运行配置：裸 dict 构造（严格 / 宽松）
+# 1) 运行配置：裸 dict 构造（严格 / 宽松）+ 新默认值
 cfg = RunConfig.from_dict({"thread_id": "t-1", "tags": ["demo"]})
 print("cfg:", cfg)
+print("recursion_limit:", cfg.recursion_limit)   # 10007
 
 try:
     RunConfig.from_dict({"threadId": "t-1"})
 except FreegraphError as e:
     print("未知键被拒:", e)
 
-# 2) 命令原语
+# 2) 命令原语：Command() 合法；goto 缺省 ()
+print("空命令:", Command())
 print("跳转:", Command(goto="review"))
 print("跳转+写入:", Command(goto=("a", "b"), update={"n": 1}))
 print("跳向父图:", Command(goto=Command.PARENT))
-try:
-    Command()
-except FreegraphError as e:
-    print("空命令被拒:", e)
 
-# 3) 状态快照
+# 3) Send + TimeoutPolicy（arg 用可哈希的 int，便于演示 hash）
+s = Send("worker", 1, timeout=1.5)
+print("send:", s, "hash:", hash(s))
+print("timeout:", s.timeout)
+
+# 4) 中断与任务（NamedTuple；path 必填）
+i = Interrupt(value="approve")
+print("interrupt.id:", i.id)                     # placeholder-id
+print("from_ns:", Interrupt.from_ns("approve", "ns").id[:8], "...")
+task = PregelTask(id="t1", name="review", path=("review",), interrupts=(i,))
+print("task:", task)
+
+# 5) 状态快照（八字段；metadata / created_at 可空）
 snap = StateSnapshot(
     values={"messages": ["hi"]},
     next=(),
     config=cfg,
-    metadata={},
-    created_at="2026-11-05T10:20:30.123456+00:00",
-    tasks=(),
-    interrupts=(),
+    metadata=None,
+    created_at=None,
+    parent_config=None,
+    tasks=(task,),
+    interrupts=(i,),
 )
 print("快照:", snap)
 
-# 4) 异常体系：只捕获基类即可兜住全部内核错误
+# 6) 异常体系：只捕获基类即可兜住全部内核错误
 for exc in (
     InvalidUpdateError(["typo"]),
     GraphRecursionError(25, 25),
-    GraphInterrupt(type("P", (), {"value": "v", "id": "i"})()),
+    GraphInterrupt((i,)),
 ):
     try:
         raise exc
@@ -300,12 +378,18 @@ PY
 **期望输出**（形态一致即可，具体 repr 以实现为准）：
 
 ```text
-cfg: RunConfig(thread_id='t-1', context=None, metadata={}, tags=('demo',))
+cfg: RunConfig(thread_id='t-1', context=None, metadata={}, tags=('demo',), ...)
+recursion_limit: 10007
 未知键被拒: ...
-跳转: Command(goto='review', update=None, resume=None)
-跳转+写入: Command(goto=('a', 'b'), update={'n': 1}, resume=None)
-跳向父图: Command(goto='__parent__', update=None, resume=None)
-空命令被拒: ...
+空命令: Command()
+跳转: Command(goto='review')
+跳转+写入: Command(goto=('a', 'b'), update={'n': 1})
+跳向父图: Command(goto='__parent__')
+send: Send(node='worker', arg=1, timeout=TimeoutPolicy(...)) hash: ...
+timeout: TimeoutPolicy(run_timeout=1.5, idle_timeout=None, refresh_on='auto')
+interrupt.id: placeholder-id
+from_ns: ........ ...
+task: PregelTask(id='t1', name='review', path=('review',), ...)
 快照: StateSnapshot(values={'messages': ['hi']}, next=(), config=RunConfig(...), ...)
 InvalidUpdateError → ...
 GraphRecursionError → ...

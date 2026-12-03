@@ -201,6 +201,9 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 >
 > **兼容意图为互操作，不构成 affiliation** —— freegraph 与 LangChain / LangGraph / LangSmith
 > **无从属、授权或合作关系**，亦未使用其商标、logo、品牌色或官方文案。
+>
+> **2026-12-03**：`TimeoutPolicy`（`Send.timeout` 的类型载体）已纳入 `COMPAT.md` 的
+> `## API 兼容矩阵`；公开符号面为 **23** 个（B1F1 载体对齐增量）。
 
 ## English
 

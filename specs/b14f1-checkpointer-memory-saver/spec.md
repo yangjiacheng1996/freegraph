@@ -922,3 +922,12 @@ put_writes(config, *, writes, task_id, task_path="") -> None
 | **B8F3** | D-1 / D-3 | ✅ **已接线**（FR-024） |
 | **B18F1** | D-4 | ✅ **已接线**（FR-022） |
 | **B7F3** | D-4 | ✅ **已接线**（FR-007 / FR-028） |
+
+---
+
+## 2026-12-03 B1F1 载体对齐（承接登记）
+
+> B1F1 的载体变更已完成；本 feature 的运行期语义**不变**。
+
+`PregelTask` 现为 **`NamedTuple`**（`path` 必填）；当前 `persistence/_json.py` **不序列化** `Send`
+（若将来落盘 `Send`，须处理 `TimeoutPolicy`）。

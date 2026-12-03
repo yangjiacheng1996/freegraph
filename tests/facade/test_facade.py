@@ -428,7 +428,7 @@ class TestReExportedObjects:
 
 
 class TestSend:
-    """``Send`` —— 不可变记录 + **不可哈希** + 位置 / 关键字两种形态。"""
+    """``Send`` —— **可变 + 可哈希** + 位置 / 关键字两种形态 + keyword-only ``timeout``。"""
 
     def test_both_call_forms_are_legal(self, facade: object) -> None:
         """``Send("w", {...})`` 与 ``Send(node="w", arg={...})`` **都合法**。"""
@@ -438,29 +438,33 @@ class TestSend:
         assert positional.node == "w"
         assert positional.arg == {"n": 1}
 
-    def test_is_a_frozen_dataclass(self, facade: object) -> None:
-        """``Send`` MUST 是 ``frozen=True`` 的 dataclass（不可变记录）。"""
+    def test_is_a_mutable_dataclass(self, facade: object) -> None:
+        """``Send`` MUST 是 **可变** dataclass（上游同款 · 撤销 Y-03）。"""
         assert dataclasses.is_dataclass(facade.Send)  # type: ignore[attr-defined]
         params = facade.Send.__dataclass_params__  # type: ignore[attr-defined]
-        assert params.frozen is True
+        assert params.frozen is False
 
-    def test_mutating_an_attribute_fails(self, facade: object) -> None:
-        """改属性 MUST **失败**（抛 ``FrozenInstanceError``）。"""
+    def test_mutation_is_allowed(self, facade: object) -> None:
+        """改属性 MUST **成功**（可变类）。"""
         payload = facade.Send("w", {"n": 1})  # type: ignore[attr-defined]
-        with pytest.raises(dataclasses.FrozenInstanceError):
-            payload.node = "other"  # type: ignore[misc]
+        payload.node = "other"
+        assert payload.node == "other"
 
-    def test_is_explicitly_unhashable(self, facade: object) -> None:
-        """``Send`` MUST **不可哈希**（显式 ``__hash__ = None`` · 裁定 11）。"""
-        assert facade.Send.__dict__["__hash__"] is None  # type: ignore[attr-defined]
+    def test_is_hashable(self, facade: object) -> None:
+        """``Send`` MUST **可哈希**；``arg`` 不可哈希时 ``hash`` 抛 ``TypeError``。"""
+        assert hash(facade.Send("w", 1)) == hash(facade.Send("w", 1))  # type: ignore[attr-defined]
         with pytest.raises(TypeError):
-            hash(facade.Send("w", {"n": 1}))  # type: ignore[attr-defined]
+            hash(facade.Send("w", [1]))  # type: ignore[attr-defined]
 
-    def test_does_not_use_kw_only(self, facade: object) -> None:
-        """MUST NOT 用 ``kw_only=True``——上游与验收脚本都用**位置参数**。"""
+    def test_fields_and_kw_only_timeout(self, facade: object) -> None:
+        """字段为 ``node`` / ``arg`` / ``timeout``；``timeout`` **keyword-only**。"""
         fields = dataclasses.fields(facade.Send)  # type: ignore[attr-defined]
-        assert [f.name for f in fields] == ["node", "arg"]
-        assert all(not f.kw_only for f in fields)
+        assert [f.name for f in fields] == ["node", "arg", "timeout"]
+        assert fields[0].kw_only is False
+        assert fields[1].kw_only is False
+        assert fields[2].kw_only is True
+        with pytest.raises(TypeError):
+            facade.Send("w", 1, 1.5)  # type: ignore[attr-defined]
 
 
 # ── T028 · ``interrupt`` + 验收脚本导入段（SC-011）─────────────────────

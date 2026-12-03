@@ -311,7 +311,7 @@ def _public_surface() -> None:
     import freegraph.runtime as runtime
 
     assert len(graph.__all__) == 8
-    assert len(contracts.__all__) == 22
+    assert len(contracts.__all__) == 23
     assert len(runtime.__all__) == 23
 
 
@@ -347,7 +347,7 @@ def main(argv: list[str] | None = None) -> int:
         ("V10/V11 · 中断 / 失败", _interrupt_and_failure),
         ("V21 · 递归上限", _recursion_limit),
         ("V20 · 双参路由原始 config", _route_raw_config),
-        ("V13 · 公开面 8/22/23", _public_surface),
+        ("V13 · 公开面 8/23/23", _public_surface),
         ("V16 · 零第三方 import", _zero_deps),
     ]
     ok = True

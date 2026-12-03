@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import typing
+import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import FrozenInstanceError, fields
 from typing import Any, Literal
@@ -97,7 +98,7 @@ class TestCommand:
         的 fail fast **已删除**（= 语义**放宽**：原先抛错的情形现在**合法**）。
         """
         command = Command()
-        assert command.goto is None
+        assert command.goto == ()
         assert command.update is None
         assert command.resume is None
         assert command.graph is None
@@ -128,6 +129,12 @@ class TestCommand:
         """``goto=()`` 合法——语义为「该位不产生动作」。"""
         cmd = Command(goto=())
         assert cmd.goto == ()
+
+    def test_explicit_goto_none_is_tolerated(self) -> None:
+        """显式 ``goto=None`` 仍被容忍，且载体值与缺省 ``()`` 可区分。"""
+        cmd = Command(goto=None)
+        assert cmd.goto is None
+        assert Command().goto == ()
 
     def test_update_none_alone_is_legal(self) -> None:
         """``update=None`` 单独出现时合法（其余两位有值）。"""
@@ -358,12 +365,30 @@ class TestRunConfig:
     ]
 
     def test_all_fields_are_optional(self) -> None:
-        """四字段均有缺省，``RunConfig()`` MUST 可全空构造（I-11）。"""
+        """九字段均有缺省，``RunConfig()`` MUST 可全空构造（I-11）。"""
         cfg = RunConfig()
         assert cfg.thread_id is None
         assert cfg.context is None
         assert cfg.metadata == {}
         assert cfg.tags == ()
+        assert cfg.recursion_limit == 10007
+
+    def test_run_id_annotation_is_uuid(self) -> None:
+        """``run_id`` 的注解 MUST 对齐上游 ``uuid.UUID | None``（FR-103）。"""
+        hint = typing.get_type_hints(RunConfig)["run_id"]
+        args = typing.get_args(hint)
+        assert uuid.UUID in args
+        assert type(None) in args
+
+    def test_recursion_limit_annotation_and_default(self) -> None:
+        """``recursion_limit`` 注解为 ``int``、缺省为上游有效默认 10007。"""
+        assert typing.get_type_hints(RunConfig)["recursion_limit"] is int
+        assert RunConfig().recursion_limit == 10007
+
+    def test_run_id_and_recursion_limit_are_not_validated(self) -> None:
+        """契约层只做类型注解：字符串 ``run_id`` / ``None`` 的 ``recursion_limit`` 不抛错。"""
+        assert RunConfig(run_id="user-supplied").run_id == "user-supplied"
+        assert RunConfig(recursion_limit=None).recursion_limit is None
 
     def test_from_dict_accepts_known_keys(self) -> None:
         """键全在四字段内时正常构造。"""

@@ -151,3 +151,5 @@
 - 源码参照：`langgraph/types.py:704-720`（`Send` 定义）。
 - 契约权威：`harness/reports/Q8-图运行时最小契约.md` §3.4（C18）。
 - 验收脚本：`harness/demo/graph_core.py`（C18 `Send` 用例）。
+
+> **2026-12-03 B1F1 载体对齐**：`Send` 已改为可变 / 可哈希 / 带 `timeout`（`TimeoutPolicy.coerce` 归一）；fan-out 运行期语义不变；`Send.timeout` 执行归 B29F1。

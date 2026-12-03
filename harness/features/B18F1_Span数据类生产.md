@@ -122,7 +122,7 @@ semconv；未注入 tracer 时零副作用、零开销**。
 > **每个 span MUST 带** `thread_id` / `run_id` / 节点名 / `checkpoint_id`
 > （挂接 checkpointer 时有值，否则为空）；**缺 `run_id` 的 span 视为实现缺陷**
 > （违反即 PR 不得合入，宪法原则 VII）。
-> - `run_id` 由**运行时**在每次运行开始时生成，**不进 `RunConfig`** 的字段清单；
+> - `run_id` 由**运行时**在每次运行开始时生成；`RunConfig` 自 2026-12-03 保留 `run_id: uuid.UUID | None` 字段，但运行时仍忽略它（B8F2 X-5 / B18F1）；
 > - `thread_id` 由 `RunConfig` 承载（`RunConfig` 四字段不变）。
 
 ### 8. 边界（本 feature 明确不做）
@@ -179,3 +179,5 @@ semconv；未注入 tracer 时零副作用、零开销**。
 
 - **D-04（B14F1 → B18F1 · M3 · 节点 span 的 `checkpoint_id`）**：B14F1 已通过既有 `start_node_span(..., checkpoint_id=...)` 接缝把当前 checkpoint id 填入节点 span；模型 / 工具 span 继续从节点 span 继承。本 feature MUST NOT 重新实现子 span 继承，MUST NOT 要求增删 / 改动 `Span` 的 11 字段。
 - **落点**：`specs/b14f1-checkpointer-memory-saver/spec.md` 的「下游承接」D-04。
+
+> **2026-12-03 B1F1 载体对齐**：`RunConfig` 保留 `run_id: uuid.UUID | None` 字段，但运行时仍生成字符串并忽略该字段；span 生产行为不变。
