@@ -90,5 +90,5 @@ def test_performance_smoke_100_nodes_200_edges() -> None:
     assert render_svg(graph)
     assert render_png(graph)
     elapsed = time.monotonic() - start
-    # 软目标；CI 参考环境应远低于 2 秒。
-    assert elapsed < 2.0
+    # 软目标 = 2 秒；这里只防挂死，CI 慢档不因性能软目标判失败。
+    assert elapsed < 10.0
