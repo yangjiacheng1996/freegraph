@@ -94,6 +94,7 @@
 | `src/freegraph/__init__.py` | `L1` | — | 顶层包**惰性 / 空壳**（仅 `__version__`）· 硬约束见 §0.3 **L-1**（ARCH-2 · D1 决议附加约束） |
 | `src/freegraph/contracts/` | `L1` | — | **契约层**（C1–C27 · 5 协议 · 5 纯数据类）· 只允许标准库（G2 · 硬约束见 §0.3 **L-2**） |
 | `src/freegraph/_stategraph.py` | `L3` | `trace-wiring-L3-L5` | **图定义层**：`StateGraph` 的实现体（立项书 §5.1：`StateGraph` 属 L3）· **B19F1 tracer 接线**：仅允许 import `src/freegraph/observability/_inject.py`（精确文件）；MUST NOT 扩展为任意 L3 → L5 |
+| `src/freegraph/rendering/` | `L3` | — | **B33F1 纯本地图渲染层**：只依赖 L1 `contracts.graph` + 标准库；MUST NOT import L2 / L4 / L5 |
 | `src/freegraph/graph.py` | `—` | `facade-L1-L3` | **公开 API 门面**（B2F2）· 横跨 L1–L3 ⇒ ARCH-1 的**唯一**例外 |
 | `src/freegraph/runtime/` | `L2` | — | **执行内核层**（B4F1 起）· 尚未存在 · 登记以保证「新增层零改动」 |
 | `src/freegraph/persistence/` | `L4` | — | **持久化层**（B14F1 起）· 尚未存在 · 不得横向依赖 L5（宪法「分层」条 3） |

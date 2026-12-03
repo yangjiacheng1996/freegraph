@@ -14,14 +14,30 @@
 > | 建议 short-name | `b23f1-draw-mermaid-png-offline` |
 > | MVP 必需（★） | **是**（固定脚本所需 6 项之一；**六项齐备 = MVP 达成**） |
 
-> **状态（2026-11-20）**：**已交付**。41/41 任务完成；`B23F1 acceptance: PASS`；
+> **状态（2026-11-20）**：**占位版已交付**。41/41 任务完成；`B23F1 acceptance: PASS`；
 > 全量 `1736 passed, 6 skipped`；人工验收通过。
+>
+> **状态更新（2026-12-03）**：**B33F1 已交付**（`freegraph.rendering.render_png()`）。
+> B23F1 按 `COMPAT.md` 的「补」重新定义为**真实渲染接线**：把 `Graph.draw_mermaid_png()`
+> 从 64×64 占位图改为调用 B33F1 的 `render_png()`；本文下文「v1 占位 / v2 playwright」
+> 段落仅作历史，**以 COMPAT.md 与 `specs/b33f1-local-graph-renderer/` 为准**。
 
 > **状态更新（2026-11-20）**：**B22F1 已交付**（`get_graph` + `draw_mermaid` 文本导出通过验收）。本 feature 现为固定脚本（`target.py`）端到端轮的**最后一个剩余前置**；C14 文本口径以 `specs/b22f1-get-graph-mermaid/contracts/graph-export-contract.md` 为准。
 
 ---
 
 ## 提示词正文
+
+### 0. 2026-12-03 范围更新（优先于下文旧口径）
+
+- **前置**：**B33F1 已交付** ⇒ `from freegraph.rendering import render_png` 可用；
+  `render_png(graph)` 返回真实图（非 64×64 占位图），零第三方运行时依赖、零出站。
+- **B23F1 的新目标**：`Graph.draw_mermaid_png(self) -> bytes` MUST 调用
+  `freegraph.rendering.render_png(self)`；保持无参调用面、离线不阻断、返回合法 PNG。
+- **不再做**：64×64 固定占位图、`playwright` / 浏览器 / `mermaid.ink` / Node /
+  Graphviz；旧 v1 占位 / v2 两段式段落仅历史。
+- **边界**：不改 `Graph.draw_mermaid()`；不新增 `[png]` extra；不重新实现布局 /
+  字体 / PNG 编码（复用 B33F1）。
 
 ### 1. 目标
 

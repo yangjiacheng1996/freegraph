@@ -170,7 +170,7 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 | 能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1 |
 |---|---|---|---|---|
 | Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ 不做（评测平台范畴） |
-| 本地图结构可视化（mermaid） | ✅（OSS 自带） | ✅ | ✅ | ✅ 做（零出站） |
+| 本地图结构可视化（mermaid） | ✅（OSS 自带） | ✅ | ✅ | ✅ 做（零出站；B33F1 提供 SVG/PNG 内核，`draw_mermaid_png` 仍占位到 B23F1） |
 | 本地 trace 记录 / thread / trajectory | ✅（须账号） | ✅ | ✅ | ✅ 做（本地存储） |
 | 状态快照 + checkpoint 历史 + time-travel | ✅（须账号 + 云） | ✅ | ✅ | ✅ 做 |
 | 交互式图运行时 IDE（node/edge 可交互图视图 + 运行时事件流联动） | ✅（须账号 + 云） | ✅ | ✅ | ❌ **不做（v2）**：完整 IDE 属 B26，本轮未排 feature |

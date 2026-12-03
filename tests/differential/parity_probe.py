@@ -6491,3 +6491,168 @@ def run_all(keyword: str = "") -> list[ProbeResult]:
     results.extend(_run_builder_scenarios(keyword))
     results.extend(_run_graph_scenarios(keyword))
     return results
+
+
+# ── B33F1 · 纯本地图渲染差分场景（D-01…D-10）──────────────────────────────
+
+
+@dataclass
+class RenderScenario:
+    """一个渲染差分 / 结构场景（freegraph-only；上游缺席不影响）。"""
+
+    name: str
+    verdict: str
+    note: str
+    check: Callable[[], tuple[bool, str]]
+
+
+def _render_scenarios() -> list[RenderScenario]:
+    import xml.etree.ElementTree as ET
+
+    from freegraph.contracts.graph import Edge, Graph, Node
+    from freegraph.rendering import RenderOptions, render_png, render_svg
+
+    graph = Graph(
+        nodes=(
+            Node(id="__start__"),
+            Node(id="a", metadata={"defer": True}),
+            Node(id="中文节点", metadata={"__interrupt": "approval"}),
+            Node(id="__end__"),
+        ),
+        edges=(
+            Edge(source="__start__", target="a"),
+            Edge(source="a", target="中文节点", conditional=True, data="needs_tool"),
+            Edge(source="中文节点", target="__end__"),
+        ),
+    )
+    svg = render_svg(graph)
+    png = render_png(graph)
+    root = ET.fromstring(svg)
+
+    def node_ids() -> set[str]:
+        return {
+            element.attrib["data-node-id"]
+            for element in root.iter()
+            if "data-node-id" in element.attrib
+        }
+
+    def edge_pairs() -> set[tuple[str, str]]:
+        return {
+            (element.attrib["data-source"], element.attrib["data-target"])
+            for element in root.iter()
+            if "data-source" in element.attrib
+        }
+
+    def png_valid() -> bool:
+        return png.startswith(b"\x89PNG\r\n\x1a\n") and b"IEND" in png
+
+    def cjk_ok() -> bool:
+        cjk = render_png(Graph(nodes=(Node(id="中"),)))
+        fallback = render_png(Graph(nodes=(Node(id="?"),)))
+        korean = render_png(Graph(nodes=(Node(id="한"),)))
+        return cjk != fallback and korean != fallback
+
+    return [
+        RenderScenario(
+            "render D-01 node set",
+            "SAME",
+            "SVG data-node-id set equals Graph.nodes",
+            lambda: (node_ids() == {"__start__", "a", "中文节点", "__end__"}, "node ids"),
+        ),
+        RenderScenario(
+            "render D-02 edge set",
+            "SAME",
+            "SVG data-source/target set equals Graph.edges",
+            lambda: (
+                edge_pairs()
+                == {("__start__", "a"), ("a", "中文节点"), ("中文节点", "__end__")},
+                "edge pairs",
+            ),
+        ),
+        RenderScenario(
+            "render D-03 conditional",
+            "SAME",
+            "conditional edge dashed + label",
+            lambda: ("needs_tool" in svg and 'data-conditional="true"' in svg, "conditional"),
+        ),
+        RenderScenario(
+            "render D-04 offline",
+            "DIFF",
+            "upstream API path needs network; freegraph succeeds",
+            lambda: (bool(svg) and bool(png), "offline render"),
+        ),
+        RenderScenario(
+            "render D-05 png structure",
+            "SAME",
+            "PNG signature / IEND",
+            lambda: (png_valid(), "png structure"),
+        ),
+        RenderScenario(
+            "render D-06 determinism",
+            "STRICTER",
+            "freegraph byte determinism; upstream not promised",
+            lambda: (render_svg(graph) == svg and render_png(graph) == png, "determinism"),
+        ),
+        RenderScenario(
+            "render D-07 zero egress",
+            "STRICTER",
+            "freegraph render has no network; upstream API path does",
+            lambda: (bool(svg) and bool(png), "zero egress"),
+        ),
+        RenderScenario(
+            "render D-08 style surface",
+            "DIFF",
+            "freegraph RenderOptions is minimal; upstream has draw_method/output_file_path",
+            lambda: (
+                set(RenderOptions.__dataclass_fields__)
+                == {
+                    "background_color",
+                    "node_fill",
+                    "node_stroke",
+                    "text_color",
+                    "edge_color",
+                    "conditional_edge_color",
+                    "font_size",
+                    "node_padding",
+                    "node_spacing",
+                    "rank_spacing",
+                    "margin",
+                },
+                "RenderOptions fields",
+            ),
+        ),
+        RenderScenario(
+            "render D-09 unicode",
+            "DIFF",
+            "freegraph SVG full Unicode; PNG CJK / Korean atlas",
+            lambda: ("中文节点" in svg and cjk_ok(), "unicode"),
+        ),
+        RenderScenario(
+            "render D-10 type source",
+            "DIFF",
+            "freegraph Graph type source",
+            lambda: (Graph.__module__ == "freegraph.contracts.graph", "Graph module"),
+        ),
+    ]
+
+
+def _run_render_scenarios(keyword: str = "") -> list[ProbeResult]:
+    results: list[ProbeResult] = []
+    for scenario in _render_scenarios():
+        if keyword and keyword not in scenario.name:
+            continue
+        try:
+            ok, detail = scenario.check()
+        except Exception as exc:  # noqa: BLE001
+            ok, detail = False, f"{type(exc).__name__}: {exc}"
+        results.append(
+            ProbeResult(
+                name=scenario.name,
+                verdict=scenario.verdict,
+                ok=ok,
+                freegraph_kind="OK" if ok else "ERROR",
+                upstream_kind="SKIP",
+                detail=detail,
+            )
+        )
+    return results

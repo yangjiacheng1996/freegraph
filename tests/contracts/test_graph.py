@@ -17,7 +17,7 @@ from typing import Any, Union, get_args, get_origin, get_type_hints
 import pytest
 
 from freegraph.contracts import Edge, Graph, Node
-from freegraph.contracts.graph import _escape_label, _safe_id
+from freegraph.contracts.graph import _escape_label, _metadata_entries, _safe_id
 
 #: ``Node`` 的字段清单（**3 个**，逐字）——``data-model.md`` §3.1。
 NODE_FIELDS = ["id", "name", "metadata"]
@@ -360,3 +360,16 @@ class TestGraphMermaidMetadata:
     def test_metadata_rendering_is_deterministic(self) -> None:
         graph = Graph(nodes=(Node(id="a", metadata={"k": "v", "s": {3, 1, 2}}),))
         assert graph.draw_mermaid() == graph.draw_mermaid()
+
+
+def test_metadata_entries_are_the_raw_single_source() -> None:
+    """B33F1：``_metadata_entries`` 返回原始 key/value；``draw_mermaid`` 仍负责转义。"""
+    entries = _metadata_entries(
+        {"defer": True, "n": 3, "tags": ["b", "a"], "s": {2, 1}, "skip": {"x": 1}}
+    )
+    assert entries == [
+        ("defer", "True"),
+        ("n", "3"),
+        ("tags", "b, a"),
+        ("s", "1, 2"),
+    ]

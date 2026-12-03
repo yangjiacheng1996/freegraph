@@ -62,7 +62,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **B30F1** | **async 全套** | `ainvoke` / `astream` / `aget` / `aput` / … | 异步节点 / 异步调度 / 异步 checkpointer + store / 异步流式 |
 | **B31F1** | **`Store` 实现 + `Runtime.store`** | 上游 `BaseStore` 实现 | `MemoryStore`（+ 可选 `SqliteStore`）；`compile(store=)` 生效；`get_store()`；`Runtime.store` |
 | **B32F1** | **非 TypedDict schema** | pydantic / dataclass / `__root__` | 可选 `[pydantic]` extra；与 B4F1 的「补」二选一落地（建议独立 feature，因要引入可选依赖） |
-| **B33F1** | **纯本地图渲染（SVG / PNG）** | 上游 `draw_mermaid_png` 真渲染 | **自研零依赖渲染器**（直接渲染 `Graph` → SVG + PNG；**不引入 mermaid.js / 浏览器**）；最小样式集；`draw_png`（可选） |
+| **B33F1** | **纯本地图渲染（SVG / PNG）** | 上游 `draw_mermaid_png` 真渲染 | **已交付（2026-12-03）** · **自研零依赖渲染器**（直接渲染 `Graph` → SVG + PNG；**不引入 mermaid.js / 浏览器**）；最小样式集；字体 = Droid Sans + Droid Sans Fallback（Apache-2.0）+ Baekmuk-dotum（BSD-3，韩文）；`draw_mermaid_png` 仍占位至 B23F1 |
 | **B34F1** | **IDE 接口 / 钩子 / SDK** | 上游 Studio 是 SaaS；本版只留接口 | 形式待定（候选：`GraphIntrospection` 协议 + 稳定 JSON schema + SSE / 迭代器事件流 + `get_state_history` / `update_state` 稳定 API）；**零出站、可被第三方进程调用** |
 | **B35F1** | **OTLP 生产验证与第三方对接** | 上游用 LangSmith；本版用 OTLP | 起本地 collector（或 stub server）实跑；断言导出 span 正确；Langfuse / Phoenix / OpenLIT 三后端示例；失败隔离 |
 
@@ -72,16 +72,86 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 交互式 IDE **前端本体**（只留 SDK · B34F1）· 账号 / 云 UI / 市场 / Agent Registry ·
 `RunConfig.callbacks`（不引入 `langchain-core` 依赖 · 走自有 `TraceSink`）· 读取环境变量（含 `LANGGRAPH_DEFAULT_RECURSION_LIMIT` · 零环境变量红线）。
 
-### 4. 建议优先级（分批推进）
+### 4. 串行实施顺序（一人一条线）
 
-- **P0 · runtime 完整性（阻塞「圆满」）**：上表 **B1F1 / B2F1 / B2F2 / B4F1 / B5F1 / B6F1 / B7F1 / B7F2 / B7F3 / B8F1 / B8F2 / B8F3 / B9F1 / B10F1 / B11F1 / B12F1 / B14F1 / B15F1 / B16F1** 的改补 + **B27F1 子图 · B28F1 defer · B29F1 节点策略 · B31F1 Store · B32F1 schema · B30F1 async**。
-- **P1 · 可视化与可调用**：**B33F1 渲染器 · B34F1 IDE SDK · B35F1 OTLP 验证** + `B21F1 / B22F1 / B23F1` 的补。
-- **P2 · 周边 / 可选**：B5F1 额外通道（`Topic` / `AnyValue` / …）· B22F1 样式参数 · Postgres（作为 `[postgres]` extra）。
+> **这就是你的开工顺序**：**按步号 1 → 30 一个一个做**，每步是一个 feature（一个 PR / 一次开工）。
+> 「组」列只是**批次标签**（`V1-U1…U4` / `V1-UP`），**不是并行要求**。
+> `V1-UP`（步 1、15）两项**没有硬前置**，排在这里是为了**尽快产出可视化快赢**；若想先啃硬骨头，可把它们顺延到对应位置之后，**不破坏任何依赖**。
+> **为什么不能「先把已有改完」或「先做新 feature」**：有 7 项改/补依赖新 feature（见 §4.3），先改完做不到；子图/defer/Store/async 又全压在地基上，先开发会返工。
+
+#### 4.1 串行顺序表
+
+| 步 | 组 | feature | 处置 | 前置步 | 本次要做的事 |
+|---|---|---|---|---|---|
+| **1** | UP | **B33F1** 纯本地图渲染器 | **新** | — | `Graph` → SVG/PNG（源码内置、零依赖、**不引 mermaid.js**） |
+| **2** | U1 | **B1F1** 契约层 | **改** | — | `Send` 可变/可哈希/`timeout`；`Command.goto` 缺省 `()`；`RunConfig` 注解；`Interrupt`/`PregelTask` 载体 |
+| **3** | U1 | **B11F1** Send | **补** | 2 | 同步 `Send` 载体（fan-out 语义已交付） |
+| **4** | U1 | **B2F1** 协议 / 图数据类 | **补** | 2 | `Checkpointer` 全方法；`Store` batch；`CompiledGraph` 的 `version` / `subgraphs` / `task_id` 参数 |
+| **5** | U1 | **B4F1** schema | **补** | 2 | 非 TypedDict（pydantic / dataclass / `__root__`）；递归剥离 |
+| **6** | U1 | **B2F2** 门面 | **改** | 2,5 | 导出 `MessagesState` / `add_messages`（破 G7/G15 · 需追认） |
+| **7** | U2 | **B5F1** 通道 | **补** | 4 | `LastValueAfterFinish` / `NamedBarrierValueAfterFinish` |
+| **8** | U2 | **B7F1** superstep | **补** | 7 | `finish()` 收官；`checkpoint_ns` 维度；`defer` 门 |
+| **9** | U2 | **B14F1** MemorySaver | **补** | 4,8 | `delete_for_runs` / `copy_thread` **真实现**；`prune` 等；载荷加 `finished` / `ns` |
+| **10** | U2 | **B15F1** SqliteSaver | **补** | 9 | 同上（Sqlite） |
+| **11** | U2 | **B7F3** invoke | **补** | 9 | 节点注入 **`Runtime`** |
+| **12** | U2 | **B8F3** context | **补** | 11 | `Runtime` 对象；`context_schema` 校验 |
+| **13** | U2 | **B8F2** stream | **补** | 11 | v2 信封；`subgraphs=`；`stream_events` |
+| **14** | U2 | **B16F1** 时间旅行 | **补** | 10 | `update_state(task_id=)`；`bulk_update_state` |
+| **15** | UP | **B35F1** OTLP 验证 | **新** | 11 | 真 collector 实跑；Langfuse / Phoenix / OpenLIT 对接 |
+| **16** | U3 | **B28F1** defer | **新** | 7,8,9,10 | 兑现 `defer=True`（去掉告警） |
+| **17** | U3 | **B32F1** 非 TypedDict schema | **新** | 5 | 与 B4F1 二选一落地；可选 `[pydantic]` extra |
+| **18** | U3 | **B29F1** 节点策略 | **新** | 5 | `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy` / `input_schema` + `set_node_defaults` / `add_sequence` |
+| **19** | U3 | **B6F1** 构建器 | **补** | 18 | `add_node` 6 关键字接线；`add_sequence` / `set_node_defaults`；`defer` 去告警 |
+| **20** | U3 | **B31F1** Store | **新** | 4,11,12 | `MemoryStore`；`Runtime.store`；`compile(store=)` 生效 |
+| **21** | U3 | **B7F2** compile | **补** | 18,20 | `cache` / `store` / `transformers` / `checkpointer=bool` 生效 |
+| **22** | U3 | **B27F1** 子图 | **新** | 8,9,10 | 子图作为节点；`checkpoint_ns`；跨层中断；`xray` |
+| **23** | U3 | **B9F1** Command | **补** | 22 | `Command.PARENT` 兑现 |
+| **24** | U3 | **B10F1** interrupt | **补** | 22 | 跨层中断；`resume` map（`.id` 算法可选对齐） |
+| **25** | U3 | **B22F1** mermaid | **补** | 22 | `xray` 子图穿透（样式参数可选） |
+| **26** | U4 | **B23F1** PNG | **补** | 1 | 真实 PNG（用 B33F1） |
+| **27** | U4 | **B21F1** OTLP | **补** | 15 | OTLP 验收落地 |
+| **28** | U4 | **B34F1** IDE SDK | **新** | 11,12,13,14,25 | 接口 / 钩子 / SDK（形式待定 · 零出站） |
+| **29** | U4 | **B30F1** async | **新** | 28 | `ainvoke` / `astream` / `aget` / …（**同步 API 冻结后**） |
+| **30** | U4 | **B25F1** 验收 | **改** | 29 | 扩展验收覆盖全部新能力 |
+
+> **关键路径（最长链，7 步）**：`2 B1F1 → 4 B2F1 → 7 B5F1 → 8 B7F1 → 9 B14F1 → 10 B15F1 → 22 B27F1`。
+> **想更快看到成果**：第 1 步（渲染器）与第 15 步（OTLP 验证）可以在任何位置插入，无依赖。
+
+#### 4.2 分组（只是标签，不是并行要求）
+
+| 组 | 覆盖步 | 含义 |
+|---|---|---|
+| **V1-UP** | 1、15 | 可视化快赢（渲染器 / OTLP 验证）——无前置，可提前 |
+| **V1-U1** | 2–6 | 契约与载体（改） |
+| **V1-U2** | 7–14 | 运行时地基（补）——新 feature 的载体来源 |
+| **V1-U3** | 16–25 | 新 feature（子图 / defer / 节点策略 / Store / schema） |
+| **V1-U4** | 26–30 | 收尾（真渲染 / OTLP 验收 / IDE SDK / async / 总验收） |
+
+#### 4.3 依赖边（查证用 · 做的时候不必看）
+
+`A → B` 读作「A 是 B 的硬前置」：
+
+| 前置 | 后继 |
+|---|---|
+| B1F1 | B11F1 · B9F1（载体部分） |
+| B2F1 | B8F2 · B14F1 · B15F1 · B16F1 |
+| B14F1 | B15F1 · B27F1 · B28F1 |
+| B15F1 | B27F1 · B28F1 |
+| B5F1 | B28F1 |
+| B7F1 | B27F1 · B28F1 |
+| B7F3 + B8F3 | B31F1 · B34F1 |
+| B8F2 | B34F1 |
+| B16F1 | B34F1 |
+| B4F1 | B29F1 · B32F1 |
+| B18F1（已交付） | B29F1 · B35F1 |
+| B29F1 | B6F1 · B7F2 |
+| B27F1 | B9F1（`PARENT`）· B10F1（跨层）· B22F1（`xray`） |
+| B33F1 | B23F1 |
+| B35F1 | B21F1（验收） |
+| B31F1 | B7F2（`store` 生效） |
 
 > ⚠️ **规模提示**：原 v1 为 **32 feature**；本清单**新增 9 个 feature** + 对 19 个既有 feature 的改补 ⇒
-> **工期与报价须重新排期**（`立项书` §5.2 与 §7.2）。建议按 **P0 → P1 → P2** 分批交付，
-> 每批完成即更新本清单状态与 `## 功能域对照（宏观）`。
-
+> **工期与报价须重新排期**（`立项书` §5.2 与 §7.2）。每步完成 ⇒ MUST 更新本表状态 + `## 功能域对照（宏观）` + 该 feature 的 `tasks.md`。
 
 ## API 兼容矩阵
 
@@ -172,7 +242,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **C 控制流与高级原语** | 完整 | 条件边 / 汇合 / `Send` fan-out / `Command` 主体 **已对齐**；缺 `Command.PARENT` · 子图 · `defer`；`Send` 载体有差异 | `B1F1` / `B9F1` / `B11F1` 改补 · `B27F1` / `B28F1` 新 |
 | **D 中断·持久化·时间旅行** | 完整 | 静态中断 / `interrupt` / `get_state(_history)` / `update_state` 主体 **已对齐**；缺 `delete_for_runs` / `copy_thread` 真实现 + `prune` 等 5 方法 + async；缺 `task_id`；无 Store / Postgres / async | `B2F1` / `B14F1` / `B15F1` / `B16F1` 补 · `B30F1` / `B31F1` 新 |
 | **E 流式与可观测** | 完整（LangSmith） | 7 mode / trace·span·本地存储·OTLP 基础 **已有**；**信封形态不同**；**OTLP 未真部署验证** | `B8F2` 补 · `B35F1` 新 |
-| **F 可视化·部署·交付** | 完整（含 Studio） | **mermaid 文本已对齐（零出站 + metadata）**；PNG 占位；无样式 / 无 `xray`；IDE 不做 | `B22F1` / `B23F1` 补 · `B33F1` / `B34F1` 新 · 平台化 **不做** |
+| **F 可视化·部署·交付** | 完整（含 Studio） | **mermaid 文本已对齐（零出站 + metadata）**；**B33F1 渲染内核已交付**；`draw_mermaid_png` 仍占位；无样式 / 无 `xray`；IDE 不做 | `B22F1` / `B23F1` 补 · `B33F1` 已交付 · `B34F1` 新 · 平台化 **不做** |
 
 **一句话结论**：**runtime 的「行为面」大部分已对齐**；剩余 gap 集中在 ① **未实现的高级 runtime 原语**（子图 / `defer` / 节点策略 / Store / async / 非 TypedDict schema / `Runtime` 对象）② **契约与持久化的补全**（`Checkpointer` 全方法 + `task_id` + stream v2 信封）③ **可视化的三点**（真实渲染 / OTLP 生产验证 / IDE SDK）。
 

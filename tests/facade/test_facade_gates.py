@@ -359,7 +359,7 @@ class TestFacadeModuleLoadingSurface:
         """① 子进程 ``import freegraph.graph`` ⇒ 不含持久化 / 可观测层模块。"""
         loaded = loaded_freegraph_modules("import freegraph.graph")
         violations = forbidden_loaded_modules(
-            loaded, ("freegraph.persistence", "freegraph.observability")
+            loaded, ("freegraph.persistence", "freegraph.observability", "freegraph.rendering")
         )
         assert violations == [], f"门面连带加载了 L4 / L5：{violations}"
 
@@ -410,7 +410,7 @@ class TestFacadeModuleLoadingSurface:
         """**自检** —— 造一份「连带加载 L4」的模块 ⇒ 加载面**确实报出**。"""
         loaded = ["freegraph", "freegraph.contracts", "freegraph.persistence.store"]
         violations = forbidden_loaded_modules(
-            loaded, ("freegraph.persistence", "freegraph.observability")
+            loaded, ("freegraph.persistence", "freegraph.observability", "freegraph.rendering")
         )
         assert violations == ["freegraph.persistence.store"], violations
 

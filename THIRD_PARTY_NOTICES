@@ -14,8 +14,11 @@
 | 项目 | 来源 | 许可证 | 引入方式 | 修改 | 版权声明保留位置 |
 |---|---|---|---|---|---|
 | `langgraph-checkpoint-sqlite` 的**同步** `SqliteSaver` | `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`（`langgraph-checkpoint-sqlite 3.1.1` · LangChain, Inc.） | MIT | **改编**（B15F1 的 `src/freegraph/persistence/sqlite.py`：连接 / `setup()` / WAL / `cursor()` / `from_conn_string` / `threading.Lock` / `delete_thread` 结构） | **移除** serde / msgpack / `aiosqlite` / `sqlite-vec` / `langchain_core` 依赖；序列化改为**标准库 `json`**；`put` / id 空间 / `CheckpointTuple` 三字段 / `task_path` 排序改为复用 B14F1 冻结契约；新增内部 `task_path` 列 | 本清单 §1 · 源文件署名头标注「改编自 langgraph-checkpoint-sqlite 3.1.1（MIT）」 |
+| **Droid Sans** | Android Open Source Project / Google（`frameworks/base`） | **Apache-2.0** | B33F1 的 PNG 拉丁字形来源；生成 16px 1-bit 位图字体集 | 仅栅格化 / 子集化；未修改字形设计 | `src/freegraph/rendering/_assets/LICENSE-DroidSans.txt` · 本清单 §1 |
+| **Droid Sans Fallback Full** | Android Open Source Project / Google（`frameworks/base`） | **Apache-2.0** | B33F1 的 PNG 中 / 日文字形来源；生成 16px 1-bit 位图字体集 | 仅栅格化 / 子集化；未修改字形设计 | `src/freegraph/rendering/_assets/LICENSE-DroidSansFallback.txt` · 本清单 §1 |
+| **Baekmuk-dotum** | Baekmuk Project · Copyright © 1986 Kim Jeong-hwan | **BSD-3-Clause** | B33F1 的 PNG 韩文字形补充来源；生成 16px 1-bit 位图字体集 | 仅栅格化 / 子集化；未修改字形设计 | `src/freegraph/rendering/_assets/LICENSE-Baekmuk.txt` · 本清单 §1 |
 
-**当前状态**：`src/freegraph/` 下除上表的 **MIT 改编**外均为本项目原创；
+**当前状态**：`src/freegraph/` 下除上表的 **MIT 改编**与 **B33F1 字体资产**外均为本项目原创；
 `langgraph-checkpoint-sqlite` 的原始版权归 **LangChain, Inc.**，按 MIT 保留声明。
 
 > 本节**从 B1F1 起即为活文档**——每个 feature 若引入第三方代码，MUST 当场在此登记，

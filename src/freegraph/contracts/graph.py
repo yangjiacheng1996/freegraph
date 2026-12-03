@@ -78,6 +78,21 @@ def _format_metadata_value(value: Any) -> str | None:
     return None
 
 
+def _metadata_entries(metadata: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """返回 ``metadata`` 中**可渲染**的 ``(key, formatted_value)`` 对（保持插入序）。
+
+    这是 ``draw_mermaid()`` 与 B33F1 渲染器共用的**唯一**标量口径来源：
+    key 一律 ``str(key)``；value 按 :func:`_format_metadata_value` 判定；
+    不可渲染的值**静默跳过**。调用方负责按自己的输出格式做转义。
+    """
+    entries: list[tuple[str, str]] = []
+    for key, value in metadata.items():
+        formatted = _format_metadata_value(value)
+        if formatted is not None:
+            entries.append((str(key), formatted))
+    return entries
+
+
 def _metadata_lines(metadata: Mapping[str, Any]) -> list[str]:
     """把 ``Node.metadata`` 渲染为若干**已转义**的 ``key = value`` 行（保持插入序）。
 
@@ -85,12 +100,10 @@ def _metadata_lines(metadata: Mapping[str, Any]) -> list[str]:
     **静默跳过**（不报错）。转义在**拼装 HTML 标签之前**做 ⇒ ``<hr/>`` / ``<small>`` /
     ``<em>`` 这几个标签本身**不会被转义**。
     """
-    rendered: list[str] = []
-    for key, value in metadata.items():
-        formatted = _format_metadata_value(value)
-        if formatted is not None:
-            rendered.append(f"{_escape_label(str(key))} = {_escape_label(formatted)}")
-    return rendered
+    return [
+        f"{_escape_label(key)} = {_escape_label(value)}"
+        for key, value in _metadata_entries(metadata)
+    ]
 
 
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
