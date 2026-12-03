@@ -40,7 +40,7 @@
 我已经更新了spec和plan，请你更新tasks
 
 # /speckit.analyse 
-我更新了 B33F1 的 spec、plan、tasks，请你阅读相关文档，检查三者内容是否有问题，是否对齐。如果遇到难以决策的地方可以question问我，提问时给出推荐选项，语言中文。分析之前，建议先阅读`harness/proposals/立项书.md`。
+我更新了 B1F1 的 spec、plan、tasks，请你阅读相关文档，检查三者内容是否有问题，是否对齐。如果遇到难以决策的地方可以question问我，提问时给出推荐选项，语言中文。分析之前，建议先阅读`harness/proposals/立项书.md`。
 
 # analyse之后
 好的，我看到你发现了一些问题。我授权你可以直接修改所有spec/中的文件，以修复以上问题。修复完成后我会新开会话再次执行/speckit.analyse检查。
@@ -55,7 +55,7 @@
 我看到了你的回答，明白现在需要更新宪法。请你给出宪法更新的提示词，我会新建另一个会话，开始执行/speckit.constitution +提示词 ，来修改宪法。
 
 # /speckit.implement
-根据 harness/docs/ 目录中的 LangChain、LangGraph 官方文档，harness/proposals/立项书.md，以及相关 spec，完成 B33F1（specs/b33f1-local-graph-renderer）的 TDD 软件开发和测试。
+根据 harness/docs/ 目录中的 LangChain、LangGraph 官方文档，harness/proposals/立项书.md，以及相关 spec，完成 B1F1 的 TDD 软件开发和测试。
 
 # 询问开发进度
 全部开发完成了吗，我可以开始执行acceptance.py一键验证吗？
@@ -67,5 +67,15 @@
 # 收尾
 人工验收通过，请你做收尾工作，该勾选的文件就勾掉，该签的就签。
 收尾完成后，看看是否需要更新harness/features/后续feature的提示词。
-以上两个工作完成后，请你提交和push代码。
+以上两个工作完成后，请你提交和push代码。注意，所有非敏感文件都push，携带敏感数据的文件加入.gitignore，不能push。
 push完成后，请你检查 https://github.com/yangjiacheng1996/freegraph/actions 中的门禁是否通过，遇到失败需要修理。如果需要下载pytest Artifact请你告诉我。
+
+# 增补与修改。
+本项目v1最终做到哪里算圆满？
+1. runtime能力是第一目标。80%价值是runtime，那么本项目永远跟踪Langgraph、其他同类图框架的runtime能力，如果本项目完结，但是日后发现了更优秀的runtime设计，应该积极更新本项目。再v1阶段，freegraph就应该对齐上游LangGraph的全部runtime能力，不允许留给后续v2。
+2. 图框架的可视化能力，必须做到三点，图可以导出mermaid；运行时事件流数据可导出，加载到第三方平台例如LangFuse；图框架不亲自实现交互式调试IDE，但是必须留下可调用的钩子或者接口或者SDK，让后续开发者基于图框架开发出自己的IDE、RPA工具。
+可以看出，图框架的数据可导出，可被调用。做到这些，图框架就算圆满了。
+
+为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要修改/补充 Feature B2F1 ，我将使用/speckit.clarify修改spec，需要你提供一段提示词，请你将clarify提示词写入 `harness/features/B2F1_clarify_修改提示词.md`。
+并且修改`.specify/feature.json`，将当前spec激活到B2F1。
+参考资料包括 `harness/reports/图框架的行业定位.md` 。

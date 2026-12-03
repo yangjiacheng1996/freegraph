@@ -244,3 +244,34 @@ langgraph.json
 # B25F1 · local provider verification scripts (contain credentials) — MUST NOT commit
 harness/verification/B25F1/verify_deepseek.py
 harness/verification/B25F1/verify_minimax.py
+
+# ── 敏感数据（MUST NOT 入库 · 2026-12-04 收尾补齐）──
+# 本地环境 / 凭据 / 私钥 / 令牌 / 数据库；命中者一律不入库。
+# 若需提交示例配置，用显式例外（如 `!.env.example`）。
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.ppk
+id_rsa*
+id_ed25519*
+*.kdbx
+.netrc
+.npmrc
+.authinfo
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite3-journal
+*.db-journal
+*.token
+*.secret
+secrets/
+credentials/
+**/service-account*.json
+**/credentials*.json
