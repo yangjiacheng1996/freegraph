@@ -234,3 +234,12 @@
 - **落点**：`specs/b14f1-checkpointer-memory-saver/spec.md` 的「下游承接」D-01 / D-02 / D-08。
 
 > **2026-12-03 B1F1 载体对齐**：`PregelTask` 现为 `NamedTuple`（`path` 必填）；当前 `persistence/_json.py` 不序列化 `Send`（若将来落盘须处理 `TimeoutPolicy`）。
+
+> **2026-12-05 · B2F1 增量对齐（拆分而不删）**：`Checkpointer` 协议方法集现为**十三**
+> （八 + 五 · 2026-12-04 B2F1 v1.0 契约完整性增量 · 上游
+> `checkpoint/base/__init__.py:219,227,374,582,713`）；`SqliteSaver` 现有 **5 个过渡 stub**
+> （`NotImplementedError("... owner: B15F1")` · research D-26）——COMPAT 串行第 10 步的
+> 「补」包括**五法真实现 + 去 stub**。另：`get_state(subgraphs=)` 的**签名**已由增量冻结
+> （additive 关键字参数 · 上游 `pregel/main.py:1392`），运行期传 `True` 现**显式
+> `NotImplementedError`**（指向 B15F1 / B27F1）——本 feature 的「补」包括**其行为实现**
+> （子图运行期关联 **B27F1**）。承接块见本 spec 的「B2F1 增量承接」节；async 归 **B30F1**。

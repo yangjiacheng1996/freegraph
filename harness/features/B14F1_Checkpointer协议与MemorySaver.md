@@ -291,3 +291,14 @@
 - 落点：`specs/b18f1-span-production/spec.md` 的下游承接 **D-4** · plan **D-05** · tasks **T057**。
 
 > **2026-12-03 B1F1 载体对齐**：`PregelTask` 现为 `NamedTuple`（`path` 必填）；当前 `persistence/_json.py` 不序列化 `Send`（若将来落盘须处理 `TimeoutPolicy`）。
+
+> **2026-12-05 · B2F1 增量对齐（拆分而不删）**：上文 FR-001 所列方法集（**六**）已两次扩展——
+> 2026-11-12 P3 增 `delete_for_runs` / `copy_thread`（→ **八**）；**2026-12-04 B2F1 v1.0
+> 契约完整性增量**（spec FR-202）再增 `config_specs`（**property**）/ `get` / `prune` /
+> `get_delta_channel_history` / `with_allowlist`（→ **十三** · 上游 `langgraph 1.2.11` ·
+> `checkpoint/base/__init__.py:219,227,374,582,713`）。`MemorySaver` 现有 **5 个过渡 stub**
+> （`NotImplementedError("... owner: B14F1")` · B2F1 增量同批所加 · research D-26）。
+> 本 feature 的 COMPAT 串行第 9 步「补」因此扩展为：**五法真实现 + 去 stub +
+> `delete_for_runs` / `copy_thread` 真实现 + 十三法的载荷形状经契约修订冻结**。
+> 现行口径以 `specs/b2f1-contracts-protocols/spec.md` 增量章节与本 spec 的
+> 「B2F1 增量承接」块为准；async 变体归 **B30F1**（不在本 feature）。
