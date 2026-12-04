@@ -743,8 +743,23 @@ class CompiledGraph:
         config: RunConfig | Mapping[str, Any] | None = None,
         *,
         stream_mode: str | Sequence[str] | None = None,
+        version: str = "v1",
+        subgraphs: bool = False,
     ) -> Iterator[dict[str, Any]]:
-        """流式执行（**B8F2**）—— 惰性返回四键事件迭代器。"""
+        """流式执行（**B8F2**）—— 惰性返回四键事件迭代器。
+
+        ⚠️ **2026-12-04 增量参数（spec FR-204 · research D-27）**：``version`` /
+        ``subgraphs`` 为 **additive 关键字参数**（协议 ≡ 运行期一致）——
+        **缺省调用行为零变化**；传**非缺省值**显式 ``NotImplementedError``
+        （``version="v2"`` 统一信封 / ``subgraphs=True`` 子图事件穿透的**行为实现**
+        归 **B8F2** · 子图运行期关联 **B27F1**）。
+        """
+        if version != "v1" or subgraphs:
+            raise NotImplementedError(
+                "stream(version=..., subgraphs=...) is not implemented; "
+                "owner: B8F2 (version=\"v2\" 统一信封 / subgraphs 子图事件穿透 · "
+                "子图运行期关联 B27F1) —— B2F1 增量只冻结签名（spec FR-204）"
+            )
         modes = _normalize_stream_modes(stream_mode)
         run_id = uuid.uuid4().hex
         return self._stream_events(input, config, modes, run_id)
@@ -917,14 +932,24 @@ class CompiledGraph:
         )
 
     def get_state(
-        self, config: RunConfig | Mapping[str, Any] | None
+        self, config: RunConfig | Mapping[str, Any] | None, *, subgraphs: bool = False
     ) -> StateSnapshot | None:
         """状态查询（**B15F1**）—— 返回 8 字段 ``StateSnapshot`` 或 ``None``。
 
         未指定 ``configurable["checkpoint_id"]``（含 ``None`` / 空串）⇒ 把 pending
         writes 合并进 ``values`` 的副本；指定非空 id ⇒ 不合并。``tasks`` / ``interrupts``
         按上游 **next-tasks** 语义重建（不使用存储的完成态 ``snapshot.tasks``）。
+
+        ⚠️ **2026-12-04 增量参数（spec FR-204 · research D-27）**：``subgraphs`` 为
+        **additive 关键字参数**——缺省调用行为零变化；传 ``True`` 显式
+        ``NotImplementedError``（子图状态查询的**行为实现**归 **B15F1** ·
+        子图运行期关联 **B27F1**）。
         """
+        if subgraphs:
+            raise NotImplementedError(
+                "get_state(subgraphs=True) is not implemented; "
+                "owner: B15F1 / B27F1 (子图状态查询 · spec FR-204 只冻结签名)"
+            )
         cfg = _state_read.resolve_read_config(config)
         saver = _state_read.require_saver(self.checkpointer)
         checkpoint_tuple = saver.get_tuple(cfg)
@@ -978,17 +1003,29 @@ class CompiledGraph:
         config: RunConfig | Mapping[str, Any] | None,
         values: StateDict,
         as_node: str | None = None,
+        *,
+        task_id: str | None = None,
     ) -> RunConfig:
         """基于历史 checkpoint 修改状态并返回新分支的 ``RunConfig``（B16F1）。
 
         * ``config`` —— ``RunConfig`` / 普通映射 / ``None``（``None`` 仅类型层接受；
           解析后缺 ``thread_id`` ⇒ ``ValueError``）；
         * ``values`` —— 状态写入映射（按 C6 归约 / 覆盖）；
-        * ``as_node`` —— 记录归属节点；省略时单节点兜底或从 ``versions_seen`` 推断。
+        * ``as_node`` —— 记录归属节点；省略时单节点兜底或从 ``versions_seen`` 推断；
+        * ``task_id`` —— ⚠️ **2026-12-04 增量参数**（spec FR-204 · research D-27）：
+          **additive 关键字参数**——缺省调用行为零变化；传**非 ``None``** 显式
+          ``NotImplementedError``（按 ``task_id`` 精确写入 + ``bulk_update_state`` /
+          ``StateUpdate`` 的**行为实现**归 **B16F1**）。
 
         真正的基准定位 / 合并 / 后继 / 写入全在 L2 ``runtime/_time_travel``；
         本方法**不在门面层翻译 config**。
         """
+        if task_id is not None:
+            raise NotImplementedError(
+                "update_state(task_id=...) is not implemented; "
+                "owner: B16F1 (task_id 精确写入 + bulk_update_state / StateUpdate · "
+                "spec FR-204 只冻结签名)"
+            )
         return _time_travel.update_state(
             self._spec,
             self.checkpointer,

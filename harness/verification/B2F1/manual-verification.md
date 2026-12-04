@@ -410,3 +410,126 @@ _本 feature 实现期间若有口径变更，在此逐条记录「变更了什�
   **运行期行为一字未变**（mermaid 文本、图导出、判重口径均不变）。
 - **承接方**：B2F1（类型冻结面）· B22F1（消费侧）· B23F1（跨 feature 引用）· B24F1（兼容矩阵）。
 - **实测**：`tests/` **2495 passed / 9 skipped**（较基线 +2 = 本次新增的两条断言）· 0 failed。
+
+---
+
+## 2026-12-04 增量 · 改前基线（T066）与上游锚点复核（T067）
+
+### T066 · 改前基线（2026-12-04 · 实施前采集）
+
+**环境**：CPython 3.12（`/usr/bin/python3`）· `langgraph 1.2.11`（`~/.local/lib/python3.12/site-packages/`）· freegraph **未安装**（源码经 `tests/contracts/conftest.py` 注入 `sys.path`）· mypy 未安装（SC-004 用例按既定口径 skip）。
+
+**⚠️ 环境修复记录（基线前置）**：首轮全量 pytest 出现 **4 个收集错误 + 18 个失败**，
+根因均为 **`[otlp]` extras 未安装**（`opentelemetry-api` / `opentelemetry-sdk` /
+`opentelemetry-exporter-otlp-proto-grpc` / `grpcio` 缺失 ⇒ `gate_G21` 无法取证 +
+B21F1 的 OTLP 运行时用例失败）——属**既有环境缺陷**、与本增量无关。
+按仓库自带修复指引（`gate_G21` 输出的「修复指引」+ `pyproject.toml` 的 `[otlp]` extra
+定义）**补装三个包到用户目录**（`pip install --user --break-system-packages
+"opentelemetry-api>=1.20" "opentelemetry-sdk>=1.20"
+"opentelemetry-exporter-otlp-proto-grpc>=1.20"` · grpcio 为传递依赖）后基线恢复全绿。
+**未改动仓库任何文件**；基础安装 `dependencies = []` 不变（宪法 v1.17.0 的 `[otlp]`
+唯一具名例外范围内）。
+
+**基线实测输出**：
+
+```text
+$ python3 -m pytest tests -q
+2688 passed, 16 skipped in 230.32s        # 全绿（含补装后恢复的 B21F1 / G21 用例）
+
+$ python3 -m pytest tests/contracts/test_architecture.py -q
+196 passed, 1 skipped in 4.58s            # 十三条门禁 G1–G13 全绿（G3 因未安装 skip · 既定口径）
+
+$ python3 -c "import sys; sys.path.insert(0,'src'); import freegraph.contracts as c; print(len(c.__all__))"
+23                                        # G7 = 23（清单驱动 · 本增量 MUST 保持不变）
+
+$ git status --short                      # 改前工作区（均为本增量的文档工件 · 无 src/tests 改动）
+ M harness/prompts/speckit.md             # ⚠️ 非本增量产物（发起者的既有改动 · 不纳入本增量提交）
+ M specs/b2f1-contracts-protocols/{spec,plan,tasks,research,data-model,quickstart}.md
+ M specs/b2f1-contracts-protocols/contracts/public-api.md
+```
+
+### T067 · 上游锚点复核（`langgraph 1.2.11` · 2026-12-04 实测）
+
+复核方式：对实装源码逐行 `grep -n`（路径 = `~/.local/lib/python3.12/site-packages/langgraph/`）：
+
+| 文件 | 实测行号 |
+|---|---|
+| `checkpoint/base/__init__.py` | `config_specs :219`（**property**）· `get :227` · `prune :374` · `get_delta_channel_history :582` · `with_allowlist :713` · 既有八法 `get_tuple :239` / `list :253` / `put :277` / `put_writes :300` / `delete_thread :320` / `delete_for_runs :331` / `copy_thread :350` / `get_next_version :692` · async 十法 `:417,429,443,468,491,511,522,540,560,651` |
+| `store/base/__init__.py` | `batch :733` · `abatch :745` |
+| `pregel/main.py` | `get_state :1392`（`*, subgraphs: bool = False`）· `get_state_history :1480`（**无** `subgraphs` 参数）· `update_state :2515`（`task_id: str \| None = None`）· `stream :2655`（`version: Literal["v1","v2"] = "v1"` · `subgraphs: bool = False`）· `stream_events :3615` · `astream_events :3720` · `aget_state :1436` · `aupdate_state :2528` · `astream :3063` · `ainvoke :3960` |
+
+**结论**：与 `research.md` D-21/D-26/D-27/D-28 及 spec 增量「上游证据」表**逐一相符**；
+`COMPAT.md` 两处的行号漂移（B2F1 行 `:242,250,398,607,742` · Checkpointer 机读行
+`:262,…`）确认为**旧引用**（订正义务已登记 · tasks T078）。**MUST NOT** 用其他补丁版
+行号冒充 1.2.11 —— 本表全部行号出自实装 1.2.11。
+
+### 2026-12-04 增量 · 交付记录（T076 / T077 / T079）
+
+**批准依据（冻结面扩大）**：`Checkpointer` 方法集由八扩为**十三**属冻结面变更——
+批准依据 = **发起者澄清 Q1–Q5 裁定（2026-12-04 · 全部选 A）**（见
+`specs/b2f1-contracts-protocols/spec.md` 的 `### Session 2026-12-04` 与增量章节）。
+**G7 = 23 符号面不变 ⇒ 无破符号面、无发起者追认**（Q5 裁定 = A · 零新增公开符号；
+新数据类需求由 B14F1 / B16F1 / B31F1 各自立项时自担「破面 + 追认」）。
+
+**T076 · 全量实测输出（2026-12-04）**：
+
+```text
+$ python3 -m pytest tests -q
+2712 passed, 16 skipped in 208.84s        # 全绿（基线 2688 ⇒ +24 个新增判据用例）
+
+$ python3 -m pytest tests/contracts/test_protocols.py -q
+53 passed, 1 skipped in 0.19s             # SC-022/023/024 签名断言 + 十三方法集
+
+$ python3 -m pytest tests/contracts/test_architecture.py -q
+197 passed in 3.97s                       # G7 = 23 恒绿（该文件 git diff 为空）
+
+$ python3 -m pytest tests/persistence/ -q
+62 passed in 0.77s                        # 两 saver 的过渡 stub 保住 isinstance
+
+$ python3 -m pytest tests -q -k "increment or additive or backcompat or not_implemented"
+26 passed, 2702 deselected in 3.44s       # quickstart §3.5 增量验证
+```
+
+**skip → pass 的可解释翻转**：基线时 `test_architecture.py` 为「196 passed, 1 skipped」，
+交付后为「197 passed」——消失的 skip 是 `test_closure_licenses_are_in_whitelist`
+（基线时 `[otlp]` 包未安装 ⇒ 取不到许可证信息 ⇒ 按该用例自身口径 skip；
+补装后成为**实质断言并通过**：opentelemetry 三包 = Apache-2.0 ∈ 白名单）。
+**属覆盖提升、非判据漂移**（该用例的 docstring 本就写明「前提：extras 的依赖已安装」）。
+
+**T077 · 冻结面零破核对**：
+
+```text
+$ git diff --stat tests/contracts/test_architecture.py src/freegraph/contracts/__init__.py
+（空）                                     # ① G7 断言文件零改动 ② 公开符号面零新增
+
+$ git status --short                       # ③ 改动边界（代码侧仅 4 文件 + 测试侧 6 文件）
+ M src/freegraph/contracts/protocols.py    # 协议：十三方法 + 三组 additive 参数
+ M src/freegraph/persistence/memory.py     # 5 个过渡 stub（owner: B14F1）
+ M src/freegraph/persistence/sqlite.py     # 5 个过渡 stub（owner: B15F1）
+ M src/freegraph/_stategraph.py            # 运行期同名参数 + 显式失败守卫
+ M tests/…（test_protocols / fixtures / test_compiled_graph_increment（新）/
+        facade 两桩 / test_b16f1_update_state 期望值）
+```
+
+**连带影响的处置记录**（均为「拆分而不删」· 断言保留、期望值随冻结面更新）：
+① `tests/facade/_compiled_support.py` 与 `tests/facade/_invoke_support.py` 的两个
+测试桩同批补 5 个显式失败 stub（否则 `compile()` 的 `isinstance` 校验拒绝它们）；
+② `tests/facade/test_b16f1_update_state.py::test_v1_capability_boundaries` 的
+`task_id` 期望由裸 `TypeError` 更新为 `NotImplementedError(match="B16F1")`
+（v1 能力边界仍在、失败信号升级）；③ `test_protocols.py` 的
+`test_method_set_is_exactly_eight` 更名 `…_thirteen`（期望值经常量更新）；
+④ `tests/runtime/test_interrupt_checkpoint.py` 的 3 方法桩**保持不变**
+（其 docstring 明示「运行期不判 isinstance」· 全量绿证实）。
+
+**遗留（全部有 v1 owner · MUST NOT 写 v2）**：
+- 新增五法的**真实现** + 载荷形状 ⇒ **B14F1 / B15F1**（过渡 stub 现为显式失败）；
+- `version="v2"` 信封 / `subgraphs=` 事件穿透 / `stream_events`（经契约修订进方法集
+  6→7）⇒ **B8F2**（`stream_events` 若需 `StreamEvent` 等新公开符号 ⇒ B8F2 自担破面 + 追认）；
+- `get_state(subgraphs=)` 行为 ⇒ **B15F1**（子图运行期关联 **B27F1**）；
+- `update_state(task_id=)` 行为 + `bulk_update_state` / `StateUpdate` ⇒ **B16F1**
+  （`StateUpdate` 若需新公开符号 ⇒ B16F1 自担破面 + 追认）；
+- async 契约签名冻结 + 实现 ⇒ **B30F1**（FR-201 ①–④）；
+- `Store.batch` ops 细化 + `MemoryStore` + `compile(store=)` 生效 ⇒ **B31F1**；
+- 导出链第三方对接（`freegraph.fanout.*` 5 必需键 · GAP-5）⇒ **B35F1** / **B21F1**。
+
+**环境备注**：基线前置的 `[otlp]` extras 补装（用户目录 · 未动仓库）见上文 T066 节。

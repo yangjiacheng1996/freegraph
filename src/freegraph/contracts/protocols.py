@@ -19,7 +19,7 @@
 本模块**零** freegraph 内部 import、**零**第三方 import（仅标准库）。
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from .graph import Graph
@@ -111,14 +111,29 @@ class Checkpointer(Protocol):
     ``delete_for_runs`` ``(run_ids: Sequence[str]) -> Any`` 删除若干**运行**的数据
     ``copy_thread``  ``(source_thread_id: str, target_thread_id: str) -> Any`` 复制一个**会话**的数据
     ``get_next_version`` ``(...) -> Any``                  生成**下一个版本号**
+    ``config_specs`` ``() -> Any``（**property**）          配置字段规格
+    ``get``          ``(config: RunConfig) -> Any``        取回**单个检查点**
+    ``prune``        ``(thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> Any`` 按策略裁剪
+    ``get_delta_channel_history`` ``(*, config: RunConfig, channels: Sequence[str]) -> Any`` 增量通道历史
+    ``with_allowlist`` ``(extra_allowlist: Collection[tuple[str, ...]]) -> Any`` 派生带附加允许清单的浅克隆
     ================ ==================================== ==============================
 
     ⚠️ **2026-11-12 上游对齐 P3**（**上游同款** · 上游 ``langgraph/checkpoint/base/__init__.py``）：
     新增 ``delete_for_runs``（`:331`）与 ``copy_thread``（`:350`）—— 这两个在**上游是
     **必须实现**的**（无默认实现）⇒ **上游形状的 saver 若缺它们就**结构化**不满足本协议**
     ⇒ 补上后 **上游的 ``BaseCheckpointSaver`` 子类可直接满足本协议** ⇒ **兼容性闭环**。
-    ⚠️ **不补**上游的**异步变体**（``aget`` / ``aput`` / …）—— freegraph v1 **无 async**
-    （spec FR-008）⇒ 契约层 MUST NOT 声明 async 成员。
+    ⚠️ **2026-12-04 v1.0 契约完整性增量**（spec FR-202 · Q2 裁定 = A · 上游同款 ·
+    ``langgraph 1.2.11``）：方法集由**八**扩为**恰为十三**——新增 ``config_specs``
+    （`:219` · **property** 形态照抄 · research D-21）/ ``get``（`:227`）/
+    ``prune``（`:374`）/ ``get_delta_channel_history``（`:582`）/ ``with_allowlist``
+    （`:713``）；**方法名 + 关键参数名逐字对齐上游**、载荷 / 返回类型以 ``Any`` 占位。
+    **实现 owner = B14F1 / B15F1**（其 ``MemorySaver`` / ``SqliteSaver`` 已同批补
+    5 个 ``NotImplementedError`` **过渡 stub** · research D-26——否则
+    ``_stategraph.py`` 的 ``isinstance`` 校验会拒绝现有 saver）。
+
+    ⚠️ **不补**上游的**异步变体**（``aget`` / ``aput`` / …）—— async 契约签名归
+    **B30F1**（v1 · 串行第 29 步 · spec FR-201 / research D-24）；本协议**当前**
+    MUST NOT 声明 async 成员（排期裁定 · 非「永不交付」）。
 
     **返回结构与载荷形状挂起 B14F1**——签名中的 ``Any`` **不是**「随便什么」，
     而是「返回结构与载荷形状尚未冻结」的显式标记；收紧属**契约修订**流程
@@ -126,7 +141,8 @@ class Checkpointer(Protocol):
 
     **已冻结的三条最小约束**：
 
-    ① 方法集合**恰为**上述**八个**（不多不少 · **2026-11-12 上游对齐 P3** 由六个增为八个）；
+    ① 方法集合**恰为**上述**十三**个（不多不少 · **2026-11-12 上游对齐 P3** 由六增八 ·
+    **2026-12-04 增量**由八增十三）；
     ② 读写面 MUST 能承载**检查点标识**（C23 要求 span 必带它）；
     ③ 载荷 MUST 为**纯数据**（可 JSON 序列化）。
 
@@ -148,6 +164,25 @@ class Checkpointer(Protocol):
     def copy_thread(self, source_thread_id: str, target_thread_id: str) -> Any: ...
 
     def get_next_version(self, *args: Any, **kwargs: Any) -> Any: ...
+
+    # ── 2026-12-04 v1.0 契约完整性增量五法（spec FR-202 · 上游 langgraph 1.2.11）──
+
+    @property
+    def config_specs(self) -> Any: ...
+
+    def get(self, config: RunConfig) -> Any: ...
+
+    def prune(
+        self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
+    ) -> Any: ...
+
+    def get_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Any: ...
+
+    def with_allowlist(
+        self, extra_allowlist: Collection[tuple[str, ...]]
+    ) -> Any: ...
 
 
 @runtime_checkable
@@ -250,7 +285,7 @@ class CompiledGraph(Protocol):
     ``invoke``           ``(input, config=None) -> StateDict``                **完整状态字典**
                          ⚠️ **自 B7F3 起已交付 / 放宽**（``input: StateDict | Command | None``
                          · ``config: RunConfig | Mapping[str, Any] | None``）
-    ``stream``           ``(input, config=None, *, stream_mode="values")``   **事件迭代器**
+    ``stream``           ``(input, config=None, *, stream_mode="values", version="v1", subgraphs=False)``   **事件迭代器**
                          ``-> Iterator[dict[str, Any]]``
     ``get_graph``        ``(*, xray=False) -> Graph``                        **图结构**
     ``get_state``        ``(config) -> StateSnapshot | None``                **状态快照**
@@ -262,6 +297,16 @@ class CompiledGraph(Protocol):
 
     **已冻结**：六个方法的**返回类别** + **参数名**（占位名，见下注）
     + ``get_state`` 的**空值语义**（**查不到返回空值**，MUST NOT 抛异常）。
+
+    ⚠️ **2026-12-04 v1.0 契约完整性增量**（spec FR-204 · Q4 裁定 = A · 上游同款 ·
+    ``langgraph 1.2.11``）：三组 **additive 关键字参数**——``stream`` 增
+    ``version: str = "v1"``（上游 ``pregel/main.py:2655`` 的 ``Literal["v1","v2"]``
+    以 ``str`` 承载 · research D-22）与 ``subgraphs: bool = False``；``get_state``
+    增 ``subgraphs: bool = False``（上游 ``:1392``）；``update_state`` 增
+    ``task_id: str | None = None``（上游 ``:2515``）。**既有调用方零破坏**；
+    **方法集保持六**（``stream_events`` 由 B8F2 经契约修订进入 · research D-25）；
+    运行期实现类同批补**同名缺省参数**、传非缺省值**显式 ``NotImplementedError``**
+    指向 owner（research D-27）；行为实现归 **B8F2 / B15F1（+B27F1）/ B16F1**。
 
     **``stream`` 的元素类型 = ``dict[str, Any]``**（**纯数据字典**，非 ``Any``）；
     ``stream_mode`` 的取值是**字符串**，**mode 枚举全集挂起 B8F2**。
@@ -293,12 +338,14 @@ class CompiledGraph(Protocol):
         config: RunConfig | Mapping[str, Any] | None = None,
         *,
         stream_mode: str | Sequence[str] | None = None,
+        version: str = "v1",
+        subgraphs: bool = False,
     ) -> Iterator[dict[str, Any]]: ...
 
     def get_graph(self, *, xray: bool = False) -> Graph: ...
 
     def get_state(
-        self, config: RunConfig | Mapping[str, Any] | None
+        self, config: RunConfig | Mapping[str, Any] | None, *, subgraphs: bool = False
     ) -> StateSnapshot | None: ...
 
     def get_state_history(
@@ -310,4 +357,6 @@ class CompiledGraph(Protocol):
         config: RunConfig | Mapping[str, Any] | None,
         values: StateDict,
         as_node: str | None = None,
+        *,
+        task_id: str | None = None,
     ) -> RunConfig: ...

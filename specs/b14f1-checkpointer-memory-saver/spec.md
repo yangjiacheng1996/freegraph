@@ -931,3 +931,28 @@ put_writes(config, *, writes, task_id, task_path="") -> None
 
 `PregelTask` 现为 **`NamedTuple`**（`path` 必填）；当前 `persistence/_json.py` **不序列化** `Send`
 （若将来落盘 `Send`，须处理 `TimeoutPolicy`）。
+
+---
+
+## B2F1 增量承接（2026-12-04 · 对着已冻结的签名实现）
+
+> 规范性来源：`specs/b2f1-contracts-protocols/spec.md` 的 `## 2026-12-04 B2F1 v1.0
+> 契约完整性（增量）`（FR-202 · 下游承接登记表）· `data-model.md` §2.2 增量表 ·
+> research D-21 / D-22 / D-26。
+
+- **协议已扩为十三方法**（`Checkpointer` += `config_specs`（**property** · 上游
+  `langgraph/checkpoint/base/__init__.py:219`）/ `get(config)`（`:227`）/
+  `prune(thread_ids, *, strategy="keep_latest")`（`:374`）/
+  `get_delta_channel_history(*, config, channels)`（`:582`）/
+  `with_allowlist(extra_allowlist)`（`:713`））。
+- **本 feature（B14F1）的承接**：
+  ① 为 `MemorySaver` 的**五个新增方法给出真实现**，并**移除过渡 stub**
+  （现桩为 `raise NotImplementedError("... owner: B14F1")` · B2F1 增量同批所加 ·
+  D-26——其唯一使命是保住 `compile()` 的 `isinstance` 结构判定）；
+  ② `delete_for_runs` / `copy_thread` 的**真实现**（既有 stub 去除）；
+  ③ 十三法的**载荷形状与返回类型**经**契约修订**流程冻结（`Any` 占位的收紧）。
+- **验收判据**：`isinstance(MemorySaver(), Checkpointer)` 为真且**无 stub**；
+  上游形状的 `BaseCheckpointSaver` 子类结构化满足协议；
+  `tests/contracts/test_protocols.py` 的十三方法集断言恒绿。
+- **async 变体不在本 feature**：归 **B30F1**（spec FR-201 · 上游 async 十法
+  `:417,429,443,468,491,511,522,540,560,651`）。

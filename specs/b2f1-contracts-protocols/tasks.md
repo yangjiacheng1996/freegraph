@@ -1,9 +1,16 @@
 ---
 
-description: "B2F1 · 4 类可插拔协议（NodeFunc/Checkpointer/TraceSink/Store）+ CompiledGraph 协议（合计 5 个协议）+ 5 个纯数据类 —— 任务清单"
+description: "B2F1 · 4 类可插拔协议（NodeFunc/Checkpointer/TraceSink/Store）+ CompiledGraph 协议（合计 5 个协议）+ 5 个纯数据类 —— 任务清单（2026-12-04 v1.0 契约完整性增量：T066 起）"
 ---
 
 # Tasks: 4 类可插拔协议 + `CompiledGraph` 协议 + 5 个纯数据类
+
+> **⚠️ 2026-12-04 增量**：**T001–T065 为已交付的历史基线**（全部 `[X]` · 执行记录见
+> 文末「执行记录」节 · 不改写）；本文件自 **T066** 起为
+> **`## 2026-12-04 v1.0 契约完整性增量（T066…）`** 的任务（规范性来源 =
+> spec 的 `## 2026-12-04 B2F1 v1.0 契约完整性（增量）` FR-201…FR-205 /
+> SC-022…SC-026 · plan 的 `## 2026-12-04 v1.0 契约完整性增量` C-201…C-207 /
+> P0–P5 · research 的 **D-21…D-28**）。
 
 **Input**: Design documents from `/specs/b2f1-contracts-protocols/`
 
@@ -549,3 +556,79 @@ Task: "在 src/freegraph/contracts/protocols.py 追加 TraceSink"
 > ⚠️ **不做的事**（明示，避免误读）：① **不改** `Node` 的字段集（上游 `Node.data` 装对象引用
 > ⇒ 仍**砍掉**，改名只针对 `Edge`）；② **不改** `Edge` 的**类型收窄**（仍是 `str | None`）；
 > ③ **不改**任何**运行期行为**（mermaid 文本、图导出、判重口径**一字不变**）。
+
+---
+
+# 2026-12-04 v1.0 契约完整性增量（T066…）
+
+> **范围**：spec FR-201…FR-205 / SC-022…SC-026 · plan 变更清单 C-201…C-207 与
+> 实施阶段 P0–P5 · research 决策 D-21…D-28。
+> **边界（MUST）**：① **零新增公开符号**（G7 = 23 不变 · `tests/contracts/test_architecture.py`
+> **零改动**）；② **零新增 async 成员**（async 归 B30F1 · FR-201）；③ **不实现任何新方法
+> 的行为**（实现归 B14F1 / B15F1 / B8F2 / B15F1 / B16F1 / B27F1 / B30F1 / B31F1 / B35F1）；
+> ④ 不改 B1F1 / B11F1 已冻结载体（`Send` / `Command.goto` / `RunConfig` / `Interrupt` /
+> `PregelTask` / `TimeoutPolicy`）；⑤ 既有调用方**零破坏**（additive）。
+> **组织方式**：增量不新增用户故事——按 plan 的 P0–P5 组织为
+> 「基线 → 测试先行（红）→ 实现（绿）→ 门禁核对 → 文档 → 下游承接 → 收口」；
+> 每个任务的判据来自 SC-022…SC-026（见文末增量追溯矩阵）。
+
+## 阶段 I0：基线与前置（Setup）
+
+- [X] T066 在 `harness/verification/B2F1/manual-verification.md` 追加「2026-12-04 增量 · 改前基线」一节：记录 `python3 -m pytest tests -q` 的末行（期望全绿）、`python3 -m pytest tests/contracts/test_architecture.py -q`（期望全绿 · G7 = 23）、`python3 -c "import freegraph.contracts as c; print(len(c.__all__))"` 的真实输出（期望 `23`）、`git status --short`（确认无未提交改动）。**只记录，不改代码**。
+- [X] T067 [P] 复核上游锚点（宪法原则 XI · 行号带版本）：对照 `research.md` D-21/D-26/D-27/D-28 引用的 `langgraph 1.2.11` 实测行号——`langgraph/checkpoint/base/__init__.py:219,227,374,582,713`（五新方法）与 `:239,253,277,300,320,331,350,692`（既有八法）· `langgraph/store/base/__init__.py:733,745` · `langgraph/pregel/main.py:1392,2515,2655,3615`；在 T066 的记录节写明核实输出。**MUST NOT** 用其他补丁版的行号冒充 1.2.11。
+
+## 阶段 I1：测试先行（先红 · SC-022/023/024 的判据）
+
+- [X] T068 扩 `tests/contracts/test_protocols.py`：① `CHECKPOINTER_METHODS` 期望值由 8 改 **13**（`get_tuple` / `list` / `put` / `put_writes` / `delete_thread` / `delete_for_runs` / `copy_thread` / `get_next_version` / `config_specs` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist` · 集合相等 · 顺序不入判据）；② 新增 `TestIncrement20261204` 类：用 `inspect.signature` 断言五新方法的关键参数名逐字（`config` / `thread_ids` + `strategy="keep_latest"`（keyword-only）/ `config` + `channels`（均 keyword-only）/ `extra_allowlist`）与 `config_specs` 为 **property**（D-21）；③ 断言 `Checkpointer` / `Store` / `CompiledGraph` 三协议的 **async 成员数 == 0**（FR-201）；④ 断言 `Store.batch` 首参名 == `ops`（FR-203）。**①② 此时必须红**（协议尚为八法 · ③④ 现状即绿）。
+- [X] T069 [P] 扩 `tests/contracts/fixtures/external_impl.py`：`InMemoryCheckpointer` 夹具补五方法的最小实现（`config_specs` 为 property 返回 `[]` · 上游缺省同款；`get` 委托 `get_tuple` 返回 `checkpoint`（无则 `None`）；`prune` / `get_delta_channel_history` / `with_allowlist` 以 `raise NotImplementedError` 占位即可——夹具只需**结构判定为真**）。目的：保 SC-007「完整实现判真」与 `tests/contracts/test_architecture.py:1533` 恒绿。
+- [X] T070 [P] 新建 `tests/runtime/test_compiled_graph_increment.py`：① 编译一张最小图（挂 `MemorySaver`），断言**不带新参数**的 `stream` / `get_state` / `update_state` 调用行为与改前一致（向后兼容 · SC-024）；② 断言 `stream(..., version="v2")` / `stream(..., subgraphs=True)` / `get_state(..., subgraphs=True)` / `update_state(..., task_id="x")` 抛 `NotImplementedError` 且**消息含 owner 名**（`B8F2` / `B15F1` / `B16F1` · D-27）；③ 断言 `MemorySaver` / `SqliteSaver` 实例仍 `isinstance(..., Checkpointer)` 为真、且调用五个新方法抛 `NotImplementedError`（D-26 显式失败非静默）。**此时①③红**（参数 / stub 尚不存在）。
+
+## 阶段 I2：实现（后绿 · C-201 / C-203 / C-202 连带）
+
+- [X] T071 `src/freegraph/contracts/protocols.py`：`Checkpointer` 协议补五方法（方法体 `...` · **纯抽象**）——`config_specs` 为 `@property` 返回 `Any`（上游 `:219` 形态 · D-21）；`get(self, config: RunConfig) -> Any`（`:227`）；`prune(self, thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> Any`（`:374`）；`get_delta_channel_history(self, *, config: RunConfig, channels: Sequence[str]) -> Any`（`:582`）；`with_allowlist(self, extra_allowlist: Collection[tuple[str, ...]]) -> Any`（`:713` · 需从 `collections.abc` import `Collection`）；类 docstring 的方法表与「已冻结的最小约束」由八改**十三**（含 2026-12-04 注记与上游行号 · 逐字见 `data-model.md` §2.2 增量表）。
+- [X] T072 `src/freegraph/contracts/protocols.py`（与 T071 **同文件 · 串行**）：`CompiledGraph` 协议补三组 additive 关键字参数——`stream` 增 `*, version: str = "v1", subgraphs: bool = False`（上游 `pregel/main.py:2655` · `version` 用 `str` 承载 · D-22）；`get_state` 增 `*, subgraphs: bool = False`（`:1392`）；`update_state` 增 `*, task_id: str | None = None`（`:2515`）；docstring 同步（**方法集保持六** · `stream_events` 归 B8F2 契约修订 · D-25）。`Store` 与 async **不动**。
+- [X] T073 [P] `src/freegraph/persistence/memory.py`：`MemorySaver` 补五个**过渡 stub**（`config_specs` property / `get` / `prune` / `get_delta_channel_history` / `with_allowlist` · 方法体 `raise NotImplementedError("<name> is not implemented; owner: B14F1")`）——与既有 `delete_for_runs` / `copy_thread` stub（`:368-372`）**同款同风格**；**MUST NOT** 实现行为（真实现归 B14F1）。
+- [X] T074 [P] `src/freegraph/persistence/sqlite.py`：`SqliteSaver` 补同款五个过渡 stub（`:556-560` 之后 · 消息 owner 写 `B15F1`）。**MUST NOT** 实现行为。
+- [X] T075 `src/freegraph/_stategraph.py`（依赖 T071–T074 同批落地）：运行期 `CompiledGraph` 类（`:633`）的 `stream`（`:740`）/ `get_state`（`:919`）/ `update_state`（`:976`）补**同名缺省的关键字参数**（`version: str = "v1"` / `subgraphs: bool = False` / `task_id: str | None = None`）；**缺省调用路径零改动**；传**非缺省值**显式 `raise NotImplementedError`，消息指向 owner（`version=` / `subgraphs=`（stream）→ **B8F2** · `get_state(subgraphs=)` → **B15F1 / B27F1** · `task_id=` → **B16F1**）（D-27 · 协议 ≡ 运行期一致）。
+
+## 阶段 I3：全绿与门禁核对
+
+- [X] T076 全量 `python3 -m pytest tests -q` **全绿**（含 T068–T070 的先行断言转绿 · 既有持久化 / 运行期用例由 T073–T075 保绿 · **MUST NOT** 留下永久红的用例）；按 `quickstart.md` §3.5 逐条执行增量验证命令并记录输出到 T066 的记录节。
+- [X] T077 [P] 核对冻结面零破：① `tests/contracts/test_architecture.py` **git diff 为空**（G7 = 23 符号数断言零改动 · SC-026 / Q5）；② `src/freegraph/contracts/__init__.py` **git diff 为空**（零新增公开符号）；③ `git diff --stat` 只落在 `src/freegraph/contracts/protocols.py` / `src/freegraph/persistence/{memory,sqlite}.py` / `src/freegraph/_stategraph.py` / `tests/` / 本文档集（不触碰任何行为路径）。
+
+## 阶段 I4：文档同步（与代码同批提交 · 宪法原则 VI / X）
+
+- [X] T078 [P] `COMPAT.md`：① 「证据与来源」节追加**行号订正**条目——B2F1 圆满清单行所引 `checkpoint/base/__init__.py:242,250,398,607,742` 与 Checkpointer 机读行所引 `:262,277,301,324,344,355,374,721` 与实装 1.2.11 实测不符，订正为实测 `219,227,374,582,713` 与 `239,253,277,300,320,331,350,692`（research D-28 · 订正只记本节）；② 按维护规则同步机读行，但**受两条既有断言约束**（`tests/contracts/test_b24f1_compat.py` · 违反即红）：**(a) `Store` 机读行 MUST NOT 改动**——`:139-173` 有**逐字 baseline 断言**（唯一授权差异 = B11F1 F-16 的 batch 措辞）⇒ Store 侧信息只记「证据与来源」节（沿用 2026-11-26 先例）；**(b) `CompiledGraph` 行改动 MUST 保留全部 needle**（`:119-121` 断言 `Y-02` / `None` / `StateSnapshot` / `v1 能力边界` / `update_state` 均在差异说明内）；**(c) `Checkpointer` 行无逐字断言** ⇒ 可把「八方法」措辞同步为**十三**（含新参数说明）；③ 更新 **B2F1 行状态**。
+- [X] T079 [P] `harness/verification/B2F1/manual-verification.md`：追加「2026-12-04 增量」一节——记录 ① 方法集冻结面扩大（八 → 十三）的批准依据 = **发起者澄清 Q1–Q5 裁定（2026-12-04 · 全部 A）**；② **G7 = 23 不变 ⇒ 无破符号面、无追认**；③ T067 / T076 的上游锚点与全绿实测输出；④ 遗留（五方法真实现归 B14F1 / B15F1 · 新参数行为归 B8F2 / B15F1 / B16F1 · async 归 B30F1 · `batch` ops 与 `Store` 实现归 B31F1）。
+
+## 阶段 I5：下游承接与收口
+
+- [X] T080 [P] 为下游**已存在**的 4 个 spec 各追加「B2F1 增量承接」块（验收判据逐字取自 spec 的「下游承接登记」表）：`specs/b8f2-stream-modes/spec.md`（`version="v2"` 信封 / `subgraphs=` / `stream_events` 经契约修订进方法集 6→7 · D-25）· `specs/b14f1-checkpointer-memory-saver/spec.md` 与 `specs/b15f1-sqlite-saver-state-history/spec.md`（五方法真实现 + 去 stub + `get_state(subgraphs=)`）· `specs/b16f1-update-state-time-travel/spec.md`（`task_id=` + `bulk_update_state` / `StateUpdate` · 新符号自担破面 + 追认）。**Deferred（MUST NOT 创建文件）**：`B27F1` / `B30F1` / `B31F1` / `B35F1` 的 spec **尚未立项**（目录不存在）⇒ 其承接以 spec「下游承接登记」表的**登记文字**为准、待各 feature 立项时兑现（spec SC-025 ② 的两段口径）。**门面零影响已核实**（`src/freegraph/graph.py` 不导出 `CompiledGraph` / `Checkpointer` ⇒ `specs/b2f2-public-api-facade/contracts/facade-api.md` 与 API 快照**零改动**）。
+- [X] T081 提交（中文 conventional commits · **MUST NOT** 推送）：代码 + 测试 + 文档**同批**（宪法原则 VI）；提交信息注明「B2F1 增量 · v1.0 契约完整性（FR-201…FR-205）· G7 = 23 不变」。
+
+## 增量依赖与执行顺序
+
+- **串行链（同文件）**：T071 → T072（`protocols.py`）；T075 依赖 T071–T074 的协议 / stub 就位后同批落地。
+- **可并行**：T067 ∥ T066；T068 ∥ T069 ∥ T070（不同文件 · 测试先行同为红）；T073 ∥ T074（不同文件）；T078 ∥ T079 ∥ T080（不同文件）。
+- **阻塞关系**：I0 → I1（红）→ I2（绿）→ I3（全绿 + 门禁）→ I4 / I5（文档与承接）→ T081 收口。
+- **Checkpoint**：T076 全绿 + T077 三项核对通过 ⇒ 增量可独立验收（SC-022…SC-026 全有判据）。
+
+## 增量追溯矩阵（spec 条目 → 任务 · 宪法原则 VI「判据级覆盖」）
+
+| 判据 | 判定任务（测试 / 守卫） | 实现任务 |
+|---|---|---|
+| **SC-022**（`Checkpointer` 恰十三 + 参数逐字 + async == 0） | T068（红→绿断言） | T071 · T073 · T074 |
+| **SC-023**（`Store` 六方法 + `ops` 逐字 + async == 0） | T068 ③④ | （零代码改动 · 文档 T078） |
+| **SC-024**（三组 additive 参数 + 向后兼容） | T068 ② · T070 | T072 · T075 |
+| **SC-025**（下游承接条款齐备 · 文档守卫） | T080（**已存在** 4 spec 的承接块）+ T079（记录遗留归属）；**待立项 4 个（B27F1/B30F1/B31F1/B35F1）为 Deferred**（spec SC-025 ② 两段口径 · 登记文字为准） | — |
+| **SC-026**（G7 = 23 不变 · 门禁恒绿） | T076 · T077 ①②（`test_architecture.py` 零改动即判据） | T077 ③（diff 边界） |
+| FR-201（async 归 B30F1） | T068 ③ | T080（B30F1 承接） |
+| FR-202（十三方法） | T068 ①② | T071 |
+| FR-203（`batch` 签名） | T068 ④ | （零代码改动） |
+| FR-204（三组新参数 + 显式失败） | T068 ② · T070 | T072 · T075 |
+| FR-205（零新增符号） | T077 ①② | （`__init__.py` 零改动） |
+
+> **历史基线注记**：T001–T065 与其追溯矩阵（本文件上文）为 2026-11-06 交付时点记录，
+> 全部 `[X]`、**不改写**；其中「`Checkpointer` 八方法」「18 符号」「v1 无 async」等
+> 表述的现行口径以 spec `## 2026-12-04 B2F1 v1.0 契约完整性（增量）` 与
+> `contracts/public-api.md` 的「2026-12-04 增量注记」节为准。

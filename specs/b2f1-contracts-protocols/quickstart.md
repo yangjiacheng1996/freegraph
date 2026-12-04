@@ -396,6 +396,37 @@ end   s1 2026-11-06T10:00:01+00:00
 
 ---
 
+## 3.5 增量验证（2026-12-04 · FR-201…FR-205 · SC-022…SC-026）
+
+> 前提：plan 的 P0–P2 已实施（协议五新方法 + 三组 additive 参数 + 同批 stub /
+> 运行期参数 + 测试）。以下命令在仓库根执行：
+
+```bash
+# ① SC-022 / SC-023 / SC-024 · 方法集（十三）与签名断言（参数名 / 缺省值逐字上游）
+pytest tests/contracts/test_protocols.py -q
+
+# ② SC-026 · G7 = 23 不变（清单驱动 · 该文件应零改动、恒绿）
+pytest tests/contracts/test_architecture.py -q
+
+# ③ C-202 连带 · 既有 saver 仍满足协议（stub 保结构判定；否则 compile() 会 TypeError）
+pytest tests/persistence/ -q
+
+# ④ SC-024 的向后兼容 + 非缺省值显式失败（运行期用例 · 归 test_protocols / 运行期测试）
+pytest -q -k "increment or additive or backcompat or not_implemented" 
+```
+
+**手工核对**（人工验证记录用）：
+
+| 核对项 | 方式 | 期望 |
+|---|---|---|
+| `Checkpointer` 方法集 == 十三 | `set(Checkpointer.__protocol_attrs__)` 目测 / 断言输出 | 含 `config_specs` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist` |
+| 三协议 async 成员数 == 0 | 断言输出 | `0`（async 归 B30F1） |
+| `MemorySaver` 新方法调用 | REPL：`MemorySaver().prune(())` | `NotImplementedError`（显式失败 · 非静默） |
+| `compiled.stream(..., version="v2")` | REPL（挂 checkpointer 编译一张图） | `NotImplementedError` 且消息指向 **B8F2**；缺省调用行为不变 |
+| G7 | `pytest tests/contracts/test_architecture.py` | 全绿、文件 `git diff` 为空 |
+
+---
+
 ## 4. 人工验证记录（原则 V · 人工门禁）
 
 按 `harness/verification/README.md` 的五段式（**环境 / 步骤 / 实际输出 / 结论 / 遗留问题**）

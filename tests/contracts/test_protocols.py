@@ -41,6 +41,11 @@ from freegraph.contracts import (
 #: ``delete_for_runs`` 与 ``copy_thread``（**上游 required** · 上游
 #: ``langgraph/checkpoint/base/__init__.py:331,350``）⇒ 上游形状的 saver
 #: **结构化满足**本协议 ⇒ **兼容性闭环**。
+#: ⚠️ **2026-12-04 v1.0 契约完整性增量（spec FR-202 · Q2 裁定 = A）**：由**八**增为
+#: **十三** —— 新增 ``config_specs`` / ``get`` / ``prune`` /
+#: ``get_delta_channel_history`` / ``with_allowlist``（方法名 + 关键参数名**逐字**
+#: 对齐上游 ``langgraph 1.2.11`` · ``langgraph/checkpoint/base/__init__.py``
+#: ``:219,227,374,582,713`` · research D-21…D-23）⇒ **恰为十三、不多不少**。
 CHECKPOINTER_METHODS = {
     "get_tuple",
     "list",
@@ -50,6 +55,12 @@ CHECKPOINTER_METHODS = {
     "delete_for_runs",
     "copy_thread",
     "get_next_version",
+    # ── 2026-12-04 增量五法（FR-202）──
+    "config_specs",
+    "get",
+    "prune",
+    "get_delta_channel_history",
+    "with_allowlist",
 }
 
 STORE_METHODS = {
@@ -174,10 +185,16 @@ class TestNodeFunc:
 
 
 class TestCheckpointer:
-    """US1 · 检查点协议 —— 恰 6 个方法、纯抽象、缺方法判假。"""
+    """US1 · 检查点协议 —— 恰 13 个方法、纯抽象、缺方法判假。
 
-    def test_method_set_is_exactly_eight(self) -> None:
-        """方法集 MUST **集合恰为**那 8 个（不判顺序 · 上游同款 · P3）。"""
+    ⚠️ **2026-12-04 增量（spec FR-202）**：方法集由八扩为**十三**
+    （+``config_specs`` / ``get`` / ``prune`` / ``get_delta_channel_history`` /
+    ``with_allowlist`` · 上游 ``langgraph 1.2.11`` · research D-21…D-23）——
+    **拆分而不删**：断言本体（集合相等）不变，**期望值与名称**随冻结面更新。
+    """
+
+    def test_method_set_is_exactly_thirteen(self) -> None:
+        """方法集 MUST **集合恰为**那 13 个（不判顺序 · 上游同款 · P3 + 2026-12-04 增量）。"""
         assert _protocol_methods(Checkpointer) == CHECKPOINTER_METHODS
 
     @pytest.mark.parametrize("missing", sorted(CHECKPOINTER_METHODS))
@@ -422,4 +439,102 @@ class TestStaticTypeCheck:
         )
         assert proc.returncode == 0, (
             f"mypy --strict 对夹具报错：\n{proc.stdout}\n{proc.stderr}"
+        )
+
+
+class TestIncrement20261204:
+    """**2026-12-04 v1.0 契约完整性增量**的契约级断言（spec FR-201…FR-204 ·
+    SC-022 / SC-023 / SC-024 · tasks T068）。
+
+    判据（逐字见 ``data-model.md`` §2.2 / §2.5 与 ``contracts/public-api.md`` §1.1）：
+
+    * ``Checkpointer`` 新增五法的**方法名 + 关键参数名**逐字对齐上游
+      ``langgraph 1.2.11``（``checkpoint/base/__init__.py:219,227,374,582,713``）；
+      ``config_specs`` 为 **property**（research D-21）；
+    * ``CompiledGraph`` 的三组 **additive 关键字参数**（``stream(version=, subgraphs=)``
+      / ``get_state(subgraphs=)`` / ``update_state(task_id=)``）的**参数名与缺省值**
+      逐字对齐上游（``pregel/main.py:2655,1392,2515`` · ``version`` 以 ``str`` 承载 ·
+      research D-22）；
+    * 三协议的 **async 成员数 == 0**（FR-201 · async 归 B30F1 · research D-24）；
+    * ``Store.batch`` 的首参名 == ``ops``（FR-203 · 上游 ``store/base/__init__.py:733``）。
+    """
+
+    def test_checkpointer_new_five_method_signatures(self) -> None:
+        """SC-022：五新方法的参数名 / keyword-only / 缺省值逐字对齐上游 1.2.11。"""
+        # get(self, config) —— 上游 :227 `get(self, config: RunnableConfig)`
+        sig = inspect.signature(Checkpointer.get)
+        assert [p.name for p in sig.parameters.values()] == ["self", "config"]
+        # prune(self, thread_ids, *, strategy="keep_latest") —— 上游 :374
+        sig = inspect.signature(Checkpointer.prune)
+        params = list(sig.parameters.values())
+        assert [p.name for p in params] == ["self", "thread_ids", "strategy"]
+        assert params[2].kind is inspect.Parameter.KEYWORD_ONLY
+        assert params[2].default == "keep_latest"
+        # get_delta_channel_history(self, *, config, channels) —— 上游 :582
+        sig = inspect.signature(Checkpointer.get_delta_channel_history)
+        params = list(sig.parameters.values())
+        assert [p.name for p in params] == ["self", "config", "channels"]
+        assert all(
+            p.kind is inspect.Parameter.KEYWORD_ONLY for p in params[1:]
+        ), "config / channels MUST 均为 keyword-only（上游 `*, config, channels`）"
+        # with_allowlist(self, extra_allowlist) —— 上游 :713
+        sig = inspect.signature(Checkpointer.with_allowlist)
+        assert [p.name for p in sig.parameters.values()] == [
+            "self",
+            "extra_allowlist",
+        ]
+
+    def test_config_specs_is_property(self) -> None:
+        """SC-022：``config_specs`` 为 **property**（上游 :219 形态 · research D-21）。"""
+        attr = inspect.getattr_static(Checkpointer, "config_specs")
+        assert isinstance(attr, property), (
+            "config_specs MUST 为 property（上游 BaseCheckpointSaver.config_specs "
+            "是 @property · 照抄纪律①含形态）"
+        )
+
+    def test_compiled_graph_incremental_keyword_params(self) -> None:
+        """SC-024：三组 additive 关键字参数的名字 / 形态 / 缺省值逐字对齐上游。"""
+        # stream(*, ..., version="v1", subgraphs=False) —— 上游 :2655
+        params = list(inspect.signature(CompiledGraph.stream).parameters.values())
+        by_name = {p.name: p for p in params}
+        assert "version" in by_name and "subgraphs" in by_name
+        assert by_name["version"].kind is inspect.Parameter.KEYWORD_ONLY
+        assert by_name["subgraphs"].kind is inspect.Parameter.KEYWORD_ONLY
+        assert by_name["version"].default == "v1"
+        assert by_name["subgraphs"].default is False
+        # get_state(*, ..., subgraphs=False) —— 上游 :1392
+        params = list(inspect.signature(CompiledGraph.get_state).parameters.values())
+        by_name = {p.name: p for p in params}
+        assert "subgraphs" in by_name
+        assert by_name["subgraphs"].kind is inspect.Parameter.KEYWORD_ONLY
+        assert by_name["subgraphs"].default is False
+        # update_state(*, ..., task_id=None) —— 上游 :2515
+        params = list(
+            inspect.signature(CompiledGraph.update_state).parameters.values()
+        )
+        by_name = {p.name: p for p in params}
+        assert "task_id" in by_name
+        assert by_name["task_id"].kind is inspect.Parameter.KEYWORD_ONLY
+        assert by_name["task_id"].default is None
+
+    @pytest.mark.parametrize("proto", [Checkpointer, Store, CompiledGraph])
+    def test_no_async_members(self, proto: type) -> None:
+        """SC-022 / SC-023：三协议的 **async 成员数 == 0**（FR-201 · async 归 B30F1）。"""
+        async_members: list[str] = []
+        for name in _protocol_methods(proto):
+            attr = inspect.getattr_static(proto, name)
+            func = attr.fget if isinstance(attr, property) else attr
+            if inspect.iscoroutinefunction(func):
+                async_members.append(name)
+        assert async_members == [], (
+            f"{proto.__name__} MUST NOT 含 async 成员（FR-201 · async 签名归 B30F1）："
+            f"{async_members}"
+        )
+
+    def test_store_batch_first_param_is_ops(self) -> None:
+        """SC-023：``Store.batch`` 首参名 == ``ops``（逐字对齐上游 :733）。"""
+        params = list(inspect.signature(Store.batch).parameters.values())
+        assert params[0].name == "self"
+        assert params[1].name == "ops", (
+            "batch 的首参名 MUST 为 ops（上游 BaseStore.batch(ops) · spec FR-203）"
         )

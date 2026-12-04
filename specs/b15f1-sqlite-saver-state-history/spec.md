@@ -1224,3 +1224,25 @@ freegraph 口径。
 
 `PregelTask` 现为 **`NamedTuple`**（`path` 必填）；当前 `persistence/_json.py` **不序列化** `Send`
 （若将来落盘 `Send`，须处理 `TimeoutPolicy`）。
+
+---
+
+## B2F1 增量承接（2026-12-04 · 对着已冻结的签名实现）
+
+> 规范性来源：`specs/b2f1-contracts-protocols/spec.md` 的 `## 2026-12-04 B2F1 v1.0
+> 契约完整性（增量）`（FR-202 / FR-204 · 下游承接登记表）· `data-model.md` §2.2 /
+> §2.5 增量表 · research D-26 / D-27。
+
+- **本 feature（B15F1）的承接**：
+  ① 为 `SqliteSaver` 的**五个新增方法给出真实现**（SQLite 版 · 上游
+  `langgraph/checkpoint/base/__init__.py:219,227,374,582,713` 同款语义），并**移除
+  过渡 stub**（现桩为 `raise NotImplementedError("... owner: B15F1")` · D-26）；
+  ② `delete_for_runs` / `copy_thread` 的真实现（既有 stub 去除）；
+  ③ **`get_state(subgraphs=True)` 的行为实现**——协议签名已由 B2F1 增量冻结
+  （additive 关键字参数 · 上游 `pregel/main.py:1392` 同款）；现状：运行期传 `True`
+  **显式 `NotImplementedError`**（消息指向 B15F1 / B27F1）——本 feature 落地时以
+  真实行为替换该守卫；**子图运行期**（`checkpoint_ns`）关联 **B27F1**。
+- **验收判据**：`isinstance(SqliteSaver(...), Checkpointer)` 为真且无 stub；
+  `get_state(subgraphs=True)` 返回子图状态（无子图时语义与 B27F1 对齐）；
+  serde 差异保留口径不变（`json` vs msgpack · 登记 DIFF）。
+- **async 变体不在本 feature**：归 **B30F1**（spec FR-201）。

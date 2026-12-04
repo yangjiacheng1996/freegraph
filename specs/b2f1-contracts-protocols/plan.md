@@ -1,6 +1,6 @@
 # Implementation Plan: 5 个协议（4 类可插拔协议 + `CompiledGraph`）+ 5 个纯数据类（契约层协议面冻结）
 
-**Branch**: `b2f1-contracts-protocols` | **Date**: 2026-11-06 | **Spec**: [spec.md](./spec.md)
+**Branch**: `b2f1-contracts-protocols` | **Date**: 2026-11-06（**2026-12-04 v1.0 契约完整性增量修订**） | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/b2f1-contracts-protocols/spec.md`
 
@@ -32,16 +32,143 @@
 **`specs/b2f1-contracts-protocols/contracts/public-api.md` 为唯一权威**（声明取代
 B1F1 的同名文件，后者作为历史快照保留）：
 
+> **⚠️ 2026-12-04 增量修订**：下表为 **2026-11-06 交付时点**的历史基线（「恰 18 个」
+> 「Checkpointer 六方法」等已被后续批次取代：符号面现行为 **23**（P3 + B11F1 + B1F1
+> `TimeoutPolicy`）；`Checkpointer` 方法集现行为 **十三**）。本计划以
+> **`## 2026-12-04 v1.0 契约完整性增量`** 一节为现行主体；凡与新口径冲突处以
+> spec 的 `## 2026-12-04 B2F1 v1.0 契约完整性（增量）` 与该节为准。
+
 | 冻结项 | 内容 |
 |---|---|
-| 公开符号面 | **恰 18 个** = B1F1 的 8 个 + 本 feature 新增 10 个（`NodeFunc` / `Checkpointer` / `TraceSink` / `Store` / `CompiledGraph` / `Graph` / `Node` / `Edge` / `Span` / `TraceQuery`）——**该数字的唯一权威 = `contracts/public-api.md` §0**；下游文档**只引用、不另写**（防多处抄写漂移） |
-| 协议方法集 | `NodeFunc.__call__` / `Checkpointer` 六方法 / `TraceSink` 三方法 / `Store` 六方法 / `CompiledGraph` 六方法 —— **恰为**，不多不少，**纯抽象**；**以集合相等判定**（**成员定义顺序不作判据**——`Protocol.__protocol_attrs__` 是 `set`） |
+| 公开符号面 | **恰 18 个** = B1F1 的 8 个 + 本 feature 新增 10 个（`NodeFunc` / `Checkpointer` / `TraceSink` / `Store` / `CompiledGraph` / `Graph` / `Node` / `Edge` / `Span` / `TraceQuery`）——**该数字的唯一权威 = `contracts/public-api.md` §0**；下游文档**只引用、不另写**（防多处抄写漂移）·**2026-12-04 增量后仍为 23 个（零新增 · Q5）** |
+| 协议方法集 | `NodeFunc.__call__` / `Checkpointer` 六方法 / `TraceSink` 三方法 / `Store` 六方法 / `CompiledGraph` 六方法 —— **恰为**，不多不少，**纯抽象**；**以集合相等判定**（**成员定义顺序不作判据**——`Protocol.__protocol_attrs__` 是 `set`）·**2026-12-04 增量后：`Checkpointer` 十三（8+5）· `CompiledGraph` 参数面增 `version` / `subgraphs` / `task_id`（方法数仍六）** |
 | 图结构字段 | `Graph.nodes/edges`（不可变元组）/ `Node.id`+`name`+`metadata` / `Edge.source`+`target`+**`data`**+`conditional`（⚠️ **2026-11-26 上游对齐 P4**：第四字段原名 `condition`，**已改名**为上游同槽位同名的 `data`（`langchain_core/runnables/graph.py:75`）· **顺序与上游同名同序** · 类型**收窄**为 `str \| None`） |
 | span 字段 | 11 字段（`id`/`name`/`attributes`/`parent`/`start_time`/`end_time`/`context` + **必带四项** `thread_id`/`run_id`/`node`/`checkpoint_id`） |
 | 查询请求字段 | `TraceQuery` 5 字段（`run_id`/`thread_id`/`node`/`start_time`/`end_time`），全可空、可组合 |
 | 相等 / 哈希 | **五个**数据类**字段级相等**；其中**四个**（`Node` / `Edge` / `Graph` / `Span`）**统一不可哈希**（含 `Edge`——需显式 `__hash__ = None`，见 `data-model.md` §4.3）；`TraceQuery` **有意可哈希**（五字段全为标量、无映射字段） |
 | span 生命周期 | `Span` **不可变**；开始回调收「`end_time` 为空」实例，结束回调收**同 `id`、已填 `end_time` 的新实例**，按 `id` 配对 |
 | C1–C27 对照 | 逐条「已冻结 / 挂起」（**「状态」列为二态**；D11 的 4 条修订在**独立的「修订」列**标注，**正交**、不计入二态统计）——见 `contracts/public-api.md` §2 |
+
+---
+
+## 2026-12-04 v1.0 契约完整性增量（本轮修订的主体）
+
+### 目标与边界
+
+**目标**：让 B2F1 的**协议签名**对齐上游 `langgraph 1.2.11` 的完整 runtime 能力面
+（`COMPAT.md` B2F1 行 · 串行第 4 步）——按发起者的 v1.0 圆满定义
+（**数据可导出、可被调用**；runtime 能力不留下游版本），把
+`Checkpointer` 补全到十三方法、`Store.batch` 签名冻结、`CompiledGraph` 补三组
+additive 关键字参数；**只冻结签名、不实现行为**（一切 runtime 缺口逐条登记 v1 owner）。
+
+**规范性来源**：spec 的 `## 2026-12-04 B2F1 v1.0 契约完整性（增量）`
+（FR-201…FR-205 · SC-022…SC-026 · 澄清 Q1–Q5 全部裁定 = A）；
+决策台账：`research.md` **D-21…D-28**。
+
+**边界**：
+- 改 `src/freegraph/contracts/protocols.py`（协议）+ **同批连带**的
+  `src/freegraph/persistence/{memory,sqlite}.py` 过渡 stub 与
+  `src/freegraph/_stategraph.py` 运行期同名参数（**零行为变化** · D-26 / D-27）
+  + 同批测试 / 文档；
+- **MUST NOT** 新增公开符号（G7 = 23 不变 · Q5）；**MUST NOT** 新增 async 成员（Q1）；
+- **MUST NOT** 实现任何新方法的行为（实现归 B14F1 / B15F1 / B8F2 / B15F1 / B16F1 /
+  B27F1 / B30F1 / B31F1 / B35F1 · 见 spec 的「下游承接登记」表）；
+- **MUST NOT** 改 B1F1 / B11F1 已冻结载体的语义（`Send` / `Command.goto` / `RunConfig` /
+  `Interrupt` / `PregelTask` / `TimeoutPolicy` 保持现状）。
+
+### 变更清单（C-201…C-207）
+
+| # | 变更 | spec | 连带 / owner | 同批测试 / 文档 |
+|---|---|---|---|---|
+| **C-201** | `Checkpointer` 协议八 → **十三**方法：`config_specs`（**property** · D-21）/ `get(config)` / `prune(thread_ids, *, strategy=)` / `get_delta_channel_history(*, config, channels)` / `with_allowlist(extra_allowlist)`——参数名逐字对齐上游 `checkpoint/base/__init__.py:219,227,374,582,713`；返回 `Any` 占位；纯抽象 | FR-202 / SC-022 | 实现 owner **B14F1 / B15F1** | `test_protocols.py`：`CHECKPOINTER_METHODS` 8→13 + `inspect.signature` 断言（D-23）；`fixtures/external_impl.py` 夹具 +5 法 |
+| **C-202** | `MemorySaver` / `SqliteSaver` 各补 **5 个过渡 stub**（`raise NotImplementedError` · 与既有 `delete_for_runs` / `copy_thread` stub 同款） | FR-202 连带 | **强制**（D-26）：否则 `_stategraph.py:97` 的 `isinstance` 拒绝现有 saver ⇒ `compile(checkpointer=...)` 全红；真实现仍归 B14F1 / B15F1 | `tests/persistence/*` 与 B14F1/B15F1 验收脚本保持绿；新增「stub 显式失败」断言 |
+| **C-203** | `CompiledGraph` 协议 + 运行期实现类**同批**补三组 additive 关键字参数：`stream(version: str = "v1", subgraphs: bool = False)` / `get_state(subgraphs: bool = False)` / `update_state(task_id: str \| None = None)`（上游 `pregel/main.py:2655,1392,2515`；`version` 用 `str` 承载 · D-22）；运行期传**非缺省值显式 `NotImplementedError`** 指向 owner（D-27） | FR-204 / SC-024 | 行为 owner **B8F2 / B15F1（+B27F1）/ B16F1** | `test_protocols.py` + 运行期用例：参数名 / 缺省值断言 + **向后兼容**（缺省调用零变化）+ 非缺省值显式失败断言 |
+| **C-204** | `Store` **零代码改动**（`batch(ops, ...)` 现行签名已兼容上游 `:733`）；文档注记「挂起 v2」→ **B31F1（v1）**；async 成员零新增、`abatch` / async 全套归 **B30F1** | FR-203 / FR-201 / SC-023 | owner **B31F1**（batch 细化 + 实现）/ **B30F1**（async） | `test_protocols.py`：`batch` 首参名 `ops` 断言 + async 成员数 == 0 断言 |
+| **C-205** | **G7 = 23 不变**（零新增公开符号）；`test_architecture.py` 符号数断言**零改动**；`stream_events` 不进方法集（B8F2 契约修订进入 · D-25） | FR-205 / SC-026 | 新数据类需求由 B14F1 / B16F1 / B31F1 各自「破面 + 追认」 | `test_architecture.py` 恒绿即判据；`__init__.py` 零改动 |
+| **C-206** | 文档同步：`public-api.md`（§0 注释 / §1.1 三行 / 上游来源 / C19 / §5 移交 18–20 / 增量注记节）· `data-model.md`（§2.2 / §2.4 / §2.5 / §6）· **本 plan** · `research.md`（D-21…D-28）——**已随本轮 plan 落盘** | — | — | 余量：`COMPAT.md`（行号订正记「证据与来源」节 + B2F1 行状态 + 三机读行完成后同步）· `README.md` 兼容矩阵 `Checkpointer` 行差异说明 · `harness/verification/B2F1/manual-verification.md` 增量节 |
+| **C-207** | 下游回溯：**已存在**的 4 个 spec（B8F2 / B14F1 / B15F1 / B16F1）补「对着已冻结签名实现」承接条款（按 spec「下游承接登记」表的验收判据）；**B27F1 / B30F1 / B31F1 / B35F1 尚未立项 spec** ⇒ 承接以登记表的登记文字为准、待各 feature 立项时兑现（spec SC-025 ② 两段口径 · tasks T080 的 Deferred 段）；**门面零影响已核实**（`graph.py` 不导出 `CompiledGraph` / `Checkpointer` ⇒ 快照零改动） | FR-201…204 承接 | 各下游 feature | 文档守卫（SC-025 · 当前段） |
+
+### 实施阶段
+
+**P0 · 契约协议（`src/freegraph/contracts/protocols.py`）**
+
+1. `Checkpointer` 增五方法（`config_specs` 为 **`@property`** · 方法体 `...` · 返回
+   `Any`；其余四个普通方法 · 参数名逐字上游）；类 docstring 的方法表与
+   「已冻结的最小约束」由八改十三（含 2026-12-04 注记与上游行号）。
+2. `CompiledGraph.stream` 增 `*, version: str = "v1", subgraphs: bool = False`；
+   `get_state` 增 `*, subgraphs: bool = False`；`update_state` 增
+   `*, task_id: str | None = None`（均在既有参数之后、**keyword-only**）；
+   docstring 同步。
+3. `Store` **不动**；全部协议**不动** async（成员数断言守门）。
+4. `contracts/__init__.py` **不动**（零新增符号）。
+
+**P1 · 运行期同批连带（零行为变化）**
+
+1. `src/freegraph/persistence/memory.py` / `sqlite.py`：各补 5 个过渡 stub
+   （`config_specs` property / `get` / `prune` / `get_delta_channel_history` /
+   `with_allowlist` · `raise NotImplementedError("<method> is not implemented; owner: B14F1/B15F1")`）
+   ——与既有 `delete_for_runs` / `copy_thread` stub 同款同位置。
+2. `src/freegraph/_stategraph.py`：运行期 `CompiledGraph.stream` / `get_state` /
+   `update_state` 补同名缺省关键字参数；**缺省调用路径零改动**；传非缺省值抛
+   `NotImplementedError`（消息指向 owner：B8F2 / B15F1+B27F1 / B16F1）。
+
+**P2 · 同批测试（合入时必须全绿）**
+
+1. `tests/contracts/test_protocols.py`：`CHECKPOINTER_METHODS` 期望值 8 → **13**；
+   新增 `inspect.signature` 断言（五新方法参数名 + 三组新参数的名字 / 缺省值 · D-23）；
+   新增「三协议 async 成员数 == 0」断言；新增「`batch` 首参名 == `ops`」断言。
+2. `tests/contracts/fixtures/external_impl.py`：`InMemoryCheckpointer` 夹具 +5 法
+   （保 SC-007「完整实现判真」与 `test_architecture.py:1533`）。
+3. 向后兼容断言：不带新参数的既有调用形态行为不变（运行期用例）；
+   非缺省值 → `NotImplementedError`（运行期用例 · 消息含 owner 名）。
+4. stub 断言：`MemorySaver` / `SqliteSaver` 的 5 个新方法调用即
+   `NotImplementedError`（显式失败、非静默）。
+5. **G7 恒绿即判据**：`test_architecture.py` 零改动（符号数 23 断言不动）。
+
+**P3 · 文档同步（与代码同批提交 · 宪法原则 VI / X）**
+
+1. `COMPAT.md`：①「证据与来源」节补**行号订正**条目（B2F1 行 `:242,250,398,607,742`
+   与 Checkpointer 机读行 `:262,…` ⇒ 实测 `219,227,374,582,713` 与
+   `239,253,277,300,320,331,350,692` · D-28 · 机读行逐字冻结、订正只记本节）；
+   ② 实施完成后按维护规则更新 B2F1 行状态与三机读行的差异说明。
+2. `README.md` 兼容矩阵：`Checkpointer` 行差异说明同步「十三方法」（4 列不变、
+   来源写单元格末尾的既定口径不变）。
+3. `harness/verification/B2F1/manual-verification.md`：补「2026-12-04 增量」节
+   （方法集冻结面扩大的依据 = 发起者澄清 Q1–Q5 裁定 · G7 不变故无破符号面追认）。
+4. 已随本轮 plan 落盘（无需再动）：`spec.md` / `research.md`（D-21…D-28）/
+   `data-model.md` / `contracts/public-api.md`。
+
+**P4 · 下游回溯（承接条款 · 可与下游 feature 开工同批）**
+
+- **当前段（spec 已存在 · 本增量落地）**：**B8F2**：`version="v2"` 信封 / `subgraphs=` /
+  `stream_events`（经契约修订进方法集 6→7 · D-25）；**B14F1 / B15F1**：五方法真实现 +
+  去 stub + `get_state(subgraphs=)`；**B16F1**：`task_id=` + `bulk_update_state` /
+  `StateUpdate`（新符号自担破面 + 追认）。
+- **待立项段（Deferred · spec 尚不存在 · MUST NOT 创建文件）**：**B27F1**（`subgraphs=`
+  运行期 · `checkpoint_ns`）；**B30F1**（async 全套签名冻结 · FR-201 ①–④）；
+  **B31F1**（`batch` ops 细化 + `MemoryStore`）；**B35F1**（导出链对接 ·
+  `freegraph.fanout.*` 5 必需键 · GAP-5）——承接以 spec「下游承接登记」表的登记文字为准，
+  待各 feature 立项 spec 时兑现（SC-025 ②）。
+- 门面：`specs/b2f2-public-api-facade/contracts/facade-api.md` **零改动**（已核实）。
+
+**P5 · 验收**
+
+- 全量 pytest 绿（含持久化 / 运行期既有用例——由 P1 的 stub 与同名参数保证）；
+- SC-022…SC-026 逐条有可判定断言（P2 落点）；
+- `git diff` 落在：`contracts/protocols.py` + `persistence/` stub + `_stategraph.py`
+  参数 + 同批测试 / 文档（**不触碰任何行为路径**）；
+- G7 = 23 恒绿（`test_architecture.py` 零改动即证）。
+
+### 退出条件
+
+- spec 的 FR-201…FR-205 与 SC-022…SC-026 全部有可判定断言且绿；
+- `Checkpointer` 十三方法集合相等断言 + 上游行号逐字核对通过；
+- 既有调用方零破坏（向后兼容断言绿）；「挂起 v2」「六方法」「v1 无 async」不再作为
+  现行口径出现在任何本 feature 工件中；
+- 下游承接条款：**已存在** 4 个 spec（B8F2 / B14F1 / B15F1 / B16F1）的承接块已落地；
+  **待立项** 4 个（B27F1 / B30F1 / B31F1 / B35F1）以「下游承接登记」表的登记文字为准
+  （Deferred · SC-025 ②）；
+- 无破符号面（G7 = 23）⇒ **无需发起者追认**（方法集扩大的批准 = 澄清 Q2 裁定）。
 
 ---
 
@@ -121,6 +248,15 @@ quickstart 447 + public-api 261 + architecture-gates 254 + requirements 清单 5
 | **原则 X** 文档合规义务 | 每个源文件带署名头；发布 `py.typed`；第三方代码入 `THIRD_PARTY_NOTICES`；**API 兼容矩阵 MUST 维护**；**MUST NOT 在清单缺项的情况下宣布该特性完成** | FR-015（署名头，**范围含 `tests/` 下的新增测试文件**与夹具）+ `py.typed` 沿用 B1F1 现状；公开符号面清单落 `contracts/public-api.md`（**唯一权威**，取代 B1F1 同名文件）；**FR-017**：兼容矩阵**本 feature 填入本层内容**（新增 10 行：逐符号等价判定；**有上游同名符号者**附来源行号、**无对应者**写「无上游对应」+ 契约条目号），既有 8 行逐字不动；`THIRD_PARTY_NOTICES` **无需新增登记**（零新增依赖）；**全库**补全与定稿归 B24F1（写入 `contracts/public-api.md` §5 移交表） | ✅ 通过 |
 
 **门禁结论**：无违反项 ⇒ **Complexity Tracking 表不适用**（不填）。
+
+> **2026-12-04 增量复核（post-design re-check）**：增量（FR-201…FR-205）不触任何
+> 宪法红线——① 原则 VII：契约清单 active 条目零增删（C19 / C20 仍「已冻结」、
+> 只扩方法集与参数面）；② 原则 XI：五新方法与三组新参数**逐字**对齐上游 1.2.11
+> （含 `config_specs` 的 property 形态 · D-21），行号带版本标注（D-28 并登记
+> COMPAT 两行的行号漂移订正）；③ 原则 XII：无「破而后立」——方法集扩大是**只增**
+> （additive）、经发起者澄清 Q1–Q5 批准，**G7 = 23 符号面不破、零追认**；
+> ④ 原则 I / II / IX：零新依赖、零内部 import 不变；⑤ 「MUST NOT 写永久红 CI」：
+> 由 P1 的同批 stub / 同名参数保证（D-26 / D-27）。⇒ **门禁结论不变**。
 
 > **已知偏离登记（宪法「质量门禁」第 3 项）** —— 2026-11-06 经发起者裁定，**登记而不改宪法**：
 > | 宪法条款 | 本 feature 的处置 | 恢复归属 |

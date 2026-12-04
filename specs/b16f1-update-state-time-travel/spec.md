@@ -914,3 +914,26 @@ FR-005 / SC-004 要求明确异常。
 | **B14F1** | D-03 / D-08 | ✅ **已接线**（FR-004 / FR-005 / FR-016 / FR-017 · 裁定 2 / 3） |
 | **B15F1** | D-01 / D-02 / D-03 | ✅ **已接线**（FR-005 / FR-008 / FR-009 / FR-011 / FR-014 · 裁定 3 / 5 / 6） |
 | **B7F3** | D-5 · CF-05 | ✅ **已接线**（FR-002 / FR-018 · 裁定 1 · 破冻结面回溯修订清单 R-1） |
+
+---
+
+## B2F1 增量承接（2026-12-04 · 对着已冻结的签名实现）
+
+> 规范性来源：`specs/b2f1-contracts-protocols/spec.md` 的 `## 2026-12-04 B2F1 v1.0
+> 契约完整性（增量）`（FR-204 · 下游承接登记表）· `data-model.md` §2.5 增量表 ·
+> research D-27。
+
+- **本 feature（B16F1）的承接**：
+  ① **`update_state(task_id=...)` 的行为实现**——协议签名已由 B2F1 增量冻结
+  （additive 关键字参数 `task_id: str | None = None` · 上游
+  `langgraph 1.2.11` · `pregel/main.py:2515` 同款）；配套 **`bulk_update_state`**
+  与 **`StateUpdate`** 载体（上游同款委托：`update_state` ≡
+  `bulk_update_state(config, [[StateUpdate(values, as_node, task_id)]])`）；
+  ② 现状：运行期传非 `None` 的 `task_id` **显式 `NotImplementedError`**（消息指向
+  B16F1）——本 feature 落地时以真实行为**替换**该守卫；
+  ③ 若 `StateUpdate` 等需要**新公开符号** ⇒ 由本 feature 自担「**破 23 符号冻结面 +
+  发起者追认**」（B2F1 FR-205 的破面转承）。
+- **验收判据**：按 `task_id` 精确写入（多任务同轮时不串写）；分叉 / 回放对齐上游
+  （`pregel/main.py:2515` 的同款委托语义）；既有「v1 能力边界」测试
+  （`tests/facade/test_b16f1_update_state.py::test_v1_capability_boundaries`）的
+  `task_id` 断言随实现落地**再次更新**（显式失败 → 真实行为 · 拆分而不删）。

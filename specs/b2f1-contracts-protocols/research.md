@@ -423,3 +423,130 @@
 > `-> StateDict | Command | list[Command | StateDict] | None`。
 > ⇒ **被否的备选 ① 不再被否**：它正是 B9F1 采纳的形态（**理由**：上游 `ToolNode` **自身即返回命令列表** ⇒
 > 协议 MUST 与运行时一致）⇒ 见 B9F1 的 **裁定 21** / plan 登记项 **R-7**。
+
+---
+
+# 2026-12-04 · v1.0 契约完整性增量的决策台账（D-21 … D-28）
+
+> **触发**：spec 的 `## 2026-12-04 B2F1 v1.0 契约完整性（增量）`（FR-201…FR-205 ·
+> 澄清 Q1–Q5 全部裁定 = A · 发起者 2026-12-04）。核实环境同头部：
+> **`langgraph 1.2.11`**（2026-12-04 实装复核实测行号）。
+
+## D-21 · `config_specs` 的冻结形态 = **property**（Q2 的 plan 阶段决策）
+
+- **决策**：`Checkpointer` 新增的 `config_specs` 冻结为 **`@property`**（方法体 `...` ·
+  返回类型 `Any` 占位）；其余四个新方法（`get` / `prune` / `get_delta_channel_history` /
+  `with_allowlist`）为普通方法。
+- **依据**：上游 `BaseCheckpointSaver.config_specs` 是 **property**
+  （`langgraph/checkpoint/base/__init__.py:219` · `langgraph 1.2.11`）⇒ 宪法原则 XI
+  「照抄的三条纪律 ① **逐字**照抄（含上游的命名**与形态**）」；且 property 形态下
+  **上游形状的 saver（property）与协议静态兼容**（方法形态会被静态类型检查判为不兼容）。
+- **被否的备选**：普通方法（否——与上游形态分歧；静态类型检查下上游形状 saver 判负）。
+- **判定不弱化**：成员集合断言按**名字**（`config_specs`）判定，property / 方法两种形态
+  在 `set(protocol.__protocol_attrs__)` 中都出现（G11 / SC-022 口径不变）。
+
+## D-22 · `version` 参数的类型 = **`str`**（缺省 `"v1"` · 不用 `Literal`）
+
+- **决策**：`stream` 的新参数冻结为 `version: str = "v1"`（**字符串占位**），
+  取值域 `{"v1", "v2"}` 的**校验与枚举归 B8F2**（实现 owner）。
+- **依据**：与本 feature 既有的 `stream_mode` 先例**同构**（「mode 取值为字符串 ·
+  枚举全集归 B8F2」· spec FR-005 ② / data-model §2.5）；契约层**零校验**纪律
+  （`Literal` 只在静态检查起作用、协议层无运行时校验；上游用 `Literal["v1","v2"]`
+  · `pregel/main.py:2655`，freegraph 以字符串承载同一取值域 ⇒ 登记为
+  **载体差异**、非行为偏离）。参数名与缺省值 `"v1"` **逐字**对齐上游。
+- **被否的备选**：`Literal["v1","v2"]`（否——与 `stream_mode` 的占位口径不一致，
+  且 B8F2 若扩取值域要改协议类型）。
+
+## D-23 · 签名断言机制 = 标准库 `inspect.signature` + 既有 `_protocol_methods`
+
+- **决策**：SC-022 / SC-024 的「参数名 / 缺省值逐字一致」判据用
+  **`inspect.signature`**（标准库 · 零新依赖）断言参数名与缺省值；方法集断言沿用
+  `tests/contracts/test_protocols.py` 的 `_protocol_methods` **集合相等**机制
+  （成员顺序不入判据 · FR-007 口径）。
+- **依据**：Technical Context 的「typing / 测试构件全部标准库」约束；不引入
+  签名快照文件（门面快照 `public-api-snapshot.txt` 只覆盖 `freegraph.graph` 门面，
+  本增量零门面影响——已核实 `src/freegraph/graph.py` 不导出 `CompiledGraph` /
+  `Checkpointer`）。
+
+## D-24 · async 成员零新增（Q1 = A 的落地确认）
+
+- **决策**：本轮**不**新增任何 async 协议成员；`Checkpointer` / `Store` /
+  `CompiledGraph` 的 async 签名冻结与实现归 **B30F1**（串行第 29 步 · 验收判据
+  见 spec FR-201 ①–④）。契约层现行「无 async 成员」状态保持（SC-022 / SC-023 断言）。
+- **历史注记**：契约文件 / data-model 中「v1 无 async」措辞自 v1 圆满清单
+  （2026-11-26 · v2 取消）起**作废重读**——async 属 **B30F1（v1）**。
+
+## D-25 · `stream_events` 本轮**不进** `CompiledGraph` 方法集（6 保持不变）
+
+- **决策**：`stream_events`（上游同款 · `langgraph/pregel/main.py:3615` · 缺省
+  `version="v2"`）**本轮不冻结、不进方法集**；将来由 **B8F2 经契约修订**进入
+  （**6 → 7** · 签名届时逐字对齐上游；`StreamEvent` 等新公开类型 ⇒ B8F2 自担
+  「破 23 符号冻结面 + 发起者追认」）；`astream_events`（`:3720`）归 **B30F1**。
+- **依据**：`COMPAT.md` 把 `stream_events` 划在 **B8F2 行**（非 B2F1 行）；
+  spec FR-204 的归属登记（消除隐含路径）。
+
+## D-26 · `MemorySaver` / `SqliteSaver` 的**同批过渡 stub**（连带影响 · 强制）
+
+- **发现**：`src/freegraph/_stategraph.py:97` 在 `compile(checkpointer=...)` 时用
+  `isinstance(checkpointer, Checkpointer)`（`runtime_checkable` = **方法名存在性**判定）
+  校验入参 ⇒ 协议扩为十三后，现有**八方法**的 `MemorySaver` / `SqliteSaver`
+  判定为**假** ⇒ `compile()` 抛 `TypeError` ⇒ 以下**全红**：
+  `tests/persistence/test_memory_saver.py:45` · `test_sqlite_saver.py:35` ·
+  `harness/verification/B14F1/acceptance.py:88` · `B15F1/acceptance.py:91` ·
+  以及一切「挂 checkpointer 编译」的运行时用例。
+- **决策**：本增量**同批**为 `MemorySaver`（`src/freegraph/persistence/memory.py`）与
+  `SqliteSaver`（`sqlite.py`）各补 **5 个过渡 stub**（`config_specs` / `get` / `prune` /
+  `get_delta_channel_history` / `with_allowlist` · 方法体 `raise NotImplementedError`）
+  ——与两者**既有**的 `delete_for_runs` / `copy_thread` stub（`memory.py:368-372` ·
+  `sqlite.py:556-560`）**同款**。
+- **边界**：stub **只保结构判定与显式失败**、不实现行为——**真实现仍归 B14F1（第 9 步）/
+  B15F1（第 10 步）**（`COMPAT.md` 已把「`prune` 等 5 方法 + 真实现」划给他们）。
+- **被否的备选**：① 不动 saver（否——运行时必红 · 违反「MUST NOT 写永久红的 CI」）；
+  ② 放宽协议为十三选八的「子集判定」（否——方法集合相等是已冻结判据 · G11）。
+
+## D-27 · 运行期 `CompiledGraph` 的**同批同名新参数**（协议 ≡ 运行期一致）
+
+- **发现**：运行期实现类 `CompiledGraph`（`src/freegraph/_stategraph.py:633` ·
+  与协议**同名**的具体类）的 `stream`（`:740`）/ `get_state`（`:919`）/
+  `update_state`（`:976`）现无 `version` / `subgraphs` / `task_id` 参数。
+- **决策**：本增量**同批**为三者的运行期签名补**同名缺省的关键字参数**
+  （`version: str = "v1"` / `subgraphs: bool = False` / `task_id: str | None = None`）：
+  **缺省调用行为零变化**；**传非缺省值显式 `NotImplementedError`**、消息指向
+  实现 owner（`version=` / `stream_events` → **B8F2** · `subgraphs=` → **B15F1/B27F1** ·
+  `task_id=` → **B16F1**）。
+- **依据**：① FR-001 的先例纪律「**协议 MUST 与运行时一致**」（否则类型层允许、
+  运行期必拒 = 协议 / 运行期分歧）；② `COMPAT.md` 的 defer  precedent
+  「留着接受却沉默是三者中最差的」⇒ 显式失败优于签名缺位的不明确 `TypeError`；
+  ③ 行为实现仍归各 owner（本增量零行为）。
+- **被否的备选**：只改协议不改运行期（否——`compiled.stream(..., version="v2")` 得到
+  的是 `unexpected keyword argument` 的裸 `TypeError`，不指向 owner、且协议 / 运行期
+  签名分歧）。
+
+## D-28 · 上游行号订正登记（COMPAT 两行 · 实测为准）
+
+- **实测**（`langgraph 1.2.11` · 2026-12-04 · `~/.local/lib/python3.12/site-packages/`）：
+  - 既有八方法：`get_tuple :239` / `list :253` / `put :277` / `put_writes :300` /
+    `delete_thread :320` / `delete_for_runs :331` / `copy_thread :350` /
+    `get_next_version :692` ⇒ **`contracts/public-api.md` §1.1 的既有引用正确**
+    （缺 `delete_for_runs :331` / `copy_thread :350` 两条——本增量补齐）；
+  - 新增五方法：`config_specs :219` / `get :227` / `prune :374` /
+    `get_delta_channel_history :582` / `with_allowlist :713`；
+  - async 变体：`aget :417` / `aget_tuple :429` / `alist :443` / `aput :468` /
+    `aput_writes :491` / `adelete_thread :511` / `adelete_for_runs :522` /
+    `acopy_thread :540` / `aprune :560` / `aget_delta_channel_history :651`。
+- **漂移**：`COMPAT.md` 的 **B2F1 圆满清单行**引 `:242,250,398,607,742`、
+  **Checkpointer 机读行**引 `:262,277,301,324,344,355,374,721` —— 均与实测不符。
+- **处置**：机读行按既定规则「**逐字保持既有**」冻结（`test_b24f1_compat.py` 专用断言）
+  ⇒ 订正**记入 `COMPAT.md` 的「证据与来源」节**（先例：2026-11-26 的 Store 行号订正）；
+  B2F1 行状态在实施完成时按维护规则更新。
+
+## 连带影响核查结论（非决策 · 记录在案）
+
+- **门面零影响（已核实）**：`src/freegraph/graph.py` **不导出** `CompiledGraph` /
+  `Checkpointer` ⇒ `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt`
+  **零改动**（spec 回溯登记表的「若受影响」条件**不成立**）。
+- **G7 = 23 不变（Q5 = A）**：零新增公开符号 ⇒ `tests/contracts/test_architecture.py`
+  的符号数断言（`:515` / `:1615`）**零改动**；方法集断言（十三）落
+  `tests/contracts/test_protocols.py`（实施轮新增期望值）。
+- **`Store` 零代码改动**：`batch(ops, ...)` 签名已兼容（`protocols.py:240`）⇒
+  本增量对 `Store` 只改**文档注记**（「挂起 v2」→ B31F1（v1））。

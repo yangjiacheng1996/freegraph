@@ -87,6 +87,41 @@ class InMemoryCheckpointer:
         self._versions[thread_id] = next_version
         return str(next_version)
 
+    # ── 2026-12-04 v1.0 契约完整性增量（spec FR-202 · tasks T069）──────────
+    # 夹具只需**结构判定为真**（runtime_checkable 只比对方法名存在性）——
+    # 故三个方法以 NotImplementedError 占位即可（显式失败、非静默）。
+
+    @property
+    def config_specs(self) -> Any:
+        """配置字段规格（**上游同款** property · 上游
+        ``langgraph/checkpoint/base/__init__.py:219`` 的缺省返回 ``[]``）。"""
+        return []
+
+    def get(self, config: RunConfig) -> Any:
+        """取回**单个检查点**（上游 ``:227`` 同款语义：委托 ``get_tuple``
+        取其 ``checkpoint``；本夹具的快照即字典 ⇒ 原样返回、无则 ``None``）。"""
+        return self.get_tuple(config)
+
+    def prune(self, thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> Any:
+        """按策略裁剪若干会话的检查点（上游 ``:374``）——夹具未实现行为，
+        **显式失败**（真实现归 B14F1 / B15F1）。"""
+        raise NotImplementedError("prune is not implemented in the test fixture")
+
+    def get_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Any:
+        """取增量通道历史（上游 ``:582``）——夹具未实现行为，**显式失败**。"""
+        raise NotImplementedError(
+            "get_delta_channel_history is not implemented in the test fixture"
+        )
+
+    def with_allowlist(self, extra_allowlist: Any) -> Any:
+        """派生带附加允许清单的浅克隆（上游 ``:713``）——夹具未实现行为，
+        **显式失败**。"""
+        raise NotImplementedError(
+            "with_allowlist is not implemented in the test fixture"
+        )
+
 
 class InMemoryStore:
     """假 **Store** —— 内存命名空间 + 键值存储。

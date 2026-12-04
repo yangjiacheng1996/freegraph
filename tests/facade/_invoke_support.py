@@ -219,9 +219,10 @@ class StubCheckpointer:
     """**自足桩** checkpointer —— 存**最小**载荷（恢复路径 / 编译期校验的载体）。
 
     ⚠️ B14F1 起 ``compile()`` 在编译期做结构化协议校验 ⇒ 本桩**必须**实现
-    全部 **8** 个方法（L2 恢复路径只调用 ``get_tuple`` / ``put`` / ``put_writes``；
-    其余 5 个为 no-op / ``NotImplementedError``）。⚠️ ``tests/runtime`` 的 3 方法
-    桩**保持不变**（运行期不判 ``isinstance``）。
+    全部协议方法（L2 恢复路径只调用 ``get_tuple`` / ``put`` / ``put_writes``；
+    其余为 no-op / ``NotImplementedError``）。⚠️ **2026-12-04 增量（spec FR-202）**：
+    协议扩为**十三**方法 ⇒ 同批补 5 个过渡 stub（见类尾）。⚠️ ``tests/runtime``
+    的 3 方法桩**保持不变**（运行期不判 ``isinstance``）。
 
     ⚠️ **仅供测试** ⇒ ⇒ **MUST NOT** 进 ``src/``（``MemorySaver`` / ``SqliteSaver``
     归 **B14F1** · 宪法原则 IV「MUST NOT 提供『不挂 checkpointer 也能恢复』的
@@ -285,3 +286,28 @@ class StubCheckpointer:
     def get_next_version(self, *args: Any, **kwargs: Any) -> int:
         """协议结构面：返回整数版本。"""
         return 1
+
+    # ── 2026-12-04 增量五法（spec FR-202 · research D-26 · 过渡 stub）──────
+    # 协议扩为十三法后，本桩同批补 5 个显式失败 stub——否则 ``compile()``
+    # 的 ``isinstance`` 校验会拒绝本桩（真实现归 B14F1 / B15F1）。
+
+    @property
+    def config_specs(self) -> Any:
+        """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
+        raise NotImplementedError
+
+    def get(self, config: Any) -> Any:
+        """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
+        raise NotImplementedError
+
+    def prune(self, thread_ids: Any, *, strategy: str = "keep_latest") -> Any:
+        """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
+        raise NotImplementedError
+
+    def get_delta_channel_history(self, *, config: Any, channels: Any) -> Any:
+        """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
+        raise NotImplementedError
+
+    def with_allowlist(self, extra_allowlist: Any) -> Any:
+        """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
+        raise NotImplementedError

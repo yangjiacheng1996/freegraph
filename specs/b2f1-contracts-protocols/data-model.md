@@ -88,12 +88,30 @@
 | `delete_for_runs` | `(run_ids: Sequence[str]) -> Any` | 删除若干**运行**的数据（**上游同款** · 上游 `langgraph/checkpoint/base/__init__.py:331`） |
 | `copy_thread` | `(source_thread_id: str, target_thread_id: str) -> Any` | 复制一个**会话**的数据（**上游同款** · 上游 `:350`） |
 | `get_next_version` | `(<参数待定>) -> Any` | 生成**下一个版本号**（单调递增） |
+| `config_specs` | `() -> Any`（**property** · D-21） | 配置字段规格（**上游同款** · 上游 `langgraph/checkpoint/base/__init__.py:219` · **2026-12-04 增量** · FR-202） |
+| `get` | `(config: RunConfig) -> Any` | 取回**单个检查点**（**上游同款** · 上游 `:227` · **2026-12-04 增量**） |
+| `prune` | `(thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> Any` | 按**策略**裁剪若干会话的检查点（**上游同款** · 上游 `:374` · **2026-12-04 增量**） |
+| `get_delta_channel_history` | `(*, config: RunConfig, channels: Sequence[str]) -> Any` | 取**增量通道历史**（**上游同款** · 上游 `:582` · **2026-12-04 增量**） |
+| `with_allowlist` | `(extra_allowlist: Collection[tuple[str, ...]]) -> Any` | 派生带**附加允许清单**的浅克隆（**上游同款** · 上游 `:713` · **2026-12-04 增量**） |
 
 > ⚠️ **2026-11-12 上游对齐 P3**：``delete_for_runs`` 与 ``copy_thread`` 在**上游是必须实现**的
 > （无默认实现）⇒ 补上后 **上游形状的 saver 结构化满足本协议** ⇒ **兼容性闭环**；
 > ⚠️ **不补**上游的**异步变体**（freegraph v1 **无 async** ⇒ 契约层 MUST NOT 声明 async 成员）。
+> **⚠️ 2026-12-04 增量注记（作废重读）**：「v1 无 async」措辞作废——async 属
+> **B30F1（v1 · 串行第 29 步）**（spec FR-201 / research D-24）；本增量仍**不新增**
+> async 成员（排期裁定）。
 
-- **已冻结的最小约束（四条）**：① 方法集合**恰为**上述六个；② **方法名与参数名**（如上）；
+> **⚠️ 2026-12-04 增量（spec FR-202 · Q2 裁定 = A）**：方法集由**八**扩为**恰为十三**
+> ——新增上表末五法（`config_specs` / `get` / `prune` / `get_delta_channel_history` /
+> `with_allowlist`）；**方法名 + 关键参数名逐字对齐上游 1.2.11**（行号见各行）、
+> 载荷 / 返回类型以 `Any` 占位、**纯抽象无默认实现**；`config_specs` 取
+> **property** 形态（research D-21）。**实现 owner = B14F1 / B15F1**（其
+> `MemorySaver` / `SqliteSaver` 同批补 5 个 `NotImplementedError` 过渡 stub ·
+> research D-26——否则 `_stategraph.py:97` 的 `isinstance` 校验拒绝现有 saver）。
+
+- **已冻结的最小约束（四条）**：① 方法集合**恰为**上述**十三**个
+  （**2026-12-04 增量**：八 + 五 · 原「恰为上述六个」为交付时点历史口径）；
+  ② **方法名与参数名**（如上）；
   ③ 读写面 MUST 能承载**检查点标识**（C23 要求 span 必带它）；④ 载荷 MUST 为**纯数据**
   （可 JSON 序列化）。
 - **占位说明**：返回类型处的 `Any` **不是**「随便什么」，而是「**返回结构与载荷形状挂起
@@ -146,7 +164,13 @@
   下游实现 MUST 照抄，不得自行统一。
 - **挂起**：命名空间的**具体载体形态**（层级元组 / 点分字符串）与 `batch` 的**操作表示**
   **挂起 v2**（D-06）——故 `namespace` 参数的**类型**在签名中以 `Any` 占位。
-- **v1 无实现**：本协议**只定义类型**；契约 C20 仍冻结（freechain 的设计输入），实现后补（v2）。
+  > **⚠️ 2026-12-04 增量注记（作废重读）**：命名空间载体已于 **2026-11-12 P3** 收紧为
+  > `tuple[str, ...]`（上游同款 · 见上注）；`batch` 的**操作表示**与 `Store` 实现均归
+  > **B31F1（v1 · 串行第 20 步）**——「挂起 v2」作废（v2 已取消 · 2026-11-26 裁定 ·
+  > spec FR-203）。`batch` 的**方法签名**（方法名 + `ops` 参数名）逐字对齐上游
+  > `langgraph/store/base/__init__.py:733`（现行 `def batch(self, ops: Any, ...)` 已兼容
+  > ⇒ 零代码改动）；`abatch`（上游 `:745`）归 **B30F1**。
+- **v1 无实现**：本协议**只定义类型**；契约 C20 仍冻结（freechain 的设计输入），实现后补 ~~（v2）~~ → **B31F1（v1）**（2026-12-04 增量订正）。
 - **对应契约**：C20。
 
 ### 2.5 `CompiledGraph` —— 编译产物协议
@@ -171,6 +195,19 @@
   （spec 的 Q8 / FR-005 已据此回写；原口径「参数名挂起各实现 feature」作废。）
 - **`stream` 的 mode 取值为字符串**（枚举全集归 B8F2）；v1 **只保** `get_graph(xray=)` 的
   **签名兼容**（子图实现属 v2）。
+  > **⚠️ 2026-12-04 增量注记（作废重读）**：「子图实现属 v2」作废——子图运行期归
+  > **B27F1（v1 · 串行第 22 步）**。
+- **2026-12-04 增量的新参数（spec FR-204 · Q4 裁定 = A · additive 关键字参数）**：
+  | 方法 | 新参数（keyword-only · 带缺省） | 上游同款（`langgraph 1.2.11`） | 行为实现 owner |
+  |---|---|---|---|
+  | `stream` | `version: str = "v1"` · `subgraphs: bool = False` | `pregel/main.py:2655`（上游 `version: Literal["v1","v2"]` ⇒ 本版以 `str` 承载 · research D-22） | **B8F2**（`version="v2"` 信封 / `subgraphs=` 事件穿透）· 子图运行期关联 **B27F1** |
+  | `get_state` | `subgraphs: bool = False` | `pregel/main.py:1392` | **B15F1** · 子图运行期关联 **B27F1** |
+  | `update_state` | `task_id: str \| None = None` | `pregel/main.py:2515` | **B16F1**（+ `bulk_update_state` / `StateUpdate`） |
+
+  三组参数**不破既有调用方**（缺省调用行为零变化）；运行期实现类同批补**同名缺省参数**、
+  传非缺省值**显式 `NotImplementedError`** 指向 owner（research D-27 · 协议 ≡ 运行期一致）；
+  `stream_events` 本轮**不进方法集**（六方法保持 · 由 B8F2 经契约修订进入 · research D-25）；
+  async 变体（`astream_events` 等）归 **B30F1**（research D-24）。
 - **元素类型的冻结（2026-11-06 第六轮复核修订）**：`stream` 的元素类型**冻结为
   `dict[str, Any]`**（原 `Iterator[Any]` 与 spec FR-005②「元素为纯数据字典」不等价 ⇒
   冻结面未表达该约束）。
@@ -352,7 +389,7 @@
 | # | 挂起项 | 归属 |
 |---|---|---|
 | 1 | 检查点载荷的**具体字段形状 + 返回类型** | B14F1 |
-| 2 | `Store` 命名空间**载体形态** + `batch` **操作表示** | v2 |
+| 2 | `Store` 命名空间**载体形态** + `batch` **操作表示** | ~~v2~~ → **B31F1（v1）**（2026-12-04 增量订正 · 载体形态已于 2026-11-12 P3 收紧为 `tuple[str, ...]` · `batch` 签名已冻结 · spec FR-203） |
 | 3 | `stream()` 的 **mode 枚举全集** | B8F2 |
 | 4 | `CompiledGraph` 各方法的**行为细节与实现**（**参数名已冻结为占位名** · B2F1 复核裁定） | B7F3 / B8F2 / B15F1 / B16F1 |
 | 5 | 「存储与查询」协议的方法集 | B20F1 |

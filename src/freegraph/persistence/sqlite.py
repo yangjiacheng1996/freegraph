@@ -29,7 +29,7 @@ import copy
 import re
 import sqlite3
 import threading
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
@@ -565,3 +565,32 @@ class SqliteSaver:
         if isinstance(current, bool) or not isinstance(current, int):
             raise TypeError("current must be an int or None")
         return current + 1
+
+    # ── 2026-12-04 v1.0 契约完整性增量 · 过渡 stub（spec FR-202 · research D-26）──
+    # 协议扩为十三法后，本组 stub 保住 ``isinstance(..., Checkpointer)``
+    # （``_stategraph.py`` 的 compile 入参校验）对现有 saver **继续成立**——
+    # **显式失败、非静默**；真实现归 **B15F1**（COMPAT 串行第 10 步）。
+
+    @property
+    def config_specs(self) -> Any:
+        raise NotImplementedError("config_specs is not implemented; owner: B15F1")
+
+    def get(self, config: RunConfig) -> Any:
+        raise NotImplementedError("get is not implemented; owner: B15F1")
+
+    def prune(
+        self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
+    ) -> Any:
+        raise NotImplementedError("prune is not implemented; owner: B15F1")
+
+    def get_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Any:
+        raise NotImplementedError(
+            "get_delta_channel_history is not implemented; owner: B15F1"
+        )
+
+    def with_allowlist(
+        self, extra_allowlist: Collection[tuple[str, ...]]
+    ) -> Any:
+        raise NotImplementedError("with_allowlist is not implemented; owner: B15F1")

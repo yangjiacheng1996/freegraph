@@ -968,3 +968,31 @@ D-130 / D-131 / D-132 / D-133 / D-135 / D-136）+ **DIFF 4**（D-125 / D-126 / D
 - **依赖边界**：B22F1（`get_graph` + `draw_mermaid`）/ B23F1（PNG）与 `stream()` **互不依赖**
   （D-4）；B8F3 只承接流式事件的节点命名口径（D-1），**不被本 feature 阻塞**。
   立项书 §5.2 的 B22F1 依赖是 B7F2、B8F3 依赖是 B7F3，均**不是** B8F2。
+
+---
+
+## B2F1 增量承接（2026-12-04 · 对着已冻结的签名实现）
+
+> 规范性来源：`specs/b2f1-contracts-protocols/spec.md` 的 `## 2026-12-04 B2F1 v1.0
+> 契约完整性（增量）`（FR-204 · 下游承接登记表）· `contracts/public-api.md` §1.1 与 §5
+> 移交行 18 / 20 · research D-22 / D-25 / D-27。
+
+- **`stream(version="v2")` 统一信封**：协议签名已冻结（`version: str = "v1"` ·
+  additive 关键字参数 · 上游 `langgraph 1.2.11` · `pregel/main.py:2655` 同款；
+  `str` 承载取值域 `{"v1","v2"}` · D-22）。**行为实现归本 feature**：`version="v2"`
+  ⇒ 事件元素 = 统一信封 **`{type, ns, data}`**（纯数据字典 · JSON 可序列化）。
+  现状：运行期传 `version="v2"` **显式 `NotImplementedError`**（消息指向 B8F2）——
+  本 feature 落地时以真实行为**替换**该守卫。
+- **`stream(subgraphs=True)`**：签名已冻结（缺省 `False`）；**事件穿透的行为实现归
+  本 feature**，子图运行期（`checkpoint_ns`）关联 **B27F1**；事件的 `ns` 信封键承载
+  子图命名空间（导出链可还原跨层调用树 · FR-204 ④）。
+- **`stream_events` 进入 `CompiledGraph` 方法集（6 → 7）**：走**契约修订**流程
+  （签名届时逐字对齐上游 `pregel/main.py:3615` · 缺省 `version="v2"`）；若需
+  `StreamEvent` 等**新公开符号** ⇒ 由本 feature 自担「**破 23 符号冻结面 + 发起者
+  追认**」（D-25 · 与 B2F1 FR-205 的破面转承同构）。`astream_events`（上游 `:3720`）
+  归 **B30F1**。
+- **导出链验收判据**（FR-204 · 数据可导出）：① v2 事件元素 JSON 可序列化；
+  ② 事件与 `TraceSink` span **共享同一 `run_id` / `thread_id`**；③ fan-out 导出
+  描述符 **5 键**（`producer_task_id` / `target` / `send_index` / `timeout` / `arg`
+  + 可选 `producer_node`）可从事件流重建（GAP-4 ⇒ B34F1 · GAP-5 ⇒ B35F1 的
+  `freegraph.fanout.*` 5 必需键）。

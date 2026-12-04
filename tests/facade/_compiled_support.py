@@ -49,7 +49,12 @@ SENTINEL_CHECKPOINTER = object()
 
 
 class _DummyCheckpointer:
-    """B14F1 编译期校验用的**合法** 8 方法鸭子类型 saver。"""
+    """B14F1 编译期校验用的**合法** 13 方法鸭子类型 saver。
+
+    ⚠️ **2026-12-04 增量（spec FR-202 · research D-26）**：协议扩为十三法后，
+    本桩同批补 5 个过渡 stub（``NotImplementedError`` 显式失败）——否则
+    ``compile()`` 的 ``isinstance`` 校验会拒绝本桩。
+    """
 
     def get_tuple(self, config: Any) -> Any:
         return None
@@ -74,6 +79,24 @@ class _DummyCheckpointer:
 
     def get_next_version(self, *args: Any, **kwargs: Any) -> int:
         return 1
+
+    # ── 2026-12-04 增量五法（过渡 stub · 显式失败）──────────────────────
+
+    @property
+    def config_specs(self) -> Any:
+        raise NotImplementedError
+
+    def get(self, config: Any) -> Any:
+        raise NotImplementedError
+
+    def prune(self, thread_ids: Any, *, strategy: str = "keep_latest") -> Any:
+        raise NotImplementedError
+
+    def get_delta_channel_history(self, *, config: Any, channels: Any) -> Any:
+        raise NotImplementedError
+
+    def with_allowlist(self, extra_allowlist: Any) -> Any:
+        raise NotImplementedError
 
 
 #: 满足 L1 ``Checkpointer`` 的**合法**注入项（B14F1 起编译期会校验）。

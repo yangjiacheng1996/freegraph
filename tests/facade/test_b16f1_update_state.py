@@ -209,8 +209,13 @@ def test_update_state_rejects_non_mapping_values_and_bad_as_node() -> None:
 def test_v1_capability_boundaries() -> None:
     compiled, _ = _run(_linear())
     cfg = {"thread_id": "t"}
-    with pytest.raises(TypeError):
-        compiled.update_state(cfg, {}, task_id="task")  # type: ignore[call-arg]
+    # ⚠️ **2026-12-04 增量（spec FR-204 · research D-27）**：``task_id`` 自本增量起
+    # 是签名的 **additive 关键字参数**——v1 能力边界**仍在**（行为未实现 · 归 B16F1），
+    # 但失败信号由裸 ``TypeError``（参数不存在）改为**显式** ``NotImplementedError``
+    # （消息含 owner 名）——「显式失败优于不明确 TypeError」（拆分而不删：断言保留、
+    # 期望值随冻结面更新）。
+    with pytest.raises(NotImplementedError, match="B16F1"):
+        compiled.update_state(cfg, {}, task_id="task")
     with pytest.raises(TypeError):
         compiled.update_state(cfg, None)  # type: ignore[arg-type]
 
