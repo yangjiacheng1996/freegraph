@@ -533,3 +533,46 @@ $ git status --short                       # ③ 改动边界（代码侧仅 4 �
 - 导出链第三方对接（`freegraph.fanout.*` 5 必需键 · GAP-5）⇒ **B35F1** / **B21F1**。
 
 **环境备注**：基线前置的 `[otlp]` extras 补装（用户目录 · 未动仓库）见上文 T066 节。
+
+### 2026-12-05 · `acceptance.py` 期望值刷新（拆分而不删 · 非放宽）
+
+**背景**：发起者运行 `harness/verification/B2F1/acceptance.py` 得 **10 失败 / 103 条**。
+逐条诊断：**全部为脚本期望值过期**（脚本是交付时点的冻结记录，后续冻结面演进
+未同批刷新它），**无一指向真实缺陷**：
+
+| 失败 | 过期根因 |
+|---|---|
+| Checkpointer 方法集恰为 8 | **2026-12-04 B2F1 增量**八 → 十三（本增量的登记缺口：T066–T081 未含本脚本） |
+| `Edge` 期望 `condition`（×2） | **P4 批次（2026-11-26）**改名 `data`（pytest 侧当时已改、本脚本漏改） |
+| A2 闭包非空集（`opentelemetry-*`） | **脚本口径 bug**：`_dependency_closure` 未过滤 `; extra == "otlp"` 标记 ⇒ B21F1 的 `[otlp]` extra 声明被误计为基础依赖。**与是否安装该三包无关**（包名来自 METADATA 声明 · 已实证 `requires("freegraph")` 的 3 条均带 extra marker） |
+| §0「既有」23 /「新增」0（×2） | 桶名演进（「B2F1 新增的 10 个」→「B2F1 / B11F1 新增的 12 个」+ B8F2 / B12F1 桶）⇒ 解析器不再识别 |
+| 「不导出 Send / interrupt（归 v2）」 | **Send 自 B11F1 起导出**（23 符号之一）；interrupt 仍不导出（该半句不变） |
+| 对照表 27 / 统计 (15,12)（×2） | **C25 于 2026-11-20 作废** ⇒ active **26** 条（15 冻结 + 11 挂起） |
+| SC021 实际 `set()` | 兼容矩阵已由 **B24F1** 迁至 `COMPAT.md`（脚本仍读 README） |
+
+**处置（拆分而不删 · 沿用脚本内 B9F1 R-8 先例「补齐期望值 ⇒ 断言恢复为真、非放宽」）**：
+① `PROTOCOL_METHODS["Checkpointer"]` 八 → **十三**；② `DATA_CLASS_FIELDS["Edge"]` 与
+构造 / 访问改 `data`；③ `_dependency_closure` **过滤 extras 标记**（与
+`test_architecture.py` 的 `dependency_closure` 同口径——「基础安装闭包」的判据本义）；
+④ §0 解析改为「凡含『新增』的分组注释入 new 桶」（清单驱动判据不变）+ 期望
+8 / 15 / **23**；⑤ Send / interrupt 断言**拆分**（Send 导出 = B11F1 · interrupt
+不导出 = 口径不变）；⑥ SC006 期望 **26** 条 + **(15, 11)**；⑦ SC021 取行源改
+`COMPAT.md` + 期望 23 + 5 = **28** 行（`get_stream_writer` 入门面桶、`Send` 移入
+契约桶）。
+
+**实测（2026-12-05）**：
+
+```text
+$ python3 harness/verification/B2F1/acceptance.py
+硬断言 135 条 · 通过 135 · 失败 0
+结论：PASS · 耗时 0.4s
+（103 → 135：新增符号来源合规检查 +15 · 矩阵 28 行四列检查恢复 ·
+  逐符号可取断言 18 → 23 等——此前因解析失败被短路的检查全部恢复）
+
+$ python3 -m pytest tests/contracts tests/gates -q
+611 passed, 3 skipped    # 无交叉影响
+```
+
+**登记**：本脚本自本次起纳入「冻结面变更 MUST 同批刷新」清单（与 pytest 断言、
+`public-api.md`、`COMPAT.md` 同列）——2026-12-04 增量的遗漏（Checkpointer 八 → 十三
+未同批改本脚本）以此为教训登记。

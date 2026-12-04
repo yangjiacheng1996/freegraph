@@ -18,7 +18,9 @@ SC-007 / SC-011 / SC-013 / SC-014 / SC-016 / SC-017 / SC-018 / SC-019 / SC-021**
 * **A2** 契约层可被单独消费（依赖闭包为空集 / 导入耗时 / 顶层包惰性）
 * **A3** ARCH-2（零内部 import + 零第三方 import + 零出站 + 零环境变量）
 * **A4** D11 三项修订落地（C27 条目 / C23 字段约定 / C22 标识约定）
-* **冻结面审计** 公开符号面恰 18 个 · 唯一权威 · C1–C27 覆盖 27 条 · 兼容矩阵逐符号覆盖
+* **冻结面审计** 公开符号面恰 **23** 个（2026-12-05 更新 · 原 18：18→20 P3→22
+  B11F1→23 B1F1 `TimeoutPolicy`；2026-12-04 B2F1 增量零新增）· 唯一权威 ·
+  C1–C27 中 **active 26 条**（C25 已作废）· 兼容矩阵（**COMPAT.md** · B24F1 迁入）逐符号覆盖
 
 依赖
 ----
@@ -58,6 +60,9 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[3]
 MANIFEST = REPO_ROOT / "specs/b2f1-contracts-protocols/contracts/public-api.md"
 README = REPO_ROOT / "README.md"
+# ⚠️ **2026-12-05 更新**：兼容矩阵已由 **B24F1** 迁至 `COMPAT.md`（README 只保留
+# 能力处置表与链接）⇒ SC021 的取行源改为 COMPAT.md（与门禁 G8 / G19 / G29 同源）。
+COMPAT = REPO_ROOT / "COMPAT.md"
 SIGNATURE_HEADER = (
     "# Copyright (c) 2026 杨家成 · MIT License · "
     "https://github.com/yangjiacheng1996/freegraph"
@@ -86,6 +91,9 @@ PROTOCOL_METHODS = {
     # ``delete_for_runs`` / ``copy_thread``（**上游 required** · 上游
     # ``langgraph/checkpoint/base/__init__.py:331,350``）⇒ 上游形状的 saver
     # **结构化满足**本协议 ⇒ **兼容性闭环**。
+    # ⚠️ **2026-12-04 B2F1 v1.0 契约完整性增量（spec FR-202 · 拆分而不删）**：
+    # 由**八**增为**十三** —— 新增 ``config_specs`` / ``get`` / ``prune`` /
+    # ``get_delta_channel_history`` / ``with_allowlist``（上游 ``:219,227,374,582,713``）。
     "Checkpointer": {
         "get_tuple",
         "list",
@@ -95,6 +103,11 @@ PROTOCOL_METHODS = {
         "delete_for_runs",
         "copy_thread",
         "get_next_version",
+        "config_specs",
+        "get",
+        "prune",
+        "get_delta_channel_history",
+        "with_allowlist",
     },
     "TraceSink": {"on_span_start", "on_span_end", "current_span"},
     "Store": {"get", "search", "put", "delete", "list_namespaces", "batch"},
@@ -109,9 +122,11 @@ PROTOCOL_METHODS = {
 }
 
 #: 五个纯数据类的**字段清单**（逐字）——`data-model.md` §3。
+#: ⚠️ **2026-11-26 上游对齐批次 P4（拆分而不删）**：`Edge` 第四字段由
+#: `condition` **改名**为上游同槽位同名的 `data`（类型收窄 `str | None`）。
 DATA_CLASS_FIELDS = {
     "Node": ["id", "name", "metadata"],
-    "Edge": ["source", "target", "conditional", "condition"],
+    "Edge": ["source", "target", "data", "conditional"],
     "Graph": ["nodes", "edges"],
     "Span": [
         "id",
@@ -311,12 +326,12 @@ def case_data_classes_present(contracts: Any) -> None:
     # 容器形态
     graph = contracts.Graph(
         nodes=(contracts.Node(id="a"), contracts.Node(id="b")),
-        edges=(contracts.Edge(source="a", target="b", conditional=True, condition="route"),),
+        edges=(contracts.Edge(source="a", target="b", conditional=True, data="route"),),
     )
     check(isinstance(graph.nodes, tuple), "Graph.nodes 是不可变元组")
     check(isinstance(graph.edges, tuple), "Graph.edges 是不可变元组")
     eq(graph.nodes[1].name, "b", "Graph 内的 Node 同样完成 name 归一")
-    eq((graph.edges[0].conditional, graph.edges[0].condition), (True, "route"), "条件边可表达条件名")
+    eq((graph.edges[0].conditional, graph.edges[0].data), (True, "route"), "条件边可表达条件名")
 
 
 def _sample_instance(contracts: Any, name: str) -> Any:
@@ -353,7 +368,14 @@ def _dependency_closure(pkg: str) -> set[str]:
             return []
         out: list[str] = []
         for spec in specs:
-            head = spec.split(";")[0]
+            head, _, marker = spec.partition(";")
+            # ⚠️ **2026-12-05 修复（口径 bug · 非放宽）**：「**基础安装**闭包」的判据
+            # MUST 剥离 `; extra == "..."` 的 **extras 标记**（与
+            # `tests/contracts/test_architecture.py` 的 `dependency_closure` 同口径）。
+            # 否则 B21F1 把 `[otlp]` extra 写进 `pyproject.toml`（宪法 v1.17.0 唯一
+            # 具名例外）后，METADATA 的 extras 声明会被误计为基础依赖 ⇒ 恒假。
+            if marker and "extra" in marker:
+                continue
             dep = head.split("[")[0].split(">")[0].split("<")[0].split("=")[0].strip()
             if dep:
                 out.append(dep)
@@ -525,7 +547,13 @@ def case_d11_revisions(contracts: Any) -> None:
 # 冻结面审计：公开符号面 / 唯一权威 / C1–C27 / 兼容矩阵
 # ─────────────────────────────────────────────────────────────────────────────
 def _parse_manifest_symbols() -> tuple[list[str], list[str]]:
-    """解析 ``public-api.md`` §0 → ``(既有 8 个, 新增 10 个)``。"""
+    """解析 ``public-api.md`` §0 → ``(既有段, 新增段)``。
+
+    ⚠️ **2026-12-05 更新（拆分而不删）**：桶名已随批次演进——原「B2F1 新增的
+    10 个」现为「B2F1 / B11F1 新增的 12 个（含 Send + TimeoutPolicy）」+
+    「B8F2 新增的 1 个」+「B12F1 上游对齐新增的 2 个」⇒ 凡含「**新增**」的
+    分组注释一律入 ``new`` 桶（判据不变：**清单驱动**、与 ``__all__`` 集合相等）。
+    """
     text = MANIFEST.read_text(encoding="utf-8")
     blocks = re.findall(r"```[A-Za-z0-9_+-]*\n(.*?)```", text, re.S)
     candidates = [
@@ -545,7 +573,7 @@ def _parse_manifest_symbols() -> tuple[list[str], list[str]]:
         if stripped.startswith("#"):
             if "B1F1 已冻结的 8 个" in stripped:
                 bucket = existing
-            elif "B2F1 新增的 10 个" in stripped:
+            elif "新增" in stripped:
                 bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
@@ -557,14 +585,21 @@ def case_frozen_surface(contracts: Any) -> None:
     section("冻结面审计 · 公开符号面 / 唯一权威 / C1–C27 / 兼容矩阵")
 
     existing, new = _parse_manifest_symbols()
+    # ⚠️ **2026-12-05 更新（拆分而不删 · 清单驱动）**：符号面已由 18 → 20（P3：
+    # `Interrupt` / `PregelTask`）→ 22（B11F1：`Send`）→ **23**（B1F1 2026-12-03：
+    # `TimeoutPolicy`）；**2026-12-04 B2F1 增量零新增符号**（G7 = 23 不变 · Q5=A）。
     eq(len(existing), 8, "SC017 §0 的「既有」段恰为 8 个")
-    eq(len(new), 12, "SC017 §0 的「新增」段恰为 12 个（10 + 上游对齐新增 2 个）")
-    eq(set(contracts.__all__), set(existing) | set(new), "SC001 公开符号面恰为 18 个（集合相等）")
+    eq(len(new), 15, "SC017 §0 的「新增」段恰为 15 个（12 + B8F2 的 1 + B12F1 的 2）")
+    eq(set(contracts.__all__), set(existing) | set(new), "SC001 公开符号面恰为 23 个（集合相等）")
     for name in existing + new:
         check(getattr(contracts, name, None) is not None, f"公开符号 {name} 可从契约层直接取到")
+    # ⚠️ **2026-12-05 更新（拆分而不删）**：原断言「不导出 Send / interrupt（归 v2）」
+    # 已过期——**`Send` 自 B11F1 起由契约层导出**（23 符号之一 · 「归 v2」作废）；
+    # **`interrupt` 仍不由契约层导出**（由门面转出 · B10F1 / B2F2 口径不变）。
+    check(hasattr(contracts, "Send"), "SC017 Send 由契约层导出（B11F1 · 23 符号之一）")
     check(
-        not hasattr(contracts, "Send") and not hasattr(contracts, "interrupt"),
-        "SC017 契约层不导出 Send / interrupt（归 v2）",
+        not hasattr(contracts, "interrupt"),
+        "SC017 契约层不导出 interrupt（由门面转出）",
     )
 
     # 唯一权威（只认机器标记）
@@ -579,13 +614,17 @@ def case_frozen_surface(contracts: Any) -> None:
         "SC020 公开符号面清单的唯一权威文件恰为 1 个（B2F1 的）",
     )
 
-    # C1–C27 对照表覆盖 27 条 + 状态二态 + 修订列 4 条
+    # C1–C27 对照表覆盖 + 状态二态 + 修订列 4 条
+    # ⚠️ **2026-12-05 更新（拆分而不删）**：C25 已于 **2026-11-20 正式作废**
+    # （编号保留不复用 · 表中为 `~~C25~~` 行）⇒ 正则 `^\|\s*C\d+\s*\|` 天然跳过
+    # 废行（此即「active 不计废条目」的可判定形式）⇒ **active 26 条**
+    # （C1–C24 + C26–C27 · 宪法原则 VII）。
     table = [
         line
         for line in MANIFEST.read_text(encoding="utf-8").splitlines()
         if re.match(r"^\|\s*C\d+\s*\|", line)
     ]
-    eq(len(table), 27, "SC006 C1–C27 对照表覆盖全部 27 条（遗漏 0）")
+    eq(len(table), 26, "SC006 active 对照表覆盖全部 26 条（C25 已作废不计 · 遗漏 0）")
     states: dict[str, str] = {}
     revisions: dict[str, str] = {}
     for line in table:
@@ -596,7 +635,7 @@ def case_frozen_surface(contracts: Any) -> None:
     eq(bad_states, {}, "SC006 「状态」列为二态（已冻结 / 挂起）")
     frozen = sum(1 for v in states.values() if v == "已冻结")
     hung = sum(1 for v in states.values() if v == "挂起")
-    eq((frozen, hung), (15, 12), "SC006 统计自洽（已冻结 15 + 挂起 12 = 27）")
+    eq((frozen, hung), (15, 11), "SC006 统计自洽（已冻结 15 + 挂起 11 = active 26）")
     eq(
         sorted(k for k, v in revisions.items() if v not in ("—", "-", "")),
         ["C17", "C22", "C23", "C27"],
@@ -604,9 +643,11 @@ def case_frozen_surface(contracts: Any) -> None:
     )
 
     # 兼容矩阵逐符号覆盖
-    readme = README.read_text(encoding="utf-8")
-    match = re.search(r"^## API 兼容矩阵\s*$(.*?)(?=^## |\Z)", readme, re.S | re.M)
-    if not check(match is not None, "README 有「## API 兼容矩阵」章节"):
+    # ⚠️ **2026-12-05 更新（拆分而不删）**：矩阵已由 **B24F1** 迁至 `COMPAT.md`
+    # ⇒ 取行源改为 COMPAT.md 的「## API 兼容矩阵」章节（与门禁 G8 同源）。
+    compat = COMPAT.read_text(encoding="utf-8")
+    match = re.search(r"^## API 兼容矩阵\s*$(.*?)(?=^## |\Z)", compat, re.S | re.M)
+    if not check(match is not None, "COMPAT.md 有「## API 兼容矩阵」章节"):
         return
     rows = [
         line
@@ -618,16 +659,16 @@ def case_frozen_surface(contracts: Any) -> None:
         cells = [c.strip() for c in line.strip().split("|")[1:-1]]
         names.append(cells[0].strip("`"))
         check(len(cells) >= 4, f"兼容矩阵行 {cells[0]} 四列齐全（不新增第 5 列）")
-    # ⚠️ **补齐过期（2026-11-11 · B9F1 登记项 R-8 ①）**：本断言原写「覆盖公开符号面（**18** 个）」，
-    # 而兼容矩阵在 **B2F2 落地时**合法地**增补了门面层的 5 个符号**
-    # （`StateGraph` / `START` / `END` / `Send` / `interrupt` ⇒ 矩阵共 **23** 行）
-    # ⇒ 该断言**自 B2F2 之后即已过期**（**与 B9F1 的返工无关** —— 矩阵的**符号集合**返工前后**完全相同**）。
-    # ⇒ 此处**补齐**期望值（契约层 18 个 ∪ 门面新增的 5 个 = 23）⇒ 断言**恢复为真**，**非放宽**。
-    facade_extra = {"StateGraph", "START", "END", "Send", "interrupt"}
+    # ⚠️ **2026-12-05 更新（拆分而不删）**：期望集合随冻结面演进——契约层 **23** 个
+    # （18 → 20 P3 → 22 B11F1 → 23 B1F1 `TimeoutPolicy`；2026-12-04 增量零新增）
+    # ∪ 门面 / 运行期符号 **5** 个（`StateGraph` / `START` / `END` /
+    # `get_stream_writer`（B8F2）/ `interrupt`）= **28** 行。
+    # （原 `facade_extra` 里的 `Send` 已入契约层 23 ⇒ 移出；新增 `get_stream_writer`。）
+    facade_extra = {"StateGraph", "START", "END", "get_stream_writer", "interrupt"}
     eq(
         set(names),
         set(existing) | set(new) | facade_extra,
-        "SC021 兼容矩阵逐符号覆盖公开符号面（契约层 18 个 + 门面新增 5 个 = 23 个）",
+        "SC021 兼容矩阵逐符号覆盖公开符号面（契约层 23 个 + 门面/运行期 5 个 = 28 个）",
     )
     missing_source: list[str] = []
     for line in rows:
