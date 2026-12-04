@@ -570,10 +570,20 @@ class SqliteSaver:
     # 协议扩为十三法后，本组 stub 保住 ``isinstance(..., Checkpointer)``
     # （``_stategraph.py`` 的 compile 入参校验）对现有 saver **继续成立**——
     # **显式失败、非静默**；真实现归 **B15F1**（COMPAT 串行第 10 步）。
+    #
+    # ⚠️ **2026-12-06 CI 修复（research D-26 补记）**：``config_specs`` 是
+    # **property**——CPython **3.11** 的 ``runtime_checkable.__instancecheck__``
+    # 做**实例级 hasattr**（触发 getter）⇒ getter 抛异常会连带炸掉
+    # ``isinstance`` 与 ``compile(checkpointer=...)``（3.12+ 不受影响）。
+    # 故改为**上游缺省同款语义** ``return []``（上游
+    # ``BaseCheckpointSaver.config_specs`` 缺省即 ``[]`` ·
+    # 上游 ``checkpoint/base/__init__.py:219-225`` · 核实版本见 research D-26
+    # 补记）；其余四个普通方法维持显式失败。
 
     @property
     def config_specs(self) -> Any:
-        raise NotImplementedError("config_specs is not implemented; owner: B15F1")
+        # 上游缺省同款（返回空列表）；真实现归 B15F1（含配置字段规格的实际内容）。
+        return []
 
     def get(self, config: RunConfig) -> Any:
         raise NotImplementedError("get is not implemented; owner: B15F1")

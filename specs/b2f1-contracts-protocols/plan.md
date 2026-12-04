@@ -81,7 +81,7 @@ additive 关键字参数；**只冻结签名、不实现行为**（一切 runtim
 | # | 变更 | spec | 连带 / owner | 同批测试 / 文档 |
 |---|---|---|---|---|
 | **C-201** | `Checkpointer` 协议八 → **十三**方法：`config_specs`（**property** · D-21）/ `get(config)` / `prune(thread_ids, *, strategy=)` / `get_delta_channel_history(*, config, channels)` / `with_allowlist(extra_allowlist)`——参数名逐字对齐上游 `checkpoint/base/__init__.py:219,227,374,582,713`；返回 `Any` 占位；纯抽象 | FR-202 / SC-022 | 实现 owner **B14F1 / B15F1** | `test_protocols.py`：`CHECKPOINTER_METHODS` 8→13 + `inspect.signature` 断言（D-23）；`fixtures/external_impl.py` 夹具 +5 法 |
-| **C-202** | `MemorySaver` / `SqliteSaver` 各补 **5 个过渡 stub**（`raise NotImplementedError` · 与既有 `delete_for_runs` / `copy_thread` stub 同款） | FR-202 连带 | **强制**（D-26）：否则 `_stategraph.py:97` 的 `isinstance` 拒绝现有 saver ⇒ `compile(checkpointer=...)` 全红；真实现仍归 B14F1 / B15F1 | `tests/persistence/*` 与 B14F1/B15F1 验收脚本保持绿；新增「stub 显式失败」断言 |
+| **C-202** | `MemorySaver` / `SqliteSaver` 各补 **5 个过渡 stub**（与既有 `delete_for_runs` / `copy_thread` stub 同款；⚠️ 2026-12-06 CI 修复：`config_specs` 改为**上游缺省同款** `return []`——CPython 3.11 的 isinstance 触发实例级 property getter · research D-26 补记） | FR-202 连带 | **强制**（D-26）：否则 `_stategraph.py:97` 的 `isinstance` 拒绝现有 saver ⇒ `compile(checkpointer=...)` 全红；真实现仍归 B14F1 / B15F1 | `tests/persistence/*` 与 B14F1/B15F1 验收脚本保持绿；新增「stub 显式失败」断言 |
 | **C-203** | `CompiledGraph` 协议 + 运行期实现类**同批**补三组 additive 关键字参数：`stream(version: str = "v1", subgraphs: bool = False)` / `get_state(subgraphs: bool = False)` / `update_state(task_id: str \| None = None)`（上游 `pregel/main.py:2655,1392,2515`；`version` 用 `str` 承载 · D-22）；运行期传**非缺省值显式 `NotImplementedError`** 指向 owner（D-27） | FR-204 / SC-024 | 行为 owner **B8F2 / B15F1（+B27F1）/ B16F1** | `test_protocols.py` + 运行期用例：参数名 / 缺省值断言 + **向后兼容**（缺省调用零变化）+ 非缺省值显式失败断言 |
 | **C-204** | `Store` **零代码改动**（`batch(ops, ...)` 现行签名已兼容上游 `:733`）；文档注记「挂起 v2」→ **B31F1（v1）**；async 成员零新增、`abatch` / async 全套归 **B30F1** | FR-203 / FR-201 / SC-023 | owner **B31F1**（batch 细化 + 实现）/ **B30F1**（async） | `test_protocols.py`：`batch` 首参名 `ops` 断言 + async 成员数 == 0 断言 |
 | **C-205** | **G7 = 23 不变**（零新增公开符号）；`test_architecture.py` 符号数断言**零改动**；`stream_events` 不进方法集（B8F2 契约修订进入 · D-25） | FR-205 / SC-026 | 新数据类需求由 B14F1 / B16F1 / B31F1 各自「破面 + 追认」 | `test_architecture.py` 恒绿即判据；`__init__.py` 零改动 |
@@ -108,6 +108,8 @@ additive 关键字参数；**只冻结签名、不实现行为**（一切 runtim
    （`config_specs` property / `get` / `prune` / `get_delta_channel_history` /
    `with_allowlist` · `raise NotImplementedError("<method> is not implemented; owner: B14F1/B15F1")`）
    ——与既有 `delete_for_runs` / `copy_thread` stub 同款同位置。
+   ⚠️ **2026-12-06 CI 修复**：`config_specs`（property）**例外**——改为**上游缺省同款**
+   `return []`（CPython 3.11 的 isinstance 触发实例级 getter · research D-26 补记）。
 2. `src/freegraph/_stategraph.py`：运行期 `CompiledGraph.stream` / `get_state` /
    `update_state` 补同名缺省关键字参数；**缺省调用路径零改动**；传非缺省值抛
    `NotImplementedError`（消息指向 owner：B8F2 / B15F1+B27F1 / B16F1）。

@@ -238,7 +238,8 @@
 > **2026-12-05 · B2F1 增量对齐（拆分而不删）**：`Checkpointer` 协议方法集现为**十三**
 > （八 + 五 · 2026-12-04 B2F1 v1.0 契约完整性增量 · 上游
 > `checkpoint/base/__init__.py:219,227,374,582,713`）；`SqliteSaver` 现有 **5 个过渡 stub**
-> （`NotImplementedError("... owner: B15F1")` · research D-26）——COMPAT 串行第 10 步的
+> （`NotImplementedError("... owner: B15F1")` · research D-26；⚠️ 2026-12-06 CI 修复：
+> `config_specs`（property）的 stub 为**上游缺省同款** `return []` · D-26 补记）——COMPAT 串行第 10 步的
 > 「补」包括**五法真实现 + 去 stub**。另：`get_state(subgraphs=)` 的**签名**已由增量冻结
 > （additive 关键字参数 · 上游 `pregel/main.py:1392`），运行期传 `True` 现**显式
 > `NotImplementedError`**（指向 B15F1 / B27F1）——本 feature 的「补」包括**其行为实现**

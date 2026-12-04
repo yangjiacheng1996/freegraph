@@ -76,6 +76,6 @@ push完成后，请你检查 https://github.com/yangjiacheng1996/freegraph/actio
 2. 图框架的可视化能力，必须做到三点，图可以导出mermaid；运行时事件流数据可导出，加载到第三方平台例如LangFuse；图框架不亲自实现交互式调试IDE，但是必须留下可调用的钩子或者接口或者SDK，让后续开发者基于图框架开发出自己的IDE、RPA工具。
 可以看出，图框架的数据可导出，可被调用。做到这些，图框架就算圆满了。
 
-为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要修改/补充 Feature B2F1 ，我将使用/speckit.clarify修改spec，需要你提供一段提示词，请你将clarify提示词写入 `harness/features/B2F1_clarify_修改提示词.md`。
-并且修改`.specify/feature.json`，将当前spec激活到B2F1。
+为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要修改/补充 Feature B4F1 ，我将使用/speckit.clarify修改spec，需要你提供一段提示词，请你将clarify提示词写入 `harness/features/B4F1_clarify_修改提示词.md`。
+并且修改`.specify/feature.json`，将当前spec激活到B4F1。
 参考资料包括 `harness/reports/图框架的行业定位.md` 。

@@ -382,10 +382,22 @@ class MemorySaver:
     # 协议扩为十三法后，本组 stub 保住 ``isinstance(..., Checkpointer)``
     # （``_stategraph.py`` 的 compile 入参校验）对现有 saver **继续成立**——
     # **显式失败、非静默**；真实现归 **B14F1**（COMPAT 串行第 9 步）。
+    #
+    # ⚠️ **2026-12-06 CI 修复（research D-26 补记）**：``config_specs`` 是
+    # **property**——CPython **3.11** 的 ``runtime_checkable.__instancecheck__``
+    # 会对协议成员做**实例级 hasattr**（触发 getter；``hasattr`` 只吞
+    # ``AttributeError``）⇒ 若 getter **抛异常**，``isinstance`` 会**连带抛出**，
+    # ``compile(checkpointer=MemorySaver())`` 在 3.11 上必炸（3.12+ 机制不同、
+    # 不受影响）。故本 stub 改为**上游缺省同款语义** ``return []``
+    # （上游 ``BaseCheckpointSaver.config_specs`` 的缺省实现即返回 ``[]`` ·
+    # 上游 ``checkpoint/base/__init__.py:219-225`` · 核实版本见 research D-26
+    # 补记）——**照抄上游**且消除
+    # property 陷阱；其余四个是普通方法（hasattr 不触发调用）⇒ 维持显式失败。
 
     @property
     def config_specs(self) -> Any:
-        raise NotImplementedError("config_specs is not implemented; owner: B14F1")
+        # 上游缺省同款（返回空列表）；真实现归 B14F1（含配置字段规格的实际内容）。
+        return []
 
     def get(self, config: RunConfig) -> Any:
         raise NotImplementedError("get is not implemented; owner: B14F1")

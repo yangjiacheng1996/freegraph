@@ -297,7 +297,9 @@
 > 契约完整性增量**（spec FR-202）再增 `config_specs`（**property**）/ `get` / `prune` /
 > `get_delta_channel_history` / `with_allowlist`（→ **十三** · 上游 `langgraph 1.2.11` ·
 > `checkpoint/base/__init__.py:219,227,374,582,713`）。`MemorySaver` 现有 **5 个过渡 stub**
-> （`NotImplementedError("... owner: B14F1")` · B2F1 增量同批所加 · research D-26）。
+> （`NotImplementedError("... owner: B14F1")` · B2F1 增量同批所加 · research D-26；
+> ⚠️ 2026-12-06 CI 修复：`config_specs`（property）的 stub 为**上游缺省同款** `return []`
+> · D-26 补记——其余四个显式失败）。
 > 本 feature 的 COMPAT 串行第 9 步「补」因此扩展为：**五法真实现 + 去 stub +
 > `delete_for_runs` / `copy_thread` 真实现 + 十三法的载荷形状经契约修订冻结**。
 > 现行口径以 `specs/b2f1-contracts-protocols/spec.md` 增量章节与本 spec 的

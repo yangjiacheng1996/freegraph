@@ -106,7 +106,7 @@
 > `with_allowlist`）；**方法名 + 关键参数名逐字对齐上游 1.2.11**（行号见各行）、
 > 载荷 / 返回类型以 `Any` 占位、**纯抽象无默认实现**；`config_specs` 取
 > **property** 形态（research D-21）。**实现 owner = B14F1 / B15F1**（其
-> `MemorySaver` / `SqliteSaver` 同批补 5 个 `NotImplementedError` 过渡 stub ·
+> `MemorySaver` / `SqliteSaver` 同批补过渡 stub（`config_specs` 按上游缺省返回 `[]` · 2026-12-06 CI 修复 · D-26 补记；其余四个 `NotImplementedError`） ·
 > research D-26——否则 `_stategraph.py:97` 的 `isinstance` 校验拒绝现有 saver）。
 
 - **已冻结的最小约束（四条）**：① 方法集合**恰为**上述**十三**个

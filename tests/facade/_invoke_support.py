@@ -290,11 +290,14 @@ class StubCheckpointer:
     # ── 2026-12-04 增量五法（spec FR-202 · research D-26 · 过渡 stub）──────
     # 协议扩为十三法后，本桩同批补 5 个显式失败 stub——否则 ``compile()``
     # 的 ``isinstance`` 校验会拒绝本桩（真实现归 B14F1 / B15F1）。
+    # ⚠️ 2026-12-06 CI 修复（D-26 补记）：``config_specs`` 是 property，
+    # CPython 3.11 的 isinstance 会触发实例级 getter ⇒ 抛异常会炸掉
+    # isinstance ⇒ 改为**上游缺省同款** ``return []``；其余四个维持显式失败。
 
     @property
     def config_specs(self) -> Any:
-        """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
-        raise NotImplementedError
+        """协议结构面：上游缺省同款（``[]``）；真实现归 B14F1 / B15F1。"""
+        return []
 
     def get(self, config: Any) -> Any:
         """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""

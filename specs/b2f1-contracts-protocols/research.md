@@ -504,6 +504,24 @@
 - **被否的备选**：① 不动 saver（否——运行时必红 · 违反「MUST NOT 写永久红的 CI」）；
   ② 放宽协议为十三选八的「子集判定」（否——方法集合相等是已冻结判据 · G11）。
 
+**2026-12-06 补记（CI 3.11 档修复 · 发起者授权收尾轮）**：上述五 stub 的**初版全部
+抛 `NotImplementedError`**——但 `config_specs` 是 **property**：CPython **3.11** 的
+`runtime_checkable.__instancecheck__` 对协议成员做**实例级 `hasattr`**（**触发
+getter**；`hasattr` 只吞 `AttributeError`）⇒ getter 抛异常时 `isinstance` **连带
+抛出** ⇒ **3.11 上 `compile(checkpointer=MemorySaver())` 必炸**（实测：CI run #72
+的 4 个 3.11 档作业全红 · **3.12+ 机制不同不受影响**（实测 `isinstance` → `True`）
+⇒ 3.14 档全绿——**版本行为分叉**）。**修复**：`config_specs` 的 stub 改为
+**上游缺省同款语义** `return []`（上游 `BaseCheckpointSaver.config_specs` 的缺省
+实现即返回 `[]` · `checkpoint/base/__init__.py:219-225` · 核实环境 `langgraph
+1.2.11`）——**照抄上游**且消除 property 陷阱；其余四个是普通方法（`hasattr` 不
+触发调用）⇒ **维持显式失败**。同批修正：`tests/facade/` 两测试桩 +
+`test_compiled_graph_increment.py` 断言 + 措辞同步（protocols docstring ·
+data-model §2.2 · public-api §1.1 · plan C-202/P1 · tasks T073/T074 注记 ·
+COMPAT 机读行 · B14F1/B15F1 承接块与提示词注记）。
+**教训（登记）**：给协议加 **property** 成员时，MUST 在**最低支持档（3.11）**上
+验证 `runtime_checkable` 的 isinstance 行为——**property getter MUST NOT 抛异常**
+（否则结构判定与运行期校验在低版本档连带炸）。
+
 ## D-27 · 运行期 `CompiledGraph` 的**同批同名新参数**（协议 ≡ 运行期一致）
 
 - **发现**：运行期实现类 `CompiledGraph`（`src/freegraph/_stategraph.py:633` ·

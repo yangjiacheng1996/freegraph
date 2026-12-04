@@ -128,8 +128,11 @@ class Checkpointer(Protocol):
     ``prune``（`:374`）/ ``get_delta_channel_history``（`:582`）/ ``with_allowlist``
     （`:713``）；**方法名 + 关键参数名逐字对齐上游**、载荷 / 返回类型以 ``Any`` 占位。
     **实现 owner = B14F1 / B15F1**（其 ``MemorySaver`` / ``SqliteSaver`` 已同批补
-    5 个 ``NotImplementedError`` **过渡 stub** · research D-26——否则
-    ``_stategraph.py`` 的 ``isinstance`` 校验会拒绝现有 saver）。
+    过渡 stub——``config_specs`` 按**上游缺省**返回 ``[]``（2026-12-06 CI 修复 ·
+    research D-26 补记：CPython 3.11 的 ``runtime_checkable`` isinstance 会触发
+    实例级 property getter，抛异常会炸掉 ``compile()``）· 其余四个显式
+    ``NotImplementedError``——否则 ``_stategraph.py`` 的 ``isinstance`` 校验会
+    拒绝现有 saver）。
 
     ⚠️ **不补**上游的**异步变体**（``aget`` / ``aput`` / …）—— async 契约签名归
     **B30F1**（v1 · 串行第 29 步 · spec FR-201 / research D-24）；本协议**当前**

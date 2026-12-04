@@ -1236,7 +1236,7 @@ freegraph 口径。
 - **本 feature（B15F1）的承接**：
   ① 为 `SqliteSaver` 的**五个新增方法给出真实现**（SQLite 版 · 上游
   `langgraph/checkpoint/base/__init__.py:219,227,374,582,713` 同款语义），并**移除
-  过渡 stub**（现桩为 `raise NotImplementedError("... owner: B15F1")` · D-26）；
+  过渡 stub**（现桩为 `raise NotImplementedError("... owner: B15F1")` · D-26；⚠️ 2026-12-06 CI 修复：`config_specs` 为上游缺省同款 `return []` · D-26 补记）；
   ② `delete_for_runs` / `copy_thread` 的真实现（既有 stub 去除）；
   ③ **`get_state(subgraphs=True)` 的行为实现**——协议签名已由 B2F1 增量冻结
   （additive 关键字参数 · 上游 `pregel/main.py:1392` 同款）；现状：运行期传 `True`

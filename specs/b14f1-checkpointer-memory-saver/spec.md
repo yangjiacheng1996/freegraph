@@ -948,7 +948,9 @@ put_writes(config, *, writes, task_id, task_path="") -> None
 - **本 feature（B14F1）的承接**：
   ① 为 `MemorySaver` 的**五个新增方法给出真实现**，并**移除过渡 stub**
   （现桩为 `raise NotImplementedError("... owner: B14F1")` · B2F1 增量同批所加 ·
-  D-26——其唯一使命是保住 `compile()` 的 `isinstance` 结构判定）；
+  D-26——其唯一使命是保住 `compile()` 的 `isinstance` 结构判定；⚠️ 2026-12-06
+  CI 修复：`config_specs`（property）的 stub 为**上游缺省同款** `return []` ·
+  D-26 补记——其余四个显式失败）；
   ② `delete_for_runs` / `copy_thread` 的**真实现**（既有 stub 去除）；
   ③ 十三法的**载荷形状与返回类型**经**契约修订**流程冻结（`Any` 占位的收紧）。
 - **验收判据**：`isinstance(MemorySaver(), Checkpointer)` 为真且**无 stub**；

@@ -589,6 +589,13 @@ Task: "在 src/freegraph/contracts/protocols.py 追加 TraceSink"
 - [X] T072 `src/freegraph/contracts/protocols.py`（与 T071 **同文件 · 串行**）：`CompiledGraph` 协议补三组 additive 关键字参数——`stream` 增 `*, version: str = "v1", subgraphs: bool = False`（上游 `pregel/main.py:2655` · `version` 用 `str` 承载 · D-22）；`get_state` 增 `*, subgraphs: bool = False`（`:1392`）；`update_state` 增 `*, task_id: str | None = None`（`:2515`）；docstring 同步（**方法集保持六** · `stream_events` 归 B8F2 契约修订 · D-25）。`Store` 与 async **不动**。
 - [X] T073 [P] `src/freegraph/persistence/memory.py`：`MemorySaver` 补五个**过渡 stub**（`config_specs` property / `get` / `prune` / `get_delta_channel_history` / `with_allowlist` · 方法体 `raise NotImplementedError("<name> is not implemented; owner: B14F1")`）——与既有 `delete_for_runs` / `copy_thread` stub（`:368-372`）**同款同风格**；**MUST NOT** 实现行为（真实现归 B14F1）。
 - [X] T074 [P] `src/freegraph/persistence/sqlite.py`：`SqliteSaver` 补同款五个过渡 stub（`:556-560` 之后 · 消息 owner 写 `B15F1`）。**MUST NOT** 实现行为。
+  > ⚠️ **2026-12-06 CI 修复补记（T073 / T074）**：`config_specs`（property）的 stub
+  > 改为**上游缺省同款** `return []`——CPython **3.11** 的 `runtime_checkable`
+  > isinstance 对协议成员做**实例级 hasattr**（触发 getter · `hasattr` 只吞
+  > `AttributeError`）⇒ getter 抛异常会连带炸掉 `isinstance` 与
+  > `compile(checkpointer=...)`（3.12+ 机制不同、不受影响；CI 的 3.11 档四作业
+  > 因此全红、3.14 档全绿）。其余四个（普通方法）**维持显式失败**。
+  > 详见 `research.md` D-26 补记。
 - [X] T075 `src/freegraph/_stategraph.py`（依赖 T071–T074 同批落地）：运行期 `CompiledGraph` 类（`:633`）的 `stream`（`:740`）/ `get_state`（`:919`）/ `update_state`（`:976`）补**同名缺省的关键字参数**（`version: str = "v1"` / `subgraphs: bool = False` / `task_id: str | None = None`）；**缺省调用路径零改动**；传**非缺省值**显式 `raise NotImplementedError`，消息指向 owner（`version=` / `subgraphs=`（stream）→ **B8F2** · `get_state(subgraphs=)` → **B15F1 / B27F1** · `task_id=` → **B16F1**）（D-27 · 协议 ≡ 运行期一致）。
 
 ## 阶段 I3：全绿与门禁核对

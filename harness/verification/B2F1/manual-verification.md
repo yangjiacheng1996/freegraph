@@ -595,3 +595,38 @@ $ python3 -m pytest tests/contracts tests/gates -q
   （本机仅 3.12.3 · 由 CI 矩阵与 B25F1 承接 · §7）；② SC-004 的 mypy 实测未执行
   （本机未装 mypy · 按 D-19 既定口径 skip · 兜底注解结构断言恒跑）；
   ③ 五法真实现 / 新参数行为 / async / Store 实现归各 v1 owner（见上文遗留清单）。
+
+### 2026-12-06 · CI 3.11 档修复记录（收尾轮 · 发起者授权）
+
+**现象**：push `b11424a` 后 CI run #72 的 **4 个 Python 3.11 档作业全红**
+（`Run test suite` 步）· 3.14 档全绿。日志下载需认证（403）⇒ 按「pytest Artifact
+可请发起者下载」的通道**未启用**——改为**本地复现**定位。
+
+**根因（本地 3.11.16 复现实锤）**：`config_specs` 是 **property**——CPython
+**3.11** 的 `runtime_checkable.__instancecheck__` 对协议成员做**实例级 `hasattr`**
+（触发 getter；`hasattr` 只吞 `AttributeError`）⇒ 2026-12-04 增量给
+`MemorySaver` / `SqliteSaver` 补的 `config_specs` stub **抛 `NotImplementedError`**
+时，`isinstance(saver, Checkpointer)` **连带抛出** ⇒ `_stategraph.py` 的
+`compile(checkpointer=...)` 校验在 3.11 上必炸（**3.12+ 机制不同、实测 True**）。
+
+**修复**：`config_specs` 的 stub 改为**上游缺省同款** `return []`（上游
+`BaseCheckpointSaver.config_specs` 缺省即 `[]` · `checkpoint/base/__init__.py:219-225`
+· 照抄上游 · research **D-26 补记**）；其余四个普通方法维持显式失败。同批修正
+两个 facade 测试桩 + `test_compiled_graph_increment.py` 断言 + 10 处文档措辞。
+
+**验证（2026-12-06）**：
+
+```text
+# 3.11.16 直接复现脚本（修复前 isinstance RAISED → 修复后）
+MemorySaver isinstance -> True · SqliteSaver isinstance -> True · config_specs -> []
+
+# 3.11 venv（CI 同档依赖：-e . + extras 预验证组 + langgraph==1.2.11 + IPython）
+python -m pytest tests/ -q  →  2712 passed · 16 skipped（全绿）
+
+# 3.12.3（本机主档）全量
+python3 -m pytest tests -q  →  （见提交信息 · 全绿）
+```
+
+**教训登记**（research D-26 补记）：给协议加 **property** 成员时 MUST 在
+**最低支持档（3.11）**验证 `runtime_checkable` 的 isinstance——property getter
+**MUST NOT 抛异常**。

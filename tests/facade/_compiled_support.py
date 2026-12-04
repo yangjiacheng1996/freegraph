@@ -52,7 +52,7 @@ class _DummyCheckpointer:
     """B14F1 编译期校验用的**合法** 13 方法鸭子类型 saver。
 
     ⚠️ **2026-12-04 增量（spec FR-202 · research D-26）**：协议扩为十三法后，
-    本桩同批补 5 个过渡 stub（``NotImplementedError`` 显式失败）——否则
+    本桩同批补过渡 stub（`config_specs` 按上游缺省返回 `[]` · 其余四个 ``NotImplementedError`` 显式失败 · 2026-12-06 CI 修复）——否则
     ``compile()`` 的 ``isinstance`` 校验会拒绝本桩。
     """
 
@@ -81,10 +81,14 @@ class _DummyCheckpointer:
         return 1
 
     # ── 2026-12-04 增量五法（过渡 stub · 显式失败）──────────────────────
+    # ⚠️ 2026-12-06 CI 修复（research D-26 补记）：``config_specs`` 是 property，
+    # CPython 3.11 的 runtime_checkable isinstance 会触发实例级 getter ⇒
+    # 抛异常会炸掉 isinstance ⇒ 改为**上游缺省同款** ``return []``；
+    # 其余四个普通方法维持显式失败。
 
     @property
     def config_specs(self) -> Any:
-        raise NotImplementedError
+        return []
 
     def get(self, config: Any) -> Any:
         raise NotImplementedError

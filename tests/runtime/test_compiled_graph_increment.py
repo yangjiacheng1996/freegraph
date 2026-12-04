@@ -11,7 +11,10 @@
    （``B8F2`` / ``B15F1`` / ``B16F1`` · D-27 · 协议 ≡ 运行期一致）；
 ③ **既有 saver 仍满足协议**：``MemorySaver`` / ``SqliteSaver`` 的
    ``isinstance(..., Checkpointer)`` 为真（协议扩为十三后由**过渡 stub** 保住
-   结构判定 · D-26），且调用五个新方法**显式失败**（非静默）。
+   结构判定 · D-26），且调用四个普通新方法**显式失败**（非静默）；
+   ``config_specs``（property）的 stub 为**上游缺省同款** ``return []``
+   （2026-12-06 CI 修复 · D-26 补记——CPython 3.11 的 isinstance 会触发
+   实例级 property getter，抛异常会炸掉 ``compile()``）。
 
 **MUST NOT** 在本文件断言任何**行为实现**（``version="v2"`` 信封 / 子图穿透 /
 ``task_id`` 精确写入归 B8F2 / B15F1+B27F1 / B16F1）。
@@ -156,10 +159,20 @@ def test_sqlite_saver_still_satisfies_checkpointer_protocol() -> None:
 
 
 def test_memory_saver_new_methods_fail_explicitly() -> None:
-    """五个新方法的调用 MUST **显式失败**（非静默 · 真实现归 B14F1）。"""
+    """四个普通方法 MUST **显式失败**（非静默 · 真实现归 B14F1）。
+
+    ⚠️ **2026-12-06 CI 修复（research D-26 补记）**：``config_specs`` 是
+    **property**——CPython 3.11 的 ``runtime_checkable.__instancecheck__`` 做
+    **实例级 hasattr**（触发 getter · ``hasattr`` 只吞 ``AttributeError``）⇒
+    getter 抛异常会连带炸掉 ``isinstance`` 与 ``compile(checkpointer=...)``
+    （3.12+ 机制不同、不受影响）。故 ``config_specs`` 的过渡 stub 改为
+    **上游缺省同款** ``return []``（上游 ``:219-225`` 的缺省实现即 ``[]``）；
+    其余四个是普通方法（hasattr 不触发调用）⇒ 维持显式失败。
+    """
     saver = MemorySaver()
-    with pytest.raises(NotImplementedError):
-        saver.config_specs  # noqa: B018 - property 访问即断言
+    assert saver.config_specs == [], (
+        "config_specs 的过渡 stub MUST 返回上游缺省同款 []（3.11 兼容 · D-26 补记）"
+    )
     with pytest.raises(NotImplementedError):
         saver.get(None)
     with pytest.raises(NotImplementedError):
@@ -171,10 +184,9 @@ def test_memory_saver_new_methods_fail_explicitly() -> None:
 
 
 def test_sqlite_saver_new_methods_fail_explicitly() -> None:
-    """同上（真实现归 B15F1）。"""
+    """同上（真实现归 B15F1 · ``config_specs`` 例外见上一 docstring）。"""
     saver = SqliteSaver(sqlite3.connect(":memory:", check_same_thread=False))
-    with pytest.raises(NotImplementedError):
-        saver.config_specs  # noqa: B018
+    assert saver.config_specs == []
     with pytest.raises(NotImplementedError):
         saver.get(None)
     with pytest.raises(NotImplementedError):
