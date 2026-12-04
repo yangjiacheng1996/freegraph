@@ -4,6 +4,10 @@
 
 > 本契约锁定 **11 字段 → OTel SDK 数据对象 → OTLP 请求** 的逐字段规则、身份哈希、
 > 时间 / 属性 / status / kind / Resource / Scope，以及「不自研编码」的边界。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：fan-out 描述符以**专用 fan-out span / OTel event** 的
+> `attributes` 导出（`freegraph.fanout.*` 5 必需键 + 可选 `producer_node`）；**不**改写节点 span
+> 的空 `attributes`，**不**把 `TraceRecord` 映射为 OTLP span。载体选择由 **B35F1** 拍板。
 
 ---
 

@@ -72,7 +72,7 @@ class FileTraceStore:
 |---|---|
 | `on_span_start(span)` | **no-op**；不写盘 / 不建目录 |
 | `on_span_end(span)` | 写 1 条 `kind="span"` 行（`Span` 11 字段 + `kind`） |
-| `on_trace_record(record)` | 写 1 条 `kind="trace_record"` 行（`to_jsonable()` 13 字段 + `kind`） |
+| `on_trace_record(record)` | 写 1 条 `kind="trace_record"` 行（`to_jsonable()` **14 字段（含 `fanout`）** + `kind`） |
 | 行序 | 保留 B19F1 回调到达顺序；同节点 record 在 span 前；不排序 / 不聚合 |
 | 并发 | 每实例一把锁；每行完整、字节不交错 |
 | 句柄 | 每行独立 `open → append → flush → close`；无持久句柄 |

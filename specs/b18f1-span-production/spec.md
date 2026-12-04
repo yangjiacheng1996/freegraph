@@ -16,6 +16,7 @@
 |---|---|
 | **交付什么** | **span 的生产行为**：节点级 / 工具级 / 模型级 span 的产生、父子关系、耗时、关联键、`gen_ai.*` 属性。 |
 | **不交付什么** | `Span` 的字段面（**B2F1 已冻结** · 11 字段）、`TraceSink` 的公开注入点与 `current_span()`（**B19F1**）、trace 存储（**B20F1 / B20F2**）、OTLP 导出（**B21F1**）、前端 UI（v2 / B26）。 |
+| **2026-12-04 增量（B11F1 承接）** | **节点 span 的 `attributes` 仍为空**（Q11 不变）；fan-out 描述符的 OTLP 导出走 **专用 fan-out span / OTel event**（B35F1 定义），MUST NOT 污染节点 span、MUST NOT 改 `Span` 11 字段。 |
 | **「符合 semconv」的可判定形式** | **span 属性命名**符合 OTel GenAI semconv；**不是**「产出 OTel SDK 的 span 对象」（v1 不依赖 `opentelemetry-*`）。 |
 | **「tracer」/「receiver」在本 feature 中的含义** | **tracer = `SpanProducer`**（显式传入、持有当前 span 栈的内部生产接缝）；**receiver = 接收端**（`on_span_start` / `on_span_end`，可为测试计数夹具或 B19F1 注入的 `TraceSink`）。二者均**MUST NOT** 来自环境变量。公开的 `TraceSink` 注入形态与 `current_span()` 归 **B19F1**；B18F1 只建立**内部生产接缝**（见裁定 Q2）。 |
 | **零开销** | 未启用 span 生产时：**span 对象构造数 == 0**、回调调用数 == 0、不生成 span 专用运行标识、不读环境变量。**`stream()` 既有的事件 `run_id` 由 B8F2 独立生成，不属于 span 生产**。允许**一次**廉价分支判断，不允许在热路径构造中间对象。 |

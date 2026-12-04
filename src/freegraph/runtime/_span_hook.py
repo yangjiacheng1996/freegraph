@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -31,6 +31,8 @@ from datetime import datetime, timezone
 from typing import Any, Protocol
 
 from freegraph.contracts.trace import Span
+
+from ._fanout import _project_arg
 
 __all__: list[str] = []
 
@@ -47,7 +49,13 @@ class _SpanTracer(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class TaskTraceMeta:
-    """L2 私有纯数据：一个节点任务的 trace 元数据（B19F1）。"""
+    """L2 私有纯数据：一个节点任务的 trace 元数据（B19F1）。
+
+    ``fanout``（2026-12-04 delta · B11F1 FR-029）—— fan-out 任务的**规范描述符**
+    （spec §C.1 · 5 必需键 + 可选 ``producer_node``）；**标准任务 = ``None``**
+    （I-EXPORT-1）。**只增字段**（缺省 ``None`` · 位置在既有字段之后）⇒ 既有
+    构造方零改动。
+    """
 
     node: str
     task_key: str
@@ -55,6 +63,7 @@ class TaskTraceMeta:
     triggers: tuple[tuple[Any, ...], ...]
     concurrency_group: tuple[str, ...]
     barrier_groups: tuple[tuple[str, ...], ...]
+    fanout: Mapping[str, Any] | None = None
 
 
 def build_trace_payload(
@@ -64,7 +73,14 @@ def build_trace_payload(
     output_state: Any,
     error: BaseException | None,
 ) -> dict[str, Any]:
-    """构造 L2 → L5 的纯数据 payload（键名与 ``TraceRecord`` 逐字一致）。"""
+    """构造 L2 → L5 的纯数据 payload（键名与 ``TraceRecord`` 逐字一致）。
+
+    ⚠️ **fan-out 任务的 ``input_state``**（= ``arg`` 原样）在**导出时** MUST 与
+    描述符 ``arg`` 使用**同一投影**（I-EXPORT-6 · FR-030）⇒ 这里用
+    :func:`_project_arg` 兜底（运行期对象不变 · 只作用于导出副本）；
+    **标准任务**的 ``input_state`` 既有行为**不变**（原样）。
+    ``fanout`` 键**恒在**（标准任务 = ``None``）⇒ L5 ``_producer.py`` 直接读取。
+    """
     return {
         "span_id": start.id,
         "task_id": meta.task_key,
@@ -76,9 +92,12 @@ def build_trace_payload(
         "triggers": meta.triggers,
         "concurrency_group": meta.concurrency_group,
         "barrier_groups": meta.barrier_groups,
-        "input_state": node_input,
+        "input_state": (
+            _project_arg(node_input) if meta.fanout is not None else node_input
+        ),
         "output_state": output_state,
         "error": error,
+        "fanout": meta.fanout,
     }
 
 

@@ -12,6 +12,11 @@
 > `Span` 的 11 字段、`TraceSink` 的 3 方法、`RunConfig` 的 9 字段、`SuperStepResult` /
 > `PregelTask` / 公开门面符号面**一律不动**；span 生产、父子入栈 / 出栈、接收端异常隔离
 > **复用 B18F1 的 `SpanProducer`**（D-1），**MUST NOT** 重新实现。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**（新增
+> `fanout: Mapping[str, Any] | None = None`，标准任务 `None`）；`to_jsonable()` 原样输出；
+> fan-out 任务的 `input_state` 按 B11F1 FR-030 投影。**`Span` 11 字段 / `TraceSink` 3 方法不变**。
+> 代码与测试归 **B19F1**；B11F1 只登记字段契约（见 B11F1 T104）。
 > 本地 trace 存储 / 查询（B20F1 / B20F2）、OTLP 导出（B21F1）、前端 UI（v2 / B26）
 > 均**不在本 feature 范围**。
 

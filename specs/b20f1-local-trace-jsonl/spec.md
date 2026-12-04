@@ -12,7 +12,12 @@
 > B19F1 的 `TraceRecord` **原样**持久化为本地 JSONL；**不实现查询 API、不实现 SQLite 后端**
 > （属 **B20F2**），**不实现 OTLP 导出**（属 **B21F1**），**不实现前端 / UI**（v2 / B26）。
 > `Span` 11 字段、`TraceSink` 3 方法、`TraceRecord` 字段面、`RunConfig` 9 字段、
-> `SuperStepResult` / `PregelTask`、`freegraph.graph` 门面符号面**一律不改**。
+> `SuperStepResult` / `PregelTask`、`freegraph.graph` 门面符号面**一律不改**（门面现行 **8** 符号）。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**（新增
+> `fanout: Mapping[str, Any] | None`）；`kind="trace_record"` 行 MUST 原样包含 `fanout`；
+> 本文件所有「13 字段 / 13/13」口径按 **14** 重读（旧句保留为历史）。
+> fan-out 任务的 `input_state` 按 B11F1 FR-030 投影后落盘；标准任务行为不变。
 
 ---
 
@@ -262,7 +267,7 @@ span 与 trace 记录只停在内存里，用户拿不到任何可归档证据�
    `json.loads` 解析为 `dict`，无空行、无多行对象、无尾随垃圾。
 2. **Given** 一条 span 行，**When** 读取字段，**Then** `Span` 的 11 字段全部存在且
    字段名逐字等于 `Span` 定义；`kind == "span"`。
-3. **Given** 一条记录行，**When** 读取字段，**Then** B19F1 `to_jsonable()` 的 13 字段
+3. **Given** 一条记录行，**When** 读取字段，**Then** B19F1 `to_jsonable()` 的 **14 字段（含 `fanout`）**
    全部存在且字段名逐字不变；`kind == "trace_record"`。
 4. **Given** 含中文 / 换行 / Unicode 的状态值，**When** 写入并读回，**Then** 值无损
    （JSON 转义正确），且每个对象仍只占一行。
@@ -566,7 +571,7 @@ span 与 trace 记录只停在内存里，用户拿不到任何可归档证据�
   - 不提供查询 API（B20F2 在同一对象上扩展）。
 - **`Span`**（L1，B2F1 冻结，本 feature 原样消费）：11 字段；结束快照含完整
   `start_time` / `end_time` / `parent` / `run_id` / `thread_id` / `node` / `checkpoint_id`。
-- **`TraceRecord`**（L5，B19F1 交付，本 feature 原样消费）：13 字段；
+- **`TraceRecord`**（L5，B19F1 交付，本 feature 原样消费）：**14 字段（含 `fanout`）**；
   `to_jsonable()` 是唯一稳定 JSON 视图；`error` 在内存为原异常、在 JSONL 为
   `{"type","message"}`。
 - **JSONL 行**（内部持久化形态）：`kind="span"` 或 `kind="trace_record"` 的单个 JSON 对象。
@@ -582,7 +587,7 @@ span 与 trace 记录只停在内存里，用户拿不到任何可归档证据�
   `trace-<run_id>.jsonl`；文件中每一条非空行均可被 `json.loads` 解析为 `dict`
   （成功率 **100%**）；空行 / 多行对象 / 尾随垃圾 **0** 处。
 - **SC-002**：逐字段断言：`kind="span"` 行含 `Span` **11/11** 字段；`kind="trace_record"`
-  行含 `to_jsonable()` **13/13** 字段；**每一行**都含 `run_id` / `thread_id` / `node` /
+  行含 `to_jsonable()` **14/14** 字段（含 `fanout`）；**每一行**都含 `run_id` / `thread_id` / `node` /
   `checkpoint_id`（C23 四项），字段名逐字一致；缺失字段 **0**。
 - **SC-003**：未注入 store（含 `compile(tracer=None)`）时，目标目录**新文件数 == 0**、
   **新目录数 == 0**；设置 `LANGSMITH_TRACING=true` / `FREEGRAPH_TRACE_DIR=...` 后结果不变；

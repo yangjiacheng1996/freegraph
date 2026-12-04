@@ -3,6 +3,11 @@
 **Feature**: B19F1 · **Date**: 2026-11-21 · **Spec**: [../spec.md](../spec.md)
 **Plan**: [../plan.md](../plan.md) · **Data model**: [../data-model.md](../data-model.md)
 
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**，新增
+> `fanout: Mapping[str, Any] | None = None`（标准任务 `None`；fan-out 任务为 B11F1 描述符投影）。
+> `to_jsonable()` 原样输出该字段；fan-out 任务的 `input_state` 按 B11F1 FR-030 投影。
+> 本节是**现行口径**；下方 13 字段的旧表按「**+1 fanout**」重读。
+
 > 记录是 **L5 自有**、与 `Span` **分离**的补充元数据。它**不是** `Span` 的字段，
 > **不**写进 `Span.attributes` / `Span.context`，**不是** `TraceSink` 协议成员。
 
@@ -26,6 +31,7 @@ class TraceRecord:
     input_state: Any
     output_state: Any
     error: BaseException | None
+    fanout: Mapping[str, Any] | None = None   # 2026-12-04：标准任务 None
 ```
 
 | 规则 | 内容 |
@@ -58,6 +64,7 @@ class TraceRecord:
 | `input_state` | 节点实际入参；`json_safe` 后 |
 | `output_state` | **节点原始返回值**（`node.run` raw return）；`json_safe` 后 |
 | `error` | **原异常对象**（+ `add_note`）；成功时 `None`；**不**降级 |
+| `fanout` | **2026-12-04 新增**：标准任务 `None`；fan-out 任务为 5 个必需键 + 可选 `producer_node` 的 JSON-safe 描述符（`producer_task_id` / `target` / `send_index` / `timeout` / `arg`） |
 
 **不变量**：`run_id` 非空；`span_id` 与 span 对应；记录不复制 / 不改写 `Span` 字段；
 `input_state` / `output_state` 可直接 `json.dumps`；`error` 保留原对象。

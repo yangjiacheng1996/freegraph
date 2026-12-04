@@ -159,4 +159,15 @@ def test_store_machine_row_matches_baseline(repo_root: Path) -> None:
             break
     if previous is None:
         pytest.skip("无 baseline 可取——Store 逐字不变判据不可执行")
-    assert current == previous, "Store 机读行 MUST 逐字保持既有"
+    if current == previous:
+        return
+    # ⚠️ **2026-12-04 · B11F1 F-16 / T103（发起者授权代落地）**：`Store.batch` 的
+    # 「挂起 v2」措辞改为 **B31F1（v1）**（v2 已取消 · 宪法 Governance 的修订流程）
+    # —— 这是本行**唯一**的授权差异；其余内容仍 MUST 逐字保持既有。
+    _AUTHORIZED_OLD = "`batch` 操作表示挂起 v2"
+    _AUTHORIZED_NEW = "`batch` 操作归 **B31F1（v1）**"
+    reverted = [cell.replace(_AUTHORIZED_NEW, _AUTHORIZED_OLD) for cell in current]
+    assert reverted == previous, (
+        "Store 机读行存在 B11F1 F-16 授权差异（batch 措辞 v2 → B31F1（v1））"
+        "之外的改动：current != previous"
+    )

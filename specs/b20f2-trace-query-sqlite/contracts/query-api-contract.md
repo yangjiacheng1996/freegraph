@@ -6,6 +6,10 @@
 > `query()` 是 **L5** 本地 trace 的**稳定读取接口**。表结构 / 文件格式是 C27 ⑤ 的
 > **内部实现细节**；Studio / 测试 / 用户 MUST NOT 直连 SQLite 表或 JSONL 文件。
 > 本 contract 把**对外可见的查询语义**写死，`/speckit.implement` MUST 照此执行。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：`kind="trace_record"` 元素由 **13 字段扩为 14**，
+> 新增 `fanout`（标准任务 `null` / fan-out 任务为 5 键 + 可选 `producer_node` 的 JSON-safe 描述符）；
+> 本文件所有「13 字段 / 13/13」口径按 **14** 重读；不重命名 / 不丢弃。
 
 ---
 
@@ -67,7 +71,7 @@ TraceQuery(
 ### 3.1 只允许两种 `kind`
 
 - `kind="span"`：`kind` + `Span` **11 字段**。
-- `kind="trace_record"`：`kind` + `TraceRecord.to_jsonable()` **13 字段**。
+- `kind="trace_record"`：`kind` + `TraceRecord.to_jsonable()` **14 字段（含 `fanout`）**。
 - 其它 `kind` ⇒ 跳过 + `logging.WARNING`；**不返回**。
 
 ### 3.2 字段规则

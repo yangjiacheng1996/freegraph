@@ -6,6 +6,10 @@
 > 文件格式是 C27 ⑤ 的**内部实现细节**；本 contract 将其写死以保证：
 > ① 每行可被 `json.loads` 独立解析；② 字段与 `Span` / `TraceRecord` 逐字对齐；
 > ③ 失败时不留下半行。B20F2 查询实现 MUST 按此读取；Studio MUST NOT 直连。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：`kind="trace_record"` 行由 **13 字段扩为 14**，
+> 新增 `fanout`（标准任务 `null` / fan-out 任务为 5 键 + 可选 `producer_node` 的 JSON-safe 描述符）；
+> 本文件所有「13 字段 / 13/13」口径按 **14** 重读；`fanout` 字段名 MUST NOT 改名 / 丢弃。
 
 ---
 
@@ -84,7 +88,7 @@
 
 **不变量**：
 
-- 13 字段 **全部存在**；字段名逐字等于 `TraceRecord` / `to_jsonable()`。
+- **14 字段（含 `fanout`）**全部存在；字段名逐字等于 `TraceRecord` / `to_jsonable()`。
 - `error` **MUST NOT** 是原异常对象 / `repr` / 堆栈；只允许 `{type, message}` 或 `null`。
 - `input_state` / `output_state` **MUST NOT** 被 B20 重新降级 / 改名；原样持久化。
 - 记录 **MUST NOT** 塞进 `Span.attributes` / `Span.context`。
@@ -155,7 +159,7 @@ trace-<run_id>.jsonl
 | 判据 | 对应 |
 |---|---|
 | 每行 `json.loads` 成功 | SC-001 / A3 |
-| span 11 字段 / record 13 字段 | SC-002 |
+| span 11 字段 / record **14 字段（含 `fanout`）** | SC-002 |
 | 每行含 `run_id` / `thread_id` / `node` / `checkpoint_id` | SC-002 / A3 |
 | `kind` 只允许两个值 | SC-010 |
 | UTF-8 / LF / 无头部 / 无空行 | SC-010 |

@@ -15,7 +15,12 @@
 > **不实现** OTLP 导出（B21F1）、前端 / UI（v2 / B26）、本地 Agent Server（v2 / D8）、
 > Postgres 后端（v2）、保留期 / 清理（v1 不做）、评测 / 数据集（永不做）。
 > `Span` 11 字段、`TraceSink` 3 方法、`TraceRecord` 字段面、`TraceQuery` 5 字段、
-> `RunConfig` 9 字段、`freegraph.graph` 门面符号面**一律不改**。
+> `RunConfig` 9 字段、`freegraph.graph` 门面符号面**一律不改**（门面现行 **8** 符号）。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**（新增
+> `fanout: Mapping[str, Any] | None`）；查询结果中的 `kind="trace_record"` 元素 MUST 原样包含
+> `fanout`；本文件所有「13 字段 / 13/13」口径按 **14** 重读（旧句保留为历史）。
+> 不重命名 / 不丢弃既有字段；额外未知字段的既有丢弃规则不变。
 
 ---
 
@@ -107,7 +112,7 @@ on_error: Callable[[BaseException], None] | None = None)`。**
 - `kind="span"` 元素：`kind` + **`Span` 的全部 11 字段**（`id` / `name` /
   `attributes` / `parent` / `start_time` / `end_time` / `context` / `thread_id` /
   `run_id` / `node` / `checkpoint_id`）。
-- `kind="trace_record"` 元素：`kind` + **`TraceRecord.to_jsonable()` 的全部 13 字段**
+- `kind="trace_record"` 元素：`kind` + **`TraceRecord.to_jsonable()` 的全部 14 字段（含 `fanout`）**
   （`span_id` / `task_id` / `run_id` / `thread_id` / `checkpoint_id` / `node` /
   `superstep` / `triggers` / `concurrency_group` / `barrier_groups` / `input_state` /
   `output_state` / `error`）。
@@ -259,7 +264,7 @@ Studio / 测试 / 用户 MUST NOT 直连 SQLite 表或 JSONL 文件；需要取�
 
 - Q: 查询结果应返回 `Span` / `TraceRecord` 对象，还是 JSON 视图？
   → A: **返回 B20F1 落盘的行视图（纯 `dict`）**。`list[dict[str, Any]]` 直接满足
-  C27 ③ / P4 的 JSON 断言；保留 `TraceRecord.to_jsonable()` 全部 13 字段与 `Span`
+  C27 ③ / P4 的 JSON 断言；保留 `TraceRecord.to_jsonable()` 全部 14 字段（含 `fanout`）与 `Span`
   全部 11 字段；不在本 feature 重新构造对象、不要求 B19F1 提供第二套序列化。
 - Q: 返回两类行（span + trace_record）还是一个统一结构？
   → A: **两类行都返回，用 `kind` 区分**（与 B20F1 落盘格式一致）。模型 / 工具 span
@@ -588,7 +593,7 @@ C27 读取侧的最小价值切片。按 thread 查覆盖多轮会话复盘。
   整个返回值 MUST 可被 `json.dumps` 直接序列化（C27 ③）；MUST NOT 含不可序列化对象。
 - **FR-004**：结果元素 MUST 保留 B20F1 的行视图：
   - `kind="span"`：`kind` + `Span` **11/11** 字段；
-  - `kind="trace_record"`：`kind` + `TraceRecord.to_jsonable()` **13/13** 字段。
+  - `kind="trace_record"`：`kind` + `TraceRecord.to_jsonable()` **14/14** 字段（含 `fanout`）。
   字段名 / 语义 MUST NOT 改名或重新定义；`span_id` ↔ `id` 关联 MUST 保留。
   **未知 `kind` MUST NOT 返回**：跳过并记 `logging.WARNING`；结果只含上述两种 `kind`。
   已知 `kind` 的行 MUST 含全部必需字段且类型正确；缺失 / 类型不符 ⇒ 跳过 + `WARNING`。
@@ -707,13 +712,13 @@ C27 读取侧的最小价值切片。按 thread 查覆盖多轮会话复盘。
 - **`TraceQuery`**（L1，B2F1 冻结，本 feature 原样消费）：5 字段查询请求
   （`run_id` / `thread_id` / `node` / `start_time` / `end_time`），全可空、可组合。
 - **查询结果条目**（本 feature 对外数据形态）：B20F1 行视图的纯 `dict`；
-  `kind="span"`（11 字段）或 `kind="trace_record"`（13 字段）；整体可 JSON 序列化。
+  `kind="span"`（11 字段）或 `kind="trace_record"`（**14 字段，含 `fanout`**）；整体可 JSON 序列化。
 - **`FileTraceStore`**（L5，B20F1 交付）：JSONL 写入后端；本 feature 增加 `query()`，
   写侧行为不变。
 - **`SqliteTraceStore`**（L5，本 feature 新增）：SQLite 写入 + 查询后端；写侧与
   `FileTraceStore` 同语义，查询结果等价；内部 schema 不对外。
 - **`Span`**（L1，B2F1 冻结）：11 字段；查询返回其落盘视图。
-- **`TraceRecord`**（L5，B19F1 交付）：13 字段；`to_jsonable()` 是唯一稳定视图；
+- **`TraceRecord`**（L5，B19F1 交付）：**14 字段（含 `fanout`）**；`to_jsonable()` 是唯一稳定视图；
   查询返回其落盘视图。
 - **`write_errors` / `last_error` / `on_error`**（B20F1 诊断面，`SqliteTraceStore` 沿用）：
   写入失败的四路可感知信号；不是查询 API。
@@ -800,7 +805,7 @@ C27 读取侧的最小价值切片。按 thread 查覆盖多轮会话复盘。
 ### Dependencies
 
 - **B20F1**（已交付）：`FileTraceStore` / `trace-<run_id>.jsonl` / `kind` 双行 /
-  `Span` 11 字段 / `TraceRecord.to_jsonable()` 13 字段 / `span_id` ↔ `id` 关联 /
+  `Span` 11 字段 / `TraceRecord.to_jsonable()` **14 字段（含 `fanout`）** / `span_id` ↔ `id` 关联 /
   `run_id` allowlist / 四路诊断 / per-instance 锁 / `0o600`。本 feature 读取其落盘
   数据，并在同一对象上补齐查询。
 - **B19F1**（已交付）：`TraceRecord.to_jsonable()` 是唯一稳定 JSON 视图；本 feature

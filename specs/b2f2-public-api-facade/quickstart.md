@@ -5,6 +5,9 @@
 [`contracts/facade-api.md`](./contracts/facade-api.md) / [`contracts/snapshot-format.md`](./contracts/snapshot-format.md) /
 [`data-model.md`](./data-model.md)。
 
+> **📌 2026-12-04 现行口径**：门面 **8**（B8F2 `get_stream_writer`）· L1 **23**（B1F1 `TimeoutPolicy`）；
+> 本文件历史「7 个 / 18 个」口径按 **8 / 23** 重读。
+
 > **⚠️ 本 feature 零行为**：`StateGraph` 的四个方法与 `interrupt` 一律抛
 > `NotImplementedError`（**这是预期行为**，不是缺陷）⇒ §5 的断言是「**必须抛**」，
 > 而「**必须不抛**」的断言只针对 `StateGraph(schema)` 的**构造**。

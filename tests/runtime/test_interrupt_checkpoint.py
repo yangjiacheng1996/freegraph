@@ -347,22 +347,31 @@ def test_from_checkpoint_without_fanout_is_tolerant() -> None:
 
 
 def test_decode_fanout_is_defensive_on_malformed_payloads() -> None:
+    """⚠️ **2026-12-04 修复（B11F1 FR-028 · Q7）**：缺 ``producer_task_id`` 的
+    旧载荷 ⇒ **跳过该条目 + ``warnings.warn``**（不再宽容恢复 · 不伪造）。"""
+    import warnings
+
     from freegraph.runtime._fanout import decode_fanout
 
-    restored = decode_fanout(
-        {
-            "bad": "not-a-mapping",
-            "x": {"producer": "fan", "tasks": [{"target": "w"}]},
-            "0": {
-                "producer": "fan",
-                "tasks": [
-                    "not-a-mapping",
-                    {"target": 1},
-                    {"target": "w", "arg": {"n": 1}},
-                ],
-            },
-        }
-    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        restored = decode_fanout(
+            {
+                "bad": "not-a-mapping",
+                "x": {"producer": "fan", "tasks": [{"target": "w"}]},
+                "0": {
+                    "producer": "fan",
+                    "producer_task_id": "fan",
+                    "tasks": [
+                        "not-a-mapping",
+                        {"target": 1},
+                        {"target": "w", "arg": {"n": 1}},
+                    ],
+                },
+            }
+        )
     assert "bad" not in restored
-    assert "x" in restored
+    # Q7：缺 producer_task_id ⇒ 跳过 + 诊断（不伪造 · 不阻断）
+    assert "x" not in restored
+    assert any("producer_task_id" in str(w.message) for w in caught)
     assert [task.target for task in restored[0].tasks] == ["w"]

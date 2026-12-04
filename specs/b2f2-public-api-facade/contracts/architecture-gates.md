@@ -5,6 +5,11 @@
 [facade-api.md](./facade-api.md) §0 · [snapshot-format.md](./snapshot-format.md) · [research.md](../research.md)
 **契约性质**: **冻结面** —— 每条门禁的**判定方式**即实现契约；改判定方式 = 改冻结面
 
+> **📌 2026-12-04 现行口径**：门面导出面为 **8**（B8F2 的 `get_stream_writer`）；
+> 契约层公开符号面为 **23**（B1F1 2026-12-03 的 `TimeoutPolicy`）。本文件历史段落中的
+> 「7 个 / 18 个 / 恰 7 个」按 **8 / 23** 重读；`_primitives.py` 已删除，G17/G20 的扫描范围
+> 不再包含它。
+
 > G1–G13 **继承自 B2F1**（`specs/b2f1-contracts-protocols/contracts/architecture-gates.md`），
 > 本 feature **新增 G14–G20**。
 > 本文件是**累计门禁清单**的当前版本；B2F1 的同名文件保留为历史快照。
@@ -23,7 +28,7 @@
 | **G6** | `py.typed` 存在且为空（PEP 561） | 文件存在 + 大小 == 0 | 继承 |
 | **G7** | 契约层公开符号面**清单（manifest 驱动）** | `__all__` **集合相等** | 继承（本 feature **不得**使其变红 ⇒ SC-015） |
 | **G8** | 文档合规门禁（兼容矩阵覆盖**契约层清单**符号） | 逐符号覆盖 + 4 列 | 继承（**门面清单（`facade-api.md` §0，manifest 驱动）**的覆盖由 **G19** 判） |
-| **G9** | **运行时环境基线**：typing 构件上限 = 3.11 | AST 扫描禁用构件 + CI 最低档 3.11 | 继承（**范围扩到门面三个模块**） |
+| **G9** | **运行时环境基线**：typing 构件上限 = 3.11 | AST 扫描禁用构件 + CI 最低档 3.11 | 继承（**范围扩到门面两个模块**） |
 | **G10** | 协议**纯抽象**（方法体只有 `...`） | AST | 继承（不适用于门面——门面零方法体） |
 | **G11** | 结构化子类型判定可用 | 运行时 | 继承 |
 | **G12** | 公开符号面**唯一权威**（扫 `**/public-api.md`） | 机器标记 `<!-- authority: yes\|no -->` | 继承（本 feature **不产出**该文件名 ⇒ 不受影响） |
@@ -110,11 +115,11 @@
 
 ### G17 · 门面依赖卫生（**新增** · **两档判据**）
 
-**判定**：AST 扫描门面的**三个模块**（`graph.py` / `_stategraph.py` / `_primitives.py`）：
+**判定**：AST 扫描门面的**两个模块**（`graph.py` / `_stategraph.py`；`_primitives.py` 已在 B11F1 删除）：
 
 | 档 | 禁止项 | 判据 |
 |---|---|---|
-| ① **内部 import** | 指向 **L4（持久化）/ L5（可观测）** 的 import（**与 FR-014 ④ 同口径**） | 导入路径的**层段** ∈ {`persistence`, `observability`} 即失败（报行号）；**层段** = 路径首段为 `freegraph` 时的**第二段**，否则为**首段**（⇒ `from freegraph.persistence import X` 的层段 = `persistence` ⇒ **违规**）；**指向 `freegraph.contracts`（L1 契约层）与门面包内私有模块（`_stategraph` / `_primitives`）的 import 合法**；**L2 / L3 合法**——门面是 **ARCH-1 的唯一例外**（可 import L1–L3 · 裁定 9），B6F1 / B10F1 / B11F1 接线后**必须** import L2 / L3 |
+| ① **内部 import** | 指向 **L4（持久化）/ L5（可观测）** 的 import（**与 FR-014 ④ 同口径**） | 导入路径的**层段** ∈ {`persistence`, `observability`} 即失败（报行号）；**层段** = 路径首段为 `freegraph` 时的**第二段**，否则为**首段**（⇒ `from freegraph.persistence import X` 的层段 = `persistence` ⇒ **违规**）；**指向 `freegraph.contracts`（L1 契约层）与门面包内私有模块（`_stategraph`）的 import 合法**；**L2 / L3 合法**——门面是 **ARCH-1 的唯一例外**（可 import L1–L3 · 裁定 9），B6F1 / B10F1 / B11F1 接线后**必须** import L2 / L3 |
 | ② **第三方 import** | `langchain*` / `langgraph*` / `langsmith` / `pydantic` / `typing_extensions` | 导入名匹配即失败（报行号）；**标准库**（判据见下）与 **`freegraph.*`（内部）不在本档** |
 | ③ **环境变量读取** | `os.environ` / `os.getenv` / `os.environb` | 属性链匹配即失败（报行号） |
 | ④ **出站 / 文件 I/O** | `socket.*` / `urllib.*` / `http.*` / `open(` / `Path.write_*` / `subprocess.*` | 属性链 / 调用名匹配即失败（报行号） |
@@ -199,12 +204,11 @@
 
 且**模块 docstring 是首个语句**（宪法原则 X；与既有门禁 G5 同款口径）。
 
-**扫描范围**（本 feature 新建的 10 个文件）：
+**扫描范围**（本 feature 新建的 **9** 个文件）：
 
 ```
 src/freegraph/graph.py
 src/freegraph/_stategraph.py
-src/freegraph/_primitives.py
 tests/facade/__init__.py
 tests/facade/conftest.py
 tests/facade/_gatesupport.py
@@ -244,7 +248,7 @@ tests/facade/test_facade_gates.py
 
 | 判据 | 既有归属 | 本 feature |
 |---|---|---|
-| 契约层的第三方 import / 环境变量 / 出站 | **G2** / **G4**（范围 = `src/freegraph/contracts/**`） | **G17**（范围 = 门面的三个模块 · **两档**）——**不重叠** |
+| 契约层的第三方 import / 环境变量 / 出站 | **G2** / **G4**（范围 = `src/freegraph/contracts/**`） | **G17**（范围 = 门面的两个模块 · **两档**）——**不重叠** |
 | 顶层包惰性 | **G1**（既有实现的口径**已是** `freegraph.*` 子模块全量 —— 恰为 `['freegraph']`） | **G18**（门面视角复述，**判据相同、不重复实现**） |
 | 兼容矩阵 | **G8**（范围 = 契约层清单，manifest 驱动） | **G19**（范围 = 门面清单，manifest 驱动）——**不重叠** |
 | 公开符号面「恰 N 个」 | **G7**（契约层清单） | **G15**（门面清单）——**不重叠** |

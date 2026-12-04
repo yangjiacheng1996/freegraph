@@ -97,7 +97,7 @@
 | `freegraph.observability.__all__` 的**精确集合断言**（B20F1 交付） | `tests/facade/test_api_snapshot.py` / `tests/contracts/test_b19f1_lazy.py` | **只增不改**：新增 `SqliteTraceStore`；既有 6 符号逐字保留 | `harness/verification/B20F2/manual-verification.md` |
 | B20F1 的「`FileTraceStore` 公开面**没有**查询方法」断言 / 文字 | `tests/contracts/test_b20f1_contracts.py::test_public_face_is_write_only_and_has_diagnostics`；`specs/b20f1-local-trace-jsonl/spec.md` 的 Clarifications / SC-006 文字；`specs/b20f1-local-trace-jsonl/contracts/file-trace-store-contract.md` §1 / §8 | **拆分而不删**：保留写侧 4 方法 + 2 诊断 + 无生命周期；`queries` 期望由 `[]` 改为 `["query"]`；`search` / `read` / `read_all` 仍禁止；B20F1 文字**只追加**「查询方法归 B20F2，写侧不变」的说明，不删除原事实 | 同上；B20F1 记录不回溯改写 |
 | `SIGNED_SOURCE_FILES` / L5 门禁扫描清单 | `tests/contracts/test_architecture.py` · `tests/contracts/test_b19f1_gates.py` | 追加 `_query.py` / `_payloads.py` / `_sqlite_store.py`（**只增**） | 同上 |
-| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 22 符号 · `freegraph.runtime.__all__` · B20F1 JSONL 写侧 | 零改动 | — |
+| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 **23** 符号 · `freegraph.runtime.__all__` · B20F1 JSONL 写侧 | 零改动 | — |
 
 > **唯一新增公开符号**：`freegraph.observability.SqliteTraceStore`（L5，不进
 > `freegraph.graph` 门面，`import freegraph` 仍不加载 L5）；`FileTraceStore.query`

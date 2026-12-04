@@ -117,6 +117,7 @@ def update_state(
         0,
         node,
         outcome,
+        task_key=node,
         extra_gotos=gotos,
         extra_fanout=fanout,
     )

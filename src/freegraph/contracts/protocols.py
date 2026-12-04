@@ -42,7 +42,7 @@ class NodeFunc(Protocol):
     ============== ============================================ ==========
     成员           签名                                          语义
     ============== ============================================ ==========
-    ``__call__``   ``(state: StateDict) -> StateDict | Command | Send | list[Command | StateDict | Send] | tuple[Send, ...] | None`` 节点函数
+    ``__call__``   ``(state: StateDict) -> StateDict | Command | Send | list[Command | StateDict] | list[Send] | tuple[Send, ...] | None`` 节点函数
     ============== ============================================ ==========
 
     **入参**：**稀疏**状态字典（只含「当前有值」的 key）。
@@ -51,6 +51,15 @@ class NodeFunc(Protocol):
     （跳转 / 写入 / 恢复）/ **命令列表**（多条命令按**列表顺序**依次生效）/
     **动态 fan-out 载荷**（``Send`` / ``list[Send]`` / ``tuple[Send, ...]`` · B11F1）/
     **空值**（不写状态）。
+
+    .. note::
+       **返回联合为「七形态」**（B11F1 · F-11 · 2026-12-04 修复）：
+       ``StateDict`` / ``Command`` / ``Send`` / ``list[Command | StateDict]`` /
+       ``list[Send]`` / ``tuple[Send, ...]`` / ``None``。⚠️ **两个 list 形态 MUST
+       分开**：``list[Command | StateDict]``（命令列表 · B9F1）与 ``list[Send]``
+       （fan-out 载荷 · B11F1）**不得**合并成 ``list[Command | StateDict | Send]``
+       —— 运行期**拒绝** ``Send`` 与 ``Command``/``dict`` 混装的列表（V-9 / V-10），
+       合并形态会让**类型层允许运行时必拒绝的混合列表**（协议 / 运行时分歧）。
 
     .. note::
        **「命令列表」形态**（``list[Command | StateDict]``）由 **B9F1** 增补
@@ -80,7 +89,8 @@ class NodeFunc(Protocol):
         StateDict
         | Command
         | Send
-        | list[Command | StateDict | Send]
+        | list[Command | StateDict]
+        | list[Send]
         | tuple[Send, ...]
         | None
     ): ...

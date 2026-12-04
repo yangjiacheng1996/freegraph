@@ -8,6 +8,9 @@
 
 **feature ID**: `B2F2`（M0 地基 · 31 个 feature 中的第 3 个 · 前置 **B1F1** / **B2F1**）
 
+> **📌 2026-12-04 现行口径**：门面 **8**（B8F2 `get_stream_writer`）· L1 **23**（B1F1 `TimeoutPolicy`）；
+> 本计划历史「7 个 / 18 个」口径按 **8 / 23** 重读；`Send` 为可变 + 可哈希 + 三字段。
+
 ---
 
 ## Summary

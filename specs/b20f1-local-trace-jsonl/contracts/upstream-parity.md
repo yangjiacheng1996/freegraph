@@ -88,7 +88,7 @@
 | **L5 依赖面**（B18F1 / B19F1 的「L5 只 import 标准库 + L1」断言） | `tests/contracts/test_architecture.py` · `tests/contracts/test_b19f1_gates.py` | **无需拆分**：`_file_store.py` 只 import 标准库 + L1 `Span` + 同层 `TraceRecord`；只需把新文件加入扫描清单（只增） | 同上 |
 | **署名头清单** | `tests/contracts/test_architecture.py::SIGNED_SOURCE_FILES` | 追加 `src/freegraph/observability/_file_store.py`（只增） | 同上 |
 
-> **不破**：`Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 ·
+> **不破**：`Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** ·
 > `RunConfig` 9 字段 · `SuperStepResult` 5 字段 / `PregelTask` 7 字段 ·
 > `stream()` 事件信封 · `freegraph.graph` 门面 8 符号 · L1 契约 22 符号 ·
 > `freegraph.runtime.__all__`。**唯一新增公开符号**：L5 `FileTraceStore`

@@ -209,3 +209,8 @@
 - **落点**：`specs/b16f1-update-state-time-travel/spec.md` 的「下游承接」D-05。
 
 > **2026-12-03 B1F1 载体对齐**：`RunConfig.run_id` 注解已对齐 `uuid.UUID | None`；运行时仍用字符串 `run_id`；SQLite 查询格式不变。
+
+## 下游承接（B11F1 → 本 feature · 2026-12-04 delta · 只接线）
+
+- **B11F1 → B20F2（fan-out 查询 · F-30）**：查询结果 **原样返回 `fanout`**（不重命名 / 不丢弃）；「`TraceRecord.to_jsonable()` 全部 13 字段」计数改为 **14**（I-EXPORT-5）；既有未知字段丢弃规则不变。
+- **落点**：`specs/b11f1-send-fanout/spec.md` §C.4 / F-30 · 本 feature `contracts/query-api-contract.md` / `sqlite-store-contract.md`（已标注 fanout）。

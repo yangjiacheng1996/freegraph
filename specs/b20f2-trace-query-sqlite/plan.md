@@ -24,7 +24,7 @@
 交付 **本地 trace 的读取侧**：`FileTraceStore.query()` 与新增的
 `SqliteTraceStore.query()` 共享同一查询语义，按 **`run_id` / `thread_id` / 时间范围 /
 节点名** 四类条件检索本地 trace，返回 **B20F1 落盘行视图的 `list[dict]`**（`kind="span"`
-11 字段 + `kind="trace_record"` 13 字段）。新增 **`SqliteTraceStore`** 作为可替换持久化
+11 字段 + `kind="trace_record"` **14 字段（含 `fanout`）**）。新增 **`SqliteTraceStore`** 作为可替换持久化
 后端（标准库 `sqlite3`，零第三方依赖），写侧与 `FileTraceStore` 同语义，查询结果逐条等价。
 
 | 交付物 | 语义 | 关键规则 |
@@ -153,7 +153,7 @@ L5 依赖方向 / 零 env / 零出站 / 零第三方）·
 | `freegraph.observability.__all__` 精确集合断言（B20F1） | `tests/facade/test_api_snapshot.py` 的精确集合；`tests/contracts/test_b19f1_lazy.py` 的成员断言 | **只增不改**：新增 `SqliteTraceStore`；既有 `FileTraceStore` / `SpanProducer` / `TraceRecord` / `current_span` / `invoke_model` / `invoke_tool` 逐字保留；`trace_run_scope` 仍不导出 | `harness/verification/B20F2/manual-verification.md` 追认 |
 | B20F1 的「`FileTraceStore` 公开面**没有**查询方法」断言 / 文字 | `tests/contracts/test_b20f1_contracts.py::test_public_face_is_write_only_and_has_diagnostics`；`specs/b20f1-local-trace-jsonl/spec.md` 的 Clarifications / SC-006 文字；`specs/b20f1-local-trace-jsonl/contracts/file-trace-store-contract.md` §1 / §8 | **拆分而不删**：保留写侧 4 方法 + 2 诊断属性 + 无生命周期断言；`queries` 期望由 `[]` 改为 `["query"]`；`search` / `read` / `read_all` 仍禁止；B20F1 文字**只追加**「查询方法归 B20F2，写侧不变」的说明，不删除原事实 | 同上；B20F1 记录不回溯改写 |
 | `SIGNED_SOURCE_FILES` / L5 门禁扫描清单 | `tests/contracts/test_architecture.py` · `tests/contracts/test_b19f1_gates.py` | 追加 `_query.py` / `_payloads.py` / `_sqlite_store.py`（**只增**）；原断言继续覆盖既有模块 | 同上 |
-| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 22 符号 · `freegraph.runtime.__all__` · B20F1 JSONL 写侧行结构 / 文件命名 / `kind` / `0o600` / 锁 / 四路诊断 | 零改动 | — |
+| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 **23** 符号 · `freegraph.runtime.__all__` · B20F1 JSONL 写侧行结构 / 文件命名 / `kind` / `0o600` / 锁 / 四路诊断 | 零改动 | — |
 
 **无 ARCH-1 / ARCH-3 例外**：本 feature 不需要 L3 → L5 或 L5 → L2 的新接缝。
 

@@ -43,7 +43,7 @@
 
 - **Decision**：文件无头部 / 尾部 / 注释；每行一个 JSON 对象，`kind` 区分：
   - `kind="span"`：`Span` 全部 **11 字段** + `kind`；
-  - `kind="trace_record"`：`TraceRecord.to_jsonable()` 全部 **13 字段** + `kind`。
+  - `kind="trace_record"`：`TraceRecord.to_jsonable()` 全部 **14 字段（含 `fanout`）** + `kind`。
   - span 字段用**手工 11 字段映射**，不用 `dataclasses.asdict`；`attributes` / `context`
     走 `dict(...)` 浅拷贝。record 直接 `record.to_jsonable()`。
 - **Rationale**：`TraceRecord` 不含 `Span` 的 `name` / `attributes` / `parent` /

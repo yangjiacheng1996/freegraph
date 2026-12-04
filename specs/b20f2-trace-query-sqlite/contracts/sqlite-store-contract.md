@@ -7,6 +7,9 @@
 > 鸭子类型接口，**不**改变 `TraceSink` 三方法协议；写侧语义与 B20F1 的
 > `FileTraceStore` 一致；查询语义见 [query-api-contract.md](./query-api-contract.md)。
 > **表结构 / 列名 / SQL 是内部实现细节**（C27 ⑤），本 contract 只写死对外行为。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：`kind="trace_record"` 行由 **13 字段扩为 14**，
+> 新增 `fanout`；本文件所有「13 字段 / 13/13」口径按 **14** 重读；不重命名 / 不丢弃。
 
 ---
 
@@ -70,7 +73,7 @@ class SqliteTraceStore:
 |---|---|
 | `on_span_start(span)` | **no-op**；不建库 / 表 / 目录 |
 | `on_span_end(span)` | 仅 `end_time` 非空时写 1 条 `kind="span"` 行（`Span` 11 字段 + `kind`）；开始快照（`end_time is None`）no-op，不建库 / 目录 / 表 |
-| `on_trace_record(record)` | 写 1 条 `kind="trace_record"` 行（`to_jsonable()` 13 字段 + `kind`） |
+| `on_trace_record(record)` | 写 1 条 `kind="trace_record"` 行（`to_jsonable()` **14 字段（含 `fanout`）** + `kind`） |
 | 行构造 | 复用 `_payloads.span_to_dict` / `record_to_dict`；字段名 / `kind` 逐字同 B20F1 |
 | `run_id` 安全 | MUST 匹配 `^[A-Za-z0-9][A-Za-z0-9_-]*$`；空 / 不安全 ⇒ 诊断 + 跳过；不伪造 |
 | 写入模式 | 追加；不覆盖已有数据 |

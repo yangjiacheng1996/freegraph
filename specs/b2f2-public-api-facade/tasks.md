@@ -7,6 +7,9 @@ description: "B2F2 · 公开 API 门面 `freegraph/graph.py`（7 符号导出面
 
 **Input**: Design documents from `/specs/b2f2-public-api-facade/`
 
+> **📌 2026-12-04 现行口径**：门面 **8**（B8F2 `get_stream_writer`）· L1 **23**（B1F1 `TimeoutPolicy`）；
+> 本任务清单历史「7 个 / 18 个」口径按 **8 / 23** 重读；`Send` 为可变 + 可哈希 + 三字段。
+
 **Prerequisites**: plan.md（必读）、spec.md（必读 · 含 **12 条裁定 + 12 条澄清问答 Q1–Q12** · FR-019）、research.md（**23 条决策 D-01…D-23**）、data-model.md（7 个符号的冻结规格 + 快照格式规则）、contracts/facade-api.md（**唯一手写权威** · 7 符号）、contracts/snapshot-format.md（快照格式契约）、contracts/architecture-gates.md（**13 条门禁 G1–G13 + 新增 G14–G20**）、quickstart.md（验收指南）
 
 **Tests**: **含**测试任务 —— 本 feature 的需求本体就是**形状与判据**

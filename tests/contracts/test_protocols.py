@@ -134,6 +134,13 @@ class TestNodeFunc:
         ③ **协议 MUST 与运行时一致**（否则用 ``NodeFunc`` 标注的节点**类型层**无法表达
         列表返回）⇒ 见 B9F1 的 **裁定 21** / plan 登记项 **R-7**。
         ⇒ **L1 的符号集合与数量不变**（**18** 个 ⇒ **门禁 G7 恒绿**）。
+
+        ⚠️ **再回溯修订（2026-12-04 · B11F1 · F-11 · 发起者特批 · 破 L1 冻结面）**：
+        B11F1 增补 ``Send`` / ``list[Send]`` / ``tuple[Send, ...]`` ⇒ **七形态**。
+        两个 list 形态 **MUST 分开**（``list[Command | StateDict]`` 命令列表 ·
+        ``list[Send]`` fan-out 载荷）—— 运行期拒绝 ``Send`` 与 ``Command``/``dict``
+        混装的列表（V-9 / V-10），故**不得**合并成 ``list[Command | StateDict | Send]``
+        （那会让类型层允许运行时必拒绝的混合列表）。⇒ **符号集合与数量仍不变**。
         """
         hints = get_type_hints(NodeFunc.__call__)
         assert hints["state"] == StateDict
@@ -141,7 +148,8 @@ class TestNodeFunc:
             StateDict
             | Command
             | Send
-            | list[Command | StateDict | Send]
+            | list[Command | StateDict]
+            | list[Send]
             | tuple[Send, ...]
             | None
         )

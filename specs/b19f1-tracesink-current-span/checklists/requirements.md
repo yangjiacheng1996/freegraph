@@ -36,7 +36,7 @@
   L1 纯数据 / 9 字段冻结 ⇒ 不能装对象引用；`invoke` / `stream` 签名已冻结）。
   该细节是**提示词 FR-001 明确要求的锁定项**，不是实现泄漏。
 - **口径不变量（C-2 · 冻结面）**：`Span` 11 字段 / `TraceSink` 3 方法 / `RunConfig` 9 字段 /
-  `SuperStepResult` / `PregelTask` / `stream()` 信封 / 门面 8 符号 / L1 22 符号**均不变**；
+  `SuperStepResult` / `PregelTask` / `stream()` 信封 / 门面 8 符号 / L1 **23** 符号**均不变**；
   唯一新增公开关键字是 `compile(*, tracer=...)`，并已登记到「破冻结面的回溯修订清单」。
 - **口径澄清（C-3 · 默认关闭）**：未注入 sink **且无任何外层 tracer** ⇒ span 构造 0、回调 0、
   `SpanProducer` 构造 0、span 专用 `run_id` 绑定 0、环境变量读取 0；`LANGSMITH_TRACING=true`

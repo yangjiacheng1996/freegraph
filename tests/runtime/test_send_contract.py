@@ -45,3 +45,11 @@ def test_command_goto_annotation_widened_to_include_send() -> None:
     assert str in args
     assert Send in args
     assert type(None) in args
+
+
+def test_command_goto_four_writings_are_distinguishable() -> None:
+    """T099 · FR-026 / SC-024 —— 四写法载体值可区分（运行期同为「不跳转」）。"""
+    assert Command().goto == ()
+    assert Command(update={}).goto == ()
+    assert Command(goto=None).goto is None
+    assert Command(goto=()).goto == ()

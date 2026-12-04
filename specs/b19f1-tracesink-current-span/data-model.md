@@ -6,6 +6,9 @@
 > `concurrency_group` = 本轮**派发集**（含未启动取消任务）；SC-011 以
 > `json.dumps(record.to_jsonable())` 判定。
 >
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**（新增 `fanout`）；
+> 本文件所有「13 字段 / 13/13」口径按 **14** 重读；旧句保留为历史。
+>
 > **不变量**：`Span`（11 字段 · B2F1）、`TraceSink`（3 方法 · B2F1）、`RunConfig`（9 字段 ·
 > B1F1）、`SuperStepResult` / `PregelTask`（B7F1 / B12F1）**逐字不改**。本 feature 只新增
 > **L5 自有**的 `TraceRecord` 与 `SpanProducer` 的扩展方法，并复用 B18F1 的 `SpanProducer`。

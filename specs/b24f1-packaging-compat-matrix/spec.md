@@ -8,12 +8,24 @@
 
 **Input**: User description: `harness/features/B24F1_打包分发与兼容矩阵.md` —— 交付**发行就绪**的产物：把 freegraph 打成可发布的 Python 包，产出 **API 兼容矩阵**与**第三方归属清单**，并把「**发行产物纯度门禁**」接进发布流水线。判定：**发行包就绪；兼容矩阵与归属清单齐备；发行产物纯度门禁通过**。
 
+> **📌 2026-12-04 修正注记（B11F1 · F-16 / T103 承接）**：B1F1 2026-12-03 之后，以下旧口径**不再现行**，
+> 下方 H-3 / P-04 / G-03 / B24F1-D-01 / B24F1-D-02 / Y-01 / Y-03 的旧文字按本注记**重读**：
+> - `Command.goto` 缺省值已是 **`()`**（与上游一致）⇒ **Y-01 已撤销**，不再是 DIFF；
+> - `Send` 已是 **可变 + 可哈希 + 三字段（`node` / `arg` / `timeout`）**（上游同款）⇒ **Y-03 已撤销**，不再是 DIFF；
+> - L1 公开符号面已是 **23**（含 `Send` / `TimeoutPolicy` / `StreamWriter`）⇒「22 符号」口径作废；
+> - `async` / 子图（`Command.PARENT`）已是 **v1** 承接（B30F1 / B27F1），**不得**再写「v2」；
+> - `Send.timeout` 的执行归 **B29F1**；B11F1 只负责携带 / 导出。
+> - **2026-12-04 修复轮**：B11F1 delta 的 `Send` / `TimeoutPolicy` / B11F1 行已补充 fan-out 导出描述符 / timeout 携带的
+>   **契约口径**（`Send` / C 行中的“已落地”改为“契约已登记；实现待 T097/T098”）；
+>   `StateGraph.defer` 与 `Command.PARENT` 的 v2 措辞已改为 **B28F1 / B27F1（v1）**；owner 仍为 B24F1，B11F1 只登记。
+> 本注记**不新增行、不改运行时**；矩阵的逐符号覆盖判据不变。
+
 > **范围提醒**：本 feature 是**发行单元**（跨层 · 层 =「—」），**不新增运行时能力**。
 > 它**只**做四件事：① 打包元数据与 extras 收口；② 把**已存在**的纯度断言脚本接入发布流水线并做负向验证；
 > ③ 首次落库**独立权威文件 `COMPAT.md`**（兼容矩阵本身早已在 README 落库 · B2F2；含 18 项 + 契约条目 + 全部下游承接行）；④ 定稿 `THIRD_PARTY_NOTICES` 与 README。
 > **MUST NOT** 修改 `src/freegraph/` 的任何运行时 / 契约 / 持久化 / 可观测语义；
 > **MUST NOT** 新增门禁编号；除本 spec 已登记并获发起者追认的 B24F1 单符号（`Command`）纠漂移例外外，**MUST NOT** 放宽任何既有判据。
-> **不实现** `target.py` 双跑验收与迁移说明（B25F1）、首次真实发布（占位版已发布）、Postgres / async / 子图 / 完整 Studio UI（v2）、
+> **不实现** `target.py` 双跑验收与迁移说明（B25F1）、首次真实发布（占位版已发布）、Postgres / 完整 Studio UI（v2）；`async` / 子图归 **v1**（B30F1 / B27F1）；
 > LICENSE 的 MIT → Apache-2.0 切换（**D3 已决 2026-11-05：保持 MIT**）、免费文档站。
 
 ---
@@ -27,7 +39,7 @@
 |---|---|---|---|---|---|
 | **H-1** | **B7F4 → B24F1** | **M4** | **多源汇合边**：兼容矩阵 MUST **新增一条**——上游 `add_edge([a, b], c)` ⇒ freegraph **支持**（L2 `GraphSpec` 元组键 · L3 `add_edge` 接线归 B6F1）。**导出面零新增 ≠ 兼容矩阵零变**（**B7F4 的**偏离登记 X-01 注记，**不是**本 spec 的 X-01）⇒ MUST NOT 漏记。 | `specs/b7f4-multisource-join/spec.md` 承接 **D-6** · 登记项 **PR-4 / PR-5** | FR-004 · FR-012 · 18 项覆盖 #4 · SC-004 |
 | **H-2** | **B9F1 → B24F1** | **M4** | **`Command` / `NodeFunc` 两行的定稿口径**：MUST 保留 B9F1 对两行**差异说明**的事实性更新（「运行期语义已落地」·「命令列表」形态）⇒ **零新增行**、等价程度 **MUST 保持 B9F1 定稿值（`Command` = 部分等价 · `NodeFunc` = 不支持）**，**不得按 P3 漂移值回退**；**MUST NOT** 按旧措辞回退。 | `specs/b9f1-command-primitive/spec.md` 下游承接 **D-9** · **裁定 20 / 21** · FR-016 | FR-004 · FR-012 · SC-004 · Assumption A-2 |
-| **H-3** | **B11F1 → B24F1** | **M4** | **`Send` / `Command` / `NodeFunc` 三行**：`Send` 运行期语义（fan-out）已落地 ⇒ 措辞 MUST 事实性更新（记录「运行期语义已落地」）；`Send` 类型定义现住 **L1**（`freegraph/contracts/types.py`，与 `Command` 同模块）MUST 注明；**`Send` 侧不可变（上游可变）MUST 在差异说明中保留**；`Command` 行删去过时的「`goto` 只能是节点名」；`NodeFunc` 行增补返回形态 `Send` / `list[Send]` / `tuple[Send, ...]`。 | `specs/b11f1-send-fanout/spec.md` 下游承接 **D-4** · 裁定 11 | FR-004 · FR-012 · SC-004 |
+| **H-3** | **B11F1 → B24F1** | **M4** | **`Send` / `Command` / `NodeFunc` 三行**：`Send` 运行期语义（fan-out）已落地 ⇒ 措辞 MUST 事实性更新（记录「运行期语义已落地」）；`Send` 类型定义现住 **L1**（`freegraph/contracts/types.py`，与 `Command` 同模块）MUST 注明；**`Send` 已可变 / 可哈希 / 三字段（`node` / `arg` / `timeout`）MUST 记录；`timeout` 执行归 B29F1**；`Command` 行删去过时的「`goto` 只能是节点名」；`NodeFunc` 行增补返回形态 `Send` / `list[Send]` / `tuple[Send, ...]`。 | `specs/b11f1-send-fanout/spec.md` 下游承接 **D-4** · 裁定 11 | FR-004 · FR-012 · SC-004 |
 | **H-4** | **B13F1 → B24F1** | **M4** | **`compile` 行**：`interrupt_before` / `interrupt_after` 关键字与 `recursion_limit` 的 dict 载体 MUST 被记录为**已交付**；**零新增行**（仅事实性措辞更新）。 | `specs/b13f1-static-interrupt-recursion-limit/spec.md` 下游承接 **D-8** | FR-004 · FR-012 |
 | **H-5** | **B14F1 → B24F1** | **M4** | **三行新增**：`freegraph.persistence.MemorySaver` / `InMemorySaver` / `CheckpointTuple`；`MemorySaver` 与 `InMemorySaver` 是**同一对象（别名）**；`CheckpointTuple` **恰好三个公开字段**。B14F1 自身只更新 `Checkpointer` 行，三行定稿归本 feature。 | `specs/b14f1-checkpointer-memory-saver/spec.md` 下游承接 **D-07** | FR-004 · FR-012 · SC-004 |
 | **H-6** | **B15F1 → B24F1** | **M4** | **三行新增**：`freegraph.persistence.SqliteSaver` = **部分等价**（MIT 改编 · `json` 序列化差异 · X-07）；`CompiledGraph.get_state` = **部分等价**（无快照返回 `None` vs 上游空 `StateSnapshot` · B15F1 P-02 / X-01）；`CompiledGraph.get_state_history` = **行为等价**（排序 / `filter` / `before` / `limit` 对齐上游 · B15F1 P-04 / P-05，注明 B14F1 冻结差异）；人工验收 MUST 纳入发布前人工验收。 | `specs/b15f1-sqlite-saver-state-history/spec.md` 下游承接 **D-04** | FR-004 · FR-012 · FR-014 · SC-004 |

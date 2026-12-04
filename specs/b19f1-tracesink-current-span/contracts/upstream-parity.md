@@ -4,6 +4,9 @@
 **Upstream**: `langgraph 1.2.11` / `langchain-core 1.7.6` / `langsmith 0.14.17`
 （取证于 2026-11-21，本仓库 `.venv` 实际安装版本）
 
+> **📌 2026-12-04 现行口径**：`TraceRecord` **14 字段（含 `fanout`）** · L1 **23** · 门面 **8**；
+> 本文件历史「13 字段 / L1 22 / 门面 7」口径按 **14 / 23 / 8** 重读。
+
 > **口径**：上游**没有**自有 `TraceSink` / `current_span()`。上游的可观测挂钩是
 > `callbacks` / `tracers`（`langchain-core` 类型），「当前 run」由 LangSmith
 > `get_current_run_tree()` 提供（`RunTree`）。本 feature 主体落在宪法原则 XI 的
@@ -91,5 +94,5 @@ D-308 注入载体 API · D-309 统一元数据面 · D-310 双通道结构）�
 | ARCH-3（L5 → L2） | `_inject.py` 仅绑定 L2 `_span_hook`（不读 `_stream_context`） | **R-2** 已获一次性追认；只限 tracer 接线 |
 
 > **不破**：`Span` 11 字段 · `TraceSink` 3 方法 · `RunConfig` 9 字段 ·
-> `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 22 符号 ·
+> `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 **23** 符号 ·
 > `freegraph.runtime.__all__`。

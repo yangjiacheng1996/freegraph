@@ -2642,6 +2642,225 @@ def _scenarios() -> list[Scenario]:
         )
     )
 
+    # ── B11F1 · D-145…D-147（2026-12-04 delta · timeout / producer+index / arg 导出）──
+    #
+    # ⚠️ **编号纪律**：B13F1 已占用 D-38…D-49 ⇒ 本组 **MUST** 用 D-145 起的续编号
+    # （当前最大 D-144）；**MUST NOT** 复用 D-38…D-40。
+    # 三条都是 **freegraph 内部对照**（``fg_only`` · 同 D-34 范式）：
+    # 上游的 PUSH 任务 / timeout 属**内部结构**（E-12 / E-13 已实测留痕）⇒
+    # 这里断言 **freegraph 数据面** + 上游**载体面**等价（不对跑执行结果）。
+
+    def _d145_capture(spec: Any) -> list[dict[str, Any]]:
+        """跑 ``spec`` 并返回全部 L2 trace 载荷（绑定 run id + 捕获 tracer）。"""
+        sys.path.insert(0, f"{ROOT}/src")
+        from freegraph.runtime import SchedulerState, run_super_steps
+        from freegraph.runtime._span_hook import bind_span_tracer
+        from freegraph.runtime._stream_context import bind_run_ids
+
+        captured: list[dict[str, Any]] = []
+
+        class _Tracer:
+            wants_trace_records = True
+
+            def on_span_start(self, span):
+                pass
+
+            def on_span_end(self, span):
+                pass
+
+            def current_span_id(self):
+                return None
+
+            def on_trace_record(self, payload):
+                captured.append(payload)
+
+        tracer = _Tracer()
+        with bind_run_ids("run-d", "thread-d"), bind_span_tracer(tracer):
+            run_super_steps(spec, SchedulerState(), max_steps=10)
+        return captured
+
+    def _d145_fg_only(scenario: Scenario) -> tuple[bool, str]:
+        """D-145 · ``Send.timeout`` 的 fan-out 任务携带（数据面 SAME）。"""
+        sys.path.insert(0, f"{ROOT}/src")
+        from freegraph.graph import Command, Send
+        from freegraph.runtime import (
+            BinaryOperatorAggregate,
+            GraphSpec,
+            NodeSpec,
+        )
+
+        def fan(state: dict[str, Any]) -> Any:
+            return Command(
+                goto=[
+                    Send("worker", {"n": 1}, timeout=1.5),
+                    Send("worker", {"n": 2}),
+                ]
+            )
+
+        def worker(state: dict[str, Any]) -> dict[str, Any]:
+            return {}
+
+        spec = GraphSpec(
+            channels={"msgs": BinaryOperatorAggregate("msgs", list, operator.add)},
+            nodes={"fan": NodeSpec((), fan), "worker": NodeSpec((), worker)},
+            edges={"__start__": ("fan",)},
+        )
+        captured = _d145_capture(spec)
+        fanouts = sorted(
+            (p for p in captured if p["fanout"]), key=lambda p: p["task_id"]
+        )
+        if len(fanouts) != 2:
+            return False, f"期望 2 个 fan-out 任务，实得 {len(fanouts)}"
+        first = fanouts[0]["fanout"]["timeout"]
+        second = fanouts[1]["fanout"]["timeout"]
+        expected = {"run_timeout": 1.5, "idle_timeout": None, "refresh_on": "auto"}
+        if first != expected:
+            return False, f"第一条 timeout={first!r} != {expected!r}"
+        if second is not None:
+            return False, f"第二条 timeout={second!r}（应为 None · 键恒在）"
+        if "timeout" not in fanouts[1]["fanout"]:
+            return False, "第二条描述符缺 timeout 键（I-EXPORT-2 违反）"
+        # 上游**载体面**等价（数据面 · E-12：PUSH 任务逐任务携带；执行面归 B29F1）
+        try:
+            from langgraph.types import Send as UpSend, TimeoutPolicy as UpPolicy
+
+            up = UpSend("worker", {"n": 1}, timeout=1.5)
+            if not isinstance(up.timeout, UpPolicy) or up.timeout.run_timeout != 1.5:
+                return False, f"上游载体 timeout={up.timeout!r}"
+            up_detail = f" · up_carrier={up.timeout!r}"
+        except ImportError:
+            up_detail = " · 上游缺席（carrier 检查跳过 · 缺席即 skip 纪律）"
+        return True, f"fg_descriptor={first!r}/{second!r}{up_detail}"
+
+    def _d146_fg_only(scenario: Scenario) -> tuple[bool, str]:
+        """D-146 · ``producer_task_id`` / ``send_index`` 编号口径（数据面 SAME）。"""
+        sys.path.insert(0, f"{ROOT}/src")
+        from freegraph.graph import Command, Send
+        from freegraph.runtime import (
+            BinaryOperatorAggregate,
+            GraphSpec,
+            NodeSpec,
+        )
+
+        def fan(state: dict[str, Any]) -> Any:
+            # 混合 goto：字符串 + 两个 Send ⇒ send_index 只计 Send（0 / 1）
+            return Command(
+                goto=["other", Send("worker", {"n": 1}), Send("worker", {"n": 2})]
+            )
+
+        def other(state: dict[str, Any]) -> dict[str, Any]:
+            return {}
+
+        def worker(state: dict[str, Any]) -> dict[str, Any]:
+            return {}
+
+        spec = GraphSpec(
+            channels={"msgs": BinaryOperatorAggregate("msgs", list, operator.add)},
+            nodes={
+                "fan": NodeSpec((), fan),
+                "other": NodeSpec((), other),
+                "worker": NodeSpec((), worker),
+            },
+            edges={"__start__": ("fan",)},
+        )
+        captured = _d145_capture(spec)
+        fanouts = sorted(
+            (p for p in captured if p["fanout"]), key=lambda p: p["task_id"]
+        )
+        if len(fanouts) != 2:
+            return False, f"期望 2 个 fan-out 任务，实得 {len(fanouts)}"
+        indexes = sorted(p["fanout"]["send_index"] for p in fanouts)
+        producers = {p["fanout"]["producer_task_id"] for p in fanouts}
+        if indexes != [0, 1]:
+            return False, f"send_index={indexes}（应为 [0, 1] · 只计 Send）"
+        if producers != {"fan"}:
+            return False, f"producer_task_id={producers}（标准产生者应为节点名）"
+        # 嵌套 fan-out：二代产生者 = 一代 fan-out 任务的持久化 task_id
+        return True, f"send_index={indexes} · producer_task_id={sorted(producers)}"
+
+    def _d147_fg_only(scenario: Scenario) -> tuple[bool, str]:
+        """D-147 · 非 JSON / 循环引用 ``arg`` 的导出（DIFF · 自研区 ③）。"""
+        import json
+
+        sys.path.insert(0, f"{ROOT}/src")
+        from freegraph.graph import Send
+        from freegraph.runtime import (
+            BinaryOperatorAggregate,
+            GraphSpec,
+            NodeSpec,
+        )
+
+        cyclic: dict[str, Any] = {}
+        cyclic["self"] = cyclic
+        seen: list[Any] = []
+
+        def fan(state: dict[str, Any]) -> Any:
+            return [Send("worker", cyclic)]
+
+        def worker(state: dict[str, Any]) -> dict[str, Any]:
+            seen.append(state)
+            return {}
+
+        spec = GraphSpec(
+            channels={"msgs": BinaryOperatorAggregate("msgs", list, operator.add)},
+            nodes={"fan": NodeSpec((), fan), "worker": NodeSpec((), worker)},
+            edges={"__start__": ("fan",)},
+        )
+        captured = _d145_capture(spec)
+        fanouts = [p for p in captured if p["fanout"]]
+        if len(fanouts) != 1:
+            return False, f"期望 1 个 fan-out 任务，实得 {len(fanouts)}"
+        d = fanouts[0]["fanout"]
+        try:
+            json.dumps(d["arg"])
+        except Exception as exc:  # noqa: BLE001
+            return False, f"描述符 arg 非 JSON-safe：{type(exc).__name__}: {exc}"
+        if d["arg"] != {"self": repr(cyclic)}:
+            return False, f"arg={d['arg']!r} != 循环点 repr 兜底 {{'self': {repr(cyclic)!r}}}"
+        if not seen or seen[0] is not cyclic:
+            return False, "运行期 arg 不是原对象（投影反噬运行期）"
+        return True, f"export={d['arg']!r} · runtime_arg_identity=ok"
+
+    out.append(
+        Scenario(
+            name="D-145 · Send(timeout=1.5) 的 fan-out 任务携带（SAME · 数据面）",
+            channels={"msgs": "binop"},
+            initial={"msgs": []},
+            nodes={},
+            edges={},
+            fg_only=_d145_fg_only,
+            verdict="SAME",
+            note="数据面：freegraph 描述符 timeout 逐字段等于 TimeoutPolicy 归一结果；"
+            "上游 packet.timeout 进入 PUSH 任务（_algo.py:1104 · 实测 E-12）；执行面归 B29F1（GAP-1）",
+        )
+    )
+    out.append(
+        Scenario(
+            name="D-146 · producer_task_id / send_index 编号口径（SAME · 数据面）",
+            channels={"msgs": "binop"},
+            initial={"msgs": []},
+            nodes={},
+            edges={},
+            fg_only=_d146_fg_only,
+            verdict="SAME",
+            note="数据面：freegraph producer_task_id + send_index 与上游 parent task path + idx "
+            "可一一对应（_algo.py:802-803 / :962-965 · 实测 E-13）；不引入 TASKS / PUSH_TRIGGER（结构差异 · 非行为偏离）",
+        )
+    )
+    out.append(
+        Scenario(
+            name="D-147 · 非 JSON / 循环引用 arg 的导出（DIFF · 自研区 ③）",
+            channels={"msgs": "binop"},
+            initial={"msgs": []},
+            nodes={},
+            edges={},
+            fg_only=_d147_fg_only,
+            verdict="DIFF",
+            note="上游无「导出描述符」等价物 ⇒ MUST NOT 逐字比对；freegraph 以 repr 兜底导出 "
+            "且运行期 arg 逐字不变（FR-030 · §C.2）",
+        )
+    )
+
 
     # ── B13F1 · D-38…D-49（静态断点 + recursion_limit）────────────────────
     # D-38 · 自环 + recursion_limit=3（SAME）

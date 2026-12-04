@@ -63,6 +63,7 @@ from freegraph.contracts.types import (
     RunConfig,
     Send,
     StateDict,
+    TimeoutPolicy,
 )
 
 from ._concurrency import (
@@ -94,9 +95,11 @@ from ._fanout import (
     TaskId,
     _FanOut,
     _FanOutTask,
+    _describe_fanout,
     decode_fanout,
     encode_fanout,
     make_fanout,
+    renumber_fanout,
 )
 from ._recursion import resolve_config, resolve_limit
 from ._stream_context import (
@@ -1004,19 +1007,23 @@ def _parse_goto_targets(
                     f"got {type(item).__name__} (V-12)"
                 )
         targets: list[str] = []
-        tasks: list[_FanOutTask] = []
+        sends: list[Any] = []
         for item in items:
             if isinstance(item, str):
                 for target in _parse_goto_target(item, node_names):
                     if target not in targets:
                         targets.append(target)
             else:
-                tasks.extend(
-                    make_fanout(
-                        producer, [item], node_names, suppresses_static=False
-                    )
-                )
-        return tuple(targets), tuple(tasks)
+                # ⚠️ 2026-12-04 修复（FR-028 · §C.1）：**一次性**归一全部 Send
+                # ⇒ send_index 在载荷内 0 起连续编号（旧实现逐元素调用
+                # make_fanout ⇒ 每个 Send 的 index 都是 0）。
+                sends.append(item)
+        tasks = (
+            make_fanout(producer, sends, node_names, suppresses_static=False)
+            if sends
+            else ()
+        )
+        return tuple(targets), tasks
     raise TypeError(
         f"Command.goto must be a str, Send or a sequence of them, "
         f"got {type(goto).__name__} (V-12)"
@@ -1077,6 +1084,7 @@ def _commit_outcome(
     target: str,
     outcome: _TaskOutcome,
     *,
+    task_key: str,
     extra_gotos: tuple[str, ...] = (),
     extra_fanout: tuple[Any, ...] = (),
 ) -> None:
@@ -1085,17 +1093,25 @@ def _commit_outcome(
     ⚠️ **条件边目标与同轮 ``Command.goto`` 目标取并集**（**去重保序** · 裁定 13
     · FR-031）⇒ ⇒ ⇒ ``extra_gotos`` 是**路由**求值出的目标 ⇒ ⇒ ⇒ 顺序
     **不可观察**（同轮执行顺序 = **节点名序**）⇒ ⇒ ⇒ 只需**确定性**即可。
+
+    ⚠️ ``task_key``（2026-12-04 delta · FR-028）—— **本任务**的持久化
+    ``task_id``（标准任务 = 节点名；fan-out 任务 = ``f"{节点名}:{TaskId}"``）
+    ⇒ 存入 ``_FanOut.producer_task_id``，供**下一轮**的 fan-out 描述符**直接
+    读取**（**MUST NOT** 仅凭 ``producer`` 节点名 + TaskId 重新推导）。
     """
     gotos = _merge_gotos(outcome.gotos, extra_gotos)
     state.dynamic_edges[target] = gotos
     state.node_versions[target] = state.node_versions.get(target, 0) + 1
     if outcome.fanout or extra_fanout:
-        tasks = tuple(outcome.fanout) + tuple(extra_fanout)
+        # ⚠️ **整个 producer 结果**上统一重编号 send_index（0..N-1 · FR-028 ·
+        # 命令列表里多条 Command 各自从 0 起 ⇒ 聚合后必须整体重编号）。
+        tasks = renumber_fanout(tuple(outcome.fanout) + tuple(extra_fanout))
         suppresses = all(task.suppresses_static for task in tasks)
         state.fanout[task_id] = _FanOut(
             producer=target,
             tasks=tasks,
             suppresses_static=suppresses,
+            producer_task_id=task_key,
         )
         if suppresses:
             # 载体 B：把「产生者 → 目标」的单元素静态边版本消费掉
@@ -1358,8 +1374,10 @@ def _evaluate_start_routes(
     if fanout:
         state.fanout[_START_FANOUT_ID] = _FanOut(
             producer=_START_MARKER,
-            tasks=fanout,
+            tasks=renumber_fanout(fanout),
             suppresses_static=all(task.suppresses_static for task in fanout),
+            # FR-028：START 条件边 fan-out 的产生者 = 入口哨兵 ⇒ 显式 "__start__"
+            producer_task_id=_START_MARKER,
         )
 
 
@@ -1400,11 +1418,25 @@ def _run_round(
         standard.append((node_name, node, node_input, satisfied))
 
     # ── ②′ fan-out 任务准备（不消费触发源版本） ──
-    fanout_pending: list[tuple[str, int, str, Any]] = []
+    # ⚠️ 2026-12-04 delta（FR-028 / FR-029）：逐任务携带**产生者持久化 task_id**
+    # 与 **timeout**（原样 · 不静默丢）⇒ 下一轮的导出描述符**直接读取** ·
+    # **MUST NOT** 仅凭 producer 节点名 + TaskId 重新推导。
+    fanout_pending: list[
+        tuple[str, str, int, str, Any, TimeoutPolicy | None]
+    ] = []
     for producer_id in sorted(state.fanout):
         payload = state.fanout[producer_id]
         for task in payload.tasks:
-            fanout_pending.append((payload.producer, task.index, task.target, task.arg))
+            fanout_pending.append(
+                (
+                    payload.producer_task_id,
+                    payload.producer,
+                    task.index,
+                    task.target,
+                    task.arg,
+                    task.timeout,
+                )
+            )
     state.fanout.clear()
 
     records: list[tuple[TaskId, str, str, NodeSpec, Any]] = []
@@ -1419,7 +1451,10 @@ def _run_round(
                 _trace_barrier_groups(satisfied),
             )
         )
-    for producer, index, target, arg in fanout_pending:
+    # ⚠️ 与 ``records`` **逐任务对齐**：标准任务 ⇒ ``None``（I-EXPORT-1）；
+    # fan-out 任务 ⇒ 规范描述符（spec §C.1 · 5 必需键 + 可选 producer_node）。
+    fanout_descriptors: list[dict[str, Any] | None] = [None] * len(records)
+    for producer_task_id, producer, index, target, arg, timeout in fanout_pending:
         task_id = len(records)
         records.append(
             (
@@ -1431,6 +1466,16 @@ def _run_round(
             )
         )
         trace_meta.append(((("send", producer, index),), ()))
+        fanout_descriptors.append(
+            _describe_fanout(
+                producer_task_id=producer_task_id,
+                producer_node=producer,
+                target=target,
+                send_index=index,
+                timeout=timeout,
+                arg=arg,
+            )
+        )
 
     concurrency_group = tuple(task_key for _tid, task_key, _target, _node, _arg in records)
     metas: dict[TaskId, TaskTraceMeta] = {
@@ -1441,9 +1486,10 @@ def _run_round(
             triggers=triggers,
             concurrency_group=concurrency_group,
             barrier_groups=barriers,
+            fanout=descriptor,
         )
-        for (task_id, task_key, target, _node, _input), (triggers, barriers) in zip(
-            records, trace_meta
+        for (task_id, task_key, target, _node, _input), (triggers, barriers), descriptor in zip(
+            records, trace_meta, fanout_descriptors
         )
     }
 
@@ -1602,6 +1648,7 @@ def _run_round(
                 task_id,
                 target_by_id[task_id],
                 by_id[task_id],
+                task_key=task_key_by_id[task_id],
                 extra_gotos=gotos,
                 extra_fanout=fanout,
             )

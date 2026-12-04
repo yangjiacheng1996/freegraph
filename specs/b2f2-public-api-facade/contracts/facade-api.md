@@ -20,7 +20,7 @@
 >
 > | 面 | 权威 | 性质 |
 > |---|---|---|
-> | **契约层的 22 个公开符号** | `specs/b2f1-contracts-protocols/contracts/public-api.md`（既有，G12 认定的那一个） | 手写清单 |
+> | **契约层的 23 个公开符号** | `specs/b2f1-contracts-protocols/contracts/public-api.md`（既有，G12 认定的那一个） | 手写清单 |
 > | **门面的 8 个导出符号** | **本文件 §0** | 手写清单（**导出面清单的唯一手写权威** · 裁定 10） |
 > | **门面每个符号的完整签名** | `public-api-snapshot.txt`（**机器生成**） | 生成记录（**唯一入库 / 比对点** · 裁定 10） |
 >
@@ -41,7 +41,7 @@ from freegraph.graph import (
     StateGraph,             # 构建器外壳（构造可成功 · 行为在 B6F1 / B7F2）
     START,                  # 常量 '__start__'（C9）
     END,                    # 常量 '__end__'（C9）
-    Send,                   # 原语类型（不可变记录 · 行为在 B11F1）
+    Send,                   # 原语类型（可变 + 可哈希 + timeout · 行为在 B11F1）
     interrupt,              # 原语函数（行为在 B10F1）
     # ── 契约层转出的 2 个（原样转出 · 形状权威仍是 contracts/public-api.md）──
     Command,                # 命令原语（行为在 B9F1）
@@ -87,8 +87,8 @@ from freegraph.graph import (
 | `StateGraph` | class | `freegraph._stategraph` | C1 / C9 / C10（C25 已正式作废） | **B6F1**（构建）/ **B7F2**（编译） | 否 |
 | `START` | constant | `freegraph.graph` | **C9** | — | 否 |
 | `END` | constant | `freegraph.graph` | **C9** | — | 否 |
-| `Send` | class | `freegraph._primitives` | **C18** | **B11F1** | 否 |
-| `interrupt` | function | `freegraph._primitives` | **C17** | **B10F1** | 否 |
+| `Send` | class | `freegraph.contracts.types` | **C18** | **B11F1** | 否 |
+| `interrupt` | function | `freegraph.runtime._interrupt` | **C17** | **B10F1** | 否 |
 | `Command` | class | `freegraph.contracts.types` | **C16** | **B9F1** | **是**（原样转出） |
 | `RunConfig` | class | `freegraph.contracts.types` | **C22** / C21 | **B8F3** | **是**（原样转出） |
 
@@ -132,7 +132,7 @@ from freegraph.graph import (
 | `StateGraph.add_conditional_edges(source, path, path_map=None)` | 参数名**逐字对齐上游**（上游 `:982-989`）· `path_map` **同时支持 list 与 dict** · **可省略** | 宪法原则 III 第 5 项 · C7 · **上游对齐 P3** |
 | `StateGraph.add_sequence(nodes)` · `set_entry_point(key)` · `set_conditional_entry_point(path, path_map=None)` · `set_finish_point(key)` · `validate(interrupt=None)` · `set_node_defaults(**kwargs)` | **上游同款**的六个方法（上游 `:1032-1077` / `:1079` / `:1092` / `:1116` / `:1129-1175` / `:272-335`）⇒ **`validate` 已交付（B6F1）** · ⚠️ **2026-11-26 上游对齐 P4**：`set_entry_point` / `set_conditional_entry_point` / `set_finish_point` **已交付为上游同款一行糖** · **`add_sequence` / `set_node_defaults` 仍为显式桩** | **上游对齐 P3 / P4** |
 | `StateGraph.compile(checkpointer=None, *, cache=None, store=None, interrupt_before=None, interrupt_after=None, debug=False, name=None, transformers=None)` | **无参可调用**；`checkpointer` **位置或关键字**（上游同款 · 上游 `:1177-1188`）+ 其余**关键字** | 裁定 6 · C10 / C19 / C20 · **上游对齐 P3** |
-| `Send(node, arg)` | **位置或关键字皆可**；**不可变记录** | Q7 · C18 |
+| `Send(node, arg, *, timeout=None)` | **位置 `node, arg` + keyword-only `timeout`**；**可变 + 可哈希**（`arg` 不可哈希 ⇒ `hash` 抛 `TypeError`） | Q7 · C18 · B1F1 2026-12-03 |
 | `interrupt(value)` | **位置或关键字皆可** | Q7 · C17 |
 | `Command` / `RunConfig` | **原样转出**（签名见契约层 `public-api.md` §1.2） | C16 / C22 |
 | `invoke(input, config)` | **不属门面导出面**（属 `CompiledGraph`，B2F1 已冻结） | 裁定 7 |
@@ -156,8 +156,8 @@ from freegraph.graph import (
 
 | # | spec 裁定 / 问答 | 落点 |
 |---|---|---|
-| 裁定 1 | 导出面**恰 7 个** | §0 |
-| 裁定 2 | `Send` / `interrupt` 的**类型面**在本 feature 就位；**契约层 18 符号面不变** | §0 分组注释 · SC-015 |
+| 裁定 1 | 导出面**恰 8 个** | §0 |
+| 裁定 2 | `Send` / `interrupt` 的**类型面**在本 feature 就位；**契约层 23 符号面不变** | §0 分组注释 · SC-015 |
 | 裁定 3 | 门面**零实现体**（AST 判据） | 门禁 **G14** |
 | 裁定 4 | 构造参数名 = **`schema`**（单参数） | §2 |
 | 裁定 5 | 三个构建方法的**返回注解 = `Self`**（链式语义；运行时归 B6F1） | §2 |
@@ -166,7 +166,7 @@ from freegraph.graph import (
 | 裁定 8 | 快照文件的**落位**与「唯一手工维护点」 | `public-api-snapshot.txt` + `snapshot-format.md` |
 | 裁定 9 | 兼容矩阵**补 5 行**（不「跳过」） | `README.md`「## API 兼容矩阵」章节 · 门禁 **G19** |
 | 裁定 10 | 「**唯一维护点**」分工明确化 —— 清单=**唯一手写权威** / 快照=**唯一入库比对点** | §0 · `snapshot-format.md` §4 |
-| 裁定 11 | `Send` MUST **不可哈希**（显式 `__hash__ = None`） | §2 · `data-model.md` §2.5 |
+| 裁定 11 | `Send` MUST **可哈希**；`arg` 不可哈希时 `hash` 抛 `TypeError`（B1F1 2026-12-03） | §2 · `data-model.md` §2.5 |
 | 裁定 12 | 导入开销预算入 spec（**FR-019 / SC-018**，含唯一计时口径） | `plan.md` Performance Goals · `tasks.md` T040 |
 | Q1 | 导出面判定 = **`__all__` 集合相等 且 公开名集合相等** | §0 · 门禁 **G15** |
 | Q2 | 未接线异常 = 内置 **`NotImplementedError`** | §3 · 门禁配套断言 |
@@ -174,7 +174,7 @@ from freegraph.graph import (
 | Q4 | 快照的**显式更新入口**（默认不生效） | `snapshot-format.md` §4 · 门禁 **G16** |
 | Q5 | 兼容矩阵 5 行的**等价程度**按当前状态如实标注 | `README.md` 矩阵 5 行 |
 | Q6 | 快照**必须记录公开属性 / property** | `snapshot-format.md` §1（R-9 / R-11） |
-| Q7 | `Send` / `interrupt` 参数**位置或关键字皆可**；`Send` **不可变** | §2 · `data-model.md` §2.5 |
+| Q7 | `Send` / `interrupt` 参数**位置或关键字皆可**；`Send` **可变 + 可哈希 + 三字段** | §2 · `data-model.md` §2.5 · B1F1 2026-12-03 |
 | Q8 | 快照 **UTF-8 / LF / 末行换行** · 人工记录**五段式** · B2F1 `public-api.md` §5 加指向行 | `snapshot-format.md` §3 · `harness/verification/B2F2/manual-verification.md` · B2F1 `public-api.md` §5 |
 | Q9 | 门面的**层归属** = 跨层单元（层 =「—」）+ **ARCH-1 唯一例外** | 本文件顶部「层归属」块 · `plan.md`「架构纪律核对」 |
 | Q10 | 参数名的**冻结口径** = **宪法原则 III 优先**（非上游参数名） | §2「参数名的冻结口径」块 |
@@ -192,7 +192,7 @@ from freegraph.graph import (
 | **G16** | **API 快照比对**（逐字节）+ **可复现性**（两次生成逐字节相同）+ 更新入口**默认不生效** | **新增** |
 | **G17** | 门面**依赖卫生**（零 `langchain*` / `langgraph*` / `langsmith` import、零环境变量、零 I/O） | **新增** |
 | **G18** | 门面的**模块加载面**（不横依赖 L4 / L5 + 顶层包惰性的门面视角） | **新增** |
-| **G19** | 兼容矩阵**覆盖门面 7 个符号**（各恰有一行 + 等价程度逐符号 + 上游来源行号） | **新增** |
+| **G19** | 兼容矩阵**覆盖门面 8 个符号**（各恰有一行 + 等价程度逐符号 + 上游来源行号） | **新增** |
 | **G20** | 本 feature **新建源文件**的**署名头**（门面侧覆盖，**不改**既有 G5 的硬编码清单） | **新增** |
 | **G1** | 顶层包惰性 | **继承**（既有实现的口径**已是** `freegraph.*` 子模块全量 —— 恰为 `['freegraph']`） |
 | **G7** | 契约层公开符号面**恰为 18 个** | **继承**（本 feature **不得**使其变红 —— SC-015） |

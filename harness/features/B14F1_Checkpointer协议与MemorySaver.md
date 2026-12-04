@@ -95,7 +95,7 @@
     ⇒ ⇒ **关键字名逐字**：`values` / `metadata` / `writes` / `task_id` / `task_path`；
   - **③ 保留通道名**：**`__interrupt__`**（中断留痕）· **`__resume__`**（恢复值）
     ⇒ ⇒ **与上游逐字同款**（`langgraph/_internal/_constants.py:9` / `:11`）；
-  - **④ `task_id` = 节点名**（freegraph 取舍：更可读 · 一轮一个节点一个任务）；
+  - **④ `task_id` = 节点名**（**仅标准任务**；fan-out 任务 = `f"{节点名}:{TaskId}"` · B11F1 **F-13**）⇒ 一轮内同一节点**可有多个任务**；
   - **⑤ 挂起时 `put` 的 `metadata` 载荷**（B10F1 **写侧**给出 ⇒ 本 feature
     **原样存取** ⇒ **零**耦合）：`next`（下一步要执行的节点名）· `interrupts`
     （本步的中断）· `tasks`（本步任务列表 · v1 **恒空**）· `scheduler`（调度账本）

@@ -167,3 +167,8 @@ span 落盘成一行一条的 JSON 记录。本 feature 的判定是：**trace �
 - **落点**：`specs/b16f1-update-state-time-travel/spec.md` 的「下游承接」D-05。
 
 > **2026-12-03 B1F1 载体对齐**：`RunConfig.run_id` 注解已对齐 `uuid.UUID | None`；运行时仍用字符串 `run_id`；JSONL 格式不变。
+
+## 下游承接（B11F1 → 本 feature · 2026-12-04 delta · 只接线）
+
+- **B11F1 → B20F1（fan-out JSONL · F-29）**：JSONL `kind="trace_record"` 行 **原样含 `fanout`**；「13 字段 / 13/13」计数改为 **14**（既有 13 个名字不改 · I-EXPORT-5）；`kind` 不改 · MUST NOT 改名 / 重定义 / 丢弃；不可序列化的 fan-out `input_state` 按 B11F1 **FR-030** best-effort 投影后落盘（字段名不变；标准任务 `input_state` 行为不变）。
+- **落点**：`specs/b11f1-send-fanout/spec.md` §C.4 / F-29 · 本 feature `contracts/jsonl-record-contract.md`（已标注 fanout）。

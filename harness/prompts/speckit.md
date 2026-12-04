@@ -40,7 +40,7 @@
 我已经更新了spec和plan，请你更新tasks
 
 # /speckit.analyse 
-我更新了 B1F1 的 spec、plan、tasks，请你阅读相关文档，检查三者内容是否有问题，是否对齐。如果遇到难以决策的地方可以question问我，提问时给出推荐选项，语言中文。分析之前，建议先阅读`harness/proposals/立项书.md`。
+我更新了 B11F1 的 spec、plan、tasks，请你阅读相关文档，检查三者内容是否有问题，是否对齐。如果遇到难以决策的地方可以question问我，提问时给出推荐选项，语言中文。分析之前，建议先阅读`harness/proposals/立项书.md`。
 
 # analyse之后
 好的，我看到你发现了一些问题。我授权你可以直接修改所有spec/中的文件，以修复以上问题。修复完成后我会新开会话再次执行/speckit.analyse检查。
@@ -76,6 +76,6 @@ push完成后，请你检查 https://github.com/yangjiacheng1996/freegraph/actio
 2. 图框架的可视化能力，必须做到三点，图可以导出mermaid；运行时事件流数据可导出，加载到第三方平台例如LangFuse；图框架不亲自实现交互式调试IDE，但是必须留下可调用的钩子或者接口或者SDK，让后续开发者基于图框架开发出自己的IDE、RPA工具。
 可以看出，图框架的数据可导出，可被调用。做到这些，图框架就算圆满了。
 
-为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要修改/补充 Feature B2F1 ，我将使用/speckit.clarify修改spec，需要你提供一段提示词，请你将clarify提示词写入 `harness/features/B2F1_clarify_修改提示词.md`。
-并且修改`.specify/feature.json`，将当前spec激活到B2F1。
+为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要修改/补充 Feature B11F1 ，我将使用/speckit.clarify修改spec，需要你提供一段提示词，请你将clarify提示词写入 `harness/features/B11F1_clarify_修改提示词.md`。
+并且修改`.specify/feature.json`，将当前spec激活到B11F1。
 参考资料包括 `harness/reports/图框架的行业定位.md` 。

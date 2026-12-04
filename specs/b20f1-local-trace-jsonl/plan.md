@@ -30,7 +30,7 @@ flush → close`、每个 store 实例一把锁。
 | **公开载体** | `FileTraceStore(directory, *, on_error=None)` | `directory` 必填；无默认目录；经 `compile(tracer=...)` 注入 |
 | **文件粒度** | 每个 `run_id` 一个 `trace-<run_id>.jsonl` | 惰性建目录；追加；不同 run 不混写 |
 | **span 行** | `kind="span"` + `Span` 11 字段 | 在 `on_span_end` 写；开始回调不写盘 |
-| **record 行** | `kind="trace_record"` + `to_jsonable()` 13 字段 | 在 `on_trace_record` 写；字段名不改 |
+| **record 行** | `kind="trace_record"` + `to_jsonable()` **14 字段（含 `fanout`）** | 在 `on_trace_record` 写；字段名不改 |
 | **行序** | 按 B19F1 回调到达顺序 | 同一节点 record 行在 span 行之前；不排序 / 不聚合 |
 | **持久化** | 每行 `flush` 到 OS 即成功 | 不逐行 `fsync`；进程崩溃不丢已 flush 行；断电可丢最后若干行 |
 | **权限** | POSIX 新建文件 `0o600` | 仅本人可读写；不提供权限配置；Windows 由 ACL 解释 |
@@ -96,7 +96,7 @@ L5 依赖方向 / 署名头）· `tests/facade/`（`observability.__all__` 精�
 | 零出站 / 零环境变量 / 导入无副作用 | FR-004 / FR-005 / FR-008 · SC-003 / SC-005 / SC-006 |
 | 注入形态锁定 `FileTraceStore(directory=...)` + `compile(tracer=...)` | FR-006 |
 | 每个 `run_id` 一个 `trace-<run_id>.jsonl`；不同 run 不混写 | FR-009 · SC-007 |
-| `kind="span"` 含 `Span` **11/11** 字段；`kind="trace_record"` 含 `to_jsonable()` **13/13** 字段 | FR-003 / FR-016 · SC-002 |
+| `kind="span"` 含 `Span` **11/11** 字段；`kind="trace_record"` 含 `to_jsonable()` **14/14** 字段（含 `fanout`） | FR-003 / FR-016 · SC-002 |
 | 每行可 `json.loads`；UTF-8 / LF / 无头部 / 一行一对象 | FR-002 · SC-001 / SC-010 |
 | span 行只在 `on_span_end` 写；开始回调不写盘 | FR-019 |
 | 行序 = 回调到达顺序；同节点 record 在 span 前；不排序 / 不聚合 | FR-020 |
@@ -144,7 +144,7 @@ L5 依赖方向 / 署名头）· `tests/facade/`（`observability.__all__` 精�
 |---|---|---|---|
 | `freegraph.observability.__all__` 精确集合断言（B19F1） | `tests/facade/test_api_snapshot.py` 的精确集合；`tests/contracts/test_b19f1_lazy.py` 的成员断言 | **只增不改**：新增 `FileTraceStore`；`SpanProducer` / `TraceRecord` / `current_span` / `invoke_model` / `invoke_tool` 逐字保留；`trace_run_scope` 仍不导出 | `harness/verification/B20F1/manual-verification.md` 追认 |
 | `SIGNED_SOURCE_FILES` / L5 门禁扫描清单 | `tests/contracts/test_architecture.py` · `tests/contracts/test_b19f1_gates.py` | 追加 `_file_store.py`（**只增**）；原断言继续覆盖既有模块 | 同上 |
-| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 22 符号 · `freegraph.runtime.__all__` | 零改动 | — |
+| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` · `stream()` 信封 · 门面 8 符号 · L1 **23** 符号 · `freegraph.runtime.__all__` | 零改动 | — |
 
 **无 ARCH-1 / ARCH-3 例外**：本 feature 不需要 L3 → L5 或 L5 → L2 的新接缝。
 
@@ -286,7 +286,7 @@ harness/
   构造 / 公开只读属性 / sink 回调 / 文件粒度 / 失败语义 / 并发 / 权限 / 生命周期 /
   默认关闭 / 明确不做。
 - **[contracts/jsonl-record-contract.md](./contracts/jsonl-record-contract.md)**：
-  `kind="span"` 11 字段、`kind="trace_record"` 13 字段、`error` 视图、行序、编码、
+  `kind="span"` 11 字段、`kind="trace_record"` **14 字段（含 `fanout`）**、`error` 视图、行序、编码、
   不变量与示例。
 - **[contracts/upstream-parity.md](./contracts/upstream-parity.md)**：P-01…P-07、
   E-1…E-3、D-401…D-408、X-1…X-6、冻结面 / 回溯修订。
@@ -363,7 +363,7 @@ API 快照未开启更新 · Windows 时钟精度档。
 1. **Setup / Foundational**：`_file_store.py` 骨架 / 署名头 / `FileTraceStore` 导出；
    更新 `observability.__all__`、L5 扫描清单、signature 清单。
 2. **US1（落盘）**：`on_span_end` / `on_trace_record`、文件命名、惰性目录、
-   span 11 字段 / record 13 字段、`kind`、UTF-8 / LF、追加。
+   span 11 字段 / record **14 字段（含 `fanout`）**、`kind`、UTF-8 / LF、追加。
 3. **US2（可读）**：逐行 `json.loads`、`kind` 过滤、非 ASCII / 换行转义、
    无头部 / 半行、行序 / record 在 span 前。
 4. **US3（失败不阻断 + 可感知）**：四路诊断、`last_error` 格式、`on_error` 锁外、

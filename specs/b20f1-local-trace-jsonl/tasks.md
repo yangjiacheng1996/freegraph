@@ -7,6 +7,9 @@ description: "Task list for B20F1 · 本地 Trace 存储：JSONL 文件后端（
 
 **Input**: Design documents from `/specs/b20f1-local-trace-jsonl/`
 
+> **📌 2026-12-04 现行口径**：`TraceRecord` **14 字段（含 `fanout`）** · L1 **23** · 门面 **8**；
+> 本任务清单历史「13 字段 / L1 22 / 门面 7」口径按 **14 / 23 / 8** 重读。
+
 **Prerequisites**: [plan.md](./plan.md) · [spec.md](./spec.md) · [research.md](./research.md) · [data-model.md](./data-model.md) · [contracts/](./contracts/) · [quickstart.md](./quickstart.md)
 
 **Tests**: **包含**。spec 定义了 SC-001…SC-019，且项目宪法原则 VI 要求「判据级可追溯」；
@@ -429,8 +432,8 @@ Task: "Update B20F1 row in harness/verification/README.md"
 - [P] = 不同文件、无未完成依赖。
 - [Story] 标签映射到 spec 的 US1 / US2 / US3 / US4；Setup / Foundational / Phase 7 / Phase 8 为跨切面，不带故事标签。
 - 每个任务都必须有精确文件路径；测试任务先写并先失败。
-- 冻结面：`Span` 11 字段 / `TraceSink` 3 方法 / `TraceRecord` 13 字段 / `RunConfig` 9 字段 /
-  `SuperStepResult` / `PregelTask` / `stream()` 信封 / 门面 8 符号 / L1 22 符号 /
+- 冻结面：`Span` 11 字段 / `TraceSink` 3 方法 / `TraceRecord` **14 字段（含 `fanout`）** / `RunConfig` 9 字段 /
+  `SuperStepResult` / `PregelTask` / `stream()` 信封 / 门面 8 符号 / L1 **23** 符号 /
   `runtime.__all__` **零改动**；唯一新增公开符号 = L5 `FileTraceStore`。
 - 不新增运行时依赖；`harness/demo/target.py` / `pyproject.toml` / `THIRD_PARTY_NOTICES` 零改动；
   `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 零改动（`FileTraceStore` 不进

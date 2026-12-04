@@ -84,7 +84,7 @@ from freegraph.contracts import (
 
 | 协议 | 方法集（**恰为**） | 签名摘要 | 契约 |
 |---|---|---|---|
-| `NodeFunc` | `__call__` | `(state: StateDict) -> StateDict \| Command \| Send \| list[Command \| StateDict \| Send] \| tuple[Send, ...] \| None` | C5 / C6 |
+| `NodeFunc` | `__call__` | `(state: StateDict) -> StateDict \| Command \| Send \| list[Command \| StateDict] \| list[Send] \| tuple[Send, ...] \| None` | C5 / C6 |
 | `Checkpointer` | `get_tuple` / `list` / `put` / `put_writes` / `delete_thread` / **`delete_for_runs`** / **`copy_thread`** / `get_next_version` | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.2）；**返回类型占位**（`Any`）——**载荷形状挂起 B14F1**<br>⚠️ **2026-11-12 上游对齐 P3**：由**六**方法增为**八**（**只增**）—— 新增 `delete_for_runs` / `copy_thread`（**上游 required** · 上游 `langgraph/checkpoint/base/__init__.py:331,350`）⇒ **上游形状的 saver 直接满足本协议** | C19 |
 | `TraceSink` | `on_span_start` / `on_span_end` / `current_span` | `(span: Span) -> None` ×2；`() -> Span \| None` | C23 / C24 |
 | `Store` | `get` / `search` / `put` / `delete` / `list_namespaces` / `batch` | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.4）；命名空间为层级路径<br>⚠️ **2026-11-12 上游对齐 P3**：命名空间类型由 `Any` **收紧**为 `tuple[str, ...]`（**上游同款** · 上游 `langgraph/store/base/__init__.py:311`）⇒ 上游形状的 store **直接满足**本协议；**不补**上游的**异步变体**（v1 无 async） | C20 |
@@ -185,7 +185,7 @@ from freegraph.contracts import (
 | JSON 可序列化 | `TraceQuery` **可直接 JSON 序列化**；`Span` 经 `dataclasses.asdict(span)` 后 **100% 可 JSON 序列化**（C27 前提） |
 | `get_state` 空值语义 | 查不到会话状态时返回**空值**，**MUST NOT** 抛异常 |
 | `Node.name` 缺省语义 | 归一后**恒为字符串**（未给别名时等于 `id`） |
-| `run_id` 的生成方 | **运行时**生成，MUST NOT 可由用户指定或覆盖，**不进** `RunConfig` 字段清单 |
+| `run_id` 的生成方 | **运行时**生成，MUST NOT 可由用户指定或覆盖；`RunConfig` 保留 `run_id` 字段但**运行时忽略**（B1F1 2026-12-03 现行：九字段） |
 
 ---
 
@@ -207,7 +207,7 @@ from freegraph.contracts import (
 | C2 | 归约器机制 | 挂起 | — | B4F1 | — |
 | C3 | 默认归约语义 | 挂起 | — | B5F1 | — |
 | C4 | 稀疏状态 | 挂起 | — | B5F2 | 回归测试归 B5F2；本层只保证入参类型是普通 `dict` |
-| C5 | **节点函数签名** | 已冻结 | — | `NodeFunc.__call__` | `(state: StateDict) -> StateDict \| Command \| Send \| list[Command \| StateDict \| Send] \| tuple[Send, ...] \| None` |
+| C5 | **节点函数签名** | 已冻结 | — | `NodeFunc.__call__` | `(state: StateDict) -> StateDict \| Command \| Send \| list[Command \| StateDict] \| list[Send] \| tuple[Send, ...] \| None` |
 | C6 | 节点返回值合并 | 已冻结 | — | `NodeFunc` 返回四形态 | **形态**已冻结（含 **命令列表** · B9F1 增补）；逐 key 归约语义**已落地**（B4F1 / B5F1） |
 | C7 | 路由函数契约 | 挂起 | — | B8F1 | — |
 | C8 | 条件边读状态 | 挂起 | — | B8F1 | 回归测试归 B8F1 |
@@ -220,21 +220,21 @@ from freegraph.contracts import (
 | C15 | PNG 渲染 | 挂起 | — | B23F1 | — |
 | C16 | 命令原语 | 已冻结 | — | `Command` + `NodeFunc` 引用它 | **B1F1 已冻结**；本 feature 不改 `Command` |
 | C17 | 中断原语 | 挂起 | D11 | B10F1 | 恢复 MUST 挂 checkpointer ⇒ 本 feature 的 `Checkpointer` 协议面承载「检查点标识」 |
-| C18 | 动态 fan-out | **已交付** | — | v1（B11F1） | 本 feature 导出 `Send`（类型归 L1） |
+| C18 | 动态 fan-out | 已冻结 | — | v1（B11F1） | 本 feature 导出 `Send`（类型归 L1）；**运行期已交付（B11F1）** |
 | C19 | **检查点接口** | 已冻结 | — | `Checkpointer` **八**方法（2026-11-12 P3 由六增八） | **方法集 + 最小约束 + 参数名**已冻结（逐字见 `data-model.md` §2.2）；**载荷形状与返回类型挂起 B14F1** |
-| C20 | 存储接口 | 已冻结 | — | `Store` 六方法 | **方法集 + 寻址语义 + 参数名**已冻结（逐字见 `data-model.md` §2.4）；**v1 无实现**（B17 已砍）；命名空间载体形态挂起 v2 |
+| C20 | 存储接口 | 已冻结 | — | `Store` 六方法 | **方法集 + 寻址语义 + 参数名**已冻结（逐字见 `data-model.md` §2.4）；**v1 无实现**（B17 已砍）；命名空间载体形态 / `batch` 归 **B31F1（v1）** |
 | C21 | 运行时上下文 | 已冻结 | — | `RunConfig.context` | **B1F1 已冻结**；独立通道，不塞 `configurable` |
-| C22 | **运行配置** | 已冻结 | D11 | `RunConfig` 四字段 | 标识职责划分已落进类型定义——`thread_id` 在 `RunConfig` 内；**`run_id` 不进 `RunConfig`** |
+| C22 | **运行配置** | 已冻结 | D11 | `RunConfig` **九字段**（`thread_id` / `context` / `metadata` / `tags` / `configurable` / `max_concurrency` / `recursion_limit` / `run_name` / `run_id`） | 标识职责划分已落进类型定义——`thread_id` 在 `RunConfig` 内；`run_id` 保留但**运行时忽略**（B1F1 2026-12-03 现行） |
 | C23 | **可观测挂钩** | 已冻结 | D11 | `TraceSink` 三方法 + `Span` 11 字段 | **协议面 + span 字段**已冻结；span 必带 `thread_id` / `run_id` / 节点名（字段名 `node`）/ `checkpoint_id`；**缺 `run_id` 视为实现缺陷** |
 | C24 | 当前 span 上下文 | 已冻结 | — | `TraceSink.current_span()` → `Span \| None` | **协议面**已冻结；嵌套实现归 B19F1 |
 | ~~C25~~ | **节点命名（已作废）** | **2026-11-20 正式作废** | — | 编号保留不复用；`Node.name` 仅为图展示名 | 运行时别名已移除 |
-| C26 | 子图 | 挂起 | — | v2 | v1 只保 `get_graph(xray=)` **签名兼容** |
+| C26 | 子图 | 挂起 | — | **B27F1（v1）** | v1 只保 `get_graph(xray=)` **签名兼容**；跨子图运行期归 B27F1 |
 | C27 | **本地 trace 存储与查询** | 已冻结 | D11 | `TraceQuery` 5 字段 + `Span` 11 字段 | **数据面**已冻结；「存储与查询同一协议、后端可替换」的**协议面挂起 B20F1**；本 feature 只落请求 / 返回结构与该约束文字 |
 
-**统计**：**已冻结 14 条**（C5 / C6 / C10 / C11 / C12 / C13 / C16 / C19 / C20 / C21 / C22 /
-C23 / C24 / C27）· **挂起 12 条**（C1 / C2 / C3 / C4 / C7 / C8 / C9 / C14 / C15 / C17 /
-C18 / C26）· **「修订」列非空 4 处**（C17 / C22 / C23 / C27 · 正交标注，**不计入**二态统计）·
-**active 26 条**（14 + 12 = 26）；**C25 已正式作废**（历史编号保留不复用，历史总数 27）·
+**统计**：**已冻结 15 条**（C5 / C6 / C10 / C11 / C12 / C13 / C16 / C18 / C19 / C20 / C21 / C22 /
+C23 / C24 / C27）· **挂起 11 条**（C1 / C2 / C3 / C4 / C7 / C8 / C9 / C14 / C15 / C17 / C26）·
+**「修订」列非空 4 处**（C17 / C22 / C23 / C27 · 正交标注，**不计入**二态统计）·
+**active 26 条**（15 + 11 = 26）；**C25 已正式作废**（历史编号保留不复用，历史总数 27）·
 **遗漏 0 条**（active 26 条全部登记）。
 
 ---
@@ -247,14 +247,14 @@ C18 / C26）· **「修订」列非空 4 处**（C17 / C22 / C23 / C27 · 正交
 2. **span 必带字段已在类型定义中体现** —— `Span` 的 `thread_id` / `run_id` / `node` /
    `checkpoint_id` 四项**均可读**（§1.2）；`run_id` **必填**（缺它视为实现缺陷）。
 3. **`run_id` 的生成职责归属运行时层** —— 由运行时在每次 `invoke` / `stream` 开始时生成，
-   **MUST NOT** 可由用户指定或覆盖，**不进** `RunConfig` 的字段清单（B1F1 冻结的四字段
-   **未增删**）。
+   **MUST NOT** 可由用户指定或覆盖；`RunConfig` 保留 `run_id` 字段但**运行时忽略**（B1F1
+   2026-12-03 现行：**九字段**；`run_id` 保留不增删语义）。
 4. **本 feature 的三项裁定** ——
    ① **命名**：`NodeFunc`（节点函数协议）/ `Node`（图节点元素）/ `Edge`（边元素）——「`Node`」一词此后**唯一**
    指图结构节点元素；② **范围**：**不落**「存储与查询」第五个协议（C27 协议面挂起 B20F1）；
    ③ **粒度**：各协议的冻结粒度见 spec FR-002 / FR-004 / FR-005 —— `Checkpointer` 冻结
    **方法集 + 语义 + 参数名 + 最小约束**（**载荷形状与返回类型挂起 B14F1**）、
-   `Store` 冻结**方法集 + 语义 + 参数名 + 寻址语义**（**载体形态挂起 v2**）、
+   `Store` 冻结**方法集 + 语义 + 参数名 + 寻址语义**（**载体形态 / `batch` 归 B31F1（v1）**）、
    `CompiledGraph` 冻结**返回类别 + 参数名（按 `data-model.md` §2.5 冻结为占位名）**——
    **行为细节**挂起各实现 feature。
 
@@ -281,19 +281,19 @@ C18 / C26）· **「修订」列非空 4 处**（C17 / C22 / C23 / C27 · 正交
 | # | 事项 | 归属 | 性质 |
 |---|---|---|---|
 | 1 | 检查点载荷的**具体字段形状 + 返回类型** | **B14F1** | `Checkpointer` 的**方法集 + 语义 + 参数名**已冻结；只细化载荷与返回类型 |
-| 2 | `Store` 命名空间**载体形态** + `batch` **操作表示** | **v2** | `Store` 的**方法集 + 语义 + 参数名**已冻结；契约 C20 仍冻结，v1 无实现 |
+| 2 | `Store` 命名空间**载体形态** + `batch` **操作表示** | **B31F1（v1）** | `Store` 的**方法集 + 语义 + 参数名**已冻结；契约 C20 仍冻结，v1 无实现 |
 | 3 | `stream()` 的 **mode 枚举全集** | **B8F2** | `stream` 的返回类别已冻结 |
 | 4 | `CompiledGraph` 各方法的**行为细节与实现** | **B7F3 / B8F2 / B15F1 / B16F1** | 返回类别与**参数名**已冻结（占位名） |
 | 5 | 「存储与查询」协议的方法集 | **B20F1** | C27 的数据面已冻结 |
 | 6 | **span 的生产行为**（节点 / 工具 / 模型三级） | **B18F1** | `Span` 的**类型面**以本文件为准 |
 | 7 | `TraceSink` 的**接入** + `current_span()` 的**嵌套实现** | **B19F1** | 协议面已冻结 |
-| 8 | 子图实现（C26） | **v2** | v1 只保 `get_graph(xray=)` 签名兼容 |
+| 8 | 子图实现（C26） | **B27F1（v1）** | v1 只保 `get_graph(xray=)` 签名兼容；跨子图运行期归 B27F1 |
 | 9 | `mermaid` 文本 / PNG 渲染 | **B22F1 / B23F1** | 消费本文件的 `Graph` / `Edge` |
 | 10 | 公开 API 门面 `freegraph/graph.py` | **B2F2** | 本 feature **不交付** |
 | 11 | `README.md` **兼容矩阵**补本层 **10 个**新符号（等价判定：协议面 / 数据面分别标注；**保持 4 列**，**来源行号写进该行的「差异说明」单元格末尾**——既有 8 行逐字不动 ⇒ 不可新增列；**有上游同名符号者附来源行号，无对应者写「无上游对应」+ 契约条目号**） | **B24F1**（全库补全与定稿） | **本 feature 已填入本层 10 行**（FR-017 / SC-021）；B24F1 只做全库总校对与定稿 |
 | 12 | `THIRD_PARTY_NOTICES` 的补登 | **B24F1** | 本 feature **零**新增第三方依赖 ⇒ **无需新增登记**（依赖登记表不变） |
 | 13 | 架构断言接入 CI 流水线 | **B3F1** | 本 feature 只交付 pytest 断言；CI 须**先装包**，否则 G3 恒 skip |
-| 14 | `Send` / `interrupt` 的导出 | `Send` 由 **B11F1** 导出（L1）；`interrupt` 仍由门面转出（B10F1） | 公开符号面 = **21** 个（B11F1 经特批 +Send） |
+| 14 | `Send` / `interrupt` 的导出 | `Send` 由 **B11F1** 导出（L1）；`interrupt` 仍由门面转出（B10F1） | 公开符号面 = **23** 个（B1F1 2026-12-03 后；含 `TimeoutPolicy`） |
 | 15 | **B18F1 提示词**的交付物口径 | **B18F1** | 收窄为「span **生产**行为」（类型面以本文件为准） |
 | 16 | **B22F1 提示词**的 `Graph` / `Node` / `Edge` 命名 | **B22F1** | **不变**（与本文件一致） |
 | 17 | 契约层两个转出符号（`Command` / `RunConfig`）的**调用签名快照** | **B2F2**（已交付） | 门面 `freegraph.graph` 的 API 签名快照见 `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt`（**机器生成** · 由 `pytest tests/facade/test_api_snapshot.py --update-api-snapshot` 重新生成）——本文件的**字段语义与契约条目归属**仍是 `Command` / `RunConfig` 的权威，两处**各管一面、不重复** |

@@ -40,7 +40,7 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 
 ---
 
-**本 feature 的可测判据总表**（**24 FR + 22 SC ↔ 95 条任务**）—— **逐 SC 一行**：
+**本 feature 的可测判据总表**（**历史：24 FR + 22 SC ↔ 95 条任务**；**2026-12-04 delta：+9 FR / +7 SC ↔ +12 任务（T096–T107）**）—— **逐 SC 一行**：
 追溯见文末「**附录 · 任务 ↔ spec 追溯表**」—— **每个 FR 与每个 SC 均至少被一条任务映射**
 （**FR 24/24 · SC 22/22**）· **反向**：**每条任务**携带的义务 MUST 挂上**至少一条 FR**
 ⇒ 追溯表**双向**齐全（宪法原则 VI）。
@@ -58,17 +58,23 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 **SC-009**（确定性 · 可复现）由 **T031 · T032** 承载；
 **SC-010**（并发语义同 B12F1）由 **T025** 承载；
 **SC-011**（失败传播与原子性）由 **T034 · T037 · T074 · T093 · T094 · T095** 承载；
-**SC-012**（载荷形态非法 ⇒ 显式失败）由 **T024 · T026 · T041 · T042** 承载；
-**SC-013**（保留名与哨兵目标）由 **T039 · T040 · T091** 承载；
+**SC-012**（载荷形态非法 ⇒ 显式失败）由 **T024 · T026 · T041 · T042 · T100** 承载；
+**SC-013**（保留名与哨兵目标）由 **T039 · T040 · T091 · T100** 承载；
 **SC-014**（层纪律）由 **T002 · T004 · T006 · T009 · T010 · T011 · T020** 承载；
-**SC-015**（结构纪律 · 导出面 / 门禁编号）由 **T007 · T010 · T067 · T086** 承载；
+**SC-015**（结构纪律 · 导出面 / 门禁编号）由 **T007 · T010 · T067 · T086 · T096** 承载；
 **SC-016**（可测性 · 覆盖率 == 100%）由 **T003 · T004 · T085** 承载；
-**SC-017**（人工验证记录）由 **T005 · T082 · T083 · T090** 承载；
-**SC-018**（文档纪律 · 署名头 + 行号）由 **T088 · T089** 承载；
-**SC-019**（差分场景组落地）由 **T060 · T061 · T062** 承载；
-**SC-020**（破冻结面 + 发起者追认）由 **T063–T074 · T093–T095 · T084** 承载；
+**SC-017**（人工验证记录）由 **T005 · T082 · T083 · T090 · T107（manual-record guard）** 承载；
+**SC-018**（文档纪律 · 署名头 + 行号）由 **T086（G30）· T088 · T089** 承载；
+**SC-019**（差分场景组落地 · **D-29…D-37 + D-145…D-147**）由 **T060 · T061 · T062 · T101** 承载；
+**SC-020**（破冻结面 + 发起者追认 · 历史 F-1…F-14；delta 归下游）由 **T063–T074 · T093–T095 · T084 · T102 · T103 · T104 · T105 · T106 · T107** 承载；
 **SC-021**（依赖隔离 · 零出站）由 **T020 · T087** 承载；
 **SC-022**（执行记录口径）由 **T029 · T033 · T046 · T074 · T094 · T095** 承载。
+
+**2026-12-04 delta**：**SC-023**（载体）→ **T099**；**SC-024**（`goto` 三值）→ **T099**；
+**SC-025**（L1 23 / 零新增符号）→ **T099 · T103 · T107**；**SC-026**（timeout 携带）→ **T096 · T097 · T100**；
+**SC-027**（描述符 JSON-safe · **本地 L2 / 跨 feature**）→ **T097 · T098 · T100 · T104 · T105 · T107（跨 feature 集成测试）**；
+**SC-028**（PARENT / v1 owner）→ **T096 · T100 · T106 · T107**；
+**SC-029**（回溯登记 / delta 验证）→ **T102 · T104 · T105 · T107（含 `test_b11f1_delta_guard.py`）**。
 
 ---
 
@@ -90,10 +96,10 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 
 **⚠️ CRITICAL**: 未完成本 Phase 前，**任何用户故事**都不能开工
 
-- [X] T006 把 `Send` 的类型定义迁入 `src/freegraph/contracts/types.py`（**裁定 11** · **H-3** · **PR-1**）（`@dataclass(frozen=True, slots=True)` · 字段 `node: str` / `arg: Any` · **显式** `__hash__ = None` · **刻意不用** `kw_only=True`（位置参数合法）⇒ **定义在 `Command` 之前**）并更新该模块 docstring（「四个核心类型」→ 五个）⇒ FR-012 · SC-014 · data-model §2
-- [X] T007 在 `src/freegraph/contracts/__init__.py` 导出 `Send`（`__all__` **20 → 21**）**并更新模块 docstring**（「本层不导出 Send」已过时 ⇒ 改为导出 `Send`）⇒ FR-014 · SC-015
-- [X] T008 放宽 `src/freegraph/contracts/types.py` 的 `Command.goto` 注解为 `str | Send | Sequence[str | Send] | None`（**保留 `None` 缺省**）**并同步 `Command` docstring 的 `goto` 字段表** ⇒ FR-012 / FR-014 · contracts §6.2
-- [X] T009 放宽 `src/freegraph/contracts/protocols.py` 的 `NodeFunc.__call__` 返回联合（**增补** `Send` / `list[Send]` / `tuple[Send, ...]` ⇒ 七形态）并更新其 docstring **+ 增补「经 `Send` 调用的节点入参 = `arg` 原样（可为非 `dict` / `None`）；C5 的稀疏 `dict` 注记只适用于标准触发 / `goto`」**（F-11 · H3）⇒ FR-003 / FR-012 / FR-014 · SC-014 · contracts §6.3
+- [X] T006 把 `Send` 的类型定义迁入 `src/freegraph/contracts/types.py`（**裁定 11** · **H-3** · **PR-1**）（`@dataclass(frozen=True, slots=True)` · 字段 `node: str` / `arg: Any` · **显式** `__hash__ = None` · **刻意不用** `kw_only=True`（位置参数合法）⇒ **定义在 `Command` 之前**）并更新该模块 docstring（「四个核心类型」→ 五个）⇒ FR-012 · SC-014 · data-model §2。⚠️ **历史基线（2026-11-14）**：本任务描述的 frozen / 不可哈希 / 两字段形态已被 **B1F1 2026-12-03** 取代；现行 = **可变 + 可哈希 + `timeout` 三字段**（FR-025），以 T099/T107 为准。
+- [X] T007 在 `src/freegraph/contracts/__init__.py` 导出 `Send`（`__all__` **20 → 21**）**并更新模块 docstring**（「本层不导出 Send」已过时 ⇒ 改为导出 `Send`）⇒ FR-014 · SC-015。⚠️ **历史基线**：`20 → 21` 已由 B8F2 / B1F1 演进为现行 **23**（FR-027），以 T103/T107 为准。
+- [X] T008 放宽 `src/freegraph/contracts/types.py` 的 `Command.goto` 注解为 `str | Send | Sequence[str | Send] | None`（**保留 `None` 缺省**）**并同步 `Command` docstring 的 `goto` 字段表** ⇒ FR-012 / FR-014 · contracts §6.2。⚠️ **历史基线**：本任务写「保留 `None` 缺省」；现行缺省为 **`()`**（FR-026），以 T099 为准。
+- [X] T009 放宽 `src/freegraph/contracts/protocols.py` 的 `NodeFunc.__call__` 返回联合（**增补** `Send` / `list[Send]` / `tuple[Send, ...]` ⇒ 七形态）并更新其 docstring **+ 增补「经 `Send` 调用的节点入参 = `arg` 原样（可为非 `dict` / `None`）；C5 的稀疏 `dict` 注记只适用于标准触发 / `goto`」**（F-11 · H3）⇒ FR-003 / FR-012 / FR-014 · SC-014 · contracts §6.3。⚠️ **2026-12-04 修复**：本任务当时落地的联合仍是 `list[Command | StateDict | Send]`（六成员），七形态（`list[Command | StateDict]` 与 `list[Send]` 分开）由 **T096 / T107** 修复并复核。
 - [X] T010 在 `src/freegraph/graph.py` 改为从 **L1** 转出 `Send`（`from .contracts import Command, RunConfig, Send` · 删除 `from ._primitives import Send`）并更新模块 docstring（`_primitives` 的引用）⇒ FR-012 · SC-014 / SC-015
 - [X] T011 删除 `src/freegraph/_primitives.py`（`Send` 已迁出 ⇒ 文件整体删除）⇒ FR-012 · SC-014
 - [X] T012 在 `src/freegraph/runtime/_fanout.py` 定义内部形状 `_FanOutTask`（**裁定 6** · **PR-6**）（`target` / `arg` / `index` / **`suppresses_static`**）与 `_FanOut`（**`producer`** / `tasks` / **`suppresses_static`**）⇒ ⚠️ **判定口径**：`_FanOutTask.suppresses_static` = **归一形状的载体信息源**（逐任务携带 · 同一执行内全部同值）；`_FanOut.suppresses_static` = **抑制判定的唯一聚合源**（MUST 由其 `tasks` 的载体标志聚合而来）⇒ **载体 B 抑制按 `(producer, target)` 匹配** ⇒ FR-005 / FR-006 · data-model §3.1
@@ -171,7 +177,7 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 
 - [X] T038 [US3] 在 `tests/runtime/test_send_fanout.py` 写「目标不在节点表 ⇒ `ValueError` + 消息**同时点名产生者与目标**」用例 ⇒ FR-007 · SC-003
 - [X] T039 [US3] 在 `tests/runtime/test_send_fanout.py` 写「`node` 非 `str` ⇒ `TypeError`；`node` 为空串 ⇒ `ValueError`」用例 ⇒ FR-007 · SC-013
-- [X] T040 [US3] 在 `tests/runtime/test_send_fanout.py` 写「`node == Command.PARENT` ⇒ `NotImplementedError`（点名 `__parent__` + 「子图属 v2 能力」）；`node` 是 `START` / `END` ⇒ `ValueError`」用例 ⇒ FR-007 · SC-013
+- [X] T040 [US3] 在 `tests/runtime/test_send_fanout.py` 写「`node == Command.PARENT` ⇒ `NotImplementedError`（点名 `__parent__` + 「子图属 v2 能力」）；`node` 是 `START` / `END` ⇒ `ValueError`」用例 ⇒ FR-007 · SC-013。⚠️ **历史基线**：消息措辞「子图属 v2 能力」已被 FR-031 / SC-028 取代；现行 MUST 点名 **B27F1（v1）** 且**不得出现 v2**，以 T096/T100 为准。
 - [X] T041 [US3] 在 `tests/runtime/test_send_fanout.py` 写「载荷形态非法（空列表 / 空元组 / 与 `dict` / `Command` 混装 / **命令列表里混入 `Send`** / 元素非 `Send` ⇒ `TypeError`）」用例 ⇒ FR-008 · SC-012
 - [X] T042 [US3] 在 `tests/runtime/test_send_fanout.py` 写「`Command.goto` 槽位里的非法元素（非 `str` / 非 `Send` ⇒ `TypeError`）」用例 ⇒ FR-001 · SC-012
 
@@ -264,15 +270,15 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 - [X] T064 [P] 回溯修订 `tests/runtime/test_superstep_concurrency.py:800-808`（「`_primitives.py` 只留 `Send`」断言 ⇒ 意图保留：改为对 `runtime/_interrupt.py` 的断言 **+**「`Send` 的类型定义在 L1」）⇒ **T-2** · FR-022
 - [X] T065 [P] 回溯修订 `tests/facade/_gatesupport.py`（第 **46** 与 **60** 行的清单项 · 移除已删文件 ⇒ G20 / G14 判据一字不动）⇒ **T-3** · FR-022
 - [X] T066 [P] 回溯修订 `README.md` 的兼容矩阵：**`Send` 行**措辞更新 + **`Command` 行**删去「`goto` 目标只能是节点名」那句已过时措辞 + **`NodeFunc` 行**的「返回形态」增补 `Send` / `list[Send]` / `tuple[Send, ...]`（**零新增行**）⇒ **T-4** · FR-014
-- [X] T067 [P] 回溯修订 G7 的冻结断言与符号面基线：`tests/contracts/test_architecture.py:450` 与 `:1511` · `tests/runtime/test_read_contract.py:63` 与 `:561` · `tests/runtime/test_command_purity.py:287` · `specs/b1f1-contracts-core/contracts/public-api.md` §0 的清单（**20 → 21** + 集合成员增 `Send`）⇒ **T-5** · FR-014 · SC-015
+- [X] T067 [P] 回溯修订 G7 的冻结断言与符号面基线：`tests/contracts/test_architecture.py:450` 与 `:1511` · `tests/runtime/test_read_contract.py:63` 与 `:561` · `tests/runtime/test_command_purity.py:287` · `specs/b1f1-contracts-core/contracts/public-api.md` §0 的清单（**20 → 21** + 集合成员增 `Send`）⇒ **T-5** · FR-014 · SC-015。⚠️ **历史基线**：`20 → 21` 现行为 **23**（B8F2 `StreamWriter` + B1F1 `TimeoutPolicy`）；以 T103/T107 为准。
 - [X] T068 **核验**（**2026-11-14 收口 · 目标文档已在工作区提前落地 ⇒ MUST NOT 回退**）`harness/proposals/立项书.md`：确认 **§5.1 的 4 处落点**（① L2 层描述行 `Command/interrupt/Send` ⇒ `Command/interrupt` ② L1 层描述行增补 `Send` ③ 公开 API 行 `Send` 改属 L1 ④ ARCH-1 行 `Send` 改属 L1）+ **§5.2 的 B11F1 依赖列**（已补 `B1F1,B9F1,B12F1,B10F1` · 与 spec 的承接条款 **H-1 / H-3 / H-4** 对齐）+ **§5.3 的 C18 行**（已改为 **`v1 提供（B11F1）`**）**均为修订后状态**；发现差异才最小补齐 ⇒ **T-6** · FR-012 · FR-022 ⇒ ⚠️ **须由发起者本人签字**
 - [X] T069 [P] 回溯修订 `harness/proposals/上游对齐审计.md` §2.1 **P-05**（标注「✅ 已关闭」）与 §3 第 13 行（**落位**一项已消解）⇒ **T-7** · FR-015
 - [X] T070 [P] 回溯修订 `specs/b2f1-contracts-protocols/contracts/public-api.md` · `specs/b2f2-public-api-facade/contracts/facade-api.md` · `specs/b2f2-public-api-facade/contracts/architecture-gates.md:143`（`Send` 的层级归属 + `Command.goto` 的注解）⇒ **T-8** · FR-012
 - [X] T071 回溯修订 `specs/b1f1-contracts-core/data-model.md`（第 **70** 行）与 `specs/b1f1-contracts-core/contracts/public-api.md`（第 **103** 行）的 `goto` 字段行：「目标只能是节点名」→ 「可以是节点名或 `Send`」⇒ **T-9** · FR-012（⚠️ **与 T067 同写 `public-api.md` ⇒ 串行**，不标 `[P]`）
 - [X] T072 **核验 + 补齐**（**2026-11-14 收口 · 工作区已部分落地 ⇒ MUST NOT 回退已落地部分**）`specs/b9f1-command-primitive/contracts/command-contract.md`：I-5 / I-6 的 `Send` 分支**已落地**；确认 §2 归一形状的 **`fanout` 键**与「`goto` 的形态解析」节的 **`Send` / `Sequence[str | Send]` 分支**已按本 feature 口径补入（**既有 `writes` / `gotos` 与既有断言一条不删**）⇒ **T-10 / T-15** · FR-012
-- [X] T073 [P] 回溯修订 `src/freegraph/contracts/protocols.py` 的 `NodeFunc` 注解与 docstring + `tests/contracts/test_protocols.py:136` 的返回联合断言（**增补**三形态 ⇒ 四形态断言保留）⇒ **T-11** · FR-012
+- [X] T073 [P] 回溯修订 `src/freegraph/contracts/protocols.py` 的 `NodeFunc` 注解与 docstring + `tests/contracts/test_protocols.py:136` 的返回联合断言（**增补**三形态 ⇒ 四形态断言保留）⇒ **T-11** · FR-012。⚠️ **2026-12-04 修复**：本任务当时落地的联合仍是 `list[Command | StateDict | Send]`（六成员），七形态（`list[Command | StateDict]` 与 `list[Send]` 分开）由 **T096 / T107** 修复并复核。
 - [X] T074 [P] **核验 + 补齐**（**2026-11-14 收口 · §3 / §5 / §6 / I-3 / I-8 已落地 ⇒ MUST NOT 回退**）`specs/b12f1-concurrency-errors/contracts/concurrency-contract.md`：§3 阶段 **②′** 与「含 fan-out 的轮按 TaskId 序（标准任务在前）」**已落地**；确认 §4 已补 **结果槽键 = TaskId** 与 **`_TaskOutcome` 的 `fanout` 字段** ⇒ **T-12 / T-15** · FR-005 / FR-009 / FR-010 · SC-008 / SC-011 / SC-022
-- [X] T075 **核对**（**不改**）`harness/demo/graph_core.py` 的 **C18** 用例（确认形态与 `specs/b11f1-send-fanout/quickstart.md` §1 一致 ⇒ 当前**不可跑** ⇒ 如实登记）⇒ **T-13** · FR-016
+- [X] T075 **核对**（**不改**）`harness/demo/graph_core.py` 的 **C18** 用例（确认形态与 `specs/b11f1-send-fanout/quickstart.md` §1 一致）⇒ **T-13** · FR-016。✅ **2026-12-04 复核**：B6F1 / B7F2 / B7F3 已交付，C18 已可跑（**38/38 PASS**，退出码 0）；历史「不可跑」登记关闭。
 
 ### 下游接线（宪法 v1.8.0 · **只接线 · 逐条最小改动**）
 
@@ -285,20 +291,48 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 
 ### 人工验证 · 追认 · 门禁
 
-- [X] T082 在 `harness/verification/B11F1/acceptance.py` 补齐**机械层一键验收**入口（逐条 SC 的可执行断言）⇒ FR-016 · SC-017
-- [X] T083 在 `harness/verification/B11F1/manual-verification.md` 填**五段式**（环境 / 步骤 / 实际输出 / 结论 / 遗留问题）+ **来源覆盖表**（判据 A1–A3 + SC + FR 各一张 · 覆盖率 == **100%**）⇒ FR-016 · SC-017
-- [X] T084 在 `harness/verification/B11F1/manual-verification.md` 写**发起者追认**文字（**PR-1 / PR-2 / PR-3 / PR-9 / PR-13 / PR-14** · **F-1…F-14**）（偏离登记 **X-1 / X-3 / X-6** + 破冻结面 **F-1…F-14** + **DR-03** 的显著说明）⇒ FR-016 / FR-022 · SC-020 ⇒ ⚠️ **阻断合入**
+- [X] T082 在 `harness/verification/B11F1/acceptance.py` 补齐**历史机械层 smoke**（载体 B / 载体 A / 目标不存在三个场景；**不是**逐条 SC 的完整覆盖）；delta SC-023…SC-029 的可执行覆盖由 **T099–T101 · T107（含 `test_b11f1_delta_guard.py` / `test_b11f1_export_integration.py`）** 负责 ⇒ FR-016 · SC-017
+- [X] T083 在 `harness/verification/B11F1/manual-verification.md` 填**五段式**（环境 / 步骤 / 实际输出 / 结论 / 遗留问题）+ **来源覆盖表**（判据 A1–A3 + SC + FR 各一张 · 覆盖率 == **100%**；⚠️ **2026-12-04 收口：MUST 逐 FR / 逐 SC 一行**，历史区间概括由 T107 补成逐项）⇒ FR-016 · SC-017
+- [X] T084 在 `harness/verification/B11F1/manual-verification.md` 写**发起者历史追认**文字（**PR-1 / PR-2 / PR-3 / PR-9 / PR-13 / PR-14** · **F-1…F-14**）（偏离登记 **X-1 / X-3 / X-6** + 破冻结面 **F-1…F-14** + **DR-03** 的显著说明）⇒ FR-016 / FR-022 · SC-020 ⇒ ⚠️ **F-15/F-16/PR-15 归下游 B19F1/B24F1；本 feature 不发起第二次追认（宪法 v1.9.0 ③）** ⇒ 阻断合入的范围只限历史 F-1…F-14
 - [X] T085 跑**全量套件 + 覆盖率**：先 `pytest -q --cov=src/freegraph --cov-report=term-missing --cov-report=xml` 跑**全部相关测试**（至少含 `tests/runtime/` · `tests/contracts/` · `tests/facade/` · `tests/differential/`），再用 `diff-cover coverage.xml --compare-branch=<基线分支>`（若本机无 `diff-cover` ⇒ 人工核对 `term-missing` 中**本 feature 新增/修改的 hunk 行**的 missed == 0）⇒ **新增 / 修改代码的行 / 分支覆盖率 == 100%** ⇒ FR-017 / SC-016
 - [X] T086 跑门禁全量（`harness/scripts/gates/gate_G21_dependencies.py` · `gate_G25_import_graph.py` · `gate_G30_attribution.py` 等 · **G1–G30** · **零新增编号** · 编号连续）⇒ FR-021 · SC-015
-- [X] T087 核验依赖纯净（`src/freegraph/runtime/_fanout.py` 与 `src/freegraph/runtime/superstep.py` 对 `langchain*` / `langgraph*` / `langsmith` 的导入 == **0** · 环境变量读取 == **0** · 出站 == **0**）⇒ FR-013 · SC-021
-- [X] T088 核验 `specs/b11f1-send-fanout/contracts/upstream-parity.md` 与 `specs/b11f1-send-fanout/research.md` 的上游引用**版本 + `路径:行号`**纪律（`langgraph 1.2.11` · `types.py:704-792` / `:824` · `graph/state.py:1488-1492` / `:1749-1775` · `pregel/_algo.py:253-256` / `:962-965` / `:978` · `pregel/main.py:809` · `pregel/_write.py:172-192`）⇒ FR-015 · SC-018
+- [X] T087 核验依赖纯净（`src/freegraph/runtime/_fanout.py` 与 `src/freegraph/runtime/superstep.py` 对 `langchain*` / `langgraph*` / `langsmith` 的导入 == **0** · 环境变量读取 == **0** · 出站 == **0** · **文件 I/O == 0**（静态扫描 `open` / `Path.write_*` / `os.*` 写入面；导出路径未注入 sink 时不落盘））⇒ FR-013 · SC-021
+- [X] T088 核验 `specs/b11f1-send-fanout/contracts/upstream-parity.md` 与 `specs/b11f1-send-fanout/research.md` 的上游引用**版本 + `路径:行号`**纪律（`langgraph 1.2.11` · `types.py:704-792` / `:824` · `graph/state.py:1488-1492` / `:1749-1775` · `pregel/_algo.py:253-256` / `:516` / `:802-803` / `:962-965` / `:978` / `:986` / `:1104` / `:1460` · `pregel/main.py:809` · `pregel/_write.py:172-192`）⇒ FR-015 · SC-018
 - [X] T089 核验每个新 / 修改源文件的**署名头**逐字（`src/freegraph/runtime/_fanout.py` · `tests/runtime/test_send_fanout.py` · `tests/runtime/test_send_contract.py` 等）⇒ FR-018 · SC-018
-- [X] T090 在 `harness/verification/B11F1/manual-verification.md` 的「遗留问题」段登记 **DR-02…DR-06**（**DR-01 已由 T027/T034/T093/T095 修复**并实测）+ 验收脚本 C18 用例**未跑**的原因 ⇒ FR-016 · SC-017
+- [X] T090 在 `harness/verification/B11F1/manual-verification.md` 的「遗留问题」段登记 **DR-02…DR-06**（**DR-01 已由 T027/T034/T093/T095 修复**并实测）+ 验收脚本 C18 用例**未跑**的原因 ⇒ FR-016 · SC-017。⚠️ **2026-12-04 复核**：C18 已可跑（**38/38 PASS**），该遗留项已关闭；历史登记保留。
 - [X] T091 逐条执行 `specs/b11f1-send-fanout/quickstart.md` 的**可执行场景（§1–§9）**并把实际输出记入人工验证记录 ⇒ FR-017 · SC-001 / SC-013（**其余 SC 由各自的主承载任务判定**，本任务只作端到端交叉核对）
 - [X] T092 把「**立项书 §5.2 的行数口径重估**」登记进 `harness/verification/B11F1/manual-verification.md` 的「遗留问题」段（由**发起者**在 feature 收尾时回写 ⇒ 本 feature **MUST NOT** 单方面改上位文档）⇒ FR-016 · plan §Scale/Scope
 - [X] T093 **核验**（**2026-11-14 收口 · 目标文档已在工作区提前落地 ⇒ MUST NOT 回退**）`specs/b10f1-interrupt-resume/contracts/{checkpoint-contract.md, interrupt-resume-contract.md}` 与 `specs/b10f1-interrupt-resume/spec.md` 的任务现场 / `.id` 注记：确认 `task_id` 已拆为「标准任务 = 节点名 · fan-out 任务 = `f"{节点名}:{TaskId}"`」· 任务级现场表键已改为「任务标识」· `namespace` 仍 `f"{节点名}:{uuid4}"`（**F-13 / T-14 · 拆分而不删**）；发现差异才最小补齐 ⇒ FR-009 / FR-022 · SC-011 · PR-13
 - [X] T094 **核验**（**2026-11-14 收口 · 目标文档已在工作区提前落地 ⇒ MUST NOT 回退**）`specs/b7f1-superstep-loop/{spec.md, contracts/superstep-contract.md}` · `specs/b9f1-command-primitive/contracts/command-contract.md` · `specs/b12f1-concurrency-errors/contracts/concurrency-contract.md` · `specs/b10f1-interrupt-resume/{spec.md, contracts/interrupt-resume-contract.md}` 的顺序 / 阶段模型 / 执行次数（§3 / §4 / §5 / §6 / I-2 / I-3 / I-8 / I-12 / V-15 / `.executed`）：确认已增补阶段 ②′ · **含 fan-out 的轮**按 TaskId 序（标准任务在前）· B7F1 I-1 / I-2 / I-4 的「dict 入参 / 无入边」只约束标准触发 · I-3 已拆为「标准 ≤1 · fan-out N」· `dynamic_edges` 取 TaskId 最后任务（**F-14 / T-15 · 拆分而不删**）；发现差异才最小补齐 ⇒ FR-005 / FR-009 / FR-010 / FR-022 · SC-008 / SC-011 / SC-022 · PR-14
 - [X] T095 在 `harness/features/B15F1_SqliteSaver与状态历史.md`（该文件**既无 §2.1、也无 `## 下游承接` 块** ⇒ **新建 `## 下游承接` 块**）追加一条（`task_id` = F-13 口径 · N 个同节点任务的 `.pending_writes` / 中断记录可区分）⇒ **D-8** · FR-009 / FR-010 · SC-011 / SC-022
+
+---
+
+## Phase 10: 2026-12-04 增量（B1F1 载体对齐 · timeout · 导出描述符 · v1 owner）
+
+**Goal**: 把 spec 的 2026-12-04 增量落成可执行代码 / 契约 / 测试：`Send` 载体核对、`Send.timeout` 携带、fan-out 描述符、JSON-safe 投影、导出路径、v1 缺口登记。**运行期 fan-out 语义不变**；**不新增公开符号**。
+
+**Independent Test**: `tests/runtime/test_send_contract.py` + `test_send_fanout.py` + `test_architecture.py` 全绿；fan-out 任务在 **L2 `TaskTraceMeta.fanout` / `build_trace_payload`** 中 5 键齐备且 `json.dumps` 成功；运行期 `arg` 仍是原对象；**`TraceRecord.fanout` 13→14 属 B19F1 跨 feature**（T107 集成测试，未落地时 skip）；L1 仍 23。
+
+> ⚠️ **历史 95 条任务（T001–T095）一条不删**；本 Phase 只追加 delta。**T096–T107** 与 plan 的
+> **T-Δ01…T-Δ12 / Δ-1…Δ-12** 是**覆盖映射（非严格 1:1）**：T098 / T106 无独立 T-Δ，T-Δ03 → T104，
+> T-Δ11 → T107，T-Δ12 已由 tasks 更新完成。
+
+- [X] T096 [P] 在 `src/freegraph/runtime/_fanout.py` 的 `_FanOutTask` **增** `timeout: TimeoutPolicy | None = None`；`make_fanout` 从 `send.timeout` 复制；`encode_fanout` / `decode_fanout` 保留 `timeout`（缺键 ⇒ `None`，**不伪造**）；**同时**把 `validate_send` 的 `Command.PARENT` 失败消息改为点名 **B27F1（v1）· 当前未实现**（**MUST NOT** 出现「v2」）；**并在 `src/freegraph/contracts/types.py` 的 `Send` docstring / `_fanout.py` 模块 docstring 显式说明「本版仅携带 `timeout`，执行归 B29F1」**，同时修正 `_fanout.py` 模块 docstring 中不存在的 `fanout_from_result` 引用；**同时修复 `NodeFunc.__call__` 的返回联合为七形态**（`list[Command | StateDict]` 与 `list[Send]` 分开；`list[Command | StateDict | Send]` 不再作为最终口径），同步 `src/freegraph/contracts/protocols.py` / `tests/contracts/test_protocols.py` / `specs/b2f1-contracts-protocols/contracts/public-api.md`；**MUST NOT** 改 `target` / `arg` / `index` / `suppresses_static` 语义 ⇒ FR-028 / FR-031 / FR-014 · SC-026 / SC-028 / SC-015 · data-model §8.2 · plan T-Δ01 / T-11
+- [X] T097 在 `src/freegraph/runtime/_fanout.py` / `superstep.py` / `_span_hook.py` / `_time_travel.py` 的 fan-out 任务准备 / 落回处，为每个 fan-out 任务构造 `producer_task_id` / `send_index` / `timeout` 元数据：`_FanOut` **增 `producer_task_id`**（**`_commit_outcome` MUST 显式接收 `task_key` 参数**；`superstep.py` 正常落回与 `_time_travel.py` 的 `update_state` 调用点均 MUST 同步传入；标准任务 = 节点名；fan-out 任务 = `f"{节点名}:{TaskId}"`；**`START` 条件边分支必须显式写 `"__start__"`**；**下一轮直接读取，不得重新推导**）；`encode_fanout` / `decode_fanout` MUST 保留 `producer_task_id`（**旧快照解码宽容**：缺键 ⇒ 跳过该 `_FanOut` 条目（其全部 tasks 不恢复）并 `warnings.warn` 记录，MUST NOT 因旧快照阻断恢复、MUST NOT 伪造新值；**新生成描述符 / 导出副本**仍 MUST 强制 5 键齐备）与 `timeout`（缺键 ⇒ `None`）；`TaskTraceMeta` **增 `fanout` 字段**、`build_trace_payload` 原样输出；`send_index` **只计 `Send` 元素**，并在归一后的 producer 结果上**统一重编号 0..N-1**（含命令列表）；`PregelTask` **7 字段不动**；不改变落点 / 入参 / N 次调用 / 并发 / 写入 / 中断 ⇒ FR-028 / FR-029 · SC-026 / SC-027 · plan T-Δ02 / Δ-2
+- [X] T098 在 `src/freegraph/runtime/_fanout.py` 实现 `_project_arg(value)` 与 `_describe_fanout(...)`：JSON 原生 → 原值；非有限 float → 字符串；`to_jsonable()` → 递归；Mapping → `dict[str, projected]`；list/tuple 保序；set 排序；其它 / 循环 / 超深 → `repr`（`repr` 抛错 ⇒ `<类型名>`）；深度上限 32；**内部可替换钩子 · 不新增公开符号**；运行期 `arg` 仍逐字传给目标节点 ⇒ FR-029 / FR-030 · SC-027 · data-model §8.3
+- [X] T099 [P] 在 `tests/runtime/test_send_contract.py` 增补 `Command()` / `Command(update={})` / `Command(goto=None)` / `Command(goto=())` 四写法与运行期「不跳转」；保留 `Send` 可变 / 可哈希 / `timeout` / `arg` 不可哈希 ⇒ `hash` 抛 `TypeError` 的断言；L1 仍 **23** ⇒ FR-025 / FR-026 / FR-027 · SC-023 / SC-024 / SC-025
+- [X] T100 [P] 在 `tests/runtime/test_send_fanout.py` 增补（**MUST 先写 · MUST 先失败**）：`Send(timeout=1.5)` 的任务 `timeout` 保留、未提供时 `timeout is None`（键仍在）、**L2 `TaskTraceMeta.fanout` / `build_trace_payload`** 描述符 5 键齐备、非 JSON / 循环 `arg` 导出成功且运行期收到**原对象**、**I-EXPORT-4** 的 **L2 侧** join 公式、**`START` 条件边 fan-out 的 `producer_task_id == "__start__"`**（仅验 §C.1 描述符，条件边路由本体归 B8F1）、**嵌套 fan-out 的 `producer_task_id`**、**`Send(Command.PARENT)` 消息含 `B27F1` 且不含 `v2`**（**新增 T040 的 PARENT 失败消息断言；当前 T040 仅断言异常类型；不删用例**）、**保留名 / 哨兵 / 形态非法的消息点名槽位与取值**、**单个 `Command(goto=Send(...))` 与单元素 list 的合法载体**、**`Command(goto=["a", Send, Send])` 的 `send_index == [0, 1]`**、**命令列表 `[Command(goto=[Send, Send]), Command(goto=[Send])]` 的 `send_index == [0, 1, 2]`**、**旧快照缺 `producer_task_id` ⇒ `pytest.warns(RuntimeWarning)` 且该 `_FanOut` 条目被跳过**；**MUST NOT 直接断言 `TraceRecord.fanout` / `to_jsonable()`**（该字段代码归 B19F1；T107 跨 feature 集成测试负责）；既有 95 条用例不删 ⇒ FR-028 / FR-029 / FR-030 / FR-031 · SC-026 / SC-027 / SC-028
+- [X] T101 [P] 在 `tests/differential/parity_probe.py` 追加 **D-145…D-147**（timeout 携带 **SAME（数据面）** / `producer_task_id` + `send_index` **SAME（数据面）** / 非 JSON `arg` 导出 **DIFF**）；**D-29…D-37 不重编号** ⇒ FR-019 · SC-019
+- [X] T102 [P] **核验（契约内容已符合；签字记录随 T107）** `specs/b11f1-send-fanout/contracts/send-contract.md`（§6.2 `goto` 缺省 `()`、§6.4 **23**、§6.6 / §9 描述符）与 `specs/b11f1-send-fanout/contracts/upstream-parity.md`（**P-02 → SAME**、新增 **P-15 / P-16**、X-5 关闭、D-145…D-147；P-16 结构差异非行为偏离）⇒ FR-015 / FR-022 · SC-018 / SC-020
+- [X] T103 [P] **登记并移交 owner（B24F1）**：`COMPAT.md` 的 `Send` / `TimeoutPolicy` / B11F1 行与 `specs/b24f1-packaging-compat-matrix/spec.md` 的「不可变 / Y-03 / v2 / 22 符号」口径改为 **23 + B1F1 已关闭**；**本次 2026-12-04 修复轮经发起者授权代落地 COMPAT 事实性措辞**（`Send` / `TimeoutPolicy` / B11F1 / `StateGraph.defer` / `Command.PARENT` / `Store.batch` 行）；B24F1 的 H-3 与 COMPAT 已同步；**B11F1 不保留 COMPAT 编辑所有权**；零新增行；`Send` 行记录「可变 / 可哈希 / 三字段 / timeout 执行归 B29F1」；**并把 `Send` 行 / C 行的「fan-out 导出描述符已落地」改为「契约已登记；实现待 T097/T098」**。同时核验 `specs/b2f2-public-api-facade/contracts/facade-api.md` 的 **门面 8 / Send L1 / 可变可哈希三字段 / 23 符号** 与 `architecture-gates.md` 不再引用已删除的 `_primitives.py` ⇒ FR-027 · SC-025
+- [X] T104 **只做 B19F1 契约层**（按 2026-12-04 决策 A：B11F1 不实现 `_record.py` / `_producer.py`）：回溯修订 `specs/b19f1-tracesink-current-span/spec.md` 与 `contracts/trace-record-contract.md`，登记 `TraceRecord.fanout: Mapping[str, Any] | None = None`（**13 → 14**，位置在既有 13 字段之后、缺省 `None`）、`to_jsonable()` 原样输出、`_producer.py` 从 payload 读取 `fanout` 传入 `TraceRecord`、fan-out `input_state` 按 FR-030 投影；**代码实现与 B19F1 测试归 B19F1 后续任务**；B11F1 的 **SC-027 本地段只到 L2 侧**（`TaskTraceMeta.fanout` / `_describe_fanout` / `PregelTask` 公式），**`TraceRecord.fanout` / `to_jsonable()` 属跨 feature 段、B19F1 落地后转绿** ⇒ FR-029 · SC-027 · plan T-Δ03 / Δ-3。⚠️ **契约已更新（2026-12-04 核验）；冻结面实测 / 追认归 B19F1（F-15 子项 F-28）**。
+- [X] T105 [P] 回溯修订 B20F1 / B20F2 / B21F1 的**实际 spec / contracts 契约层**（测试由下游 B20F1 / B20F2 / B21F1 / B35F1 落地；不只改提示词）：`specs/b20f1-local-trace-jsonl/spec.md` + `contracts/jsonl-record-contract.md`（JSONL 行含 `fanout`、13→14、`input_state` 投影）；`specs/b20f2-trace-query-sqlite/spec.md` + `contracts/query-api-contract.md` / `sqlite-store-contract.md`（查询结果含 `fanout`、13→14）；`specs/b21f1-otlp-export/spec.md` + `contracts/span-to-otlp-mapping-contract.md`（专用 fan-out span / event、`freegraph.fanout.*` **5 必需键 + 可选 `producer_node`**、`Span` 11 字段不动、节点 span 空属性不变）；同时在 `specs/b18f1-span-production/spec.md` 登记「节点 span 属性仍空、fan-out 专用 span/event 由 B35F1 定义」 ⇒ FR-029 · SC-027 · plan Δ-4 / T-Δ04 / T-Δ05。⚠️ **契约已更新（2026-12-04 核验）；测试 / 冻结面实测 / 追认归 B20F1 / B20F2 / B21F1 / B35F1**。
+- [X] T106 **登记并移交 owner（B24F1 / 各下游）**：在 `COMPAT.md` 的 **B27F1 / B29F1 / B30F1 / B34F1 / B35F1 / B25F1** 行补充 fan-out 承接义务（GAP-1…GAP-5 的验收判据 + owner；B25F1 最终验收覆盖 fan-out 导出）；**本次 2026-12-04 修复轮经发起者授权代补齐 COMPAT 行**；若 `harness/features/` 对应文件已存在则同步追加；**MUST NOT 写 v2**；owner 仍为各下游 ⇒ FR-032 · SC-028
+- [X] T107 **delta 验证（本地段阻塞 / 下游段非阻塞）**：
+  **T107 · 本地段（B11F1 本地 · 合入阻塞）**：运行 `tests/runtime/test_send_contract.py` · `test_send_fanout.py` · `tests/contracts/test_architecture.py`（L1 = 23 · 门面 = 8）· `tests/differential/` 探针；跑 `gate_G21` / `gate_G25` / `gate_G30`；确认**零新增公开符号 / 零新增门禁编号**；核验 **B2F2 facade（23 / 门面 8 / Send 可变可哈希三字段）**、**`NodeFunc` 七形态（`list[Command | StateDict]` 与 `list[Send]` 分开）**、描述符 5 键 / timeout / 投影 / 运行期 `arg` 不变 / join 公式、**`send_index` 统一 0..N-1（含命令列表）**、**单个 `Command(goto=Send(...))`**、**旧快照缺 `producer_task_id` 跳过 + `warnings.warn`**、**保留名 / 哨兵 / 形态非法消息点名槽位与取值**、`_span_hook.py` 的 `TaskTraceMeta.fanout` 与 `build_trace_payload`、**data-model §8 / quickstart §12** 已更新；**创建并运行 `tests/runtime/test_b11f1_delta_guard.py`（SC-029：断言 §F 文件/记录存在且含 Q1–Q8、PR-15 owner、GAP-1…GAP-5、T096–T107 状态；其中「状态」= 逐行解析 tasks.md 的 `[X]` / `[ ]`，T096–T106 必须 `[X]`，T107 自身运行中不判红）**；**创建并运行 `tests/runtime/test_b11f1_manual_record_guard.py`（SC-017 / SC-020：五段式 + 逐项来源覆盖表（33 FR / 29 SC / A1–A3 各一行）+ 判定覆盖偏离登记 + 追认文字，且不含「待填」）**；**创建并运行 `tests/runtime/test_b11f1_export_integration.py`（SC-027 跨 feature 段；下游未落地 ⇒ `pytest.skip` 并登记 owner，落地后转绿；本地段不依赖 `TraceRecord.fanout`）**；把实际输出写回 `harness/verification/B11F1/manual-verification.md`（含 Q1–Q8 **决策记录**、PR-15 的**下游 owner（B19F1）追认状态**、GAP-1…GAP-5 owner；**SC-028 的现行 norm 条 v2 口径**；**B11F1 不发起第二次破冻面追认**）并同步本文件 delta 附录。
+  **T107 · 下游段（下游承接 · 非阻塞）**：显式核验 **B8F1 条件边 `Send` 描述符**、**B13F1 fan-out 轮计数**、**B14F1/B15F1 task_id / pending writes**、**B19F1/B20F1/B20F2/B21F1/B35F1 的 fanout 导出**、**B25F1 导出验收**；逐条登记 owner / 状态（绿 / 待），**不作为 B11F1 本地合入阻塞**（按 SC-027 跨 feature 段注记）。
+  ⇒ FR-016 / FR-017 / FR-021 / FR-029 / FR-033 · SC-025 / SC-027 / SC-028 / SC-029。
 
 ---
 
@@ -316,7 +350,8 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 | **G-6** | Phase 6 → 7 | US4 的用例**全绿** · 既有断言**零变红** |
 | **G-7** | Phase 7 → 8 | US5 的用例**全绿** · 同一对（产生者, 目标）一轮内至多一次 |
 | **G-8** | Phase 8 → 9 | US6 的用例**全绿** · 「既派发又写入」两条断言**同时**成立 |
-| **G-9** | Phase 9 → 合入 | 差分 **D-29…D-37** 判词**全部**符合 · 回溯修订 **T-1…T-15** **逐条**落地 · 下游接线 **D-1…D-8** **逐条**落盘 · 追认文字已写（**T084**）· 门禁全量绿 |
+| **G-9** | Phase 9 → 10 | **历史**差分 **D-29…D-37** 判词**全部**符合（delta D-145…D-147 归 G-10 / T101）· 回溯修订 **T-1…T-15** **逐条**落地 · 下游接线 **D-1…D-8** **逐条**落盘 · 历史追认文字已写（**T084** · F-1…F-14）· 门禁全量绿 |
+| **G-10** | Phase 10 → 合入 | delta 用例全绿（T099–T101）· **B19F1 的 `TraceRecord.fanout` 契约已登记（T104；代码待 B19F1）** · 描述符 5 键 / timeout / 投影 / join 断言全绿（T100）· COMPAT / contracts / 下游接线逐条落盘（T102–T106，T103/T106 已移交 owner 并代落地）· **T107 本地段的 `test_b11f1_delta_guard.py` / `test_b11f1_export_integration.py` / `test_b11f1_manual_record_guard.py` 已创建并跑通（导出集成测试下游未落地可 skip）** · 人工验证记录含 Q1–Q8 决策记录 / PR-15 下游 owner 追认状态 / GAP owner（T107）· L1 仍 23、门面 8 且零新增符号 |
 
 ### Phase Dependencies
 
@@ -325,6 +360,7 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 - **User Stories (Phase 3–8)**: All depend on Foundational phase completion
   - US1（P1）先落地 ⇒ US2–US6 可在其后**并行**开工（文件不同 ⇒ 无冲突）
 - **Polish (Phase 9)**: Depends on all desired user stories being complete
+- **2026-12-04 Delta (Phase 10)**: Depends on Phase 9（历史 95 条）· T096 → T097 / T098（同文件 / 依赖）· T099–T101 可先写测试 · T102–T106 文档 / 下游接线可与代码并行 · **T107 本地段最后跑（阻塞）；T107 下游段非阻塞**
 
 ### User Story Dependencies
 
@@ -349,6 +385,8 @@ contracts/（`send-contract.md` + `upstream-parity.md`）· quickstart.md
 - ⚠️ **同文件串行**：`src/freegraph/contracts/types.py`（T006 / T008）· `src/freegraph/runtime/superstep.py`（T013 / T016 / T018 / T026–T029 / T035 / T036 / T053 / T057–T059）· `src/freegraph/runtime/_fanout.py`（T012 / T014 / T017 / T043 / T044）⇒ **MUST NOT** 并行改同一文件
 - Phase 3–8 的测试任务**都写 `tests/runtime/test_send_fanout.py`** ⇒ **不标 `[P]`**；可并行**起草**，但**合入前 MUST 串行跑一遍**
 - Phase 9 的回溯修订（T063–T075 · T093–T094）与下游接线（T076–T081 · T095）按**不同文件**并行；⚠️ **同文件串行**：**T060 / T061**（`parity_probe.py`）· **T067 / T071**（`b1f1-contracts-core/contracts/public-api.md`）· **T072 / T094**（`b9f1-command-primitive/contracts/command-contract.md`）· **T074 / T094**（`b12f1-concurrency-errors/contracts/concurrency-contract.md`）· **T093 / T094**（`b10f1-interrupt-resume/spec.md` 与 `contracts/interrupt-resume-contract.md`）
+
+- Phase 10 delta：**T099 / T100 / T101** 三个测试文件可并行起草（T100 与 T099 不同文件）；**T096 → T097 / T098**（`_fanout.py` 同文件 ⇒ 串行）；**T102–T106** 按不同文档 / feature 可并行，⚠️ **T103 / T106 同写 `COMPAT.md` ⇒ 串行**；**T107 本地段必须最后串行跑全量（T107 下游段非阻塞）**。
 
 ---
 
@@ -392,7 +430,8 @@ Task: "在 tests/runtime/test_send_fanout.py 写「载体 B：标准触发至多
 2. US1 → 验收（**MVP**）· US2 → 验收（归约汇合）· US3 → 验收（失败可判定）
 3. US4 → 验收（回归不破）· US5 → 验收（混合可判定）· US6 → 验收（既派发又写入）
 4. Phase 9：差分场景组 + 回溯修订 + 下游接线 + 人工验证与**追认**
-5. 每一步都**独立可验收**，不破坏前一步
+5. Phase 10（2026-12-04 delta）：载体核对 + timeout 携带 + 描述符 / 投影 + 导出接线 + v1 owner 登记
+6. 每一步都**独立可验收**，不破坏前一步
 
 ### Parallel Team Strategy
 
@@ -411,6 +450,7 @@ With multiple developers:
 
 - [P] tasks = different files, no dependencies
 - [Story] label maps task to specific user story for traceability
+- **2026-12-04 delta**：T096–T107 为**追加**；MUST NOT 重编号 T001–T095 / D-29–D-37；`TraceRecord.fanout` 13 → 14 属**跨 feature（B19F1 owner）**：B11F1 只登记契约（T104），代码/测试由 B19F1 落地；SC-027 标注为「B19F1 落地后转绿」
 - Each user story should be independently completable and testable
 - Verify tests fail before implementing
 - Commit after each task or logical group
@@ -419,8 +459,9 @@ With multiple developers:
 - ⚠️ **本 feature 的三个「同一文件」热点**：`src/freegraph/runtime/superstep.py` ·
   `tests/runtime/test_send_fanout.py` · `tests/differential/parity_probe.py`（T060 / T061）
   ⇒ ⇒ **同文件的测试任务虽可并行起草，但 MUST 在合入前串行跑一遍；同文件的非测试任务 MUST 串行**
-- ⚠️ **回溯修订任务（T063–T075 · T093–T094）与下游接线任务（T076–T081 · T095）** MUST 在**发起者追认**（T084）**之后**才算完成
-  ⇒ ⇒ **T084 是**阻断合入**的任务**
+- ⚠️ **回溯修订任务（T063–T075 · T093–T094）与下游接线任务（T076–T081 · T095）** MUST 在**历史追认**（T084 · F-1…F-14）**之后**才算完成
+  ⇒ ⇒ **T084 是历史**阻断合入**的任务（只覆盖 F-1…F-14）**
+- ⚠️ **2026-12-04 delta**：**T103 / T106**（COMPAT / 下游接线）**已在 2026-12-04 修复轮完成并移交 owner**；其 owner 追认状态由 **T107 下游段** 记录（含 PR-15 由 B19F1 追认 / `TraceRecord` 13→14），**不阻塞 B11F1 本地合入**；T096–T101 的代码 / 测试可先落地，但**合入前** MUST 跑 T107 本地段；**B11F1 不发起第二次破冻面追认**
 
 ---
 
@@ -430,28 +471,28 @@ With multiple developers:
 
 | FR | 主题 | 承载任务 |
 |---|---|---|
-| FR-001 | fan-out 载体（**双载体**） | T024 · T026 · T042 · T056 · T057 · T059 · T081 |
+| FR-001 | fan-out 载体（**双载体**） | T024 · T026 · T042 · T056 · T057 · T059 · T081 · T100 |
 | FR-002 | `Send` 的落点 = 与静态边 / `goto` 同族的下一轮任务（派发任务，不消费触发源版本） | T013 · T016 · T021 · T023 · T027 · T046 · T051 |
 | FR-003 | 入参形态 = arg **逐字**替代 | T009 · T017 · T022 · T028 |
 | FR-004 | N 次独立调用 | T015 · T016 · T017 · T021 · T027 |
 | FR-005 | 共用合并路径 + 归属 + 归并顺序 + 派发与写入同时生效 | T012 · T013 · T014 · T030 · T031 · T033 · T035 · T036 · T055 · T058 · T074 · T078 · T094 |
 | FR-006 | 混合调度语义（**按载体分列**） | T012 · T013 · T018 · T049 · T050 · T052 · T053 · T054 · T056 · T059 |
-| FR-007 | 目标可判定（不存在 / 保留名 / 哨兵） | T038 · T039 · T040 · T043 · T044 |
+| FR-007 | 目标可判定（不存在 / 保留名 / 哨兵） | T038 · T039 · T040 · T043 · T044 · T100 |
 | FR-008 | 载荷形态合法 | T022 · T026 · T041 |
 | FR-009 | 并发语义同 B12F1 | T015 · T025 · T027 · T034 · T074 · T078 · T093 · T094 · T095 |
 | FR-010 | 执行记录与版本口径 | T014 · T015 · T029 · T033 · T046 · T074 · T094 · T095 |
 | FR-011 | 轮次原子性覆盖 fan-out | T034 · T037 |
 | FR-012 | 层纪律 + `Send` 的类型落位 = **L1** | T002 · T004 · T006 · T008 · T009 · T010 · T011 · T068 · T070 · T071 · T072 · T073 |
 | FR-013 | 依赖隔离 · 零出站 | T020 · T087 |
-| FR-014 | 导出面（三处特批 L1 变更：符号面 / goto 注解 / NodeFunc 联合） | T007 · T008 · T009 · T066 · T067 · T079 |
+| FR-014 | 导出面（三处特批 L1 变更：符号面 / goto 注解 / NodeFunc 联合） | T007 · T008 · T009 · T066 · T067 · T079 · T096 |
 | FR-015 | 上游行号纪律 | T069 · T088 |
 | FR-016 | 人工验证记录（含追认文字） | T005 · T075 · T082 · T083 · T084 · T090 · T092 |
 | FR-017 | 纯单元可测 · 覆盖率 | T003 · T004 · T085 · T091 |
 | FR-018 | 署名头与文档纪律 | T089 |
-| FR-019 | 差分场景组落地 | T060 · T061 · T062 |
+| FR-019 | 差分场景组落地（**D-29…D-37 + D-145…D-147**） | T060 · T061 · T062 · T101 |
 | FR-020 | 不越界 | T019 · T045 · T047 · T048 · T077 · T080 |
 | FR-021 | 零新增门禁编号 | T086 |
-| FR-022 | 破冻结面的回溯修订（**F-1…F-14**） | T001 · T063 · T064 · T065 · T066 · T067 · T068 · T069 · T070 · T071 · T072 · T073 · T074 · T084 · T093 · T094 |
+| FR-022 | 破冻结面的回溯修订（**F-1…F-34**；F-1…F-14 本 feature 追认；F-15…F-34 下游 / 自闭合分工） | T001 · T063 · T064 · T065 · T066 · T067 · T068 · T069 · T070 · T071 · T072 · T073 · T074 · T084 · T093 · T094 · T102 · T103 · T104 · T105 · T106 |
 | FR-023 | 确定性 · 可复现 | T032 |
 | FR-024 | 条件边形态的接线 | T076 |
 
@@ -470,20 +511,22 @@ With multiple developers:
 | SC-009 | 确定性 · 可复现 | T031 · T032 |
 | SC-010 | 并发语义同 B12F1 | T025 |
 | SC-011 | 失败传播与原子性 | T034 · T037 · T074 · T093 · T094 · T095 |
-| SC-012 | 载荷形态非法 ⇒ 显式失败 | T024 · T026 · T041 · T042 |
-| SC-013 | 保留名与哨兵目标 | T039 · T040 · T091 |
+| SC-012 | 载荷形态非法 ⇒ 显式失败 | T024 · T026 · T041 · T042 · T100 |
+| SC-013 | 保留名与哨兵目标 | T039 · T040 · T091 · T100 |
 | SC-014 | 层纪律 | T002 · T004 · T006 · T009 · T010 · T011 · T020 |
-| SC-015 | 结构纪律（导出面 / 门禁编号） | T007 · T010 · T067 · T086 |
+| SC-015 | 结构纪律（导出面 / 门禁编号） | T007 · T010 · T067 · T086 · T096 |
 | SC-016 | 可测性 · 覆盖率 == 100% | T003 · T004 · T085 |
-| SC-017 | 人工验证记录 | T005 · T082 · T083 · T090 |
-| SC-018 | 文档纪律 | T088 · T089 |
-| SC-019 | 差分场景组落地 | T060 · T061 · T062 |
-| SC-020 | 破冻结面 + 发起者追认 | T063–T074 · T093–T095 · T084 |
+| SC-017 | 人工验证记录 | T005 · T082 · T083 · T090 · T107（manual-record guard） |
+| SC-018 | 文档纪律 | T086 · T088 · T089 |
+| SC-019 | 差分场景组落地（**D-29…D-37 + D-145…D-147**） | T060 · T061 · T062 · T101 |
+| SC-020 | 破冻结面 + 发起者追认（历史 F-1…F-14；delta 归下游） | T063–T074 · T093–T095 · T084 · T102 · T103 · T104 · T105 · T106 · T107 |
 | SC-021 | 依赖隔离 · 零出站 | T020 · T087 |
 | SC-022 | 执行记录口径 | T029 · T033 · T046 · T074 · T094 · T095 |
 
-> **双向覆盖核验**：**FR 24/24**（每条 ≥ 1 条任务）· **SC 22/22**（每条 ≥ 1 条任务）·
+> **双向覆盖核验（历史 95 条）**：**FR 24/24**（每条 ≥ 1 条任务）· **SC 22/22**（每条 ≥ 1 条任务）·
 > **任务 95/95**（每条 ≥ 1 条 FR · 见下表）⇒ **追溯表双向齐全**（宪法原则 VI）。
+> **2026-12-04 delta（T096–T107）**：**FR-025…FR-033 9/9** · **SC-023…SC-029 7/7** · **12/12** ⇒ 见文末 delta 附录；
+> **全量口径：FR 33/33 · SC 29/29 · 任务 107/107**。
 > ⚠️ 本附录的三张表**与任务正文逐条对齐**（脚本抽取每个任务描述里的 FR / SC 引用）⇒
 > **改任务描述后 MUST 同步本表**（否则会漂移）。
 > ⚠️ **唯一聚合写法**：**SC-020** 的 `T063–T074 · T093–T095 · T084` 是**按回溯修订组聚合**的区间
@@ -516,7 +559,7 @@ With multiple developers:
 | T021 | FR-002 / FR-004 / SC-001 | T052 | FR-006 / SC-005 | T083 | FR-016 / SC-017 |
 | T022 | FR-003 / FR-008 / SC-001 / SC-006 | T053 | FR-006 / SC-005 | T084 | FR-016 / FR-022 / SC-020 |
 | T023 | FR-002 / SC-007 | T054 | FR-006 / SC-005 | T085 | FR-017 / SC-016 |
-| T024 | FR-001 / SC-012 | T055 | FR-005 / SC-002 / SC-008 | T086 | FR-021 / SC-015 |
+| T024 | FR-001 / SC-012 | T055 | FR-005 / SC-002 / SC-008 | T086 | FR-021 / SC-015 / SC-018 |
 | T025 | FR-009 / SC-010 | T056 | FR-001 / FR-006 / SC-001 / SC-005 | T087 | FR-013 / SC-021 |
 | T026 | FR-001 / FR-008 / SC-012 | T057 | FR-001 / SC-001 | T088 | FR-015 / SC-018 |
 | T027 | FR-002 / FR-004 / FR-009 / SC-007 | T058 | FR-005 / SC-008 | T089 | FR-018 / SC-018 |
@@ -552,7 +595,7 @@ With multiple developers:
 | **H-3** | `Send` 的类型已在门面冻结（**唯一例外** = 裁定 11） | T006 · T007 · T008 · T009 · T010 · T011 |
 | **H-4** | 并发语义**同 B12F1** | T015 · T025 · T027 · T037 |
 | **PR-1** | `Send` 归 L1（破 L1 冻结面） | T006 · T008 · T009 · T010 · T011 |
-| **PR-2** | L1 符号面 20 → 21 | T007 · T067 |
+| **PR-2** | L1 符号面 20 → 21（**历史**；现行 **23**） | T007 · T067 |
 | **PR-3** | 协议面放宽（`goto` 注解 / `NodeFunc` 联合） | T008 · T009 · T073 |
 | **PR-4** | 结果槽的键 → **TaskId** | T014 · T015 |
 | **PR-5** | `SchedulerState` 新增一个带缺省值的字段 | T013 |
@@ -561,10 +604,68 @@ With multiple developers:
 | **PR-8** | **B11F1 交付时** fan-out 载荷**不落盘**（DR-02）；⚠️ **B13F1 F-3 起拆分**：`to_checkpoint` 含 `fanout`（存储仍归 B14F1） | T019 · T078 |
 | **PR-9** | 立项书 §5.1 / §5.2 的修订 | T068 |
 | **PR-10** | 下游接线 D-1…D-8 | T076 · T077 · T078 · T079 · T080 · T081 · T095 |
-| **PR-11** | 差分场景 D-29…D-37 | T060 · T061 · T062 |
+| **PR-11** | 差分场景 D-29…D-37 + D-145…D-147（历史 D-29…D-37 + delta D-145…D-147） | T060 · T061 · T062 · T101 |
 | **PR-12** | 中断 id 重复风险（DR-01 · F-13） | T027 · T034 · T093 · T095 |
 | **PR-13** | B10F1 任务标识 / 中断现场（F-13） | T093 · T095 |
 | **PR-14** | B7F1/B9F1/B12F1/B10F1 顺序 / 阶段 / 执行次数（F-14） | T094 |
 | **F-13** | B10F1 契约回溯修订 | T093 · T095 |
 | **F-14** | B7F1/B9F1/B12F1 契约回溯修订 | T094 |
 | **D-8** | B15F1 `task_id` / 中断现场接线 | T095 |
+
+---
+
+## 附录 · 2026-12-04 delta 追溯（T096–T107）
+
+### delta FR → 任务
+
+| FR | 主题 | 承载任务 |
+|---|---|---|
+| FR-025 | `Send` 载体（可变 / 可哈希 / 三字段 / `timeout`） | T099 |
+| FR-026 | `Command.goto` 缺省 `()` / 三值区分 | T099 |
+| FR-027 | L1 公开符号面 23 · 零新增符号 | T099 · T103 · T107 |
+| FR-028 | fan-out 任务携带 `producer_task_id` / `send_index` / `timeout` | T096 · T097 · T100 |
+| FR-029 | fan-out 描述符 / 5 条导出路径 | T097 · T098 · T100 · T104 · T105（T104/T105 契约层；代码归 B19F1/B20F1/B20F2） |
+| FR-030 | `arg` best-effort JSON-safe 投影 | T098 · T100 |
+| FR-031 | `Send.node == PARENT` 归 B27F1（v1） | T096 · T100 · T106 · T107 |
+| FR-032 | v1 缺口 owner / 无 v2 | T106 · T107 |
+| FR-033 | 回溯修订登记 / 2026-12-04 spec 轮历史边界 | T102 · T104 · T105 · T107 |
+
+> **FR-022（历史）** 的 **F-15 / F-16** 的 **B11F1 登记**由 **T104 / T103** 承接（见主附录 FR-022 行）；
+> 其**冻结面实测 / 追认**归下游 **B19F1 / B24F1**；SC-020 同步包含 T103 / T104 / T105 / T106 / T107。
+
+### delta SC → 任务
+
+| SC | 主题 | 承载任务 |
+|---|---|---|
+| SC-023 | `Send` 载体断言 | T099 |
+| SC-024 | `goto` 四写法 / 运行期同义 | T099 |
+| SC-025 | L1 23 / 零新增符号 | T099 · T103 · T107 |
+| SC-026 | timeout 不静默丢 | T096 · T097 · T100 |
+| SC-027 | 描述符 JSON-safe / 运行期 `arg` 不变 / join（本地 + 跨 feature） | T097 · T098 · T100 · T104 · T105 · **T107（跨 feature 集成测试）** |
+| SC-028 | PARENT 点名 B27F1 / v1 owner 完整 | T096 · T100 · T106 · T107 |
+| SC-029 | 回溯登记 / delta 验证记录 | T102 · T104 · T105 · **T107（含 `test_b11f1_delta_guard.py`）** |
+
+### delta 任务 → FR（反向覆盖）
+
+| 任务 | FR / SC | 任务 | FR / SC |
+|---|---|---|---|
+| T096 | FR-028 / FR-031 / FR-014 / SC-026 / SC-028 / SC-015 | T102 | FR-015 / FR-022 / FR-033 / SC-020 / SC-029 |
+| T097 | FR-028 / FR-029 / SC-026 / SC-027 | T103 | FR-022 / FR-027 / SC-020 / SC-025 |
+| T098 | FR-029 / FR-030 / SC-027 | T104 | FR-022 / FR-029 / FR-033 / SC-020 / SC-027 / SC-029 |
+| T099 | FR-025 / FR-026 / FR-027 / SC-023 / SC-024 / SC-025 | T105 | FR-029 / FR-033 / SC-027 / SC-029 |
+| T100 | FR-028 / FR-029 / FR-030 / FR-031 / SC-026 / SC-027 / SC-028 | T106 | FR-031 / FR-032 / SC-028 |
+| T101 | FR-019 / SC-019 | T107 | FR-016 / FR-017 / FR-021 / FR-029 / FR-032 / FR-033 / SC-017 / SC-020 / SC-025 / SC-027 / SC-028 / SC-029 |
+
+### delta 登记项 → 任务
+
+| 依据 | 主题 | 落点任务 |
+|---|---|---|
+| **PR-15** | `TraceRecord.fanout` 13 → 14 | T104 · T105 · T107 |
+| **PR-16** | `Send.timeout` 携带 / 导出；执行归 B29F1 | T096 · T097 · T100 |
+| **PR-17** | v1 缺口 owner（GAP-1…GAP-5） | T106 · T107 |
+| **Δ-1…Δ-12** | plan 的 delta 触及文件（原 D-1…D-12 重命名） | T096…T107 **覆盖映射（非严格 1:1）**：T098 / T106 无独立 Δ，Δ-3 → T104，Δ-11 → T107，Δ-12 已完成 |
+| **T-16…T-24** | plan 的 delta 回溯修订 | T102…T107 |
+
+> **delta 双向覆盖核验**：**FR-025…FR-033 共 9 条**（每条 ≥ 1 任务）· **SC-023…SC-029 共 7 条**
+> （每条 ≥ 1 任务）· **T096…T107 共 12 条**（每条 ≥ 1 FR）⇒ **delta 追溯双向齐全**。
+> **全量口径（历史 + delta）**：**FR 33/33 · SC 29/29 · 任务 107/107**。

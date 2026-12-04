@@ -6,7 +6,10 @@
 > `Span` 的字段权威仍是 B2F1；`TraceRecord` 的字段权威仍是 B19F1；
 > `TraceQuery` 的字段权威仍是 B2F1；本 feature **只消费**，不重定义。
 >
-> **不变量**：`Span`（11 字段）、`TraceSink`（3 方法）、`TraceRecord`（13 字段）、
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**（新增 `fanout`）；
+> 本文件所有「13 字段 / 13/13」口径按 **14** 重读；查询结果含 `fanout`；旧句保留为历史。
+>
+> **不变量**：`Span`（11 字段）、`TraceSink`（3 方法）、`TraceRecord`（**14 字段（含 `fanout`）**）、
 > `TraceQuery`（5 字段）、`RunConfig`（9 字段）、`SuperStepResult` / `PregelTask`
 > **逐字不改**。B20F1 的 JSONL 写侧行结构 / 文件命名 / `kind` / `0o600` / 锁 / 四路诊断
 > **逐字不改**。
@@ -25,7 +28,7 @@
 | `_payloads` | L5 内部 | **本 feature** | 共享行构造：`span_to_dict` / `record_to_dict` |
 | SQLite 表 `trace_entries` | 内部持久化形态 | **本 feature** | schema 不对外；`payload` 存 B20F1 行视图 |
 | `Span` | L1 | B2F1（冻结） | 11 字段；查询返回其落盘视图 |
-| `TraceRecord` | L5 | B19F1（交付） | 13 字段；`to_jsonable()` 是唯一稳定视图 |
+| `TraceRecord` | L5 | B19F1（交付） | **14 字段（含 `fanout`）**；`to_jsonable()` 是唯一稳定视图 |
 | 诊断面 | L5 | B20F1（`FileTraceStore`）/ **本 feature（`SqliteTraceStore`）** | `write_errors` / `last_error` / `on_error` / 日志 |
 
 ---
@@ -82,7 +85,7 @@ class TraceQuery:
 }
 ```
 
-### 3.2 `kind="trace_record"`（14 键 = `kind` + 13 字段）
+### 3.2 `kind="trace_record"`（15 键 = `kind` + **14 字段（含 `fanout`）**）
 
 ```json
 {
@@ -382,7 +385,7 @@ result = timed + untimed
 - 开始快照（`end_time=None`）不落盘；查询只应看到结束快照。
 - 查询返回的是落盘视图，不重建 `Span` 对象。
 
-### 9.2 `TraceRecord`（L5 · 13 字段）
+### 9.2 `TraceRecord`（L5 · **14 字段（含 `fanout`）**）
 
 - `record_to_dict(record)` = `{"kind": "trace_record", **record.to_jsonable()}`。
 - `error` 为 `{"type", "message"}` / `None`；`input_state` / `output_state` 已 `json_safe`。

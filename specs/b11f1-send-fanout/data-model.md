@@ -6,6 +6,10 @@
 > **MUST NOT** 改写 spec 的任何语义 ⇒ 一切语义以 `spec.md` 为**唯一权威**。
 > ⚠️ **私有形状**（前导下划线）⇒ **不进** `freegraph.runtime.__all__`（仍 **23** 个符号）⇒
 > **不进** API 兼容矩阵（沿用 B12F1 的 `_concurrency.py` **同款**先例）。
+>
+> **📌 2026-12-04 增量**：§1–§7 是 **2026-11-14 历史基线**。其中 §2 的「`Send` frozen / 不可哈希 /
+> 两字段」、§5 **V-20** 的「子图属 v2」已被 **B1F1 2026-12-03 / spec 2026-12-04** 取代。
+> **现行**：`Send` **可变 + 可哈希 + 三字段**；PARENT 归 **B27F1（v1）**。**delta 数据模型**见 **§8**。
 
 ---
 
@@ -21,7 +25,7 @@
 
 ---
 
-## §2 EM-1 · `Send`（**L1 的纯数据类** · 逐字冻结）
+## §2 EM-1 · `Send`（**L1 的纯数据类** · 历史「逐字冻结」· **现行见 §8.1**）
 
 ```python
 # src/freegraph/contracts/types.py（**定义在 Command 之前** · 见 research D-06）
@@ -52,6 +56,9 @@ class Send:
 |---|---|---|
 | ① | 上游**可变** + **可哈希** + 带 `timeout`（`langgraph/types.py:704-792`）⇒ **差异** | 偏离登记 **X-5** ⇒ 归**上游对齐批次 P3-8** |
 | ② | 上游的 `Send` 与 `Command` **同模块** ⇒ 本 feature **照抄**（`Send` 进 L1 · 同模块）⇒ **不是差异** | 上游对照 **P-11**（SAME） |
+
+> ⚠️ **2026-12-04 现行**：① 的「可变 / 可哈希 / `timeout` 差异」**已由 B1F1 2026-12-03 关闭**
+> （P-02 = SAME · X-5 关闭）；现行 `Send` 形状见 **§8.1**。§2.1 的三条「不可动属性」是 **2026-11-14 历史**。
 
 ---
 
@@ -179,7 +186,7 @@ fanout: dict[TaskId, _FanOut] = field(default_factory=dict)
 | **V-17** | **`Send.node` 的类型非法**（非 `str`） | 内置 **`TypeError`** | 点名**字段**与**实际类型** | FR-007 · 裁定 10 |
 | **V-18** | **`Send.node` 为空串** | 内置 **`ValueError`** | 点名**字段** | FR-007 · 裁定 10 |
 | **V-19** | **`Send.node` 不在节点表** | 内置 **`ValueError`** | ⚠️ **同时点名「产生者节点」与「目标节点」**（澄清轮第 2 次 Q3 = **A**） | FR-007 · 裁定 7 · 验收判据 **A3** |
-| **V-20** | **`Send.node == Command.PARENT`** | **`NotImplementedError`** | 点名 `__parent__` + 「子图属 v2 能力」 | FR-007 · 裁定 10 · B9F1 **V-14** 同款 |
+| **V-20** | **`Send.node == Command.PARENT`** | **`NotImplementedError`** | 点名 `__parent__` + 「跨子图 `Send` 归 **B27F1（v1）** · 当前未实现」（**MUST NOT** 写 v2） | FR-007 / FR-031 · 裁定 10 · B9F1 **V-14** 同款 |
 | **V-21** | **`Send.node` 是 `START` / `END`** | 内置 **`ValueError`** | 点名**哨兵值** | FR-007 · 裁定 10 · B9F1 **V-13** 同族 |
 
 > ⚠️ **校验时机**：**V-17…V-21** 一律在**产生该 `Send` 的那一轮**立即校验
@@ -197,7 +204,7 @@ fanout: dict[TaskId, _FanOut] = field(default_factory=dict)
 | **I-2** | **同一目标的一轮内调用次数 == 该对 `Send` 的条数**（**载体 B**） | 逐轮断言（**验收判据 A1**） |
 | **I-3** | **fan-out 任务的入参 == 其 `arg` 逐字** | 逐任务断言（**不合并** · **不过滤**） |
 | **I-4** | **fan-out 任务在产生它的下一轮执行**（**本轮内 == 0**） | 逐轮断言 |
-| **I-5** | **载体 B：同一对（产生者, 目标）的**标准触发**一轮内至多一次**（fan-out 调用次数仍 == `Send` 条数；**同一产生者一轮内多次执行且载体混合 ⇒ 任一载体 B 执行即抑制** · 全部标准执行则不抑制） | 逐轮断言 |
+| **I-5** | **载体 B：同一对（产生者, 目标）的**标准触发**一轮内至多一次**（fan-out 调用次数仍 == `Send` 条数；**同一产生者一轮内多次执行且载体混合（含 A/B 混合）⇒ 任一载体 B 执行即抑制** · 全部标准执行则不抑制；载体 A 的 Send 任务仍全部派发） | 逐轮断言 |
 | **I-6** | **标准触发与 fan-out 触发的写入走同一条合并路径**（未知 key ⇒ `InvalidUpdateError`） | 逐轮断言 |
 | **I-7** | **归并顺序 == 上游任务序**（标准触发任务按目标节点名序 → fan-out 任务按产生者 TaskId 序 · `Send` 序号；标准任务全部在前） | 重复 **≥ 3** 次 ⇒ 逐项相等 |
 | **I-8** | **出错轮不合并**（全部通道的值 == 轮初 · 写入版本不推进） | 逐轮断言 |
@@ -219,3 +226,131 @@ fanout: dict[TaskId, _FanOut] = field(default_factory=dict)
 | **入参成本** | `arg` **逐字**传递 ⇒ **零拷贝语义**（不复制 · 不序列化）⇒ ⇒ 代价 = **用户的对象** |
 | **调度状态增量** | **一个**带缺省值的字段（`fanout`）⇒ 载荷规模 = 本轮产生者的 fan-out 任务数 |
 | **零新增线程** | fan-out 任务复用**同一个**线程池（B12F1 的每轮新建 + 每轮关闭 ⇒ 零悬挂线程） |
+
+---
+
+## §8 2026-12-04 增量数据模型（载体对齐 · timeout · fan-out 描述符）
+
+> 本节只补 delta；§1–§7 的既有实体 / 阶段 / 校验 / 不变量**不删**。
+> 一切语义以 `spec.md` 的 2026-12-04 增量（FR-025…FR-033 / §C）为准。
+
+### 8.1 EM-1 `Send`（**现行** · B1F1 2026-12-03）
+
+```python
+# src/freegraph/contracts/types.py:136-174（现行；§2 的 frozen 版本为历史）
+@dataclass(slots=True, eq=False)
+class Send:
+    node: str
+    arg: Any
+    timeout: TimeoutPolicy | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None: self.timeout = TimeoutPolicy.coerce(self.timeout)
+    def __hash__(self) -> int: return hash((self.node, self.arg, self.timeout))
+    def __eq__(self, value: object) -> bool: ...
+    def __repr__(self) -> str: ...  # timeout is None 时不显示 timeout
+```
+
+| 字段 | 类型 | 缺省 | 语义 |
+|---|---|---|---|
+| `node` | `str` | — | 目标节点名（运行期校验） |
+| `arg` | `Any` | — | **逐字**入参（不校验；可为非 dict / `None`） |
+| `timeout` | `TimeoutPolicy \| None` | `None`（**keyword-only**） | 本次 fan-out 任务的超时策略；`coerce` 归一；**执行归 B29F1** |
+
+**载体属性（现行）**：**可变**（非 frozen）· **可哈希**（`hash((node,arg,timeout))`；`arg` 不可哈希 ⇒
+`TypeError`）· 位置 `node, arg` + keyword-only `timeout`。§2.1 的「不可变 / 不可哈希」**已是历史**。
+
+### 8.2 EM-3 delta：`_FanOutTask` 增 `timeout`
+
+```python
+@dataclass(frozen=True, slots=True)
+class _FanOutTask:
+    target: str
+    arg: Any
+    index: int
+    suppresses_static: bool
+    timeout: TimeoutPolicy | None = None   # ← 2026-12-04 新增；None = 未提供（不静默丢）
+```
+
+- `_FanOut` **增 `producer_task_id: str`**：产生轮由 `_commit_outcome` 的 `task_key` 捕获
+  （标准任务 = 节点名；fan-out 任务 = `f"{节点名}:{TaskId}"`；`START` = `"__start__"`）；
+  `encode_fanout` / `decode_fanout` 保留该字段；**下一轮直接读取，MUST NOT 重新推导**
+  （仅凭 `producer` 节点名 + `TaskId` 无法区分标准 / fan-out 产生者）；**旧快照解码宽容**：
+  缺键 ⇒ **跳过该 `_FanOut` 条目（其全部 tasks 不恢复）并 `warnings.warn` 记录诊断**（**MUST NOT** 因旧快照阻断恢复，**MUST NOT** 伪造新值）；
+  **新生成描述符 / 导出副本**仍 MUST 强制该键（V-23）。
+- `make_fanout` MUST 从 `send.timeout` 复制；
+- `encode_fanout` / `decode_fanout` MUST 保留 `timeout`；缺键 ⇒ `None`（**不伪造**）；
+- **运行期 arg 不变**；`timeout` 不参与归并 / 触发判定；
+- **执行**（计时 / 取消 / 回退目标节点策略）归 **B29F1**。
+
+### 8.3 EM-6 · fan-out 描述符（**导出** · 非调度内部形状）
+
+| 字段 | 类型 | 必填 | 语义 |
+|---|---|---|---|
+| `producer_task_id` | `str` | ✅ | 产生者任务的持久化 `task_id`：节点任务 = 节点名；fan-out 任务 = `f"{节点名}:{TaskId}"`；`START` 条件边 = `"__start__"`。**来源 = `_FanOut.producer_task_id`**（产生轮捕获，下一轮直接读；不得重新推导） |
+| `producer_node` | `str` | 可选 | 产生者节点名（`START` ⇒ `"__start__"`） |
+| `target` | `str` | ✅ | 目标节点名（`Send.node` 逐字） |
+| `send_index` | `int` | ✅ | 产生者载荷内的 **`Send` 序号**（0 起；不含 `goto` 节点名）；若产生者返回命令列表，在**整个 producer 结果的全部 `Send`** 上统一编号 0..N-1 |
+| `timeout` | `object \| null` | ✅（键恒在） | `null` = 未提供；否则 `{"run_timeout": float \| null, "idle_timeout": float \| null, "refresh_on": "auto" \| "heartbeat"}` |
+| `arg` | 任意 JSON 值 | ✅ | **best-effort 投影**（非运行期原对象） |
+
+**JSON 示例**：
+
+```json
+{"producer_task_id":"fan","producer_node":"fan","target":"worker","send_index":0,
+ "timeout":null,"arg":{"n":1}}
+```
+
+**投影规则（FR-030）**：JSON 原生 → 原值；非有限 float → 字符串；`to_jsonable()` → 递归；Mapping →
+`dict[str,...]`（键冲突后写覆盖）；list/tuple 保序；set 排序；其它 / 循环 / 超深 → `repr`（`repr` 抛错 →
+`<类型名>`）；深度上限 32；**异常不中断运行**。
+
+### 8.4 导出载体与关联（delta）
+
+| 载体 | 字段 | owner |
+|---|---|---|
+| `TraceRecord.fanout` | `Mapping[str, Any] \| None`；标准任务 `None`；**13 → 14** 字段，位置在既有 13 字段之后、缺省 `None` | B19F1 |
+| `TraceRecord.to_jsonable()` | `fanout` 原样；fan-out `input_state` 按 FR-030 投影 | B19F1 |
+| B20F1 JSONL | `kind="trace_record"` 行含 `fanout`；「13 字段」→ **14** | B20F1 |
+| B20F2 查询 | 结果含 `fanout`；不重命名 / 不丢弃 | B20F2 |
+| OTLP / LangFuse | `freegraph.fanout.producer_task_id` / `.producer_node` / `.target` / `.send_index` / `.timeout`（JSON 串）/ `.arg`（JSON 串） | B35F1 + B21F1 |
+| `stream(mode="tasks")` | **不内联**；按 I-EXPORT-4 公式 join | B8F2（边界） |
+| L2 → L5 描述符链路 | `_span_hook.TaskTraceMeta.fanout` + `build_trace_payload` → `_producer.TraceRecord.fanout` | B11F1（L2 侧）· B19F1（L5 字段 / 构造） |
+
+**I-EXPORT-4 关联公式**：
+- 标准：`TraceRecord.task_id == PregelTask.name == PregelTask.path[0]`；
+- fan-out：`TraceRecord.task_id == f"{PregelTask.name}:{PregelTask.path[-1]}"`，且
+  `PregelTask.id == f"{TraceRecord.superstep}:{PregelTask.path[-1]}"`。
+- ⚠️ `PregelTask.id` **不是**持久化 `task_id`（含 `superstep:` 前缀），**MUST NOT** 直接比较。
+
+> **SC-027 的判定分段（2026-12-04 收口）**：**本地段（B11F1 / T100）**只到 **L2**
+> `TaskTraceMeta.fanout` / `build_trace_payload` / `_describe_fanout` / 运行期 `arg` / `PregelTask`
+> 的 L2 侧公式；**`TraceRecord.fanout` / `TraceRecord.to_jsonable()` 属跨 feature 段**，
+> 由 **B19F1** 实现，T107 集成测试在下游未落地时 `pytest.skip`。B11F1 **MUST NOT** 在本地断言
+> `TraceRecord` 的 13 → 14 字段行为。
+
+### 8.5 新增不变量（I-EXPORT-1…I-EXPORT-6）
+
+| # | 不变量 | 判定 |
+|---|---|---|
+| **I-EXPORT-1** | 每个 fan-out 任务恰有 1 条描述符；标准任务 `TraceRecord.fanout is None` | 逐任务断言 |
+| **I-EXPORT-2** | `timeout` 键恒在；`null` = 未提供 | 逐任务断言 |
+| **I-EXPORT-3** | `producer_task_id` / `target` / `send_index` 恒在且与调度一致 | 逐任务断言 |
+| **I-EXPORT-4** | 上述 join 公式 1:1 | 同一运行 / superstep |
+| **I-EXPORT-5** | 只增：既有 13 个 `TraceRecord` 字段名 / `Span` 11 字段名不改 | 集合断言 |
+| **I-EXPORT-6** | fan-out `input_state` 导出与描述符 `arg` 用同一投影；运行期对象不变 | 逐任务断言 |
+
+### 8.6 delta 校验规则
+
+| # | 规则 | 失败信号 | 依据 |
+|---|---|---|---|
+| **V-22** | `Send.timeout` 非 `TimeoutPolicy \| None`（coerce 后） | 契约层 `ValueError`（非正 / 非法 `refresh_on`） | B1F1 FR-101 |
+| **V-23** | 描述符缺 5 个必需键 / `timeout` 键缺失 | 导出实现缺陷（断言失败；**MUST NOT** 静默补 `null`）；**只约束新生成描述符 / 导出副本**；旧快照解码规则见 FR-028 | FR-029 / I-EXPORT-2 |
+| **V-24** | `arg` 投影抛错（含循环 / 超深 / `repr` 抛错） | **不失败**；按 §8.3 兜底 | FR-030 |
+
+### 8.7 规模 delta
+
+| 项 | 口径 |
+|---|---|
+| 描述符大小 | 5 键 + 可选 `producer_node`；`arg` 为投影副本 ⇒ 与 `arg` 体积同阶 |
+| 运行期成本 | 仅在导出路径计算；未注入 sink / 未请求 tasks 时**零额外 I/O** |
+| 不变量总数 | 历史 I-1…I-14 + **I-EXPORT-1…I-EXPORT-6**（共 20 条） |

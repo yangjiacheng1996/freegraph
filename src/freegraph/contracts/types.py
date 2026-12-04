@@ -145,6 +145,12 @@ class Send:
     ``hash`` 为 ``hash((node, arg, timeout))`` ⇒ **``arg`` 不可哈希时 ``hash``
     抛 ``TypeError``**（上游同款 · ``langgraph/types.py:778``）。``repr`` 在
     ``timeout is None`` 时不显示 ``timeout``（上游同款）。
+
+    .. note::
+       **本版仅携带 ``timeout``**（2026-12-04 delta · B11F1）：fan-out 任务会把该
+       策略带入任务元数据 / 导出描述符（键恒在 · ``null`` = 未提供 · **不静默丢**）；
+       但**计时 / 取消 / 回退目标节点策略**等**执行**归 **B29F1**（GAP-1）——
+       在 B29F1 落地前传入 ``timeout`` **不会**让任务提前超时。
     """
 
     node: str

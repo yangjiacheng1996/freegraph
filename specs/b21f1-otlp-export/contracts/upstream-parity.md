@@ -6,6 +6,9 @@
 `langsmith` **0.14.17**（取证于 2026-11-21，本仓库 `.venv` 实际安装版本；沿用
 B19F1 / B20F1 / B20F2 的版本钉住口径）。
 
+> **📌 2026-12-04 现行口径**：`TraceRecord` **14 字段（含 `fanout`）** · L1 **23** · 门面 **8**；
+> 本文件历史「13 字段 / L1 22 / 门面 7」口径按 **14 / 23 / 8** 重读。
+
 > **口径**：上游 `langgraph` 内核**没有**内建 OTLP exporter，也**没有** freegraph
 > 这样的「自有 `Span` + 可选 OTLP 导出器」。上游可观测出口是 LangSmith SaaS；
 > OTel 接入依赖外部 instrumentor / 用户自行桥接。本 feature 的主体落在原则 XI 的
@@ -119,7 +122,7 @@ P-07 ↔ X-5。**逐字一致**，无「对照表说 STRICTER、偏离登记说 
 | B3F1 G26 例外名单 | `_gatekit.py::G26_EXCEPTED_MODULES` | **只增** `_otlp_transport.py`；`grpc` 加入网络清单（更严） | manual-verification |
 | B19F1 `opentelemetry` import 禁令 | `test_b19f1_gates.py` / `test_architecture.py` | **拆分而不删**：仅 3 个 OTLP 模块具名例外；新增运行时惰性断言 | manual-verification |
 | `observability.__all__` 精确集合 | `test_api_snapshot.py` / `test_b19f1_lazy.py` | **只增** `OtlpExporter` | manual-verification |
-| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `stream()` 信封 · 门面 8 符号 · L1 22 符号 · B20F2 查询语义 / 行结构 / schema · `compile()` 签名 | **零改动** | — |
+| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `stream()` 信封 · 门面 8 符号 · L1 **23** 符号 · B20F2 查询语义 / 行结构 / schema · `compile()` 签名 | **零改动** | — |
 
 ---
 

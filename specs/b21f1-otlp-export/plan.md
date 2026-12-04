@@ -8,6 +8,10 @@
 
 **Feature ID**: `B21F1`（M4 生态 · **第 30 个** · 前置：**B20F2**；承接 **B18F1 / B19F1 / B20F2 / B14F1 / B2F1 / B3F1**）
 
+> **📌 2026-12-04 现行口径**：`TraceRecord` **14 字段（含 `fanout`）** · L1 **23** · 门面 **8**；
+> 本计划历史「13 字段 / L1 22 / 门面 7」口径按 **14 / 23 / 8** 重读。fan-out 描述符以
+> **专用 fan-out span / OTel event** 导出，不改 `Span` 11 字段、不映射 `TraceRecord`。
+
 > **范围提醒**：本 feature 是 **L5 可观测层的导出侧**。它只消费 B18F1 生产、B19F1
 > 推送的 `Span`；**不消费** B20F2 的 `query()`，**不导出** `TraceRecord`，**不修改**
 > `Span` / `TraceSink` / `TraceRecord` / `TraceQuery` / `RunConfig` 的任何字段，
@@ -178,7 +182,7 @@ MUST NOT 用耗时做断言。
 | `observability.__all__` 精确集合 | `tests/facade/test_api_snapshot.py` · `tests/contracts/test_b19f1_lazy.py` | **只增** `OtlpExporter`；既有 7 符号逐字保留 | manual-verification |
 | `SIGNED_SOURCE_FILES` / L5 扫描清单 | `tests/contracts/test_architecture.py` · `tests/contracts/test_b19f1_gates.py` | 追加 3 个新源文件（**只增**） | manual-verification |
 | B3F1 CI 安装范围 | `.github/workflows/ci.yml` · `specs/b3f1-scaffold-ci-gates/contracts/ci-matrix.md` | 全量作业安装 `.[otlp]`；G21 / G23 的取证对象改为含 `otlp` 的 `extras-v2.toml` | manual-verification |
-| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `stream()` 信封 · 门面 8 符号 · L1 22 符号 · `freegraph.runtime.__all__` · B20F2 查询语义 / 行结构 / schema · `compile()` 既有签名 | 零改动 | — |
+| **不破** | `Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** · `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `stream()` 信封 · 门面 8 符号 · L1 **23** 符号 · `freegraph.runtime.__all__` · B20F2 查询语义 / 行结构 / schema · `compile()` 既有签名 | 零改动 | — |
 
 ### 质量门禁 5 偏离登记（2026-11-24 · 沿用 B20F1 / B20F2 先例 · 已追认）
 

@@ -219,3 +219,8 @@ trace 记录**（`TraceRecord` / 可选 `on_trace_record` / 触发源 / 并发�
 - 落点：`specs/b18f1-span-production/spec.md` 的 **D-1 / D-6** · plan **R-4 / R-7** · tasks **T057**。
 
 > **2026-12-03 B1F1 载体对齐**：`RunConfig.run_id` 注解已对齐 `uuid.UUID | None`；运行时仍用字符串 `run_id`；本 feature 的 trace 行为不变。
+
+## 下游承接（B11F1 → 本 feature · 2026-12-04 delta · 只接线）
+
+- **D-9（B11F1 → B19F1 · M3 · `TraceRecord.fanout` fan-out 描述符）**：B11F1 delta 登记了 fan-out 任务的导出描述符。本 feature MUST **只增**一个可选字段 `fanout: Mapping[str, Any] | None = None`（**13 → 14** · 位置在既有 13 字段之后 · 缺省 `None`；标准任务 = `None` · I-EXPORT-1）；`to_jsonable()` **原样输出**；`_producer.py` 从 L2 payload 读取 `fanout` 传入 `TraceRecord`；fan-out 任务的 `input_state` 按 B11F1 **FR-030** 投影（运行期 `arg` 不变 · I-EXPORT-6）。**`Span` 11 字段不动**；节点 span `attributes` 仍空。**冻结面实测 / 追认归 B19F1**（F-15 / F-28 · B11F1 只登记 · 不发起第二次追认）。
+- **落点**：`specs/b11f1-send-fanout/spec.md` §C（描述符）/ F-28 · 本 feature `contracts/trace-record-contract.md`（已登记 fanout）。

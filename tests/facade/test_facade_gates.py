@@ -523,7 +523,17 @@ class TestCompatMatrixCoversTheFacade:
     #: ⚠️ **等价程度（第三列）只允许**「部分等价 → 行为等价」这一**向好**的方向
     #: （本次四处**全部**向好）⇒ **MUST NOT** 变差。
     #: **B11F1 经特批可更新**的行（`Send` 的运行期语义 + `Command.goto` 可装 `Send`）。
-    MATRIX_ROWS_UPDATABLE_BY_B11F1 = frozenset({"Send", "Command", "NodeFunc"})
+    MATRIX_ROWS_UPDATABLE_BY_B11F1 = frozenset(
+        {
+            "Send",
+            "Command",
+            "NodeFunc",
+            # ⚠️ 2026-12-04 · B11F1 F-16 / T103（发起者授权代落地）：`TimeoutPolicy`
+            # 行补「B11F1 导出引用：fan-out 描述符的 timeout 字段原样携带该策略
+            # （执行仍归 B29F1）」—— 事实性措辞更新 · **等价程度不变**（部分等价）。
+            "TimeoutPolicy",
+        }
+    )
 
     MATRIX_ROWS_UPDATABLE_BY_B12F1 = frozenset(
         {

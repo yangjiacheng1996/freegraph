@@ -40,7 +40,7 @@
   本 feature **不新增** `checkpoint_id` / `task_id` / `superstep` 过滤器
   （B18F1 D-2 / B19F1 D-1）。
 - **口径澄清（C-3 · 返回结构）**：结果 = B20F1 行视图的 `list[dict]`：
-  `kind="span"` 11 字段 + `kind="trace_record"` 13 字段；纯数据、可直接
+  `kind="span"` 11 字段 + `kind="trace_record"` **14 字段（含 `fanout`）**；纯数据、可直接
   `json.dumps`；`span_id` ↔ `id` 关联原样保留。该决定同时满足 C27 ③ 与 B19F1 D-1/D-2。
 - **口径澄清（C-4 · 排序 / 时间窗 / 空过滤器）**：默认按**有效起始时刻升序**
   （record 用关联 span 的 `start_time`），平局依次按 `run_id`、`kind`

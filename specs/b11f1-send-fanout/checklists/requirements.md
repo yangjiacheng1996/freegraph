@@ -4,6 +4,14 @@
 **Created**: 2026-11-14（初版）· **2026-11-14 更新**（`/speckit.clarify` 两轮澄清后的复验）· **2026-11-14 再更新**（三件套一致性分析 + 修复轮后的复验）
 **Feature**: [spec.md](../spec.md)
 
+> **📌 2026-12-04 状态注记**：本文件是 **2026-11-14 历史质量清单**（95 任务 / 24 FR / 22 SC）。
+> 现行口径为 **33 FR / 29 SC / 107 任务**（delta T096–T107），以 `tasks.md` 附录为准；
+> 下方 round 记录**保留为历史**，不再代表当前计数。
+>
+> **📌 2026-12-04 修复轮**：已修复 `C1–C27` 术语、COMPAT 的“已落地”状态、上游审计第 13 行、`NodeFunc` 七形态记录、
+> `send_index` 统一重编号、旧快照缺键规则、单 `Command(goto=Send)` 覆盖、`SC-013` 消息判据、quickstart 状态、
+> B2F1 public-api 旧口径、SC-014/015 与 SC-023/025 重复、FR-022 追溯、上游引用行号等；代码实现仍以 **T096–T101 / T107** 为准。
+
 ## Content Quality
 
 - [x] No implementation details (languages, frameworks, APIs)

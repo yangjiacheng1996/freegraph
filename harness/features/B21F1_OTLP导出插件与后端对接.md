@@ -177,3 +177,8 @@
 
 - **D-06（B14F1 → B21F1 · M3 · `checkpoint_id` / checkpoint 事件复用）**：本 feature 的 OTLP 导出 MAY 复用 B14F1 的 `span.checkpoint_id` 与 checkpoint 事件数据源；MUST NOT 要求 B14F1 增删 `Span` 字段、改 `checkpoint_id` 语义或改 `MemorySaver` 的存储格式。
 - **落点**：`specs/b14f1-checkpointer-memory-saver/spec.md` 的「下游承接」D-06。
+
+## 下游承接（B11F1 → 本 feature · 2026-12-04 delta · 只接线）
+
+- **B11F1 → B21F1（fan-out OTLP · F-31）**：OTLP `attributes` 导出 `freegraph.fanout.*` —— **5 个必需键**（`producer_task_id` / `target` / `send_index` / `timeout` / `arg`）+ 可选 `producer_node`（描述符未带时 OTLP 侧 MUST 省略该属性 · MUST NOT 伪造）；**`Span` 11 字段不动**；**节点 span `attributes` 仍空**（fan-out 走**专用 fan-out span / OTel event** · 映射由 **B35F1** 定义 · B21F1 逐键直映射）。OTLP 载体（专用 span vs event）由 **B35F1 的 plan** 拍板。
+- **落点**：`specs/b11f1-send-fanout/spec.md` §C.4 / F-31 · 本 feature `contracts/span-to-otlp-mapping-contract.md`（已标注 freegraph.fanout.*）。

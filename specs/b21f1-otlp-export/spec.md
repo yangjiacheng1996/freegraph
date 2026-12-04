@@ -16,6 +16,11 @@
 > **不实现**本地 Agent Server / SSE（v2 / D8）、前端 UI（v2 / B26）、
 > 评测 / 数据集（永不做）、自托管 trace 后端（路线 A，MUST NOT）、async 导出（v2）、
 > 自研 protobuf / OTLP 编码（明确不采用）。
+>
+> **📌 2026-12-04 增量（B11F1 承接）**：fan-out 描述符 MUST 以 **专用 fan-out span / OTel event**
+> 的属性导出（`freegraph.fanout.producer_task_id` / `.producer_node` / `.target` / `.send_index` /
+> `.timeout` / `.arg`）；**不是**把 B19F1 的 `TraceRecord` 映射为 OTLP span（仍禁止）；
+> `Span` 11 字段不变，节点 span `attributes` 仍为空。OTLP 载体（span vs event）由 **B35F1** 拍板。
 
 ---
 
@@ -192,9 +197,9 @@ OtlpExporter(
 | **B19F1 的「L5 模块禁止 import `opentelemetry`」门禁** | 可选 OTLP 导出器必须在 3 个 L5 模块中惰性 import OTel / grpc | **拆分而不删**：只允许 `_otlp_mapping.py` / `_otlp_transport.py` / `_otlp_exporter.py` 具名例外；其它 L5 模块禁令不变；新增运行时断言「`import freegraph.observability` 后 `opentelemetry` / `grpc` 不在 `sys.modules`」 | manual-verification 追认 + 门禁文档同步 |
 | B3F1 的 G26 网络静态扫描例外名单（当前为空） | OTLP 传输模块是**用户显式启用**的合法出站方 | **只增** `_otlp_transport.py` 到例外名单；同时把 `grpc` 加入网络客户端扫描清单（**更严**）；MUST NOT 放宽扫描域本身；MUST NOT 把默认路径加入例外 | manual-verification 追认 |
 
-> **不破的冻结面**：`Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` 13 字段 ·
+> **不破的冻结面**：`Span` 11 字段 · `TraceSink` 3 方法 · `TraceRecord` **14 字段（含 `fanout`）** ·
 > `TraceQuery` 5 字段 · `RunConfig` 9 字段 · `SuperStepResult` / `PregelTask` ·
-> `stream()` 事件信封 · `freegraph.graph` 门面符号面 · L1 契约 22 符号 ·
+> `stream()` 事件信封 · `freegraph.graph` 门面 **8** 符号 · L1 契约 **23** 符号 ·
 > B20F2 的查询语义 / JSONL 行结构 / SQLite schema · `compile()` 既有签名（只复用
 > `tracer=` 关键字，不新增参数）。
 > **唯一新增公开符号**：`freegraph.observability.OtlpExporter`。
@@ -696,7 +701,7 @@ OtlpExporter(
 - **FR-038**：本 feature MUST NOT 消费 B20F2 的 `query()`；MUST NOT 修改查询语义 /
   JSONL 行结构 / SQLite schema；MUST NOT 要求 B20F2 提供第二套序列化（B20F2 D-1）。
 - **FR-039**：本 feature MUST NOT 修改 `Span` 11 字段 / `TraceSink` 3 方法 /
-  `TraceRecord` 13 字段 / `TraceQuery` 5 字段 / `RunConfig` 9 字段；MUST NOT 新增
+  `TraceRecord` **14 字段（含 `fanout`）** / `TraceQuery` 5 字段 / `RunConfig` 9 字段；MUST NOT 新增
   L1 `Protocol`；唯一新增公开符号为 `OtlpExporter`。
 - **FR-040**：交付物 MUST 包含 `harness/verification/B21F1/manual-verification.md`，
   记录：显式端点导出的实测输出、最小接收端证据、未启用时零出站 / 零 import 证据、

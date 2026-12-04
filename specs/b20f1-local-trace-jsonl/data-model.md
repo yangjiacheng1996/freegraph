@@ -5,8 +5,11 @@
 > 本文件描述**写入侧的数据形态与生命周期**。`Span` 的字段权威仍是 B2F1；`TraceRecord`
 > 的字段权威仍是 B19F1；本 feature **只消费**，不重定义、不扩字段。
 >
+> **📌 2026-12-04 增量（B11F1 承接）**：`TraceRecord` 由 **13 字段扩为 14**（新增 `fanout`）；
+> 本文件所有「13 字段 / 13/13」口径按 **14** 重读；JSONL 行含 `fanout`；旧句保留为历史。
+>
 > **不变量**：`Span`（11 字段 · B2F1）、`TraceSink`（3 方法 · B2F1）、
-> `TraceRecord`（13 字段 · B19F1）、`RunConfig`（9 字段 · B1F1）、
+> `TraceRecord`（**14 字段（含 `fanout`）** · B19F1）、`RunConfig`（9 字段 · B1F1）、
 > `SuperStepResult` / `PregelTask`（B7F1 / B12F1）**逐字不改**。
 
 ---
@@ -17,7 +20,7 @@
 |---|---|---|---|
 | `FileTraceStore` | L5 | **本 feature** | JSONL 文件后端 / sink 实现；写侧唯一入口 |
 | `Span` | L1 | B2F1（冻结） | 11 字段；本 feature **原样消费** |
-| `TraceRecord` | L5 | B19F1（交付） | 13 字段；本 feature **原样消费** `to_jsonable()` |
+| `TraceRecord` | L5 | B19F1（交付） | **14 字段（含 `fanout`）**；本 feature **原样消费** `to_jsonable()` |
 | JSONL 行 | 内部持久化形态 | **本 feature** | `kind="span"` / `kind="trace_record"` 的单个 JSON 对象 |
 | Run 文件 | 内部 | **本 feature** | `<directory>/trace-<run_id>.jsonl`，每次运行一个 |
 | 诊断面 | L5 | **本 feature** | `write_errors` / `last_error` / 可选 `on_error` / 日志 |
@@ -283,11 +286,11 @@ thread_id, run_id, node, checkpoint_id
 - `attributes` / `context` = `dict(...)` 浅拷贝。
 - 开始快照（`end_time=None`）不落盘；结束快照落盘。
 
-### 8.2 `TraceRecord`（L5 · 13 字段）
+### 8.2 `TraceRecord`（L5 · **14 字段（含 `fanout`）**）
 
 ```
 span_id, task_id, run_id, thread_id, checkpoint_id, node, superstep,
-triggers, concurrency_group, barrier_groups, input_state, output_state, error
+triggers, concurrency_group, barrier_groups, input_state, output_state, error, fanout
 ```
 
 - record 行 = `{kind: "trace_record", **record.to_jsonable()}`。
@@ -302,7 +305,7 @@ triggers, concurrency_group, barrier_groups, input_state, output_state, error
 - **I-01**：每个 `run_id` 一个 `trace-<run_id>.jsonl`；文件内 `run_id` 一致。
 - **I-02**：每行一个 JSON 对象；`json.loads` 成功；无空行 / 多行对象 / 尾随垃圾。
 - **I-03**：`kind` 只允许 `"span"` / `"trace_record"`。
-- **I-04**：span 行 11/11 字段；record 行 13/13 字段；字段名逐字一致。
+- **I-04**：span 行 11/11 字段；record 行 **14/14** 字段（含 `fanout`）；字段名逐字一致。
 - **I-05**：每行含 `run_id` / `thread_id` / `node` / `checkpoint_id`（C23）。
 - **I-06**：span 行只在 `on_span_end` 出现；开始回调不写盘。
 - **I-07**：同节点 record 行在 span 行之前；行序 = 回调到达顺序。
