@@ -143,3 +143,17 @@
   （含 `Overwrite`）。
 - 契约权威：`harness/reports/Q8-图运行时最小契约.md` §3.4。
 - 架构纪律：`harness/prompts/guide.md` §3.5、§5（跨 feature 持续约束）。
+
+---
+
+## 承接注记（2026-12-05 · B4F1 增量 · 只接线不改判据）
+
+> 来源 = `specs/b4f1-schema-reducer-parse/spec.md` 增量节（Q4 / Q6 · FR-104）·
+> `specs/b5f1-channels/spec.md` 的「承接条款」节。B5F1 的 COMPAT 待补项
+> （`LastValueAfterFinish` / `NamedBarrierValueAfterFinish` 等）开工时适用：
+
+1. **非 TypedDict schema 的通道消费**：B4F1 增量后接受面为「是类 + 有 `__annotations__`」
+   ⇒ dataclass / pydantic（鸭子）/ 普通注解类的字段注解将进入通道 —— 消费侧**无需特判**
+   （字段级 `Annotated[T, reducer]` 与 TypedDict 同机制）。
+2. **`__root__` 通道不存在**（Q6 = A）⇒ MUST NOT 实现 / 预留任何 `__root__` 消费分支。
+3. **边界 coerce 的执行**归 **B5F2 / B7F1**（节点边界）—— B5F1 **MUST NOT** 在通道层做 coerce。

@@ -68,6 +68,28 @@ def test_extraction_criterion_covers_two_forms() -> None:
     assert len(CRITERION_TABLES["extraction"]) == EXTRACTION_CRITERION_ROW_COUNT
 
 
+#: §7 判定表 C（schema **形态**判定 · 增量 2026-12-05 · FR-107 / SC-105）的行数。
+#: ⚠️ **只增不改**：§2 的 16 行 / §3 的 2 行是既有权威（上方两断言），本节只钉 §7。
+SCHEMA_FORM_CRITERION_ROW_COUNT = 7
+
+
+def test_schema_form_criterion_covers_seven_forms(criterion_path) -> None:  # noqa: ANN001
+    """FR-107 / SC-105：§7（判定表 C · C-1…C-7）的行数 **== 7**，
+    且**每行**带非空的上游来源（无来源项数 == 0）。
+
+    ⚠️ 本断言与 §2 / §3 的行数断言**互不干扰**（各自独立 · 只增不改）。
+    """
+    text = criterion_path.read_text(encoding="utf-8")
+    rows = [
+        line for line in text.splitlines() if line.strip().startswith("| C-")
+    ]
+    assert len(rows) == SCHEMA_FORM_CRITERION_ROW_COUNT
+    for line in rows:
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        assert len(cells) == 6, f"{cells[0] if cells else line!r}：列数 != 6"
+        assert cells[5], f"{cells[0]}：上游来源为空（无来源项数必须 == 0）"
+
+
 def test_every_criterion_row_carries_an_upstream_source() -> None:
     """SC-004：每条用例 MUST 带来源 `路径:行号` ⇒ **无来源项数 == 0**。"""
     missing = [row["index"] for row in CRITERION_ROWS if not row["upstream"]]

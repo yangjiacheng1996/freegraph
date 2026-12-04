@@ -180,3 +180,53 @@
 | **B6F1**（`StateGraph` 构建器） | `StateGraph(schema)` 内部调用解析入口 | 解析入口 `parse_state_schema`（L2 内部 API） |
 | **B5F2**（稀疏读取 · C4） | 无（只消费通道的运行期语义） | — |
 | **B7F3**（调用入参校验） | `required` 标记（**本 feature 只记录，执行在 B7F3**） | 必填性事实 |
+
+---
+
+# 2026-12-05 增量（非 TypedDict schema · Q1–Q7 落定后的实体模型修订）
+
+> 依据 = [spec.md](./spec.md) 增量节（Session 2026-12-05）+ [research.md](./research.md)
+> D-14 … D-18。基线 §1–§10 除下列**显式订正**外原样有效。
+
+## 11. 状态 schema 的形态（增量 · FR-101 / Q6）
+
+| 形态 | 判定（现行 · P3 通用判据涵盖） | 上游同款 | 解析产物 |
+|---|---|---|---|
+| `TypedDict`（stdlib / typing_extensions） | 鸭子口径（裁定 3 · 被通用判据涵盖） | ✅ | 每 key 一条 |
+| `dataclass` 类 | `isinstance(x, type)` + 有 `__annotations__`（P3 现状） | ✅（`state.py:1737` coerce · `:1818` 判据） | 每字段一条 |
+| pydantic 模型类（**鸭子** · 零 import） | 同上（`model_fields` 探测只用于 `required` 推导 · D-17） | ✅（同上） | 每字段一条 |
+| 普通注解类 | 同上 | ✅（上游 `_get_channels` 同款） | 每 key 一条 |
+| **无注解的类** | 是类 + 有 `__annotations__`（空 dict） | ✅ **0 条通道**（实测 · D-15） | 空规格集（合法） |
+| **实例 / 非类对象** | **拒绝**（`not_a_state_schema`） | 上游给单 `__root__` 通道（`object()` 实测）⇒ 本版 **STRICTER**（P3 先例 · Q6 = A） | — |
+
+⚠️ **`__root__` 通道不实现**（Q6 = A · D-15：3.10+ 上对类不可达）——§1 实体图的
+「单 `__root__` 通道承载整对象」子形态**不落入本 feature**。
+
+## 12. `required` 的推导规则（增量 · FR-108 · 修 D-17 缺陷）
+
+| schema 形态 | `required` 推导 | 来源 |
+|---|---|---|
+| `TypedDict` | 照抄 `__required_keys__` / `__optional_keys__`（**不变** · FR-021） | 基线 §3 |
+| `dataclass` | `f.default is MISSING and f.default_factory is MISSING` ⇒ 必选 | 标准库 `dataclasses` |
+| pydantic（鸭子） | 字段 `is_required()` 可调用 ⇒ 调用（v2）；否则 `.required` 属性（v1）；皆无 ⇒ 保守必选 | 属性探测 · 零 import（D-17） |
+| 普通类 | 全必选（现状口径） | P3 |
+
+**现状缺陷（W1 要修）**：非 TypedDict 形态现**恒 `False`**（`key in frozenset()`）——
+违反 FR-108 ①（B7F3 消费面）。
+
+## 13. 不变量增补 / 订正
+
+| # | 内容 | 处置 |
+|---|---|---|
+| **I-6（订正）** | ~~`value_type` 不含 `Annotated` 包装~~ ⇒ **现行**：`value_type` = **单层剥离后的原始注解**（保留 `Annotated` · P3 · 上游 `state.py:1871` 同款 · 测试 `test_value_type_keeps_the_annotated_wrapper`）；「剥净」只发生在**通道层空值推导**（`channel.py` · 上游 `binop.py:22-30` 同款） | Q7 = A · D-16（P3 回溯欠账订正） |
+| **I-15（新）** | 非 TypedDict 形态的 `required` = 「无默认值 ⇒ 必选」（§12 表）；TypedDict 分支照抄不变 | FR-108 · SC-108 |
+| **I-16（新）** | 内核路径对 `pydantic` 的 import 次数 == **0**（含解析场景的 `sys.modules` 增量） | FR-106 · SC-106 |
+| **I-17（新）** | 无注解类 ⇒ 0 条通道（与上游 SAME）；实例 / 非类 ⇒ 显式拒绝（STRICTER 登记） | Q6 · D-15 |
+
+## 14. 与后续 feature 的交接（增量）
+
+| 承接方 | 增量消费什么 |
+|---|---|
+| **B5F2 / B7F1**（节点边界） | **边界 coerce 语义**（FR-104）：pydantic / dataclass schema 的节点入参 = 模型 / dataclass 实例（上游 `_coerce_state` = `schema(**input)` 同款 · `state.py:1745,1535,1617`）；C4「稀疏 dict」口径仅适用于 TypedDict |
+| **B5F1**（通道） | `__root__` 通道**不存在**（Q6）⇒ 无需消费；`value_type` 的剥净仍在通道层（不变） |
+| **B7F3**（入参校验） | `required` 对新形态的语义修正（§12 · I-15） |

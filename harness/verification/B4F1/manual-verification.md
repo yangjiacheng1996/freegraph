@@ -762,3 +762,131 @@ $ .venv314/bin/python -m pytest tests/ -ra
 | **B7F3**（调用入参校验 · M2） | `required` 标记 | 必填性事实（**只记录不执行**） |
 | **B8F1**（条件边 fresh 读 · C8 · M2） | 无 | —（**C8 的回归测试由 B8F1 落地** —— 见 §4.3 ①） |
 | **B25F1**（双跑验收 · M4） | 无 | —（**fake 轮 / 真实模型轮**由后续 feature 承接 —— 见 §4.3 ②③） |
+
+---
+
+## 8. 2026-12-05 增量（非 TypedDict schema · Phase 8 · T061–T077）
+
+> 依据 = `specs/b4f1-schema-reducer-parse/` 增量节（Session 2026-12-05 · Q1–Q7）·
+> plan「2026-12-05 增量」节（W1–W6）· research D-14…D-18 · 契约 §7 · 判定表 §7（C-1…C-7）·
+> quickstart §11（闸口 V10）。本节为**增量专节**（§1–§7 的 2026-11-08 基线记录原样保留）。
+
+### 8.1 环境（增量）
+
+- CPython **3.11.16**（`.venv` · `uv run --no-project --python .venv`）· Linux x86_64
+- 环境按 **CI 同款命令**补齐（dev 组 + `-e .` + extras 预验证 + differential / acceptance 组）：
+  `pydantic`（extras 预验证传递）· `langgraph==1.2.11`（differential 组 · 钉版本）·
+  `typing_extensions`（传递可得）
+- 上游核实环境：**`langgraph 1.2.11`**（2026-12-05 重新核实全部行号 · 宪法原则 VIII）
+
+### 8.2 步骤与实际输出（真实输出 · MUST NOT 伪造）
+
+**① 基线（T061）**：
+
+```text
+$ uv run --no-project --python .venv python -m pytest tests/ -ra -q
+2716 passed, 12 skipped in 209.14s
+```
+
+**② 增量测试先行（T062–T066 · TDD 红灯确认）**：
+
+```text
+$ uv run --no-project --python .venv python -m pytest tests/runtime/test_non_typed_dict_schemas.py -q
+FAILED ...::test_dataclass_required_no_default_is_true
+FAILED ...::test_pydantic_required_matches_own_semantics
+FAILED ...::test_plain_class_all_fields_required
+3 failed, 21 passed   ← 恰为 research D-17 的 required 恒 False 缺陷（预期红）
+```
+
+**③ T067 修复后（T068）**：
+
+```text
+$ uv run --no-project --python .venv python -m pytest tests/runtime/test_non_typed_dict_schemas.py -q
+24 passed in 0.88s
+$ uv run --no-project --python .venv python -m pytest tests/ -q
+2740 passed, 12 skipped in 203.47s     ← 基线 2716 + 新增 24 = 零回归
+```
+
+**④ quickstart §11 实跑（闸口 V10）**：
+
+```text
+§11.1 dataclass: keys = ('messages', 'n') | reducer is operator.add = True | required(messages, n) = (True, False)
+§11.1 pydantic: keys = ('messages', 'n') | required(messages, n) = (True, False)
+§11.2 无注解类: keys = () （0 通道 · 与上游 SAME）
+§11.2 object: reason = not_a_state_schema · key = None （STRICTER 登记）
+§11.2 dict: reason = not_a_state_schema · key = None （STRICTER 登记）
+§11.1 / §11.2 全部断言通过
+```
+
+**⑤ 一键验收（T074 · acceptance.py 扩展后）**：
+
+```text
+$ uv run --no-project --python .venv python harness/verification/B4F1/acceptance.py
+硬断言 116 条 · 通过 116 · 失败 0
+结论：PASS
+```
+
+（断言总数 **89 → 116**：新增 27 条增量断言 = C-2…C-7 形态 / `required` 推导 /
+零 pydantic import（AST + TOML）/ 判定表 §7 行数与来源。）
+
+**⑥ 判定表 §7 行数断言（T069）**：
+
+```text
+$ uv run --no-project --python .venv python -m pytest tests/runtime/test_binary_criterion.py -q
+24 passed   ← 含新增 test_schema_form_criterion_covers_seven_forms（§7 行数 == 7 · 只增不改 §2/§3）
+```
+
+### 8.3 来源覆盖表（增量 · FR-101…FR-108 / SC-101…SC-108）
+
+| 判据 | 来源 |
+|---|---|
+| FR-101 / SC-101 接受面（dataclass / pydantic 鸭子） | COMPAT.md :33（B4F1 行）· 上游 `langgraph/graph/state.py:1737,1818`（1.2.11 · 2026-12-05 核实）· Q1/Q2 = A · research D-14 |
+| FR-102 / SC-102 `__root__` 不实现（0 通道 SAME + 非类 STRICTER） | Q6 = A 实证（`_get_channels(NoAnn)` → 0 通道 · `object()` → 单 `__root__`）· 上游 `state.py:1818-1823` · research D-15 |
+| FR-103 / SC-103 两层剥离（解析层单层 + 通道层递归） | Q7 = A 实证 · 上游 `state.py:1853-1858,1871` + `channels/binop.py:22-30` · research D-16 · P3 测试 `test_value_type_keeps_the_annotated_wrapper` |
+| FR-104 / SC-104 边界 coerce 契约（执行归 B5F2 / B7F1） | 上游 `state.py:1732-1745,1535,1617,1377-1384` · 契约 §7.2 · Q4 = A |
+| FR-105 / SC-107 原因码（权威名 `not_a_state_schema` · 候选集暂空） | Q5 = A · `src/freegraph/runtime/errors.py:71` · research DR-10 · T077 订正 docstring 残留 |
+| FR-106 / SC-106 零 pydantic import（AST + 子进程 + TOML 三处） | 宪法 v1.7.0 / v1.17.0（`[otlp]` 唯一具名例外）· Q2 = A · 契约 §7.6 · research D-18 |
+| FR-107 / SC-105 差分三形态（判定表 §7 C-1…C-7） | 判定表 §7（每条带上游 `路径:行号`）· research D-14 / D-15 · 行数断言 == 7 |
+| FR-108 / SC-108 `required` 推导（无默认值 ⇒ 必选） | Q5 补注 · research D-17（现状恒 False 缺陷实测）· B7F3 消费面 |
+
+### 8.4 R-1 追认的增量复核（plan I-6 承诺落点）
+
+**结论：R-1 追认维持原样**（2026-11-08 发起者已追认 · 见 §4.3）——本增量未新增任何
+宪法门禁偏离（plan I-3 复核：门禁 3 / 4 / 5 的三行登记不变 · 零新增门禁编号 ·
+零新增违宪项）⇒ **无需重新追认**。
+
+### 8.5 遗留问题（增量）
+
+1. **skip ≠ pass 纪律（本环境未触发）**：`pydantic` / `typing_extensions` 在本环境
+   **均可得**（extras 预验证 / 传递带入）⇒ 本轮增量判据**全部实跑**（无 skip）；
+   在**未装** pydantic 的环境（如部分 CI 档）中，pydantic 相关用例会 **skip** ⇒
+   按 research D-18 **MUST** 记入本节（**MUST NOT** 读作「已验证」）。
+2. **T003 子进程夹具的既有不兼容（未修 · 登记）**：conftest 前置脚本把
+   `os.environ.get` 遮蔽为 `(self, key, default)` 签名，与 pydantic 的惰性导入链
+   （`zoneinfo → sysconfig → environ.get(k, d)`）不兼容（实测
+   `TypeError: string indices must be integers`）⇒ 增量的「解析 pydantic schema 零
+   `sys.modules` 增量」断言改用**独立最小 subprocess**（口径不变）；conftest **零改动**
+   （其余 feature 依赖该夹具）。修复归属：夹具维护方（后续 feature 顺带）。
+3. **acceptance.py 冻结面基线更新（T074 · 既有过期订正）**：契约层 20 → **23** ·
+   门面 7 → **8**（B1F1 / B2F1 增量的**合法变更** · 非 B4F1 改动）；兼容矩阵读取源
+   README → **COMPAT.md**（矩阵唯一权威已迁移）⇒ 3 条既有假红订正为真绿（116/116 PASS）。
+4. **B32F1 撤销的 COMPAT 销账**：COMPAT.md 的 B32F1 行 / 步 17 / 依赖边 / 功能域 A 行
+   已按 Q1 = A 修订（T070）；**串行步 17 取消**后，后续步号是否重排归 B24F1（矩阵维护方）。
+
+### 8.6 ✅ 发起者确认（增量人工验收 · 2026-12-05）
+
+> **确认人**：**杨家成**（发起者本人 · 经会话明示「人工验收通过」并粘贴真实输出）
+> **确认日期**：2026-12-05
+> **验收凭据**（发起者会话内粘贴的真实输出 · 非实现者代签）：
+>
+> ```text
+> ── B4F1 人工验收 汇总 ──
+> 硬断言 116 条 · 通过 116 · 失败 0
+> 结论：PASS
+>   · 耗时 0.7s
+> ```
+>
+> **结论**：**B4F1 增量（2026-12-05 · 非 TypedDict schema · Phase 8 · T061–T077）
+> 人工验收通过** ⇒ 闸口 **V10** 与 **A6** 的「人工验收」部分闭合。
+> ⚠️ 本确认**仅覆盖增量判据**（FR-101…FR-108 / SC-101…SC-108 · Q1–Q7）；
+> 基线（2026-11-08 · §1–§7 · 含 T053 的 R-1 追认）原样有效。

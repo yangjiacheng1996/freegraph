@@ -112,9 +112,9 @@ class InvalidSchemaError(FreegraphError, ValueError):
     结构化属性：
 
     * ``key`` —— **出错的 key**（``str | None``；schema 级错误 ——
-      即「不是 `TypedDict`」—— 时为**空**）；
+      即「四类接受形态（B4F1 增量 FR-101）皆不符」—— 时为**空**）；
     * ``reason`` —— **原因码**（机器可读 · **取值域封闭**）：
-      ``not_a_typed_dict`` / ``reducer_not_binary`` /
+      ``not_a_state_schema`` / ``reducer_not_binary`` /
       ``annotation_unresolvable``。
 
     错误消息**只是给人看的摘要**——上层取细节时 MUST NOT 需要解析消息，

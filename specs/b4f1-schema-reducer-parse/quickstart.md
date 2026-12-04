@@ -415,3 +415,67 @@ grep -n "^## \|^### " harness/verification/B4F1/manual-verification.md
 | V7 | 依赖与 I/O 纪律 | 第 8 节 · SC-007 / SC-011 |
 | V8 | 层纪律与署名头 | 第 9 节 · SC-012 |
 | V9 | **发起者追认**（plan 登记项 R-1：宪法门禁 3/4/5 的偏离登记） | 人工验证记录第 4 节 · **阻断合入** |
+
+---
+
+## 11. 增量验证（2026-12-05 · 非 TypedDict schema · FR-101–FR-108）
+
+> 判据全文 = [spec.md](./spec.md) 增量节 · 契约 = [contracts/schema-parse-contract.md](./contracts/schema-parse-contract.md) §7 ·
+> 判定表 = [contracts/binary-criterion.md](./contracts/binary-criterion.md) §7（C-1 … C-7）·
+> 实证 = [research.md](./research.md) D-14 … D-18。
+
+### 11.1 三形态接受 + `required` 推导（FR-101 / FR-108 · SC-101 / SC-108）
+
+```python
+# 测试代码构造（内核零 pydantic import —— 被测对象由测试侧构造，同 SC-018 先例）
+from dataclasses import dataclass
+from typing import Annotated
+import operator
+from freegraph.runtime import parse_state_schema
+
+@dataclass
+class DCState:
+    messages: Annotated[list, operator.add]   # 无默认值 ⇒ required=True（修复后）
+    n: int = 0                                # 有默认值 ⇒ required=False
+
+spec = parse_state_schema(DCState)
+assert spec.keys == ("messages", "n")
+assert spec.channels["messages"].reducer is operator.add   # 身份判定
+assert spec.channels["messages"].required is True          # FR-108（W1 修复前为 False）
+assert spec.channels["n"].required is False
+```
+
+pydantic 形态同构（`pytest.importorskip("pydantic")` · 无 pydantic 环境 **skip ≠ pass** ⇒
+记入人工验证记录「遗留问题」节 · research D-18）。
+
+### 11.2 无注解类 0 通道 + 非类拒绝（Q6 = A · SC-102）
+
+```python
+class NoAnn: pass                      # 3.10+ 上 __annotations__ == {}
+assert parse_state_schema(NoAnn).keys == ()        # 0 通道 · 与上游 SAME（C-4）
+
+try:
+    parse_state_schema(object())       # 非类对象
+    raise AssertionError("must reject")
+except Exception as e:                 # except FreegraphError / ValueError 均可
+    assert getattr(e, "reason", None) == "not_a_state_schema"   # STRICTER（C-5 · 登记）
+```
+
+### 11.3 零 pydantic import 门禁（FR-106 · SC-106）
+
+- **AST 断言**：`src/freegraph/runtime/**` 中 import `pydantic` 的节点数 == 0（与 G2 同口径
+  的测试级断言 · 不新增门禁编号）；
+- **`sys.modules` 断言**（子进程 · 同 §8.2 手法）：解析 pydantic 模型 schema 前后，
+  非标准库增量中 `pydantic*` 条目数 == 0；
+- **TOML 取样**（同 SC-004 口径）：`pyproject.toml` 三处依赖声明中 `pydantic` 出现次数 == 0。
+
+### 11.4 差分探针（可选 · 本机临时装 `langgraph` · 不进 CI）
+
+判定表 §7（C-1 … C-7）的上游侧已按 2026-12-05 实测回填（research D-14 / D-15 的可复现命令）；
+CI 仍**不装** `langgraph`（FR-016 ③ 原样有效）⇒ 本节为**人工核实**用途。
+
+### 闸口增补（V10）
+
+| # | 闸口 | 判据 |
+|---|---|---|
+| V10 | 增量：三形态接受 + `required` 推导 + 0 通道 / STRICTER + 零 import 门禁 | 第 11 节 · SC-101 / SC-102 / SC-106 / SC-108 · 判定表 §7 |

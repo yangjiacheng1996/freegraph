@@ -52,6 +52,7 @@
 import argparse
 import ast
 import functools
+import importlib.util
 import io
 import json
 import operator
@@ -61,6 +62,8 @@ import re
 import subprocess
 import sys
 import time
+import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, NotRequired, Required, TypedDict
 
@@ -78,6 +81,9 @@ ARCHITECTURE_GATES = (
     / "architecture-gates.md"
 )
 README = REPO_ROOT / "README.md"
+#: 兼容矩阵的**唯一权威**文件（2026-12-05 起：矩阵本体在 ``COMPAT.md`` ·
+#: README 只保留能力处置表与指向链接 ⇒ 冻结面审计改读 ``COMPAT.md``）。
+COMPAT_MD = REPO_ROOT / "COMPAT.md"
 NOTICES = REPO_ROOT / "THIRD_PARTY_NOTICES"
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
@@ -91,8 +97,12 @@ BINARY_CRITERION_ROW_COUNT = 16
 EXTRACTION_CRITERION_ROW_COUNT = 2
 
 #: 契约层 / 门面的公开符号面（**冻结面** · SC-015）。
-CONTRACT_PUBLIC_SYMBOL_COUNT = 20
-FACADE_PUBLIC_SYMBOL_COUNT = 7
+#: ⚠️ **基线更新（2026-12-05 · T074 实施轮）**：契约层 20 → **23** · 门面 7 → **8** ——
+#: 系 **B1F1 / B2F1 增量**（2026-12-03/04 · `Send`/`Command` 载体对齐 · `Checkpointer`
+#: 八→十三等）的**合法变更**（详见 COMPAT.md 的 B1F1 / B2F1 行）；本脚本的 SC-015 判据是
+#: 「**B4F1 不得改动**冻结面」⇒ 基线 MUST 跟随**仓库现状**（否则一键验收常红 = 假红）。
+CONTRACT_PUBLIC_SYMBOL_COUNT = 23
+FACADE_PUBLIC_SYMBOL_COUNT = 8
 
 #: 本 feature **新建**的源文件（署名头 + docstring 复核的扫描域 · SC-012）。
 NEW_SOURCE_FILES = (
@@ -868,14 +878,23 @@ def case_frozen_surface(runtime: Any) -> None:
     # 公开面
     contract_all = _public_symbols(REPO_ROOT / "src" / "freegraph" / "contracts" / "__init__.py")
     facade_all = _public_symbols(REPO_ROOT / "src" / "freegraph" / "graph.py")
-    eq(len(contract_all), CONTRACT_PUBLIC_SYMBOL_COUNT, "SC-015 契约层公开符号面仍为 **20** 个（上游对齐 P3）")
-    eq(len(facade_all), FACADE_PUBLIC_SYMBOL_COUNT, "SC-015 门面公开符号面仍为 **7** 个")
+    eq(
+        len(contract_all),
+        CONTRACT_PUBLIC_SYMBOL_COUNT,
+        f"SC-015 契约层公开符号面仍为 **{CONTRACT_PUBLIC_SYMBOL_COUNT}** 个"
+        "（B1F1 / B2F1 增量后现状 · 2026-12-05 复核）",
+    )
+    eq(
+        len(facade_all),
+        FACADE_PUBLIC_SYMBOL_COUNT,
+        f"SC-015 门面公开符号面仍为 **{FACADE_PUBLIC_SYMBOL_COUNT}** 个（2026-12-05 复核）",
+    )
 
-    # 兼容矩阵零新增行
-    readme = README.read_text(encoding="utf-8")
+    # 兼容矩阵零新增行（⚠️ 2026-12-05：矩阵唯一权威 = ``COMPAT.md`` · README 只留链接）
+    readme = COMPAT_MD.read_text(encoding="utf-8")
     section_match = COMPAT_MATRIX_PATTERN.search(readme)
     if not section_match:
-        check(False, "SC-015 README 有「## API 兼容矩阵」章节")
+        check(False, "SC-015 COMPAT.md 有「## API 兼容矩阵」章节（唯一权威）")
     else:
         names = {
             match.group(1)
@@ -887,7 +906,8 @@ def case_frozen_surface(runtime: Any) -> None:
         eq(
             names,
             expected,
-            "SC-015 兼容矩阵**零新增行**（符号集合 == 契约层 20 + 门面 7）",
+            f"SC-015 兼容矩阵**零新增行**（符号集合 == 契约层 {CONTRACT_PUBLIC_SYMBOL_COUNT}"
+            f" + 门面 {FACADE_PUBLIC_SYMBOL_COUNT} · 唯一权威 = COMPAT.md）",
         )
 
     # 依赖三处零新增
@@ -1086,6 +1106,125 @@ def build_record(mode: str, verdict: str, rc: int) -> str:
     return "\n".join(out)
 
 
+def case_non_typed_dict_increment(runtime: Any) -> None:
+    """**增量 2026-12-05** · FR-101…FR-108 / SC-101…SC-108 / Q1–Q7 · 判定表 §7（C-1…C-7）。
+
+    ⚠️ pydantic 为**环境依赖型**判据（research D-18）：未安装 ⇒ ``soft``（**skip ≠ pass**
+    ⇒ 记入人工验证记录「遗留问题」节）；``pydantic`` MUST NOT 出现在任何依赖声明里。
+    """
+    parse_state_schema = runtime.parse_state_schema
+
+    # ── C-2 · dataclass 接受 + required 推导（FR-101 ② / FR-108 · D-17）──
+    @dataclass
+    class DCState:
+        messages: Annotated[list, operator.add]  # 无默认值 ⇒ required
+        n: int = 0  # 有默认值 ⇒ 可选
+
+    spec = parse_state_schema(DCState)
+    eq(tuple(spec.keys), ("messages", "n"), "C-2 dataclass 被接受 · 通道数 == 字段数")
+    check(
+        spec.channels["messages"].reducer is operator.add,
+        "C-2 dataclass 字段归约器身份判定（operator.add 本身）",
+    )
+    check(spec.channels["messages"].required is True, "FR-108 dataclass 无默认值 ⇒ required=True")
+    check(spec.channels["n"].required is False, "FR-108 dataclass 有默认值 ⇒ required=False")
+
+    # ── C-3 · pydantic 模型（鸭子 · 零 import）—— 环境未就绪 ⇒ soft ──
+    if importlib.util.find_spec("pydantic") is None:
+        soft(False, "C-3 pydantic 模型被接受（鸭子 · 零 import）", "环境未装 pydantic（skip ≠ pass · D-18）")
+    else:
+        import pydantic
+
+        class PMState(pydantic.BaseModel):
+            messages: Annotated[list, operator.add]
+            n: int = 0
+
+        pspec = parse_state_schema(PMState)
+        eq(tuple(pspec.keys), ("messages", "n"), "C-3 pydantic 模型被接受（鸭子 · 零 import）")
+        check(pspec.channels["messages"].reducer is operator.add, "C-3 pydantic 字段归约器身份判定")
+        check(pspec.channels["messages"].required is True, "FR-108 pydantic 无默认值 ⇒ required=True")
+        check(pspec.channels["n"].required is False, "FR-108 pydantic 有默认值 ⇒ required=False")
+
+    # ── C-4 · 无注解的类 ⇒ 0 通道（与上游 SAME · Q6 = A）──
+    class NoAnnotation:
+        pass
+
+    nspec = parse_state_schema(NoAnnotation)
+    eq(len(nspec.channels), 0, "C-4 无注解类 ⇒ 0 通道（SAME · 不实现 __root__）")
+
+    # ── C-5 · 非类对象 ⇒ 显式拒绝（STRICTER · 登记不追认）──
+    for bad, label in ((object(), "object()"), ({}, "dict"), (DCState(messages=[]), "dataclass 实例")):
+        try:
+            parse_state_schema(bad)
+            check(False, f"C-5 {label} 应被拒绝", "未抛异常")
+        except Exception as exc:  # noqa: BLE001
+            check(
+                getattr(exc, "reason", None) == "not_a_state_schema",
+                f"C-5 {label} 被拒 · reason=not_a_state_schema（STRICTER 登记）",
+                str(exc),
+            )
+
+    # ── C-6 · 两层剥离（Q7 = A：解析层单层 + 通道层递归）──
+    class Nested(TypedDict):
+        a: Annotated[Required[list], operator.add]
+
+    nested_spec = parse_state_schema(Nested)
+    check(
+        nested_spec.channels["a"].reducer is operator.add,
+        "C-6 解析层 · 内层 Required 不阻碍归约器检出（value_type = 原始注解）",
+    )
+    from freegraph.runtime import channel as channel_mod  # noqa: WPS433 - 验收脚本动态导入
+
+    check(
+        channel_mod._strip_type_wrappers(Required[Annotated[list, operator.add]]) is list,
+        "C-6 通道层 · Required[Annotated[…]] 剥净至 list（上游 _strip_extras 同款）",
+    )
+    check(
+        channel_mod._strip_type_wrappers(NotRequired[list[int]]) is list,
+        "C-6 通道层 · NotRequired[list[int]] 剥净至 list（泛型别名亦剥）",
+    )
+
+    # ── FR-106 · 零 pydantic import（AST + TOML 三处取样）──
+    runtime_dir = REPO_ROOT / "src" / "freegraph" / "runtime"
+    offenders: list[str] = []
+    for path in sorted(runtime_dir.rglob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            else:
+                continue
+            offenders += [n for n in names if n == "pydantic" or n.startswith("pydantic.")]
+    check(not offenders, "FR-106 src/freegraph/runtime 零 pydantic import（AST 断言）", str(offenders))
+
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    project = pyproject.get("project", {})
+    declarations: list[str] = list(project.get("dependencies", []))
+    for items in project.get("optional-dependencies", {}).values():
+        declarations += [str(item) for item in items]
+    for items in pyproject.get("dependency-groups", {}).values():
+        declarations += [str(item) for item in items]
+    bad_decls = [
+        dep
+        for dep in declarations
+        if dep.split("[")[0].split(";")[0].strip().lower().startswith("pydantic")
+    ]
+    check(not bad_decls, "FR-106 pyproject 三处依赖声明零 pydantic（TOML 取样）", str(bad_decls))
+
+    # ── FR-107 / SC-105 · 判定表 §7（C-1…C-7）行数 == 7 · 来源非空 ──
+    text = CRITERION_PATH.read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if line.strip().startswith("| C-")]
+    eq(len(rows), 7, "FR-107/SC-105 判定表 §7 行数 == 7（只增不改 §2 / §3）")
+    for row in rows:
+        cells = [cell.strip() for cell in row.strip().strip("|").split("|")]
+        check(
+            len(cells) == 6 and bool(cells[5]),
+            f"§7 {cells[0] if cells else '?'} 上游来源非空（无来源项数 == 0）",
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="B4F1 人工验收脚本")
     parser.add_argument("--record", help="把验收记录片段写到该路径")
@@ -1130,6 +1269,7 @@ def main() -> int:
         ("case_zero_side_effects", lambda: case_zero_side_effects(runtime)),
         ("case_typing_extensions_variant", lambda: case_typing_extensions_variant(runtime)),
         ("case_frozen_surface", lambda: case_frozen_surface(runtime)),
+        ("case_non_typed_dict_increment", lambda: case_non_typed_dict_increment(runtime)),
     )
     for name, case in cases:
         try:

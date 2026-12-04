@@ -1180,3 +1180,25 @@
   Q8 契约 C4 行的实测证据「`NODE_INPUT_KEYS: ['messages']`」
   ⇒ **BinOp 通道自始「有值」（空列表）、LastValue 通道自始「无值」** —— Q2 / 裁定 4 的实测依据。
 - 本 feature 提示词初稿：`harness/features/B5F1_Channel抽象与三类通道.md`。
+
+---
+
+## 承接条款（2026-12-05 · B4F1 增量登记 · 只登记不改判据）
+
+> 来源 = `specs/b4f1-schema-reducer-parse/spec.md` 增量节（Q4 / Q6 · FR-104）·
+> `contracts/schema-parse-contract.md` §7。本条款**不改动** B5F1 的既有判据，
+> 只登记跨 feature 承接（宪法 v1.8.0 · D16 接线通则）。
+
+1. **非 TypedDict schema 的通道消费面**：B4F1 增量后，`parse_state_schema` 的接受面为
+   「是类 + 有 `__annotations__`」（P3 通用判据）⇒ B5F1 的 `LastValue` /
+   `BinaryOperatorAggregate` 将收到 **dataclass / pydantic（鸭子）/ 普通注解类** 的字段注解
+   —— 消费侧**无需**任何特判（字段级 `Annotated[T, reducer]` 与 TypedDict 同机制）。
+2. **`__root__` 通道不存在**（Q6 = A · 2026-12-05）：3.10+ 上「无 `__annotations__` 的类」
+   ⇒ 0 条通道（与上游 SAME）；非类对象被 B4F1 显式拒绝（STRICTER · 登记）⇒
+   B5F1 **MUST NOT** 实现 / 预留 `__root__` 通道的任何消费分支。
+3. **边界 coerce 的执行**（FR-104）：pydantic / dataclass schema 的**节点入参 = 模型 /
+   dataclass 实例**（上游 `_coerce_state` = `schema(**input)` 同款 ·
+   `langgraph/graph/state.py:1737,1745,1535,1617`）—— **执行归 B5F2 / B7F1**（节点边界）；
+   B5F1 只消费通道规格，**MUST NOT** 在通道层做 coerce。
+4. **C4 适用面**：C4「节点入参 = 普通稀疏 `dict`」口径**仅适用于 TypedDict**；
+   模型实例形态是上游同款的适用面扩展（差分锚定 `SAME` · B4F1 增量 SC-104）。

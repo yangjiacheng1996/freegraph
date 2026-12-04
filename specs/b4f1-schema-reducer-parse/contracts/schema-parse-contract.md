@@ -72,7 +72,7 @@ class MessagesState(TypedDict):
 | 字段 | 类型 | 取值域 | 约定 |
 |---|---|---|---|
 | `key` | `str` | schema 的 key 名 | — |
-| `value_type` | 类型对象 | **基类型 `T`** | MUST **不含** `Annotated` 包装（澄清 Q1） |
+| `value_type` | 类型对象 | ~~**基类型 `T`**~~ | ~~MUST **不含** `Annotated` 包装（澄清 Q1）~~ **⚠️ 2026-12-05 订正（Q7 = A · P3 欠账）**：现行 = **单层剥离后的原始注解**（**保留** `Annotated` · 上游 `state.py:1871` `LastValue(annotation)` 同款 · P3 commit `99d43aa` · 测试 `test_value_type_keeps_the_annotated_wrapper`）；「剥净」只发生在**通道层空值推导**（`channel.py` · 上游 `binop.py:22-30` 同款）；投影仍只渲染基类型（§3.3 不变） |
 | `reducer` | 可调用对象 \| **空** | 二元 callable（**按引用**） | 无归约器时为**空**；MUST NOT 被包装 / 复制 |
 | `has_reducer` | `bool` | — | `== (semantics == "reduce")` |
 | `semantics` | `str` | **恰为** `{"overwrite", "reduce"}` | `overwrite` = 无归约器 ⇒ **默认覆盖**（C3 · 执行在 B5F1） |
@@ -139,6 +139,71 @@ class MessagesState(TypedDict):
 | 条件边 fresh 读（C8） | **B8F1** |
 | 必填性的**执行校验** | **B7F3** |
 | `StateGraph` 构建器 | **B6F1** |
-| Pydantic schema 支持 | **v2.0**（v1.0 无 `[pydantic]` extra） |
+| Pydantic schema 支持 | ~~**v2.0**（v1.0 无 `[pydantic]` extra）~~ **⚠️ 2026-12-05 作废**：COMPAT v1 圆满清单（v2 取消）⇒ pydantic / dataclass **属 v1**（Q1 = A · 鸭子判定零 import · Q2 = A）——见 §7 增量 |
 | `Annotated[T, SomeChannel]` 的通道注解形态 | **v2.0**（v1.0 由「有无归约器」推导通道） |
 | 上游在场时的**实时对照**差分夹具 | **B5F2 / B8F1** |
+
+---
+
+## 7. 增量条款（2026-12-05 · 非 TypedDict schema · Q1–Q7）
+
+> 依据 = [spec.md](../spec.md) 增量节 + [research.md](../research.md) D-14 … D-18。
+> 本节与 §1–§6 冲突处以本节为准。
+
+### 7.1 输入形态固化（FR-101 · Q6）
+
+- 接受面 = §2 的 P3 通用判据（**已覆盖** pydantic / dataclass / 普通注解类）——
+  本增量的工作是**固化测试**（三形态 × 上游差分 · FR-107），非新增接受逻辑。
+- **无注解的类**（3.10+ 上 `__annotations__ == {}`）⇒ **0 条通道**（合法 · 与上游
+  `_get_channels` 实测**同款** · D-15）。
+- **STRICTER 登记（Q6 = A）**：实例 / 非类对象 ⇒ 上游给单 `__root__` 通道（实测
+  `object()` · `state.py:1818-1823`）；本版**显式拒绝**（`not_a_state_schema` · P3 先例 ·
+  可诊断性）。⇒ 差分判词 = **STRICTER**（更严 · 登记不追认）。
+- **`__root__` 通道不实现**（3.10+ 上对类不可达 · D-15）——「单通道承载整对象」的运行期
+  语义若将来需要，归 B7F1 / B8F1（P3 docstring 既有口径）。
+
+### 7.2 边界 coerce 语义（FR-104 · 执行归 B5F2 / B7F1）
+
+| 项 | 约定 | 上游依据 |
+|---|---|---|
+| pydantic / dataclass schema 的**节点入参** | = **模型 / dataclass 实例**（非稀疏 dict） | `_pick_mapper`（`state.py:1737`）⇒ `_coerce_state` = `schema(**input)`（`:1745`）· 接线点 `:1535` / `:1617`（注释原文 "coerce state dict to schema class (eg. pydantic model)"） |
+| 字段级归约器 | = 字段上的 `Annotated[T, reducer]`（与 TypedDict 同机制 · §2 判据原样适用） | 实测 D-14（dataclass / pydantic 与 TypedDict 解析无差别） |
+| C4「稀疏 dict」口径 | **仅适用于 TypedDict**；模型实例形态 = 上游同款的适用面扩展 | Q4 = A · 差分锚定 `SAME` |
+| v2 stream 的 output / state mapper | 仅 pydantic / dataclass 挂 coerce | `state.py:1377-1384` |
+| **执行**归属 | 本契约只**冻结语义**；coerce 的执行在**节点边界**（B5F2 / B7F1） | plan I-4 |
+
+### 7.3 `required` 推导（FR-108 · 修 D-17 缺陷）
+
+非 TypedDict 形态：**无默认值 ⇒ 必选（`required=True`）**；有默认值 ⇒ 可选。
+- dataclass：`f.default is MISSING and f.default_factory is MISSING`（标准库）；
+- pydantic（**鸭子** · 零 import）：字段 `is_required()` 可调用 ⇒ 调用（v2）；否则 `.required`
+  属性（v1）；皆无 ⇒ 保守必选；
+- 普通类：全必选（现状口径）。
+TypedDict 分支不变（照抄 `__required_keys__` · FR-021）。「只记录不执行」原样有效（B7F3）。
+
+### 7.4 剥离口径 = 上游两层（FR-103 · Q7 = A）
+
+| 层 | freegraph | 上游 | 判词 |
+|---|---|---|---|
+| 解析层（`schema.py`） | **单层**剥 `Required` / `NotRequired` · `value_type` = 原始注解（保留 `Annotated`） | `_get_channel`（`state.py:1853-1858`）+ `LastValue(annotation)`（`:1871`） | SAME |
+| 通道层（`channel.py` · 空值推导内部） | **递归**剥净（`_strip_type_wrappers`） | `_strip_extras`（`binop.py:22-30`） | SAME |
+
+`schema.py` MUST NOT 新增递归剥离（否则偏离上游解析层且丢失泛型信息）。
+
+### 7.5 原因码（FR-105 · Q5 = A）
+
+- 权威名以 `src/freegraph/runtime/errors.py` 为准：**`not_a_state_schema`** /
+  `reducer_not_binary` / `annotation_unresolvable`（旧名 `not_a_typed_dict` 为历史名）。
+- `not_a_state_schema` 的触发条件（增量后）：**四类接受形态皆不符**（含实例 / 非类 · §7.1）。
+- `annotation_unresolvable` 语义扩展：pydantic / dataclass 字段注解不可解析（key = 字段名）。
+- **候选新增码：暂为空**（D-14 实证：未发现「上游接受、freegraph 必须拒绝」的新形态）；
+  差分轮发现才按机制增码（覆盖面只增不减 · SC-107）。
+- fail-fast 纪律不变（只报第一个问题）。
+
+### 7.6 零 pydantic import 门禁（FR-106 · Q2 = A）
+
+内核路径（`src/freegraph/runtime/` 及依赖闭包）对 `pydantic` 的 import 次数 == **0**
+（AST 断言 · 与 G2 同口径的测试级断言 · **不新增门禁编号**）；带 pydantic 模型的解析场景下
+`sys.modules` 非标准库增量中 `pydantic*` 条目数 == **0**；`pyproject.toml` 三处
+（`dependencies` / `[project.optional-dependencies]` / `[dependency-groups]`）`pydantic`
+出现次数 == **0**（TOML 解析取样 · SC-004 同口径）。

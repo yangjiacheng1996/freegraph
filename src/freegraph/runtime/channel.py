@@ -319,18 +319,21 @@ class LastValue(Channel):
 
 
 def _strip_type_wrappers(value_type: Any) -> Any:
-    """**逐层**剥离 ``Annotated`` / ``Required`` / ``NotRequired`` 包装。
+    """**逐层**剥离 ``Annotated`` / ``Required`` / ``NotRequired`` 包装（递归至不动点）。
 
-    **窄口径**（research **D-05**）：只剥这三类包装，**保留**泛型别名
-    （``list[int]`` **不**退化为 ``list``）⇒ 暴露的 ``value_type`` 与
-    B4F1 冻结的 ``ChannelSpec.value_type`` **同名同义**。
+    **上游同款**（与 ``langgraph/channels/binop.py:22-30`` 的 ``_strip_extras``
+    **逐字同款** · 2026-12-05 复核 · B4F1 增量 Q7 = A）：**无差别**剥 ``__origin__``
+    （``Required`` / ``NotRequired`` 解包为 ``__args__[0]`` · 泛型别名亦剥 ⇒
+    ``list[int]`` → ``list``）· 递归至不动点。
 
     ⚠️ **剥离仅发生在空值推导内部**（FR-006 ① · 澄清轮 **Q15** 补）——
-    通道暴露的 ``value_type`` 属性 MUST **原样**等于 B4F1 的字段。
+    通道暴露的 / B4F1 的 ``ChannelSpec.value_type`` 是**原始注解**（保留
+    ``Annotated`` · 上游解析层同款 · ``state.py:1871``）⇒ 本函数是
+    「**剥净后的空值推导类型**」这一概念的**唯一实现**（B5F1 职责）。
 
-    **上游对照**：上游用**无差别**剥 ``__origin__``（``binop.py:22-28``）⇒
-    ``list[int]`` → ``list`` ⇒ **机制不同**、**空值结果完全等价**
-    （契约 ``upstream-parity`` **P-05**）。
+    **历史注记**（2026-12-05 · research DR-11 · T073）：本 docstring 旧版称
+    「窄口径 · 保留泛型别名 · 与上游机制不同」—— 系上游对齐**前**的旧表述，
+    与代码（上游同款）矛盾 ⇒ 本次订正（**判据与代码一字未动**）。
     """
     current = value_type
     while True:

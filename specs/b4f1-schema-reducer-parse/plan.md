@@ -279,3 +279,104 @@ harness/verification/B4F1/
 | **宪法「质量门禁 3 / 4 / 5」的三部分在本 feature 物理不可达成**（C4 回归 · C8 回归 · fake 模型轮 · 真实模型轮） | 四者**共享同一根因**：它们都要求**通道 / 状态读取 / 完整内核运行时**存在，而 B4F1 按立项书 §5.2 / §6.2 只交付**解析侧**（通道 = B5F1 · 稀疏读取 = B5F2 · fresh 读 = B8F1 · 编译与执行 = B7F2 / B7F3）⇒ **任何 spec 设计都无法在本 feature 满足这四条** ⇒ 依宪法 **v1.6.0** 的窄口径通则处置（偏离登记 + 发起者追认 + 具名承接方） | **替代方案 A：硬写进 CI**（例如让验收脚本在「无图可跑」时判通过而不登记）⇒ **静默稀释宪法** + 门禁语义被扭曲 ⇒ **不可行**。<br>**替代方案 B：写一条永久红的 CI** ⇒ 违反「feature 必须能独立通过门禁」· PR-4 ⇒ **不可行**。<br>**替代方案 C：改宪法正文**（把这几条写成「内核未落地时免检」）⇒ 违反「**MUST NOT** 以本条删改宪法正文」⇒ **不可行**。<br>**替代方案 D：把 B4F1 扩成「通道 + 读取 + 运行时」** ⇒ 越过立项书的 feature 边界（B5F1 / B5F2 / B7F2 / B7F3 各自独立立项）⇒ 规模与里程碑口径失控 ⇒ **不可行**。<br>**采用的处置**：**偏离登记（R-1）+ 发起者追认（`tasks.md` 的阻断合入任务）+ 承接条款已在目标 feature 的提示词初稿中既有**（B5F2 FR-004 · B8F1 FR-007 · B7F2 / B7F3 · B25F1）⇒ **红线判据一律不放宽**（依赖 / 许可证 / 商标 / 零出站四条红线在本 feature 照常执行）。 |
 | **判定表用「机器可读 Markdown」承载，并由测试解析它**（而非 JSON / TOML / Python 常量） | ① 仓库**既有先例**：层注册表 `contracts/layer-registry.md` 就是机器可读 Markdown + `<!-- authority: yes -->` 标记，且既有门禁 **G25** 直接解析它 ⇒ **同构**、不引入第二种载体风格；② 判定表**必须带人类可读的证据**（每条形态对应上游 `路径:行号` + 中文说明）⇒ 二进制/纯数据格式承载不了「来源标注」这一半 | **替代方案 A：JSON / TOML 载体** ⇒ ① 需要**额外**维护一份「人读说明 + 来源标注」的文档 ⇒ **双份权威 ⇒ 漂移风险**；② 仓库无 JSON/TOML 契约的既有惯例（`extras-v2.toml` 是**被门禁读取的清单**，不是判据表）⇒ 引入新风格。<br>**替代方案 B：把表写成测试里的 Python 常量** ⇒ 判据与用例**同处** ⇒ 改判据会顺手改用例（**自证**）⇒ **不可行**（判据必须与实现分离）。<br>**替代方案 C：测试内联一份副本 + 契约文档一份** ⇒ **双份权威** ⇒ 迟早漂移（仓库已因「G5 / G20 署名头分两处维护」吃过这个亏）⇒ **不可行**。<br>**采用的处置**：**单一权威 + 测试解析它**（与 G25 同构）⇒ 判据与用例**天然分离**，且改表必然改测试同提交可见。 |
 | **`InvalidSchemaError` 定义在 L2 而非契约层的「唯一定义处」** | 契约层 18 符号面是**冻结面**（G7 / G8 / 快照）⇒ 加一个导出符号要连带改公开面文档、门禁、API 快照与兼容矩阵 ⇒ 代价与收益严重不成比例；而用户侧按 `except FreegraphError` / `except ValueError` 捕获**完全够用**（spec FR-007 ⑤ · Q4） | **替代方案 A：加进契约层 `__all__`**（18 → 19）⇒ **破坏冻结面**（G7 恒红）⇒ 需发起者追认 + 改 4 处工件 ⇒ **不可行**。<br>**替代方案 B：不新增错误类型，直接抛内置 `ValueError`** ⇒ 错误**脱离**内核异常家族，与仓库既有体系（`InvalidUpdateError` 等 4 个子类均从 `FreegraphError` 派生）不一致 ⇒ 上层无法用统一基类兜住 ⇒ **不可行**。<br>**替代方案 C：在契约层定义但**不**导出** ⇒ 既破坏「唯一定义处」的公开面语义，又制造「模块内可 import、公开面不可见」的**双重权威** ⇒ **不可行**。<br>**采用的处置**：L2 内定义 + **双重继承**（`FreegraphError` + `ValueError`）⇒ 既归入内核异常家族，又与上游的 `ValueError` 兼容；**登记**：`contracts/errors.py` 的「唯一定义处」措辞指**基类与既有子类**（其同一 docstring 已写明「后续可新增子类」）⇒ 本 feature **不改**该文件。 |
+
+---
+
+# 2026-12-05 增量 · 非 TypedDict schema（v1.0 runtime 完整性）
+
+> **本节 = `/speckit.plan` 对 spec 增量节（`## 2026-12-05 B4F1 非 TypedDict schema（增量）` ·
+> Session 2026-12-05 · Q1–Q7）的设计落点**。基线（2026-11-08 · P3 对齐 2026-11-12 · B5F1）
+> 的全部内容**原样有效**；本节只写**增量差异**。证据与决策全文见
+> [research.md](./research.md) 的 **D-14 … D-18**（2026-12-05 增量研究）。
+> **本轮只更新设计工件**（plan / research / data-model / contracts / quickstart + spec 同步）；
+> `src/` / `tests/` / `COMPAT.md` / `tasks.md` 的改动归 **`/speckit.tasks` + 实施轮**。
+
+## I-1. Summary（增量）
+
+让 schema 接受面与上游 `langgraph 1.2.11` 的完整 runtime 能力对齐（COMPAT B4F1 行 · 串行第 5 步）。
+**关键事实（本轮实证 · 决定了增量的真实工作量）**：
+
+1. **接受面已提前落地（P3 · 2026-11-12 · commit `99d43aa`）**：`_is_state_schema` 已是
+   「**是类 + 有 `__annotations__`**」的通用判据（上游 `state.py:1818` 同款）⇒
+   dataclass / pydantic 模型 / 普通注解类**已被接受**且归约器照常检出（实测验证）。
+   ⇒ FR-101 的落地 = **确认 + 固化测试**（三形态判定表），不是新增接受逻辑。
+2. **`value_type` 语义已对齐上游（P3）**：`value_type` = 原始注解（保留 `Annotated` ·
+   上游 `state.py:1871` `LastValue(annotation)` 同款）+ 已有测试
+   `test_value_type_keeps_the_annotated_wrapper` ⇒ **Q7 = A**：解析层保持单层剥离、
+   通道层（`channel.py` · B5F1）保持递归剥净——**两层各自照抄上游**，`schema.py`
+   MUST NOT 新增递归。
+3. **`__root__` 在 3.10+ 不可达（上游实测）**：任何类都自动有 `__annotations__` ⇒
+   上游 `_get_channels(NoAnn)` = **0 通道**（freegraph 现状同款 ⇒ SAME）；`__root__` 只对
+   非类对象可达，而 freegraph 已刻意拒绝（P3 · STRICTER）⇒ **Q6 = A**：不实现 `__root__`，
+   只补差分固化 + 契约登记。
+
+⇒ **增量的真实剩余工作**（全部登记给 tasks）：
+
+| # | 工作项 | spec 条目 | 性质 |
+|---|---|---|---|
+| W1 | **`required` 推导修复**：非 TypedDict 形态的 `required` 现为**恒 `False`**（`key in frozenset()` 缺陷 · 实测 dataclass 无默认值字段也被标可选）⇒ 改为「**无默认值 ⇒ 必选**」（dataclass：`f.default is MISSING and f.default_factory is MISSING`；pydantic 鸭子：`model_fields[name]` 的 `is_required()` / `.required`） | FR-108 · SC-108 | **唯一的内核代码改动**（`schema.py`） |
+| W2 | 差分测试 ×3 形态（pydantic / dataclass / 无注解类）+ 无注解类 0 通道 SAME + 非类 STRICTER | FR-107 · SC-102 / SC-105 | 测试 |
+| W3 | **零 pydantic import AST 门禁**（内核路径 + 解析场景 `sys.modules` 断言 + TOML 三处取样） | FR-106 · SC-106 | 测试 / 门禁 |
+| W4 | 契约文档：coerce 语义条款（FR-104）+ STRICTER 登记（Q6）+ `value_type` 订正（Q7 / P3 欠账）+ `required` 推导（FR-108） | FR-104 / Q6 / Q7 / FR-108 | contracts（本轮已落） |
+| W5 | 回溯修订：`COMPAT.md` 四处（B32F1 撤销 · Q1）· 立项书 C1 / D15 历史注记 · 下游 spec（B5F1 / B29F1 / B2F2）承接条款 | Q1 · spec 回溯义务表 | 文档（本轮登记 · 实施轮落） |
+| W6 | ~~候选新增原因码~~：本轮实证**未发现**「上游接受、freegraph 必须拒绝」的新形态（普通注解类两侧都接受）⇒ 候选集**暂为空**；仅当差分轮发现新形态才按 FR-105 机制增码 | FR-105 · SC-107 | 观测项（无代码） |
+
+## I-2. Technical Context（增量）
+
+- **Language / 构件**：不变（Python ≥ 3.11 · typing 上限 3.11）。W1 用**标准库**
+  `dataclasses.fields` / `dataclasses.MISSING`；pydantic 侧**零 import**（属性探测：
+  `model_fields` 映射 → 每字段的 `is_required()` 可调用性探测，v1 兜底 `.required` 属性——
+  见 research **D-17**）。
+- **测试依赖**：pydantic **不写进任何声明**（宪法 v1.7.0 / v1.17.0 · G21 / G23 不受扰）；
+  测试用 `pytest.importorskip("pydantic")`（与 SC-018 的 `typing_extensions` 先例同构）⇒
+  CI 无 pydantic 时 **skip ≠ pass**：MUST 记入 `harness/verification/B4F1/manual-verification.md`
+  「遗留问题」节（research **D-18**）。
+- **不变**：零环境变量 / 零出站 / 纯函数 / L2 层纪律 / 零新增公开 API / 零新增门禁编号
+  （W3 的 AST 断言落 `tests/`，**不新增 G 编号**——与 G2 同口径的测试级断言）。
+
+## I-3. Constitution Check（增量复核）
+
+| 条款 | 增量影响 | 状态 |
+|---|---|---|
+| 原则 I / II（零依赖 · 内核纯净） | pydantic 只被**属性探测**（零 import · W3 门禁固化）；`[pydantic]` extra **不引入** ⇒ v1.7.0 / v1.17.0 原样有效 | ✅ |
+| 原则 VII（契约 C1） | C1「接受任意 schema，不要求继承任何基类」的本义**回归**（P3 已扩接受面 · 本增量固化） | ✅ |
+| 原则 VIII（证据与术语纪律） | 上游行号 **2026-12-05 重新核实**（`state.py:32,1732-1745,1535,1617,1377-1384,1815-1823,1853-1858,1871,1950-1951` · `binop.py:22-30`）；Q6 / Q7 的订正全部带实测证据 | ✅ |
+| 原则 XI（上游优先） | Q6 / Q7 的本质 = **用实证防止「照抄纪律」抄错层**（解析层单层 / 通道层递归）；STRICTER（非类拒绝）沿用 P3 登记先例 | ✅ |
+| 门禁 3 / 4 / 5（R-1） | 增量为解析侧 + 测试 ⇒ R-1 的三行登记**不变**、不新增偏离 | ✅（R-1 原样） |
+| 冻结面 | 契约层 20 符号面（P3 后）/ 门面 7 / 层注册表 / G1–G30 **零改动**；`ChannelSpec` / `SchemaSpec` 字段面**只增不删**（W1 只改 `required` 的**取值逻辑**，不动字段） | ✅ |
+
+**⇒ 无新增违宪项；R-1 沿用；Complexity Tracking 零新增行。**
+
+## I-4. Structure Decision（增量）
+
+- **无新模块、无新测试目录**：W1 落 `src/freegraph/runtime/schema.py`（`required` 推导
+  抽为模块内私有函数，签名与落位由 tasks 定）；W2 / W3 落 `tests/runtime/`（新文件
+  `test_non_typed_dict_schemas.py`——**独立文件**的理由与 `test_typed_dict_variants.py`
+  同构：pydantic 在**收集期** import ⇒ 与 `sys.modules` 零增量断言必须分文件）。
+- **判定表仍单一权威**：W2 的三形态条目落 `contracts/binary-criterion.md` **§7（判定表 C ·
+  2026-12-05 plan 轮已新增）**——⚠️ **§2 不动**（16 类二元性形态的权威表 · 既有测试 T046 断言
+  「§2 行数 == 16」不受影响）；每条带上游 `路径:行号`；**不**新建第二份表。
+- **coerce 语义的契约落点**：`contracts/schema-parse-contract.md` 新增「边界 coerce」节
+  （本轮已落）——执行归 **B5F2 / B7F1**（节点边界），本 feature 只冻结语义 + 提供形态判别
+  所需信息；**不**在 `ChannelSpec` / `SchemaSpec` 新增字段（是否加形态判别字段留给实施轮
+  按 B5F2 的消费需求定 · 字段面只增不删）。
+- **`channel.py` docstring 的过期文本**（「窄口径…保留泛型别名」与代码注释「无差别剥
+  `__origin__`」自相矛盾 · 代码实际 = 上游同款）：登记为实施轮的**措辞订正**任务
+  （判据不变 · 只改 docstring），不在本轮动 `src/`。
+
+## I-5. 遗留 → 闭合登记（本轮 plan 闭合的延迟决策）
+
+| 原延迟项（来源） | 处置 |
+|---|---|
+| Q3 同源化的实现选择（clarify 轮留给 plan） | **闭合（Q7 = A 订正）**：两层各自照抄上游；「空值推导剥净」单一实现 = `channel.py`（已有）；`schema.py` 不加递归 |
+| FR-105 候选新增原因码的命名与触发条件 | **维持延迟**（spec 已定机制）；本轮实证候选集**暂为空**（W6）——差分轮发现新形态才增码 |
+| `__root__` 通道的 `value_type`（FR-108 ②） | **随 Q6 = A 关闭**：不实现 `__root__` ⇒ 无此问题 |
+| FR-102 初版的可达性 | **关闭（Q6 实证）**：3.10+ 不可达；订正已落 spec |
+
+## I-6. 下一步
+
+1. **`/speckit.tasks`**：把 W1–W6 任务化（**R-1 追认的增量复核结论 = 维持原样 · 增量未新增
+   偏离**（见 I-3）⇒ 登记落 T075 的人工验证记录；含 `manual-verification.md` 的 skip 登记条款）；
+2. 实施轮：W1（唯一内核改动）→ W2 / W3（测试）→ W4 已在本轮落契约 → W5 文档回溯
+   （`COMPAT.md` / 立项书 / 下游 spec——按 spec「回溯修订义务登记」逐行执行）；
+3. **MUST NOT** 进入实施前改 `src/` / `tests/`（本命令边界）。

@@ -180,3 +180,30 @@ def _is_field_binop(typ: type[Any]) -> BinaryOperatorAggregate | None:
 > **📌 为什么不在 CI 里跑上游实时对照**（澄清 Q5）：`langgraph` 是**仅 dev/test** 依赖，
 > 本 feature **零依赖声明、CI 不装它** ⇒ 上游升级**不会**让本 feature 的 CI 变红；
 > 实时对照留给 **B5F2 / B8F1** 的差分夹具（立项书 §5.2 B5F2 行）。
+
+---
+
+## 7. 判定表 · C —— schema **形态**判定（增量 2026-12-05 · FR-107 · 只增不改 §2）
+
+> **📌 边界**：§2 的判定权威（二元性形态 16 类）**不变**；本节是**新增**的
+> 「schema 形态 × 上游对跑」判定表（spec 增量节 FR-107 / SC-105）——测试解析**本节**取样。
+> 判词三态：`SAME` / `STRICTER` / `DIFF`（原则 XI）。
+> **上游锚点**：`langgraph 1.2.11` · **2026-12-05 实测**（直接调用上游私有函数 ·
+> research D-14 / D-15）· CPython 3.12.3。
+
+| # | 输入形态 | freegraph 行为 | 上游行为（实测） | 判词 | 来源 |
+|---|---|---|---|---|---|
+| C-1 | `TypedDict` 同构类（`messages: Annotated[list, operator.add]` + `n: int`） | 接受 · 2 条通道 · 归约器身份 == `operator.add` | `{"messages": BinaryOperatorAggregate, "n": LastValue}` | SAME | `state.py:1825-1836` · D-14 |
+| C-2 | `@dataclass`（同款字段） | 接受 · 2 条通道 · 归约器检出一致 | 同 C-1 | SAME | `state.py:1737`（coerce 判据）· D-14 |
+| C-3 | pydantic `BaseModel` 子类（同款字段） | 接受（**鸭子** · 零 import）· 2 条通道 | 同 C-1 | SAME | `state.py:1737` · D-14 |
+| C-4 | 无注解的类（`__annotations__ == {}` · 3.10+） | 接受 · **0 条通道** | `_get_channels` ⇒ **`{}`**（0 通道 · **不是** `__root__`） | SAME | `state.py:1818` · D-15 |
+| C-5 | 实例 / 非类对象（`object()` 等） | **显式拒绝**（`not_a_state_schema`） | 单 `__root__` 通道（`LastValue`） | **STRICTER**（P3 先例 · Q6 = A · 登记不追认） | `state.py:1818-1823` · D-15 |
+| C-6 | 嵌套 `Required[Annotated[Required[list], add]]`（内层包装） | 解析层单层剥离（`value_type` = 原始注解）· 通道层空值推导剥净 | 解析层单层（`:1853-1858`）+ 通道层 `_strip_extras` 递归（`binop.py:22-30`） | SAME | D-16 |
+| C-7 | 非 TypedDict 字段的 `required`（无默认值 / 有默认值） | **修复后**：无默认值 ⇒ `True` / 有默认值 ⇒ `False`（FR-108） | 上游通道无 `required` 概念（freegraph 自有扩展 · 面向 B7F3） | 适用面扩展（登记 · 非差异） | FR-108 · D-17 |
+
+> **⚠️ 实施轮冻结纪律**：C-1 … C-7 的 freegraph 侧行为以**实施轮实测**为准回填本表
+> （W1 修复后 C-7 才成立）；上游侧行号换版本 MUST 重新核实（§6 变更纪律原样适用）。
+> **📌 2026-12-05 实施轮回填（T069）**：freegraph 侧行为已按实测回填并逐条验证
+> （`tests/runtime/test_non_typed_dict_schemas.py` **24/24 绿** · C-7 随 T067 的
+> `required` 推导修复成立）；行数断言 == 7 落 `tests/runtime/test_binary_criterion.py`
+> （`test_schema_form_criterion_covers_seven_forms` · 只增不改 §2 / §3）。

@@ -459,3 +459,134 @@ tests/runtime/{__init__.py, conftest.py, test_schema_parse.py,
 | DR-7 | `src/freegraph/contracts/errors.py` 的「内核异常族唯一定义处」措辞的**适用范围**澄清（= 基类与既有子类；未来子类可落在 L2） | **登记，不改文件**（D-08）· 本 feature **零改动**契约层 |
 | DR-8 | 「类型可读文本」的规范化口径（`__name__` vs `str()` 去 `typing.` 前缀）若将来需与上游逐字对齐 | **B5F1 / B6F1**（仅影响**日志 / 快照**的可读性，不影响语义） |
 | DR-9 | `Annotated[Required[T], reducer]`（`Required` 在 `Annotated` **内层**）形态下 freegraph 与上游是否**逐字一致**（本 feature 只剥离**顶层**包装 ⇒ `value_type` = `Required[T]`） | **B5F2**（差分夹具首次建立 · 立项书 §5.2 B5F2 行）—— 本 feature **不**据此加判据 |
+
+---
+
+# 2026-12-05 增量研究（D-14 … D-18 · 非 TypedDict schema）
+
+> 本节服务于 spec 增量节（Session 2026-12-05 · Q1–Q7）与 [plan.md](./plan.md) 的
+> 「2026-12-05 增量」节。**全部实测**于 2026-12-05 · CPython 3.12.3 ·
+> `langgraph 1.2.11`（`~/.local/lib/python3.12/site-packages/langgraph/`）·
+> freegraph 工作区代码（含 P3 · commit `99d43aa` 与 B5F1 · commit `b60ae08`）。
+
+## D-14 · 上游 `_get_channels` / `_pick_mapper` 的行为面实测定表（FR-101 / FR-104 的依据）
+
+**Decision**: 以直接调用上游私有函数的**实测**为判据锚点（而非只读源码）。
+
+**实测**（`python3 -c "from langgraph.graph.state import _get_channels; ..."`）：
+
+| 输入 schema | 上游 `_get_channels` 结果 | 备注 |
+|---|---|---|
+| TypedDict 同构类（`dict` 子类 + `__annotations__` + `__total__`） | `{"messages": BinaryOperatorAggregate, "n": LastValue}` | 字段级 `Annotated[T, add]` 被检出 |
+| `@dataclass`（字段带 `Annotated[list, operator.add]`） | **同款**（`BinaryOperatorAggregate` + `LastValue`） | 与 TypedDict 无差别 |
+| pydantic `BaseModel` 子类（同款字段） | **同款** | 与 TypedDict 无差别 |
+| **无注解的类**（`class NoAnn: pass`） | **`{}`（0 条通道）** | ⚠️ 不是 `__root__`（见 D-15） |
+| `object()`（非类对象） | `{"__root__": LastValue}` | `__root__` 的**唯一**实测可达路径 |
+
+`_pick_mapper`（`state.py:1732-1738`）：`state_keys == ["__root__"]` ⇒ `None`；
+`issubclass(schema, BaseModel) or is_dataclass(schema)` ⇒ `_coerce_state`（= `schema(**input)` ·
+`:1745`）；其余 ⇒ `None`。边界 coerce 的接线点：`:1535` / `:1617`（注释原文
+"coerce state dict to schema class (eg. pydantic model)"）· `:1377-1384`（v2 stream 的
+output / state mapper · 仅 pydantic / dataclass）。
+
+**freegraph 侧对照**（同场景实测 `parse_state_schema`）：dataclass / pydantic **已被接受**
+（P3 通用判据「是类 + 有 `__annotations__`」· 上游 `state.py:1818` 同款）且归约器检出一致；
+无注解类 ⇒ 0 条通道（与上游 SAME）；实例 / 非类 ⇒ `not_a_state_schema`（P3 刻意收紧）。
+
+**Rationale**: 原则 XI 的「照抄」必须以**可观察行为**为准；直接调上游函数比读源码更可靠
+（避免行号漂移与分支遗漏）。
+**Alternatives considered**: 只读源码推断（被否——D-15 证明纯读源码会得出**错误**的
+`__root__` 触发条件结论）。
+
+## D-15 · `__root__` 在 Python ≥ 3.10 对「类」不可达（Q6 = A 的实证依据）
+
+**Decision**: **不实现** `__root__` 通道；「无注解的类 ⇒ 0 通道」按 **SAME** 差分固化；
+「非类对象 ⇒ 上游 `__root__` / 本版显式拒绝」登记 **STRICTER**（沿用 P3 先例）。
+
+**实测**：CPython 3.10+ 里任何类都自动有 `__annotations__`（`hasattr(NoAnn, "__annotations__")
+== True` · 值 `{}`）⇒ 上游 `state.py:1818` 的 `not hasattr(schema, "__annotations__")` 对类
+**恒假**；`del cls.__annotations__` 抛 `AttributeError`（不可移除）⇒ 上游 `__root__` 分支只对
+**非类对象**可达（`object()` ⇒ `hasattr == False` ⇒ 单 `__root__` 通道）。
+freegraph 在 P3 已刻意拒绝实例 / 非类（可诊断性 · `schema.py` 的 `_is_state_schema` docstring
+已登记「与上游的一处刻意收紧」）⇒ 接受非类对象将**推翻** P3 的既有裁定。
+
+**Rationale**: ① 照抄的对象是上游**可观察行为**——对类而言上游行为 = 0 通道（两侧已同款）；
+② 实现「无 `__annotations__` 的类 ⇒ `__root__`」在 3.10+ 是**死代码**；实现「非类 ⇒ `__root__`」
+则要接受任意对象当 schema（可诊断性回退 · 推翻 P3）；
+③ STRICTER 登记有 P3 先例（`schema-parse-contract.md` §2 已登记实例拒绝）。
+**Alternatives considered**: B「照 FR-102 原文实现」（被否——死代码 / 推翻 P3 二选一，皆不可取）；
+C「留给实施轮」（被否——已实证不可达，留给实施轮只会造成困惑）。**发起者已追认 A（2026-12-05）**。
+
+## D-16 · 剥离口径 = 上游的**两层**设计（Q7 = A 的实证依据 · 订正 Q3 = A 的字面）
+
+**Decision**: 解析层（`schema.py`）保持**单层**剥离 + `value_type` = **原始注解**（P3 现状）；
+通道层（`channel.py`）保持**递归**剥净（B5F1 现状 · 仅空值推导内部）；
+「同源化」= 确认两处各自逐字对应上游两层；`schema.py` **MUST NOT** 新增递归。
+
+**实测**：
+- 上游解析层 `_get_channel`（`state.py:1853-1858`）**只剥一层** `Required` / `NotRequired`
+  （`if` 非 `while`）；随后把**保留 `Annotated` 的原始注解**交给通道
+  （`LastValue(annotation)` · `state.py:1871`）；
+- 上游通道层 `_strip_extras`（`binop.py:22-30`）为**真递归**：
+  `Required[Annotated[list, add]]` → `list` · `Annotated[Required[list], add]` → `list` ·
+  `NotRequired[list[int]]` → `list`（泛型别名也被剥——仅用于空值推导）；
+- freegraph P3（commit `99d43aa`）已把 `value_type` 从「基类型 T」改为「原始注解」
+  （代码注释明写「语义变更」· 测试 `test_value_type_keeps_the_annotated_wrapper` 断言
+  `__metadata__ is not None`）⇒ 解析层**已是**上游同款；
+- freegraph `channel.py` 的 `_strip_type_wrappers` 与上游 `_strip_extras` 逐字同款
+  （代码注释已标「上游同款 `binop.py:22-30`」）。
+
+**Rationale**: Q3 = A 的 clarify 表述（「schema.py 升级为递归」）基于「两套口径漂移」的假设；
+实证表明这是上游的**两层设计**（解析层保信息 / 通道层剥净），freegraph 两层均已同款。
+若按字面在解析层递归：① 偏离上游解析层行为；② `value_type` 丢失泛型信息
+（`list[int]` → `list` · 与 P3 测试冲突）；③ 推翻已交付已测试的 P3 语义。
+**Alternatives considered**: B「解析层递归」（被否——三条全踩）；C「留给实施轮」（被否）。
+**发起者已追认 A（2026-12-05）**。**连带登记（P3 回溯欠账）**：spec FR-002 / SC-001 ④ /
+契约 §3.2 / data-model I-6 的「`value_type` = 基类型、不含 `Annotated`」文本与代码 / 测试
+相反 ⇒ 已在四处加历史注记 + 登记订正义务（投影仍只渲染基类型 · FR-011 / D-05 不受影响）。
+
+## D-17 · `required` 推导的现状缺陷与修法（W1 · FR-108 的实现路径）
+
+**Decision**: 非 TypedDict 形态的 `required` 改为「**无默认值 ⇒ 必选**」；TypedDict 分支
+口径不变（照抄 `__required_keys__`）。
+
+**实测（现状缺陷）**：`parse_state_schema` 对 dataclass / pydantic 的 `required` **恒 `False`**
+——`required_keys = frozenset(getattr(schema, "__required_keys__", frozenset()))` 对非
+TypedDict 取空集 ⇒ `key in frozenset()` 恒假。实测：dataclass `messages: Annotated[list, add]`
+（**无**默认值 · 语义上必选）被标 `required=False`。**违反 FR-108 ①**（B7F3 将消费该字段）。
+
+**修法（零依赖 · 属性探测）**：
+- **dataclass**（标准库 `dataclasses`）：`dataclasses.fields(schema)` 逐字段——
+  `f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING` ⇒ 必选；
+- **pydantic 鸭子**（**零 import** · Q2 = A）：类属性 `model_fields`（pydantic v2 标志）——
+  字段对象的 `is_required()` **可调用** ⇒ 调用之（v2 语义）；否则退兜底读 `.required` 属性
+  （v1 语义）；两者皆无 ⇒ 保守记**必选**（与 TypedDict 默认全必选的 P3 口径一致）；
+- 判别顺序：TypedDict（鸭子 · 裁定 3 口径已被 P3 通用判据涵盖）→ `is_dataclass`（标准库）→
+  pydantic 鸭子（`model_fields`）→ 普通类（全必选 · 现状口径）。
+  ⚠️ pydantic v2 的 `BaseModel` **不是** dataclass（`is_dataclass` 为假）⇒ 两判据无交叠；
+  鸭子探测只看属性存在性，**不**触发 pydantic 的任何运行期行为（除只读的 `is_required()`）。
+
+**Rationale**: FR-108 ① 的口径（无默认值 ⇒ 必选）与 pydantic / dataclass 自身语义同构；
+探测路径全部零 import。**Alternatives considered**: 「恒必选」（被否——`n: int = 0` 这类
+带默认值字段会被误标）；「import pydantic 判型」（被否——违 Q2 / 宪法红线）。
+
+## D-18 · pydantic 测试的可得性纪律（skip ≠ pass）
+
+**Decision**: pydantic 相关测试用 `pytest.importorskip("pydantic")`；**不**写进任何依赖声明。
+
+**Rationale**: ① 宪法 v1.7.0 / v1.17.0（`[otlp]` 唯一具名例外）⇒ `[pydantic]` extra 禁止；
+② 与 SC-018 的 `typing_extensions` 先例**同构**：测试代码可在已装环境 import，但
+**MUST NOT** 写进 `pyproject.toml` 任何一处；③ CI 无 pydantic 时该测试 **skip** ⇒
+**skip ≠ pass**：MUST 记入 `harness/verification/B4F1/manual-verification.md`「遗留问题」节。
+**实测**：本开发机 pydantic 在场（`langgraph` 的传递依赖）⇒ 本地可全量跑。
+**Alternatives considered**: 把 pydantic 加进 `[dependency-groups] dev`（被否——G21 / G23 的
+extras 预验证门禁与「开发期依赖组零新增」的既有承诺 · FR-019）。
+
+## 遗留登记（增量 · 更新 DR 表）
+
+| # | 事项 | 处置（2026-12-05） |
+|---|---|---|
+| DR-2 | 「Pydantic schema 支持 → v2.0」 | **作废**（COMPAT v1 圆满清单 · 2026-11-26 · v2 取消；Q1 = A · Q2 = A 鸭子判定） |
+| DR-9 | `Annotated[Required[T], reducer]` 内层形态与上游一致性 | **关闭**（D-16：两层各自同款 · 差分锚定 SAME） |
+| DR-10（新） | FR-105 候选新增原因码 | **暂为空**（D-14 实证：未发现「上游接受、freegraph 必须拒绝」的新形态）；差分轮发现才按 FR-105 机制增码 |
+| DR-11（新） | `channel.py` `_strip_type_wrappers` 的 docstring 过期文本（「窄口径…保留泛型别名」与代码 / 注释矛盾） | 实施轮**措辞订正**任务（判据不变 · 见 plan I-4） |

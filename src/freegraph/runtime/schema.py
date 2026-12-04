@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 import types
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import MISSING, dataclass, fields, is_dataclass
 from typing import (
     Any,
     NoReturn,
@@ -74,6 +74,8 @@ class ChannelSpec:
     * ``semantics`` —— 语义标记，取值域**恰为**
       ``{"overwrite", "reduce"}``（FR-006 · FR-020 ①）；
     * ``required`` —— 必选 / 可选标记（**只记录不执行** · FR-021 ·
+      非 TypedDict 形态的推导口径 = **FR-108**（无默认值 ⇒ 必选 ·
+      research D-17）·
       澄清 **Q2**）。
 
     ⚠️ **「二元性」不落字段**（FR-020 ①）⇒ 其可判定形式 =
@@ -169,7 +171,9 @@ def parse_state_schema(schema: Any) -> SchemaSpec:
        （**保留** PEP 593 元数据 —— 裁定 5）；失败 ⇒ 逐 key 探针
        **指名**出错 key（research D-04）；
     3. 按 key 的**解析顺序**遍历 ⇒ 剥离**顶层** ``Required`` /
-       ``NotRequired``（裁定 4）⇒ 取**基类型**与**末位元数据**；
+       ``NotRequired``（裁定 4）⇒ 取**基类型**与**末位元数据** ⇒
+       推导 ``required``（FR-108 · TypedDict 照抄 / dataclass 与 pydantic
+       鸭子按「无默认值 ⇒ 必选」· research D-17）；
     4. 末位是 callable 但**非二元** ⇒ 抛
        ``InvalidSchemaError(key=该 key, reason="reducer_not_binary")``
        （FR-007 ② —— **MUST NOT** 静默降级）；
@@ -185,7 +189,6 @@ def parse_state_schema(schema: Any) -> SchemaSpec:
         raise InvalidSchemaError(key=None, reason=REASON_NOT_A_STATE_SCHEMA)
 
     annotations = _resolve_annotations(schema)
-    required_keys = frozenset(getattr(schema, "__required_keys__", frozenset()))
 
     channels: dict[str, ChannelSpec] = {}
     keys: list[str] = []
@@ -216,7 +219,7 @@ def parse_state_schema(schema: Any) -> SchemaSpec:
             reducer=reducer,
             has_reducer=has_reducer,
             semantics=semantics,
-            required=key in required_keys,
+            required=_derive_required(schema, key),
         )
         keys.append(key)
 
@@ -306,6 +309,50 @@ def _strip_requiredness(annotation: Any) -> Any:
         if arguments:
             return arguments[0]
     return annotation
+
+
+def _derive_required(schema: Any, key: str) -> bool:
+    """推导某 key 的**必选 / 可选**标记（FR-108 · research **D-17** · 只记录不执行）。
+
+    判别顺序（与 ``_is_state_schema`` 的接受面对应）：
+
+    ① **TypedDict**：照抄 ``__required_keys__``（FR-021 ③ · **口径不变** ——
+       ``total=False`` / ``NotRequired`` / 未来注解下的行为全部照旧）；
+    ② **dataclass**（标准库判定）：``f.default is MISSING and
+       f.default_factory is MISSING`` ⇒ 必选；有默认值 ⇒ 可选；
+       key 不在 ``fields()`` 里（如 ``ClassVar``）⇒ **保守必选**；
+    ③ **pydantic 鸭子**（**零 import** · Q2 = A）：类属性 ``model_fields``
+       存在且含该 key ⇒ 字段对象的 ``is_required()`` **可调用** ⇒ 调用之
+       （pydantic v2 语义）；否则退兜底读 ``.required`` 属性（v1 语义）；
+       两者皆无 ⇒ **保守必选**；
+    ④ **普通注解类**：全必选（现状口径 · D-17 ④）。
+
+    ⚠️ **MUST NOT import pydantic**（FR-106 · 宪法 v1.7.0 / v1.17.0）——
+    只做属性探测；``is_required()`` 是 pydantic v2 ``FieldInfo`` 的**只读**方法。
+    """
+    # ① TypedDict：照抄（FR-021 ③）
+    required_keys = getattr(schema, "__required_keys__", None)
+    if required_keys is not None:
+        return key in required_keys
+    # ② dataclass：无默认值 ⇒ 必选
+    if is_dataclass(schema):
+        for field in fields(schema):
+            if field.name == key:
+                return field.default is MISSING and field.default_factory is MISSING
+        return True  # 不在 fields() 里（如 ClassVar）⇒ 保守必选
+    # ③ pydantic 鸭子：model_fields 探测（零 import）
+    model_fields = getattr(schema, "model_fields", None)
+    if isinstance(model_fields, dict) and key in model_fields:
+        field_info = model_fields[key]
+        is_required = getattr(field_info, "is_required", None)
+        if callable(is_required):
+            return bool(is_required())  # pydantic v2
+        required_attr = getattr(field_info, "required", None)
+        if required_attr is not None:
+            return bool(required_attr)  # pydantic v1 兜底
+        return True  # 皆无 ⇒ 保守必选
+    # ④ 普通注解类：全必选（现状口径）
+    return True
 
 
 def _base_type(annotation: Any) -> Any:

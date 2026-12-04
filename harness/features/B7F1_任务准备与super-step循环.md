@@ -192,3 +192,16 @@ super-step，从而**独立验收**调度内核。
 - 源码参照：`langgraph/pregel/_algo.py`（任务准备/应用/归约/fresh 读）、
   `langgraph/pregel/_loop.py`（super-step 循环、checkpoint 编排、中断）。
 - 契约权威：`harness/reports/Q8-图运行时最小契约.md` §3.4。
+
+---
+
+## 承接注记（2026-12-05 · B4F1 增量 · 只接线不改判据）
+
+> 来源 = `specs/b4f1-schema-reducer-parse/spec.md` 增量节（Q4 · FR-104）·
+> 契约 `specs/b4f1-schema-reducer-parse/contracts/schema-parse-contract.md` §7.2。
+
+1. **边界 coerce 的执行**（super-step 的任务准备 / 应用面）：pydantic / dataclass schema 的
+   **节点入参 = 模型 / dataclass 实例**（上游同款 · `state.py:1737,1745`）——
+   与 **B5F2** 共同承接（读取面 / 应用面二处之一落地即可 · 落地时登记 DIFF-free 判词）。
+2. **`required` 标记的新口径**（FR-108 · 无默认值 ⇒ 必选）：B7F3 的入参校验将消费修正后的
+   标记 —— 本 feature 无需动作，仅登记口径已变（dataclass / pydantic 不再恒 False）。

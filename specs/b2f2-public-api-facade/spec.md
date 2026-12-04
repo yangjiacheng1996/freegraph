@@ -769,3 +769,19 @@ L3 → L2，契约层「可独立消费」的收益随之**失效**——D1 决�
   `:667`（`add_node` → `Self`）/ `:928`（`add_edge` → `Self`）/
   `:982`（`add_conditional_edges` → `Self`）/ `:1177`（`compile`）。
 - 本 feature 提示词初稿：`harness/features/B2F2_公开API门面与快照测试.md`。
+
+---
+
+## 承接注记（2026-12-05 · B4F1 增量登记 · 只登记不改判据）
+
+> 来源 = `specs/b4f1-schema-reducer-parse/spec.md` 增量节（Q1 · v1.0 完整性审计表）·
+> `COMPAT.md` 功能域 A 行。本注记**不改动** B2F2 的冻结面（门面 7 符号面不变）。
+
+1. **导出面与 schema 形态的关联**：B4F1 增量（2026-12-05）后，状态 schema 的接受面为
+   「是类 + 有 `__annotations__`」（dataclass / pydantic 鸭子 / 普通注解类均接受 ·
+   `__root__` 不实现）⇒ 门面层（`freegraph.graph`）未来导出 `MessagesState` /
+   `add_messages`（COMPAT B2F2 行 · 破 G7/G15 需追认）时，其 schema 形态**天然落在**
+   该接受面内（`MessagesState` 上游即 TypedDict 同构）—— 门面无需为 schema 形态
+   增设任何新分支。
+2. **快照 / 兼容矩阵**：B4F1 增量**零新增公开 API**（`freegraph.runtime` 导出属 L2
+   内部 API）⇒ 门面 7 符号面与 API 快照**零变化**（增量判据 SC-106 / 契约 §7.6 同向）。

@@ -30,7 +30,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **B1F1** 契约层 | **改** | `Send` → **可变 + 可哈希 + `timeout`**（撤销 Y-03）；`Command.goto` 缺省 → `()`（撤销 Y-01）；`RunConfig` 注解 → `run_id: uuid.UUID 或 None`、`recursion_limit: int`；`Interrupt` 补 `from_ns` / `interrupt_id`、`id` 缺省 `placeholder-id`；`PregelTask` 载体对齐（✅ 2026-12-04 已交付） | `types.py:704-792` · `:821-824` · `:575-624` · `:637-646` · `runnables/config.py:109,124` |
 | **B2F1** 协议 / 数据类 | **补** | ✅ **2026-12-04 增量已交付（签名冻结 · spec FR-201…FR-205 · G7 = 23 不变）**：`Checkpointer` 补 `config_specs` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist`（八 → **十三** · 两 saver 同批过渡 stub）；`Store.batch` **签名**冻结（`ops` 逐字 · 零代码改动）；`CompiledGraph` 补 `stream(version=, subgraphs=)` / `get_state(subgraphs=)` / `update_state(task_id=)`（additive · 运行期传非缺省值**显式失败**指向 owner）。**余量（均 v1）**：全部 async → **B30F1**；`Store` 实现 + `batch` ops 细化 → **B31F1**；新参数行为 → **B8F2 / B15F1（+B27F1）/ B16F1** | `checkpoint/base/__init__.py:219,227,374,582,713`（**2026-12-04 实测订正** · 原引 `:242,250,398,607,742` 有误 · 见「证据与来源」） · `store/base/__init__.py:733` · `pregel/main.py:1392,1480,2515,2655` |
 | **B2F2** 门面 | **改** | 导出 `MessagesState` / `add_messages`（新增符号 ⇒ 破 G7/G15 冻结面，需追认；`add_messages` 需消息类型 ⇒ 最小内置或 freechain） | `graph/message.py:61,372` |
-| **B4F1** schema | **补** | 接受 pydantic / dataclass / `__root__`；`Required` / `NotRequired` **递归**剥离 | `graph/state.py:1818-1823,1853-1858` · `channels/binop.py:22-30` |
+| **B4F1** schema | **补** | 接受 pydantic / dataclass / `__root__`；`Required` / `NotRequired` **递归**剥离 —— ✅ **2026-12-05 增量已落地**（Q1–Q7 · 详见 `specs/b4f1-schema-reducer-parse/` Phase 8）：pydantic（鸭子 · 零 import）/ dataclass **已接受**；⚠️ `__root__` 按 **Q6 = A 不实现**（3.10+ 不可达 · 无注解类 ⇒ 0 通道与上游 SAME）；「递归剥离」按 **Q7 = A 订正**为「**两层各自照抄上游**」（解析层单层 + 通道层递归）；`required` 推导修复（FR-108） | `graph/state.py:1818-1823,1853-1858` · `channels/binop.py:22-30` |
 | **B5F1** 通道 | **补** | 新增 `LastValueAfterFinish` / `NamedBarrierValueAfterFinish`（defer 必需）；可选 `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` / `Overwrite` | `channels/last_value.py:81-150` · `named_barrier_value.py` |
 | **B6F1** 构建器 | **补** | `add_node` 6 关键字（依赖 B29F1）；`add_sequence` 真实实现；`set_node_defaults` 真实实现；`defer=True` **兑现**（去告警） | `graph/state.py:667-682,1032-1077,272-335` |
 | **B7F1** superstep | **补** | `finish()` 收官阶段 + `defer` 全局静默门（依赖 B28F1）；`checkpoint_ns` 维度（依赖 B27F1） | `pregel/_algo.py:326-342` |
@@ -58,10 +58,10 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 |---|---|---|---|
 | **B27F1** | **子图（C26）** | 编译图可作节点；`checkpoint_ns` / 跨层中断 / `Command.PARENT` / `xray` | `checkpoint_ns` 贯穿 config / checkpoint / saver；父↔子状态 schema 映射；子图作为节点；跨层 `interrupt` / `resume`；`get_graph(xray=True)` 递归；`Command.PARENT` 传播；**fan-out `Send` 的跨层传播 / `Send(Command.PARENT)`** |
 | **B28F1** | **`defer` 全局 finalizer** | 上游 `defer=True` | `LastValueAfterFinish` 通道 + `finish()` 收官阶段 + checkpoint `finished` 位 + 去告警 |
-| **B29F1** | **节点策略 + `set_node_defaults` / `add_sequence`** | `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy` / `input_schema` | 重试引擎 / 节点缓存 / 错误钩子 / 超时 / trace 策略 / 每节点输入通道收窄；`add_sequence` 组合糖；**`Send.timeout` 的 fan-out 执行（优先于目标节点策略，GAP-1）** |
+| **B29F1** | **节点策略 + `set_node_defaults` / `add_sequence`** | `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy` / `input_schema` | 重试引擎 / 节点缓存 / 错误钩子 / 超时 / trace 策略 / 每节点输入通道收窄；`add_sequence` 组合糖；**`Send.timeout` 的 fan-out 执行（优先于目标节点策略，GAP-1）**；**承接注记（2026-12-05 · B4F1 增量）**：`input_schema` 的每节点输入通道收窄对**模型 schema**（dataclass / pydantic 鸭子）的适配 —— B4F1 增量已把接受面扩到「是类 + 有 `__annotations__`」（`__root__` 不实现 · Q6）⇒ 立项时直接消费 `parse_state_schema` 的通用判据，无需 schema 形态特判（详见 `specs/b4f1-schema-reducer-parse/spec.md` 增量节 FR-104） |
 | **B30F1** | **async 全套** | `ainvoke` / `astream` / `aget` / `aput` / … | 异步节点 / 异步调度 / 异步 checkpointer + store / 异步流式；**async fan-out 与同步描述符同构（GAP-3）** |
 | **B31F1** | **`Store` 实现 + `Runtime.store`** | 上游 `BaseStore` 实现 | `MemoryStore`（+ 可选 `SqliteStore`）；`compile(store=)` 生效；`get_store()`；`Runtime.store` |
-| **B32F1** | **非 TypedDict schema** | pydantic / dataclass / `__root__` | 可选 `[pydantic]` extra；与 B4F1 的「补」二选一落地（建议独立 feature，因要引入可选依赖） |
+| **B32F1** | **非 TypedDict schema** | ~~pydantic / dataclass / `__root__`~~ | ~~可选 `[pydantic]` extra；与 B4F1 的「补」二选一落地（建议独立 feature，因要引入可选依赖）~~ ⇒ **已撤销（2026-12-05 · Q1 = A）：全部并入 B4F1 增量**——纯鸭子判定（零依赖）⇒「独立 feature」的存在理由（可选依赖）不成立；串行步 17 随之取消 |
 | **B33F1** | **纯本地图渲染（SVG / PNG）** | 上游 `draw_mermaid_png` 真渲染 | **已交付（2026-12-03）** · **自研零依赖渲染器**（直接渲染 `Graph` → SVG + PNG；**不引入 mermaid.js / 浏览器**）；最小样式集；字体 = Droid Sans + Droid Sans Fallback（Apache-2.0）+ Baekmuk-dotum（BSD-3，韩文）；`draw_mermaid_png` 仍占位至 B23F1 |
 | **B34F1** | **IDE 接口 / 钩子 / SDK** | 上游 Studio 是 SaaS；本版只留接口 | 形式待定（候选：`GraphIntrospection` 协议 + 稳定 JSON schema + SSE / 迭代器事件流 + `get_state_history` / `update_state` 稳定 API）；**零出站、可被第三方进程调用**；**事件流可重建 fan-out 5 键描述符（GAP-4）** |
 | **B35F1** | **OTLP 生产验证与第三方对接** | 上游用 LangSmith；本版用 OTLP | 起本地 collector（或 stub server）实跑；断言导出 span 正确；Langfuse / Phoenix / OpenLIT 三后端示例；失败隔离；**`freegraph.fanout.*` 5 必需键 + 可选 `producer_node` 映射（GAP-5）** |
@@ -87,7 +87,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **2** | U1 | **B1F1** 契约层 | **改** | — | `Send` 可变/可哈希/`timeout`；`Command.goto` 缺省 `()`；`RunConfig` 注解；`Interrupt`/`PregelTask` 载体 |
 | **3** | U1 | **B11F1** Send | **补** | 2 | 同步 `Send` 载体（fan-out 语义已交付）；fan-out 描述符 / `Send.timeout` 携带（执行归 B29F1） |
 | **4** | U1 | **B2F1** 协议 / 图数据类 | **补** | 2 | `Checkpointer` 全方法；`Store` batch；`CompiledGraph` 的 `version` / `subgraphs` / `task_id` 参数 |
-| **5** | U1 | **B4F1** schema | **补** | 2 | 非 TypedDict（pydantic / dataclass / `__root__`）；递归剥离 |
+| **5** | U1 | **B4F1** schema | **补** | 2 | 非 TypedDict（pydantic / dataclass / `__root__`）；递归剥离 —— ✅ 2026-12-05 已落地（⚠️ `__root__` 按 Q6 不实现 · 剥离口径按 Q7 订正为「两层各自照抄上游」· 详见 :33 行） |
 | **6** | U1 | **B2F2** 门面 | **改** | 2,5 | 导出 `MessagesState` / `add_messages`（破 G7/G15 · 需追认） |
 | **7** | U2 | **B5F1** 通道 | **补** | 4 | `LastValueAfterFinish` / `NamedBarrierValueAfterFinish` |
 | **8** | U2 | **B7F1** superstep | **补** | 7 | `finish()` 收官；`checkpoint_ns` 维度；`defer` 门 |
@@ -99,7 +99,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **14** | U2 | **B16F1** 时间旅行 | **补** | 10 | `update_state(task_id=)`；`bulk_update_state` |
 | **15** | UP | **B35F1** OTLP 验证 | **新** | 11 | 真 collector 实跑；Langfuse / Phoenix / OpenLIT 对接 |
 | **16** | U3 | **B28F1** defer | **新** | 7,8,9,10 | 兑现 `defer=True`（去掉告警） |
-| **17** | U3 | **B32F1** 非 TypedDict schema | **新** | 5 | 与 B4F1 二选一落地；可选 `[pydantic]` extra |
+| **17** | U3 | ~~**B32F1** 非 TypedDict schema~~ | ~~**新**~~ ⇒ **取消** | 5 | **已取消（2026-12-05 · Q1 = A）**：全部并入 B4F1 增量（步 5）——B32F1 撤销；「可选 `[pydantic]` extra」与宪法 v1.7.0 / v1.17.0 冲突 ⇒ 改为**纯鸭子判定零依赖**（Q2 = A） |
 | **18** | U3 | **B29F1** 节点策略 | **新** | 5 | `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy` / `input_schema` + `set_node_defaults` / `add_sequence` |
 | **19** | U3 | **B6F1** 构建器 | **补** | 18 | `add_node` 6 关键字接线；`add_sequence` / `set_node_defaults`；`defer` 去告警 |
 | **20** | U3 | **B31F1** Store | **新** | 4,11,12 | `MemoryStore`；`Runtime.store`；`compile(store=)` 生效 |
@@ -142,7 +142,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | B7F3 + B8F3 | B31F1 · B34F1 |
 | B8F2 | B34F1 |
 | B16F1 | B34F1 |
-| B4F1 | B29F1 · B32F1 |
+| B4F1 | B29F1（~~B32F1~~ 已撤销 · 2026-12-05 · Q1 = A · 并入 B4F1 增量） |
 | B18F1（已交付） | B29F1 · B35F1 |
 | B29F1 | B6F1 · B7F2 |
 | B27F1 | B9F1（`PARENT`）· B10F1（跨层）· B22F1（`xray`） |
@@ -238,7 +238,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 
 | 功能域 | 上游 | 本版现状 | 去向 |
 |---|---|---|---|
-| **A 图构建与 schema** | 完整 | 构建器主体 / 三元糖 / `validate` **已对齐**；缺 `add_sequence` / `set_node_defaults` / `add_node` 6 关键字；**仅 `TypedDict`**；无 `MessagesState` | `B6F1` 补 · `B29F1` 新 · `B4F1` / `B32F1` 补/新 · `B2F2` 改 |
+| **A 图构建与 schema** | 完整 | 构建器主体 / 三元糖 / `validate` **已对齐**；缺 `add_sequence` / `set_node_defaults` / `add_node` 6 关键字；~~**仅 `TypedDict`**~~（**缺口已销账 · 2026-12-05 B4F1 增量**：pydantic / dataclass 已接受 · `__root__` 按 Q6 不实现）；无 `MessagesState` | `B6F1` 补 · `B29F1` 新 · ~~`B32F1`~~（撤销）· `B2F2` 改 |
 | **B 状态·通道·执行内核** | 完整 | 触发模型 / 同轮与写入顺序 / 递归上限 / 多会话隔离 / 三类通道 / 多源屏障 / 整轮原子 / 显式失败 **已对齐**；缺 `LastValueAfterFinish` · `finish()` · `checkpoint_ns` | `B5F1` / `B7F1` 补 · `B27F1` / `B28F1` 新 |
 | **C 控制流与高级原语** | 完整 | 条件边 / 汇合 / `Send` fan-out / `Command` 主体 **已对齐**；缺 `Command.PARENT` · 子图 · `defer`；`Send` 载体**已对齐**（B1F1）；fan-out 导出描述符**契约已登记**（B11F1；实现待 T097/T098） | `B1F1` / `B9F1` / `B11F1` 改补 · `B27F1` / `B28F1` 新 |
 | **D 中断·持久化·时间旅行** | 完整 | 静态中断 / `interrupt` / `get_state(_history)` / `update_state` 主体 **已对齐**；缺 `delete_for_runs` / `copy_thread` 真实现 + `prune` 等 5 方法 + async；缺 `task_id`；无 Store / Postgres / async | `B2F1` / `B14F1` / `B15F1` / `B16F1` 补 · `B30F1` / `B31F1` 新 |

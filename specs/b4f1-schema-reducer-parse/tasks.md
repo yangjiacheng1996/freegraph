@@ -35,6 +35,13 @@ description: "B4F1 · 状态 schema 解析 + 归约器提取（TypedDict + Annot
 **SC-018**（`typing_extensions.TypedDict` 正面路径）由 **T057** 承载，
 **T053**（**发起者追认** · plan 登记项 R-1）是**阻断合入**的任务。
 
+> **⚠️ 2026-12-05 增量（非 TypedDict schema · v1.0 runtime 完整性）**：
+> Phase 1–7（T001–T060）为**已交付基线**（全部 `[X]` · commit `c280fd3` + P3 `99d43aa` + B5F1 `b60ae08`）；
+> 增量 = **Phase 8**（**T061–T077** · 全部 `[ ]` 未执行）——依据 = spec 增量节
+> （Session 2026-12-05 · Q1–Q7 · FR-101…FR-108 · SC-101…SC-108）+ plan「2026-12-05 增量」节
+> （W1–W6）+ research **D-14…D-18** + 契约 §7 + 判定表 §7（C-1…C-7）+ quickstart §11（闸口 **V10**）。
+> 增量任务的判据追溯见文末「**附录 · 增量任务追溯表（2026-12-05）**」。
+
 ---
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -244,6 +251,150 @@ description: "B4F1 · 状态 schema 解析 + 归约器提取（TypedDict + Annot
 
 ---
 
+# Phase 8: 增量（2026-12-05 · 非 TypedDict schema · v1.0 runtime 完整性）
+
+> **Purpose**: 落实 spec 增量节（Q1–Q7 · FR-101…FR-108）与 plan「2026-12-05 增量」节的
+> **W1–W6**。**关键前提（plan I-1 实证）**：接受面（P3 通用判据）与两层剥离（P3 + B5F1）
+> **已落地** ⇒ 本 Phase 的**唯一内核代码改动 = T067（`required` 推导修复）**；其余 = 测试固化 +
+> 文档回溯。**增量任务不带 `[Story]` 标签**（spec 未新增用户故事；按 plan 的 W 工作项分组）。
+> **执行闸口 = A6**（增量收官闸口 · 见本节末；与既有执行闸口 A1–A5 同序列续号）。
+
+## 8.0 基线复核
+
+- [X] T061 复核增量基线：跑 `uv run --no-project --python .venv python -m pytest tests/ -ra`
+  取**全绿基线**（真实输出留档 · 不贴人工记录正文）；并**只读确认**三件已落地事实
+  （plan I-1）：① `_is_state_schema` = 「是类 + 有 `__annotations__`」（`src/freegraph/runtime/schema.py`）；
+  ② `value_type` = 原始注解（同文件 P3 注释 + `tests/runtime/test_schema_parse.py` 的
+  `test_value_type_keeps_the_annotated_wrapper`）；③ `channel.py` 的 `_strip_type_wrappers` 为
+  上游 `_strip_extras` 同款递归——三者若与 plan 不符 ⇒ **停下报告**，MUST NOT 继续
+
+## 8.1 测试先行（MUST 先写 · MUST 先失败）
+
+> **落位**：新文件 `tests/runtime/test_non_typed_dict_schemas.py`（**独立文件** · 理由与 T057
+> 同构：pydantic 在测试函数内 `importorskip` ⇒ 不影响收集期；但与既有 `sys.modules` 零增量
+> 断言的物理隔离纪律一致 ⇒ 新形态测试**不混入** `test_parse_contract.py` / `test_schema_parse.py`）。
+> ⚠️ T062–T066 五条落**同一文件** ⇒ 编写可并行、**落盘须串行**。
+> ⚠️ pydantic 用例的 `pytest.importorskip("pydantic")` **MUST 置于测试函数内**（同 T038 / T057
+> 的纪律）；**MUST NOT** 把 `pydantic` 写进 `pyproject.toml` 任何一处（research D-18）。
+
+- [X] T062 [P] 写测试（三形态接受 · FR-101 / SC-101 · 判定表 C-1/C-2/C-3）：
+  `tests/runtime/test_non_typed_dict_schemas.py` —— ① TypedDict 同构类（回归锚）；
+  ② `@dataclass`（`messages: Annotated[list, operator.add]` + `n: int = 0`）⇒ 解析成功 ·
+  2 条通道 · `channels["messages"].reducer is operator.add`（**身份**）· `has_reducer is True` ·
+  `semantics == "reduce"`；③ pydantic `BaseModel` 子类（`importorskip` · 同构字段）⇒ 同款断言
+  —— 另断言「dataclass / pydantic 被误拒为 `not_a_state_schema`」的次数 == 0（SC-101）
+- [X] T063 [P] 写测试（`required` 推导 · FR-108 / SC-108 · 判定表 C-7）：
+  `tests/runtime/test_non_typed_dict_schemas.py` —— dataclass：**无默认值字段** ⇒
+  `required is True`、**有默认值字段**（`n: int = 0`）⇒ `required is False`；pydantic 模型
+  （`importorskip` · 同构两字段）⇒ 同款断言；普通注解类 ⇒ 全必选；TypedDict 分支**回归**
+  （`total=False` ⇒ False 照旧 · FR-021 不受影响）—— ⚠️ T067 修复前，dataclass / pydantic 的
+  「无默认值 ⇒ True」两例 **MUST 红**（现状恒 `False` · research D-17 实测缺陷）
+- [X] T064 [P] 写测试（0 通道 / STRICTER · Q6 / SC-102 · 判定表 C-4/C-5）：
+  `tests/runtime/test_non_typed_dict_schemas.py` —— ① 无注解类（`class NoAnn: pass` ·
+  3.10+ 上 `__annotations__ == {}`）⇒ `spec.keys == ()` 且 `spec.channels` 为空（**合法** ·
+  与上游 `_get_channels` 实测同款 · SAME）；② `object()` 与**模型实例** ⇒
+  `InvalidSchemaError` 且 `reason == "not_a_state_schema"` · `key is None`（**STRICTER** ·
+  登记口径 · 契约 §7.1）；③ `dict` / `dict[str, int]` ⇒ 同款拒绝（MUST NOT 裸 `TypeError`）
+- [X] T065 [P] 写测试（两层剥离 · Q7 / SC-103 · 判定表 C-6）：
+  `tests/runtime/test_non_typed_dict_schemas.py` —— ① 解析层：`Required[Annotated[list, operator.add]]`
+  与嵌套 `Annotated[Required[list], operator.add]` ⇒ `value_type` == **单层剥离后的原始注解**
+  （内层 `Required` / `Annotated` **保留** · 与上游 `state.py:1853-1858,1871` 同款）且归约器
+  照常被检出；② 通道层：`LastValue` / `BinaryOperatorAggregate` 的空值推导对
+  `Required[Annotated[list[int], …]]` 等嵌套形态剥净至不动点（与上游 `binop.py:22-30`
+  `_strip_extras` 语义逐字一致——**测试内联一份期望值表**，MUST NOT import `langgraph`）
+- [X] T066 [P] 写测试（零 pydantic import 门禁 · FR-106 / SC-106 · 契约 §7.6）：
+  `tests/runtime/test_non_typed_dict_schemas.py` —— ① **AST 断言**：扫描
+  `src/freegraph/runtime/**.py`，import `pydantic` 的节点数 == **0**（与 G2 同口径的
+  测试级断言 · **不新增门禁编号**）；② **子进程断言**（用 T003 夹具）：解析 pydantic 模型
+  schema（`importorskip`）前后 `sys.modules` 非标准库增量中 `pydantic*` 条目数 == **0**；
+  ③ **TOML 取样**（按 TOML 解析 · 同 SC-004 口径 · MUST NOT 全文扫描）：`pyproject.toml` 的
+  `dependencies` / `[project.optional-dependencies]` / `[dependency-groups]` **三处**
+  `pydantic` 出现次数 == **0**
+
+## 8.2 实现（唯一内核改动 · W1）
+
+- [X] T067 实现 `required` 推导修复：`src/freegraph/runtime/schema.py` —— 非 TypedDict 形态按
+  **research D-17 的逐字口径**：① dataclass（标准库 `dataclasses.fields`）：
+  `f.default is dataclasses.MISSING and f.default_factory is dataclasses.MISSING` ⇒ 必选；
+  ② pydantic（**鸭子** · **MUST NOT import pydantic**）：类属性 `model_fields` 存在 ⇒
+  字段对象的 `is_required()` **可调用** ⇒ 调用之（v2）；否则退兜底读 `.required` 属性（v1）；
+  两者皆无 ⇒ **保守必选**；③ 普通注解类 ⇒ 全必选（现状口径）；④ TypedDict 分支**不变**
+  （照抄 `__required_keys__` · FR-021 ③）。判别顺序：TypedDict → `dataclasses.is_dataclass` →
+  pydantic 鸭子（`model_fields`）→ 普通类。⚠️ 同步更新 `parse_state_schema` 的 docstring
+  （`required` 一行的口径）与 `ChannelSpec.required` 字段注释（引 FR-108）——
+  ⚠️ MUST NOT 改 `ChannelSpec` / `SchemaSpec` 的**字段面**（只增不删 · plan I-3）
+
+## 8.3 跑绿 + 判定表回填
+
+- [X] T068 跑增量测试 + 全量回归：`uv run --no-project --python .venv python -m pytest
+  tests/runtime/ -ra`（T062–T066 **全绿** · 含 skip 计数）⇒ 再跑 `pytest tests/ -ra`
+  （**全量**仍全绿 · 既有 405+ 用例零破坏）—— 记录 skip 明细（pydantic / `typing_extensions`
+  缺席时 ⇒ **skip ≠ pass** · 留给 T075 登记）
+- [X] T069 [P] 回填判定表 §7 + 行数断言：`specs/b4f1-schema-reducer-parse/contracts/binary-criterion.md`
+  §7 的 C-1…C-7 —— 按 T062–T067 的**实测结果**回填 freegraph 侧行为列（C-7 在 T067 后才成立）
+  ⇒ 断言行数 **== 7**（在 `tests/runtime/test_binary_criterion.py` 增一条 §7 行数断言 ·
+  **只增不改** §2/§3 的既有断言与判定 · research DR-10）；每行上游 `路径:行号` 已在位
+  （2026-12-05 核实 · 换版本 MUST 重新核实 · §6 变更纪律）
+
+## 8.4 文档回溯（W5 + spec「回溯修订义务登记」）
+
+- [X] T070 [P] 修订 `COMPAT.md` **五处**（Q1 = A · B32F1 撤销）：① B4F1 行（:33）状态更新
+  （增量已裁定 · 交付后销账）；② B32F1 行（:64）改「**已并入 B4F1 增量（2026-12-05 · Q1 = A）**」；
+  ③ §4.1 步 17（:102）标**取消**；④ §4.3 依赖边 `B4F1 → B32F1`（:145）删除 B32F1；
+  ⑤ 功能域 A 行（:241）「仅 `TypedDict`」缺口**销账**（去向列相应更新）
+- [X] T071 [P] 修订 `harness/proposals/立项书.md` **两处**历史注记：① §5.3 **C1** 行（:522）
+  「v1.0 仅 `TypedDict`」括注加**历史注记**（以 COMPAT v1 圆满清单为准 · 鸭子判定承接）；
+  ② §12 **D15**（Pydantic 归 v2.0 的旧裁定）加**历史注记**（v2 已取消 · 2026-11-26 发起者裁定）
+  —— ⚠️ 只加**注记**、MUST NOT 改写原文（历史记录纪律）
+- [X] T072 [P] 下游 spec 承接条款回填：① `specs/b5f1-channels/spec.md` —— 补「非 TypedDict
+  schema 的通道消费面」承接条款（模型 schema 与 TypedDict 同消费 `ChannelSpec`；**`__root__`
+  通道不存在**（Q6）；coerce **执行**归 B5F2 / B7F1 · 契约 §7.2）；② `specs/b2f2-public-api-facade/`
+  —— 登记「导出面与 schema 形态的关联」承接注记；③ **B29F1 尚未立项**（`specs/` 无目录）⇒
+  在 `COMPAT.md` 的 B29F1 行（:61）「关键内容」列补一句承接注记（`input_schema` 对模型 schema
+  的适配 · 依赖边 `B4F1 → B29F1` 不变）
+- [X] T073 [P] 订正 `src/freegraph/runtime/channel.py` 的 `_strip_type_wrappers` **docstring**
+  （research DR-11）：删去与代码矛盾的「窄口径…保留泛型别名」旧表述，改为「与上游
+  `binop.py:22-30` 的 `_strip_extras` 逐字同款（无差别剥 `__origin__` 含泛型别名）·
+  仅用于空值推导内部」—— ⚠️ **判据与代码一字不动**（只改 docstring · G30 署名头不受影响）
+- [X] T077 [P] 订正 `src/freegraph/runtime/errors.py` 的 `InvalidSchemaError` **docstring**
+  残留（**实测残留** · SC-107「代码侧残留 == 0」的判据面 · 2026-12-05 分析轮发现）：
+  ① `:115-117` 的原因码枚举 `not_a_typed_dict` → **`not_a_state_schema`**
+  （权威名 = `errors.py:71` 的 `REASON_NOT_A_STATE_SCHEMA` · 2026-11-12 P3 改名时 docstring
+  漏改）；② `:113-114` 的旧口径「即『不是 `TypedDict`』」→「即『四类接受形态（FR-101）
+  皆不符』」—— ⚠️ **代码逻辑 / 常量值一字不动**（只改 docstring · 与 T073 同批措辞订正 ·
+  **不同文件** ⇒ 可并行）
+
+## 8.5 收官（闸口 A6）
+
+- [X] T074 扩展验收脚本：`harness/verification/B4F1/acceptance.py` —— 增补增量断言组：
+  解析判定表 §7（C-1…C-7 · 与 T069 回填后的表一致）+ `required` 推导（dataclass / 普通类
+  两形态可零依赖跑；pydantic 组 `importorskip` 同款「◌ 环境未就绪」标记）+ 无注解类 0 通道 +
+  非类拒绝 + 零 pydantic import 的 AST / TOML 取样 ⇒ 断言总数 89 → **N**（实测回填）——
+  两态运行 / `--record` / 零新增依赖声明的既有口径**不变**
+- [X] T075 跑 quickstart **§11**（闸口 **V10**）⇒ 把**真实输出**贴进
+  `harness/verification/B4F1/manual-verification.md` 新增「**2026-12-05 增量**」节
+  （五段式结构不变）：来源覆盖表**增补**增量判据行（FR-101…FR-108 → 上游 `路径:行号` /
+  Q1–Q7 条号 / research D-14…D-18）；**并登记「R-1 追认维持原样（增量未新增偏离 ·
+  plan I-3）」**（plan I-6 的承诺落点）；⚠️ pydantic / `typing_extensions` 被 **skip** 的用例
+  MUST 记入「遗留问题」节（**skip ≠ pass** · research D-18 · MUST NOT 读作已验证）
+- [X] T076 增量收官复核（**闸口 A6** · 全绿才可合入）：① `pytest tests/ -ra` 全量全绿；
+  ② `pyproject.toml` 三处 + `.github/workflows/ci.yml` 零新增 `pydantic` / `langgraph`
+  （T066 ③ 的机读断言 + ci.yml 全文扫描 `langgraph` == 0 沿用 T049）；③ 层注册表零改动 ·
+  **G1–G30 全绿** · 门禁编号总数仍 **30**；④ 契约层 / 门面公开面零变化（`__all__` 清单驱动断言
+  沿用 T049）；⑤ T070–T073 与 **T077** 的文档 / docstring 修订**全部落盘**；
+  ⑥ 人工验证记录增量节齐全（T075）
+
+**增量执行闸口 A6**（= T076 的六项 · **阻断合入**）：
+
+| 闸口 | 触发点 | MUST 验证 | 关联判据 |
+|---|---|---|---|
+| **A6** | Phase 8 结束 | 上表 ①–⑥ 全绿 | FR-101…FR-108 · SC-101…SC-108 · Q1–Q7 |
+
+> **📌 编号说明（增量）**：执行闸口序列由 A1–A5 续号至 **A6**；quickstart 闸口序列由 V1–V9
+> 续号至 **V10**（= §11）；验收判据 A1–A3（引文 §6）**不动**。四套编号仍互不撞名。
+
+---
+
 ## Dependencies & Execution Order
 
 > **⚠️ 执行策略**：**不逐任务人工确认**，改为「**批量执行 + Phase 闸口**」——
@@ -438,3 +589,42 @@ With multiple developers:
 > ③ `value_type` **保留 `Annotated` 原样**（上游 `:1862-1872`）；
 > ④ **空 schema** 仍合法（零条通道）。
 > ⇒ 上面的**执行记录**保持原样（历史事实），**判据面**见 `spec.md` / `contracts/` / `data-model.md`。
+
+---
+
+## 附录 · 增量任务追溯表（2026-12-05 · T061–T076）
+
+> **增量任务 17 条**（基线复核 1 + 测试先行 5 + 实现 1 + 跑绿/判定表 2 + 文档回溯 5 + 收官 3）。
+> **每个增量 FR 与每个增量 SC 均至少被一条任务映射**（FR 8/8 · SC 8/8）。
+>
+> **📌 覆盖口径注记（2026-12-05 分析轮）**：**SC-104** 与 **SC-107** 为
+> 「**契约交付 + 既有 / 新增任务间接覆盖**」而非专属断言任务——
+> SC-104 前半（契约 coerce 条款存在）已由 plan 轮的 `contracts/schema-parse-contract.md` §7.2
+> 交付满足，后半（差分判词 `SAME`）由 **T062** + **T069** 覆盖；SC-107 的「结构化归因率」
+> 由既有 **T040**（封闭集合断言）+ **T069** 覆盖，「代码侧旧码名残留 == 0」由新增 **T077**
+> 承载（判据范围已按 SC-107 订正收窄为「现行判据面」）。
+
+| 任务 | FR | SC | 落点 | 备注 |
+|---|---|---|---|---|
+| T061 | — | — | 基线复核（只读） | plan I-1 的三件已落地事实；不符 ⇒ 停下报告 |
+| T062 | FR-101 | SC-101 | `tests/runtime/test_non_typed_dict_schemas.py` | 三形态接受（C-1/C-2/C-3）· pydantic `importorskip` 函数内 |
+| T063 | FR-108 | SC-108 | 同上 | `required` 推导（C-7）· T067 前 MUST 红（D-17 缺陷） |
+| T064 | FR-102（订正） | SC-102 | 同上 | 无注解类 0 通道（C-4 SAME）+ 非类拒绝（C-5 STRICTER） |
+| T065 | FR-103（订正） | SC-103 | 同上 | 解析层单层 + 通道层递归（C-6）· 期望值表内联（不 import langgraph） |
+| T066 | FR-106 | SC-106 | 同上 | 零 pydantic import：AST + 子进程 `sys.modules` + TOML 三处取样 |
+| T067 | FR-108 | SC-108 | `src/freegraph/runtime/schema.py` | **唯一内核改动**（W1）· D-17 逐字口径 · 字段面只增不删 |
+| T068 | — | SC-101…SC-108 | 跑绿 | 增量全绿 + 全量回归 · skip 明细留档 |
+| T069 | FR-107 | SC-105 | `contracts/binary-criterion.md` §7 + `tests/runtime/test_binary_criterion.py` | 回填 freegraph 侧实测 + §7 行数 == 7 断言（只增不改） |
+| T070 | Q1 | — | `COMPAT.md` 五处 | B32F1 撤销 · 步 17 取消 · 依赖边 · A 行销账 |
+| T071 | Q1 / Q2 | — | `harness/proposals/立项书.md` 两处 | C1 / D15 **历史注记**（不改原文） |
+| T072 | FR-104 | SC-104 | `specs/b5f1-channels/` · `specs/b2f2-public-api-facade/` · `COMPAT.md` B29F1 行 | 承接条款（coerce 执行归 B5F2 / B7F1 · `__root__` 不存在） |
+| T073 | FR-103 | — | `src/freegraph/runtime/channel.py` docstring | DR-11 措辞订正（判据与代码一字不动） |
+| T074 | FR-107 | SC-105 / SC-108 | `harness/verification/B4F1/acceptance.py` | 增量断言组（89 → N · 两态运行口径不变） |
+| T075 | FR-101…FR-108 | SC-101…SC-108 | `harness/verification/B4F1/manual-verification.md` + quickstart §11 | 闸口 V10 · skip ≠ pass 登记 |
+| T076 | 全部 | 全部 | **闸口 A6**（六项复核） | 阻断合入 |
+| T077 | FR-105 | SC-107 | `src/freegraph/runtime/errors.py` docstring | 旧码名残留订正（`:115-117` · 代码侧「残留 == 0」· 判据范围 = 现行判据面 · 与 T073 同批 · 不同文件 ⇒ 并行） |
+
+**并行机会（增量）**：T062–T066（同一新文件 ⇒ 编写并行、落盘串行）· T069–T073 与 **T077**
+（**六个不同文件** ⇒ 完全并行）· T074 / T075 依赖 T068 全绿后串行。
+**关键路径**：T061 → T062/T063（先红）→ T067 → T068 → T069 → T074 → T075 → T076
+（T077 不在关键路径上 · 与 T070–T073 同批）。
