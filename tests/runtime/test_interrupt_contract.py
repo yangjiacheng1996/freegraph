@@ -93,6 +93,11 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         "TimeoutPolicy",
         "TraceQuery",
         "TraceSink",
+        # ── 2026-12-06 B2F2 增量（G7 23 → 27 · R2 · 发起者当场追认）──
+        "Message",
+        "MessagesState",
+        "RemoveMessage",
+        "REMOVE_ALL_MESSAGES",
     }
     assert set(contracts.__all__) == expected_l1
 

@@ -285,8 +285,9 @@ print(json.dumps({
 """
     )
 
-    assert payload["contracts"] == 23
-    assert payload["facade"] == 8
+    # ⚠️ 2026-12-06 B2F2 增量基线更新：23 → 27 · 8 → 10（R2）
+    assert payload["contracts"] == 27
+    assert payload["facade"] == 10
 
 
 def test_the_facade_end_value_equals_the_l2_terminal_marker(

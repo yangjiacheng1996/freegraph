@@ -78,7 +78,9 @@ FR012_NEW_SYMBOLS = {
 
 #: 本层 10 个符号中**在上游没有同名符号**者 ⇒ 兼容矩阵该行 MUST 写
 #: 「无上游对应」+ 契约条目号，**MUST NOT** 硬凑行号（宪法原则 VIII）。
-NO_UPSTREAM_SYMBOLS = {"NodeFunc", "TraceSink", "Span", "TraceQuery"}
+# ⚠️ 2026-12-06 B2F2 增量：+``Message``（消息载体鸭子协议——自由设计；上游对位
+# ``AnyMessage`` 是 langchain_core 类联合、零依赖红线不可照抄 · 增量 Q1 / D-24）。
+NO_UPSTREAM_SYMBOLS = {"NodeFunc", "TraceSink", "Span", "TraceQuery", "Message"}
 
 #: 契约包自身的名字（包内绝对/相对导入均落在它之内 → 合法）。
 CONTRACT_PACKAGE = "freegraph.contracts"
@@ -460,10 +462,13 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
        （注释行不是符号；分组注释行用于切分「既有 / 新增」）；
     ④ 余下每行按 ``,`` 切分取**首段**再 ``strip()``，并**断言**其匹配
        ``^[A-Za-z_][A-Za-z0-9_]*$``（不匹配即报可读错误，MUST NOT 静默跳过）；
-    ⑤ 抽出的符号名集合 MUST 为 **22** 个（否则报可读错误，MUST NOT 静默返回空集）；
+    ⑤ 抽出的符号名集合 MUST 为 **27** 个（⚠️ 2026-12-06 B2F2 增量 +4 · G7
+       23 → 27 · R2 裁决 · 追认见 ``harness/verification/B2F2/manual-verification.md``
+       §7.2；此前 23）（否则报可读错误，MUST NOT 静默返回空集）；
     ⑥ 按 §0 的**分组注释**把结果切分为「B1F1 已冻结的 8 个」·
        「B2F1 / B11F1 新增的 11 个（含 Send）」·「B8F2 新增的 1 个」·
-       「B12F1 上游对齐新增的 2 个」四段（B2F1/B11F1/B8F2 均并入 ``new``）。
+       「B12F1 上游对齐新增的 2 个」·「B2F2 增量（2026-12-06）新增的 4 个」
+       五段（B2F1/B11F1/B8F2/**B2F2 增量**均并入 ``new``）。
     """
     text = manifest.read_text(encoding="utf-8")
     blocks = re.findall(r"```[A-Za-z0-9_+-]*\n(.*?)```", text, re.S)
@@ -504,6 +509,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
                 bucket = new
             elif "B12F1 上游对齐新增的 2 个" in stripped:
                 bucket = aligned
+            elif "B2F2 增量" in stripped:
+                # ── 2026-12-06 B2F2 增量（G7 23 → 27 · R2 · 发起者当场追认）──
+                bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), (
@@ -512,8 +520,10 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         bucket.append(name)
 
     symbols = existing + new + aligned
-    assert len(symbols) == 23, (
-        f"{manifest} §0 解析出的符号数 MUST 为 23，实得 {len(symbols)}：{symbols}"
+    # ⚠️ 2026-12-06 B2F2 增量基线更新：23 → 27（R2 · 追认见 manual-verification §7.2）
+    assert len(symbols) == 27, (
+        f"{manifest} §0 解析出的符号数 MUST 为 27（2026-12-06 B2F2 增量 +4），"
+        f"实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
         f"{manifest} §0 的「既有」段 MUST 恰为 8 个，实得 {len(existing)}"
@@ -524,10 +534,15 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "Send",
         "StreamWriter",
         "TimeoutPolicy",
+        # ── 2026-12-06 B2F2 增量（G7 23 → 27 · R2）──
+        "Message",
+        "MessagesState",
+        "RemoveMessage",
+        "REMOVE_ALL_MESSAGES",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
-        f"上游对齐 2 个 + Send + StreamWriter，实得 "
+        f"上游对齐 2 个 + Send + StreamWriter + B2F2 增量 4 个，实得 "
         f"{sorted((set(new) | set(aligned)) ^ expected_new)}（对称差）"
     )
     assert set(aligned) == {"Interrupt", "PregelTask"}, (
@@ -801,12 +816,13 @@ class TestPyTypedMarker:
 
 
 class TestPublicSymbolSurface:
-    """G7 · 公开符号面恰为 **23** 个（FR-012 · **清单驱动** · 期望值从 public-api.md §0 解析）。"""
+    """G7 · 公开符号面恰为 **27** 个（FR-012 · **清单驱动** · 期望值从 public-api.md §0 解析；⚠️ 2026-12-06 B2F2 增量 23 → 27 · R2）。"""
 
-    def test_manifest_splits_into_eight_existing_twelve_b2f1_one_b8f2_and_two_aligned(
+    def test_manifest_splits_into_eight_existing_twelve_b2f1_one_b8f2_two_aligned_and_four_b2f2(
         self, repo_root: Path
     ) -> None:
-        """**新增集合段** —— 既有 8 个；新增 = B2F1/B11F1 12 个（含 TimeoutPolicy）+ B8F2 1 个 + 对齐 2 个。"""
+        """**新增集合段** —— 既有 8 个；新增 = B2F1/B11F1 12 个（含 TimeoutPolicy）
+        + B8F2 1 个 + 对齐 2 个 + **B2F2 增量 4 个**（2026-12-06 · G7 23 → 27 · R2）。"""
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         assert len(existing) == 8
         assert set(new) == FR012_NEW_SYMBOLS | {
@@ -815,6 +831,11 @@ class TestPublicSymbolSurface:
             "Send",
             "StreamWriter",
             "TimeoutPolicy",
+            # ── 2026-12-06 B2F2 增量 ──
+            "Message",
+            "MessagesState",
+            "RemoveMessage",
+            "REMOVE_ALL_MESSAGES",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1600,7 +1621,7 @@ class TestPureDataDiscipline:
 class TestPublicSymbolAnnotations:
     """SC-010 / FR-012 · 公开符号面（**清单驱动**）的注解 MUST 可被完整解析。"""
 
-    def test_all_twenty_three_symbols_have_resolvable_annotations(
+    def test_manifest_symbols_have_resolvable_annotations(
         self, repo_root: Path
     ) -> None:
         """清单里的符号逐一解析——无未解析的字符串注解、无解析异常。
@@ -1612,7 +1633,8 @@ class TestPublicSymbolAnnotations:
 
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         symbols = existing + new
-        assert len(symbols) == 23
+        # ⚠️ 2026-12-06 B2F2 增量：23 → 27（R2 · 清单驱动）
+        assert len(symbols) == 27
 
         for name in symbols:
             symbol = getattr(contracts, name)

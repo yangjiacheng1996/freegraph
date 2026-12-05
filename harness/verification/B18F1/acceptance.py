@@ -276,7 +276,7 @@ def _surface_and_dependencies() -> None:
     import freegraph.graph as graph
     import freegraph.runtime as runtime
 
-    check(len(graph.__all__) == 8, "A5 freegraph.graph 公开符号数不变（8）")
+    check(len(graph.__all__) == 10, "A5 freegraph.graph 公开符号数不变（10 · ⚠️ 2026-12-06 B2F2 增量基线更新 · 原 8）")
     check(len(runtime.__all__) == 23, "A5 freegraph.runtime.__all__ 不变（23）")
     try:
         requires = importlib.metadata.requires("freegraph") or []

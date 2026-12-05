@@ -45,9 +45,9 @@ def _compiled():
     return builder.compile()
 
 
-def test_the_facade_exports_exactly_eight_symbols() -> None:
-    """① 门面 ``freegraph.graph`` 的导出面 == **8** 个符号（B8F2 +1）。"""
-    assert len(graph.__all__) == 8
+def test_the_facade_exports_exactly_ten_symbols() -> None:
+    """① 门面 ``freegraph.graph`` 的导出面 == **10** 个符号（B8F2 +1 · ⚠️ 2026-12-06 B2F2 增量 +2 · R2）。"""
+    assert len(graph.__all__) == 10
     assert set(graph.__all__) == {
         "StateGraph",
         "START",
@@ -57,6 +57,9 @@ def test_the_facade_exports_exactly_eight_symbols() -> None:
         "Command",
         "RunConfig",
         "get_stream_writer",
+        # ── 2026-12-06 B2F2 增量 ──
+        "MessagesState",
+        "add_messages",
     }
 
 
@@ -66,9 +69,9 @@ def test_the_runtime_export_face_is_unchanged() -> None:
     assert len(runtime.__all__) == 23
 
 
-def test_the_contract_layer_exports_exactly_twenty_three_symbols() -> None:
-    """③ 契约层 ``freegraph.contracts.__all__`` == **23** 个符号（2026-12-03 +TimeoutPolicy）。"""
-    assert len(contracts.__all__) == 23
+def test_the_contract_layer_exports_exactly_twenty_seven_symbols() -> None:
+    """③ 契约层 ``freegraph.contracts.__all__`` == **27** 个符号（⚠️ 2026-12-06 B2F2 增量 +4 · R2；此前 23）。"""
+    assert len(contracts.__all__) == 27
 
 
 def test_the_compiled_product_still_holds_eleven_keys() -> None:

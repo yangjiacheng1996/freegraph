@@ -21,7 +21,7 @@
 > | 面 | 权威 | 性质 |
 > |---|---|---|
 > | **契约层的 23 个公开符号** | `specs/b2f1-contracts-protocols/contracts/public-api.md`（既有，G12 认定的那一个） | 手写清单 |
-> | **门面的 8 个导出符号** | **本文件 §0** | 手写清单（**导出面清单的唯一手写权威** · 裁定 10） |
+> | **门面 10 个导出符号** | **本文件 §0** | 手写清单（**导出面清单的唯一手写权威** · 裁定 10） |
 > | **门面每个符号的完整签名** | `public-api-snapshot.txt`（**机器生成**） | 生成记录（**唯一入库 / 比对点** · 裁定 10） |
 >
 > **层归属（2026-11-07 发起者裁定）**：门面是**跨层单元**（层 =「—」）——
@@ -33,7 +33,7 @@
 
 ---
 
-## 0. 门面导出面（**恰 8 个** · 手动维护点）
+## 0. 门面导出面（**恰 10 个** · 手动维护点）
 
 ```python
 from freegraph.graph import (
@@ -48,18 +48,21 @@ from freegraph.graph import (
     RunConfig,              # 运行配置（C22 · 行为在 B8F3）
     # ── B8F2 新增的 1 个 ──
     get_stream_writer,      # 流写入器访问器（Callable[[Any], None]）—— B8F2
+    # ── B2F2 增量（2026-12-06）新增的 2 个（门面 8 → 10 · G7=27 · R2）──
+    MessagesState,         # 预置消息 schema（类型面 · L1 contracts.message 源 · 契约层转出 · 增量 Q3）
+    add_messages,          # 消息归约器（行为面 · **R2：L1 contracts.message 同模块** · 门面专属出口 · 不进 contracts.__all__）
 )
 ```
 
-**恰好 8 个**。不多、不少：
+**恰好 10 个**。不多、不少：
 
 > **本节是**门面**导出面清单**的唯一**手写**维护点** —— spec / plan / tasks / `data-model.md` /
 > `README.md` 兼容矩阵中的同款清单均以本节为准（spec FR-002）。
 > **「调用签名」不在本节的管辖范围** —— 它由**机器生成**的 `public-api-snapshot.txt` 记录
 > （**唯一入库 / 比对点** · 裁定 10）。两者**各管一面、不重复**。
 
-- `__all__` **集合相等**断言为这 8 个名字（**两处口径同时成立**：见门禁 **G15**）。
-- 门面模块内**所有不以下划线开头的名字** MUST **恰为**这 8 个（抓「导出了但没进 `__all__`」）。
+- `__all__` **集合相等**断言为这 10 个名字（**两处口径同时成立**：见门禁 **G15**）。
+- 门面模块内**所有不以下划线开头的名字** MUST **恰为**这 10 个（抓「导出了但没进 `__all__`」）。
 - `CompiledGraph` / `Graph` / `Node` / `Edge` / `Span` / `TraceQuery` **MUST NOT** 出现在门面导出面
   （它们属契约层，由 `freegraph.contracts` 进入）。
 - `draw_mermaid` / `draw_mermaid_png` **MUST NOT** 出现在门面导出面（属 `Graph` 对象 · B22F1 / B23F1）。
@@ -91,6 +94,9 @@ from freegraph.graph import (
 | `interrupt` | function | `freegraph.runtime._interrupt` | **C17** | **B10F1** | 否 |
 | `Command` | class | `freegraph.contracts.types` | **C16** | **B9F1** | **是**（原样转出） |
 | `RunConfig` | class | `freegraph.contracts.types` | **C22** / C21 | **B8F3** | **是**（原样转出） |
+| `get_stream_writer` | function | `freegraph.runtime._stream_context` | — | **B8F2**（已交付） | 否 |
+| `MessagesState` | class（`typing.TypedDict`） | `freegraph.contracts.message`（**R2 同模块**） | **C1 预置样例** | 本增量（已交付） | **是**（原样转出 · `is` 判定） |
+| `add_messages` | function | `freegraph.contracts.message`（**R2 同模块** · 上游单模块镜像） | 增量 Q2 / Q3 | 本增量（已交付） | **是**（原样转出 · `is` 判定 · **不进** `contracts.__all__` ⇒ G7=27） |
 
 **转出的含义**（FR-004）：`freegraph.graph.Command is freegraph.contracts.Command` ⇒ **True**
 （**同一对象**，非副本 / 非子类 / 非包装）；`RunConfig` 同理。门面**不得**改动其字段清单。
@@ -136,6 +142,8 @@ from freegraph.graph import (
 | `interrupt(value)` | **位置或关键字皆可** | Q7 · C17 |
 | `Command` / `RunConfig` | **原样转出**（签名见契约层 `public-api.md` §1.2） | C16 / C22 |
 | `invoke(input, config)` | **不属门面导出面**（属 `CompiledGraph`，B2F1 已冻结） | 裁定 7 |
+| `StateGraph(MessagesState)` | **构造形态**（18 项覆盖表 #2 · **只保证构造形态** · 增量 Q4 ④） | 增量 Q3 / Q4 · B4F1 接受面（`schema.py:259`） |
+| `add_messages(left, right)` | **恰两参**（无 `format` 关键字 · 传之 ⇒ `TypeError` · D-29）；位置参数计数 == 2 ⇒ 二元性判据 | 增量 Q2 · B4F1 `binary-criterion.md` §1 |
 
 ---
 

@@ -72,4 +72,5 @@ print(json.dumps({
     )
     assert proc.returncode == 0, proc.stderr
     payload = json.loads(proc.stdout)
-    assert payload == {"graph": 8, "contracts": 23, "runtime": 23, "steps": 5}
+    # ⚠️ 2026-12-06 B2F2 增量基线更新：graph 8 → 10 · contracts 23 → 27（R2）
+    assert payload == {"graph": 10, "contracts": 27, "runtime": 23, "steps": 5}

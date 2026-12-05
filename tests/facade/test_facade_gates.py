@@ -40,8 +40,10 @@ from ._gatesupport import (
     DEGREE_RANK,
     FACADE_MANIFEST,
     FACADE_MODULES,
+    REPO_ROOT,
     SIGNED_SOURCE_FILES,
     SNAPSHOT_PATH,
+    SRC_DIR,
     compare_snapshot,
     compat_matrix_rows,
     degree_rank,
@@ -55,6 +57,8 @@ from ._gatesupport import (
     import_violations,
     loaded_freegraph_modules,
     parse_manifest_symbols,
+    read_compat_text,
+    run_in_subprocess,
     signature_header_violations,
 )
 from ._snapshot_tools import render_api_snapshot
@@ -690,7 +694,8 @@ class TestCompatMatrixCoversTheFacade:
 
 
 class TestSignatureHeaders:
-    """门禁 **G20** —— 本 feature 新建的 10 个 ``.py`` MUST 带署名头。"""
+    """门禁 **G20** —— 本 feature（含 2026-12-06 增量 · T051 清单增补）新建的
+    13 个 ``.py`` MUST 带署名头。"""
 
     @pytest.mark.parametrize("relative_path", SIGNED_SOURCE_FILES)
     def test_file_carries_the_signature_header(
@@ -711,3 +716,88 @@ class TestSignatureHeaders:
 
         tree = ast.parse(path.read_text(encoding="utf-8"))
         assert ast.get_docstring(tree) == "docstring"
+
+
+# ── B2F2 增量（2026-12-06）· MessagesState / add_messages 门禁三件套 ──────
+# T051 · SC-205 / SC-206 / SC-208（文档守卫）· 用例名钉死（quickstart §15.3 同口径）
+
+
+def _snapshot_top_level_symbols() -> set[str]:
+    """快照文件的**顶级条目**符号集合（``[class|function|constant] 名``）。"""
+    import re as _re
+
+    text = SNAPSHOT_PATH.read_text(encoding="utf-8")
+    return set(
+        _re.findall(r"^\[(?:class|function|constant)\] ([A-Za-z_][A-Za-z0-9_]*)", text, _re.M)
+    )
+
+
+class TestMessagesIncrementGates:
+    """增量门禁三件套（T051）—— 依据 spec 增量节 FR-207 / FR-208 / SC-208。"""
+
+    def test_messages_zero_import_gate(self) -> None:
+        """**SC-205** 零依赖门禁：AST（载体+归约器模块与门面 · R2 同模块）+ 子进程 ``sys.modules``。"""
+        paths = [
+            SRC_DIR / "freegraph" / "contracts" / "message.py",
+            SRC_DIR / "freegraph" / "graph.py",
+        ]
+        for path in paths:
+            violations = import_violations(path)
+            assert violations == [], "\n".join(violations)
+        # 子进程口径（同进程 sys.modules 不可作依据 · G18 教训）
+        out = run_in_subprocess(
+            "import freegraph.graph, sys\n"
+            "bad = [m for m in sys.modules if m.split('.')[0] in "
+            "{'langchain', 'langgraph', 'langsmith', 'pydantic', 'typing_extensions'}]\n"
+            "print('\\n'.join(sorted(bad)))"
+        )
+        assert out == "", f"import freegraph.graph 后 sys.modules 出现第三方包：{out}"
+
+    def test_manifest_snapshot_matrix_sync(self) -> None:
+        """**SC-206** 三处同步机读断言（G7 清单 / 门面清单 / 快照 / COMPAT · 缺一即红）。"""
+        # ① 门面三处：__all__ == 门面清单 §0 == 快照顶级条目 == 增量冻结预期 10
+        import freegraph.graph as facade_mod
+
+        facade_manifest = parse_manifest_symbols(FACADE_MANIFEST)
+        facade_all = set(facade_mod.__all__)
+        assert facade_all == facade_manifest, "门面 __all__ 与 facade-api.md §0 清单不同步"
+        assert _snapshot_top_level_symbols() == facade_all, "快照与门面导出面不同步"
+        expected_facade_10 = {
+            "StateGraph", "START", "END", "Send", "interrupt", "Command",
+            "RunConfig", "get_stream_writer", "MessagesState", "add_messages",
+        }
+        assert facade_all == expected_facade_10, (
+            "门面导出面 != 增量冻结预期 10 名集合（SC-206 · 后续 feature 扩面时"
+            "同批更新本断言 —— 清单驱动纪律）"
+        )
+        # ② 契约层两处：__all__ == B2F1 清单 §0 == 增量冻结预期 27
+        import freegraph.contracts as contracts_mod
+
+        contract_manifest = parse_manifest_symbols(
+            CONTRACT_API_MANIFEST, anchor=CONTRACT_MANIFEST_ANCHOR
+        )
+        assert set(contracts_mod.__all__) == contract_manifest, (
+            "契约层 __all__ 与 B2F1 public-api.md §0 清单不同步（G7）"
+        )
+        assert len(contract_manifest) == 27, (
+            f"G7 清单 != 27（实得 {len(contract_manifest)}）——增量冻结预期"
+        )
+        assert {"Message", "MessagesState", "RemoveMessage", "REMOVE_ALL_MESSAGES"} <= contract_manifest
+        # ③ COMPAT：5 个新符号各恰一行（G19 取行源 · 缺行即红）
+        rows = compat_matrix_rows(read_compat_text(REPO_ROOT))
+        counts = Counter(sym for sym, _ in rows)
+        for sym in (
+            "MessagesState", "add_messages", "Message",
+            "RemoveMessage", "REMOVE_ALL_MESSAGES",
+        ):
+            assert counts.get(sym) == 1, f"COMPAT 矩阵 '{sym}' 行数 != 1（SC-206 缺一即红）"
+
+    def test_compat_messages_relationship_guard(self) -> None:
+        """**SC-208 文档守卫断言**（宪法 v1.13.0 口径）：COMPAT ``add_messages`` 行
+        「差异说明」列含与 demo ``operator.add`` 的语义关系表述（缺表述即红）。"""
+        rows = compat_matrix_rows(read_compat_text(REPO_ROOT))
+        row = next((cells for sym, cells in rows if sym == "add_messages"), None)
+        assert row is not None, "COMPAT 矩阵缺 add_messages 行"
+        joined = " ".join(row)
+        assert "operator.add" in joined, "add_messages 行缺 operator.add 关系表述（SC-208）"
+        assert "教学用" in joined, "add_messages 行缺「教学用最小归约器」关系表述（SC-208）"

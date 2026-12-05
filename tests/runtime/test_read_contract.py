@@ -59,11 +59,11 @@ READ_CONTRACT_PATH = (
 #: 契约 §4 冻结的**不变量编号集合**（**逐条** · I-1…I-11）。
 EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 12))
 
-#: 契约层（``freegraph.contracts``）的**冻结符号数**。
-CONTRACT_SYMBOL_COUNT = 23
+#: 契约层（``freegraph.contracts``）的**冻结符号数**（⚠️ 2026-12-06 B2F2 增量 23 → 27 · R2）。
+CONTRACT_SYMBOL_COUNT = 27
 
-#: 门面（``freegraph.graph``）的**冻结符号数**。
-FACADE_SYMBOL_COUNT = 8
+#: 门面（``freegraph.graph``）的**冻结符号数**（⚠️ 2026-12-06 B2F2 增量 8 → 10 · R2）。
+FACADE_SYMBOL_COUNT = 10
 
 
 class SampleSchema(TypedDict):

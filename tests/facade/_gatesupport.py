@@ -50,6 +50,10 @@ SIGNED_SOURCE_FILES = (
     "tests/facade/test_facade.py",
     "tests/facade/test_api_snapshot.py",
     "tests/facade/test_facade_gates.py",
+    # ── B2F2 增量（2026-12-06 · T051 G20 清单增补 · R2 后共 3 个新文件）──
+    "src/freegraph/contracts/message.py",
+    "tests/facade/test_messages_state.py",
+    "tests/differential/test_b2f2_messages_parity.py",
 )
 
 #: 门面的三个模块（**G14 / G17** 的扫描范围）。

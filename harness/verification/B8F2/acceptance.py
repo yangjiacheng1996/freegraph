@@ -310,8 +310,9 @@ def _public_surface() -> None:
     import freegraph.graph as graph
     import freegraph.runtime as runtime
 
-    assert len(graph.__all__) == 8
-    assert len(contracts.__all__) == 23
+    # ⚠️ 2026-12-06 B2F2 增量基线更新：8 → 10 · 23 → 27（R2）
+    assert len(graph.__all__) == 10
+    assert len(contracts.__all__) == 27
     assert len(runtime.__all__) == 23
 
 

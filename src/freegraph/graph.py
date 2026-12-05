@@ -4,7 +4,8 @@
 
 本模块是 freegraph 对外的**唯一入口**（FR-001）——用户从这里取到
 ``StateGraph`` / ``START`` / ``END`` / ``Command`` / ``Send`` / ``interrupt`` /
-``RunConfig`` / ``get_stream_writer`` 共 **8 个**符号（导出面清单的**手写**权威是
+``RunConfig`` / ``get_stream_writer`` / ``MessagesState`` / ``add_messages`` 共
+**10 个**符号（导出面清单的**手写**权威是
 ``specs/b2f2-public-api-facade/contracts/facade-api.md`` §0）。
 
 **零实现体**（FR-006 · 门禁 G14）：本模块内**没有任何** ``class`` /
@@ -16,8 +17,8 @@
 
 .. note::
    **MUST NOT** 使用 ``from __future__ import annotations``——该 future import
-   会留下名为 ``annotations`` 的**公开绑定**，直接破坏「公开名恰 8 个」的
-   判据（``data-model.md`` R-3 · research D-02）。
+   会留下名为 ``annotations`` 的**公开绑定**，直接破坏「公开名 == 清单（现恰
+   10 个）」的判据（``data-model.md`` R-3 · research D-02）。
 
 **层归属**：门面是**跨层单元**（层 =「—」）——它的导出面按定义横跨 L1–L3，
 故它是 ARCH-1 的**唯一例外**（可 import L1–L3，仍**不得** import L4 持久化 /
@@ -38,7 +39,8 @@ G17 / G18 恒绿）。
 """
 
 from ._stategraph import StateGraph
-from .contracts import Command, RunConfig, Send
+from .contracts import Command, MessagesState, RunConfig, Send
+from .contracts.message import add_messages
 from .runtime._interrupt import interrupt
 from .runtime._stream_context import get_stream_writer
 
@@ -54,4 +56,7 @@ __all__ = [
     "Command",
     "RunConfig",
     "get_stream_writer",
+    # ── B2F2 增量（2026-12-06 · 门面 8 → 10 · G7=27 / G15=10）──
+    "MessagesState",
+    "add_messages",
 ]

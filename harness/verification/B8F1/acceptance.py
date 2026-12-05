@@ -754,11 +754,11 @@ def _check_a7_no_warning() -> tuple[bool, str]:
 
 
 def _check_a8() -> tuple[bool, str]:
-    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 后 23 / 8 / 23 / 12 键（B19F1 新增 `_tracer`） · 零新增错误类型）。"""
+    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量**后 27 / 10 / 23 / 12 键（B19F1 新增 `_tracer`） · 零新增错误类型 · R2）。"""
     from freegraph import contracts, graph, runtime
 
     counts = (len(contracts.__all__), len(graph.__all__), len(runtime.__all__))
-    ok = counts == (23, 8, 23)
+    ok = counts == (27, 10, 23)  # ⚠️ 2026-12-06 B2F2 增量基线更新（原 (23, 8, 23) · R2）
 
     builder = StateGraph(State)
     builder.add_node("r", lambda state: {})

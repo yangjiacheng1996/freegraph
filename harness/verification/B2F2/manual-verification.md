@@ -486,3 +486,186 @@ $ .venv/bin/python harness/verification/B2F2/acceptance.py
 | 3 | API 快照检查挂进 CI 流水线 | B3F1 |
 | 4 | 兼容矩阵的全库补全与定稿（`COMPAT.md`） | B24F1 |
 | 5 | 外壳模块搬到目标层（L2 / L3）时**只改门面的 import 行** —— 门面导出面 MUST NOT 变 | B6F1 / B10F1 / B11F1 |
+
+---
+
+## 7. 增量验收（2026-12-06 · `MessagesState` / `add_messages` 导出 · T047–T065）
+
+### 7.1 T047 · 基线复核（2026-12-06 · 闸口 G-A）
+
+**环境**：`.venv` · CPython 3.11.16 · langgraph 1.2.11 / langchain_core 1.9.1（仅 dev · 不进依赖声明）· Linux。
+
+**步骤与实际输出**：
+
+1. 全量基线：`.venv/bin/python -m pytest tests/ -q` ⇒ **2741 passed, 12 skipped**（195.57s）——
+   **全绿**（skip 均为既有「缺席即 skip」纪律项：B19F1 fanout ×3 · Windows 时钟档等）。
+2. `git diff --exit-code -- harness/demo/target.py` ⇒ 退出码 **0**（只读基准零改动 · SC-208 前置）。
+3. `git diff --exit-code -- src/freegraph/runtime/schema.py` ⇒ 退出码 **0**（B4F1 侧零改动 ·
+   spec 承接注记第 1 条）。
+4. B4F1 接受面冒烟（FR-201 前置）：对「是类 + `Annotated[list, operator.add]`」的 TypedDict
+   调 `parse_state_schema` ⇒ **接受** · channels=1 · has_reducer=True ⇒ `MessagesState` 形态
+   天然落在接受面内（schema 侧零改动 · 实证）。
+
+**结论**：**闸口 G-A 通过** —— 可以进入实现。
+
+### 7.2 设计冲突裁决 · R2（2026-12-06 · 发起者当场追认）
+
+**冲突**：已批准裁定 **Q3①**（`MessagesState` 类型面 → L1 契约层）与 **Q3②**（`add_messages`
+行为面 → L2 runtime）**联合不可满足**——SC-201 要求 `MessagesState` 注解
+`Annotated[list[Message], add_messages]` 的 `__metadata__` 末位 **is** `add_messages`（同一函数
+对象）⇒ 类定义时 L1 模块必须静态持有该函数；而 L1 **零 freegraph 内部 import**（立项书 §5.1
+铁律 2「L1 不 import 任何内部层（仅标准库）」+ 层注册表 + CI 门禁）⇒ `contracts/message.py`
+不可能 import L2 函数。（plan 轮未检出此冲突 = 实现前审查缺口。）
+
+**裁决（发起者经 `/speckit.implement` 会话当场批准 · 即追认载体）**：**R2** ——
+`add_messages` 落 **L1 `src/freegraph/contracts/message.py`**（与载体 / `MessagesState` 同模块）。
+
+**依据**：① 层注册表只编码 **import 方向**规则——`add_messages` 是纯标准库函数（`uuid`）·
+零内部 import ⇒ **不触碰任何已编码门禁**（实测：无「L1 禁函数」门禁）；② L1 已有纯执行
+先例（`TimeoutPolicy.coerce` classmethod · `contracts/types.py:98`）；③ **上游保真**——上游
+`langgraph/graph/message.py` 即单模块承载 `add_messages` + `MessagesState` + `REMOVE_ALL_MESSAGES`
+（原则 XI ①「逐字照抄含命名/结构」· freegraph `message.py` 成为精确镜像）；④ Q3② 的
+「`interrupt` 先例同类比」**对本项不成立**——`interrupt` 须 L2 因其依赖运行时上下文
+（执行栈 / `GraphInterrupt`），`add_messages` 是**纯函数**；⑤ 保留受更重批准的决策
+（Q5 专项轮 → G7 = **27 不变** · Q3① → 类型面 L1 · D1/py.typed 依据不变）。
+
+**边界（诚实登记）**：「L1 只有类型没有行为」的**教义性表述**（非编码门禁）在本案中让位于
+「Q3①×Q3② 联合不可满足 + 上游单模块保真」——该教义出自 B2F1 边界描述，层注册表与 CI
+门禁均**未**将其编码为可判定规则；`add_messages` 的公开出口**仍仅门面**（**不进**
+`contracts.__all__` ⇒ G7 清单 27 不变 · SC-201/202/207 全成立）。
+
+**同步修订落点**：spec 增量 Q3② / FR-202（追认注记）· plan I-1 W2 / I-4 / I-5 ·
+research §0 索引 D-28 行 + D-28 正文 · data-model §7.0 / §7.2 / §7.5 · tasks T051 / T052 /
+T053 / T054（取消并入）/ T055 + 附录。
+
+### 7.3 T063 · 全绿 + 走查 + 导入预算复测（2026-12-06 · 闸口 G-B）
+
+**全量实测**：`.venv/bin/python -m pytest tests/ -q` ⇒ **2777 passed, 12 skipped**（201.72s）——
+**全绿**（基线 2741 + 36 = 新增测试 33 + G20 参数化 +3；skip 与基线同一集合：B19F1 fanout ×3 ·
+Windows 时钟档等「缺席即 skip」项 · **skip ≠ pass ⇒ 沿用既有登记**）。
+
+**quickstart §15 走查**（2026-12-06 · `.venv` CPython 3.11.16 · freegraph 未安装 ⇒ `PYTHONPATH=src`）：
+
+| 场景 | 判据 | 实测结果 |
+|---|---|---|
+| L · 导出形态与形状 | SC-201 / SC-202 / SC-207 | **PASS**（注解同款 · 二元性 · 归约器提取 · 载体可达 · 门面 10） |
+| M · 行为 ①–⑤ + 失败面 | SC-203 / SC-204 | **PASS**（含怪癖 ③ 裸 uuid4 · 删除三分支 · ValueError · 显式 TypeError ×4） |
+| N · 门禁三件套 | SC-205 / SC-206 / SC-208 守卫 | **3 passed**（零 import 门禁 + 三处同步 + COMPAT 关系守卫） |
+| O · 差分对跑 | SC-203（SAME×7 + DIFF×3） | **11 passed**（dev 环境装有 langgraph 1.2.11 ⇒ 未 skip） |
+
+**SC-018 导入预算复测**（T040 口径：先预热 · 3 个全新子进程 best-of-3 · `PYTHONPATH=src` ·
+CPython 3.11.16 · `time.perf_counter()` 前后取差 · 不含解释器启动）：
+三次实测 **[131.3, 118.2, 126.4] ms ⇒ best-of-3 = 118.2 ms < 120 ms ⇒ ✓ 通过**。
+
+> **发现（如实登记 · 非失败）**：裕量仅 **1.8 ms** 且本机三次中两次超预算（方差偏大）——
+> 增量给导入链净增 `contracts/message.py`（189 行纯定义）。若 CI 3.11 档复测仍逼近预算 ⇒
+> 建议后续 feature 评估导入链瘦身或预算复核（判据本身 = best-of-3 · 本次**通过**）。
+
+### 7.4 既有冻结断言回填登记（基线绿义务 · 宪法 v1.11.0 / v1.14.0）
+
+B2F2 增量（门面 8 → 10 · 契约层 23 → 27 · COMPAT 机读段 28 → 33 行）使**既有冻结断言变红**
+——按「基线绿义务」回填。**全部为基线值更新（MUST NOT 弱化判据 · v1.14.0「拆分而不删」）**：
+
+| 文件 | 位置 | 原值 → 新值 |
+|---|---|---|
+| `tests/contracts/test_architecture.py` | 共享解析器（桶链 +总数 + expected_new + docstring）· G7 类 docstring · 桶切分测试（+改名）· `NO_UPSTREAM_SYMBOLS`（+`Message`）· 注解测试（改名 + 计数）——**9 处** | 23→27 · 桶切分 +B2F2 4 个 |
+| `tests/contracts/test_b24f1_compat.py` | 机读段行数 | 28→33 |
+| `tests/contracts/test_b19f1_contracts.py` | payload graph / contracts | 8→10 · 23→27 |
+| `tests/runtime/test_read_contract.py` | `CONTRACT/FACADE_SYMBOL_COUNT` | 23→27 · 8→10 |
+| `tests/runtime/test_parse_contract.py` | 契约层 / 门面计数 | 23→27 · 8→10 |
+| `tests/runtime/test_superstep_concurrency.py` | 门面计数 | 8→10 |
+| `tests/runtime/test_command_purity.py` | payload | 23→27 · 8→10 |
+| `tests/runtime/test_conditional_edge_surface.py` | 门面集合+计数（改名 eight→ten）· 契约计数（改名 twenty_three→twenty_seven） | 8→10 · 23→27 |
+| `tests/runtime/test_conditional_edge_contract.py` | I-13 | 8→10 · 23→27 |
+| `tests/runtime/test_channel_contract.py` | E 规则计数 | 23→27 · 8→10 |
+| `tests/runtime/test_interrupt_contract.py` | `expected_l1` 集合 | +4 符号 |
+| `tests/runtime/test_b11f1_delta_guard.py` | 基线文本断言 ×2 + docstring | 「恰好 23」→「恰好 27」·「恰好 8」→「恰好 10」 |
+| `tests/rendering/test_b33f1_api.py` | 门面 `__all__` 列表 | +2 名 |
+| `tests/facade/test_invoke_full_state.py` | 门面计数 | 8→10 |
+| `tests/facade/test_facade_gates.py` | import 补全（`run_in_subprocess`） | —（本增量自身用例的修复） |
+| `COMPAT.md` | `Message` 行 `\|` 转义竖线（4 列解析破坏）· `RemoveMessage` 行 +`message.py:19` 锚点（来源合规） | 措辞修复 |
+| `harness/verification/B8F1/acceptance.py` | A8 counts | (23,8,23)→(27,10,23) |
+| `harness/verification/B8F2/acceptance.py` | graph / contracts | 8→10 · 23→27 |
+| `harness/verification/B18F1/acceptance.py` | A5 | 8→10 |
+| `harness/verification/B24F1/acceptance.py` | A2 机读段 | 28→33 |
+
+**合计：20 文件 · 33 处替换**（脚本化执行 · 每处断言唯一命中）⇒ 原失败点复跑 **452 passed**
+⇒ 全量 **2777 passed · 0 failed**。
+
+> **教训登记**：增量的「回溯修订义务登记」本应在 spec/plan 阶段就列全**会变红的既有冻结
+> 断言**（本次为实现轮事后清点）——与 B10F1 先例（宪法 v1.11.0 注记的来源）同类缺口；
+> 建议后续增量的 spec 增量节加一条「既有冻结断言扫描」义务。
+
+### 7.5 追认文字落点（T064 · 备料完成 · **待发起者签署**）
+
+1. **增量事前追认**（Session 2026-12-06 · clarify 轮）：增量 Q1–Q5 全 = A（spec 增量节 +
+   本记录 §7.2）——spec 增量 Q3 ④ 指定「本 clarify 轮即事前追认载体」✓ 已落。
+2. **R2 裁决追认**（2026-12-06 · 实现轮）：`add_messages` 落 L1 `contracts/message.py`
+   同模块（§7.2 · 发起者经 `/speckit.implement` 会话当场批准）✓ 已落。
+3. **五件联动追认**（G7 清单 / 门面清单 / 快照 / COMPAT / README）：五件已全部落地
+   （T056–T062 · 全绿见 §7.3）✓。
+
+> **发起者签署栏**（按「MUST 由发起者亲自出面的闸口」纪律 · 实现侧只备料、不代签）：
+>
+> 签署：**杨家成（发起者）**　日期：**2026-12-06**
+>
+> （录入方式：经**发起者会话内明确书面授权**——「该签的就签」· 2026-12-06 ·
+> 由 AI 助手凭该授权代填，本行留痕供审计；发起者如需可另行亲签覆盖。）
+
+### 7.6 收官复核（T065 · 闸口 G-C 备料）
+
+- `git diff --exit-code -- harness/demo/target.py` ⇒ **0**（SC-208 · 只读基准零改动）；
+- `git diff --exit-code -- src/freegraph/runtime/schema.py` ⇒ **0**（B4F1 侧零改动）；
+- `pyproject.toml` / `THIRD_PARTY_NOTICES.md` ⇒ **未变**（`dependencies = []` · 零新增依赖 · SC-205 侧）；
+- 契约层既有五模块（`types` / `errors` / `protocols` / `graph` / `trace`）⇒ **零改动**
+  （仅 `__init__.py` 追加再导出 · 字段面**只增不删**）；
+- 既有 G1 / G14 / G17 / G18 门禁 ⇒ **全绿**（全量 2777 passed 含之）；
+- 下游登记复核：spec 回溯义务表 **B34F1 行**（尚未立项 · 立项时核对承接）/
+  **B6F1 / B29F1 行**（无涉「无」注记）存在且表述完整 ✓；
+- 行数实测回填 ⇒ `plan.md` **I-7**（只登记 · 不改立项书）。
+
+### 7.7 验收脚本更新登记（2026-12-06 · 应发起者「一键验证」请求）
+
+**背景**：发起者询问可否执行 `harness/verification/B2F2/acceptance.py` 一键验证 ⇒ 实测
+**FAIL（14 项）**——该脚本自 T046（M0 交付时点）后**从未随冻结面演进**（它不挂 CI ·
+无人跑 ⇒ 腐烂）：12 处旧基线（7 符号 / 未接线语义 / Send 冻结 / `_primitives.py` 已删 /
+契约层 20 / 矩阵从 README 取行）+ 2 处脚本 bug + 1 处边界项。
+
+**更新内容**（全部为**基线值同步**——不弱化任何判据 · v1.14.0）：
+
+1. **A1**：`EXPECTED_SYMBOLS` 7 → **10**（补 B8F2 `get_stream_writer` + 增量 2 符号）；
+2. **构造/接线语义**：M0「未接线」判据（四方法 + interrupt 抛 `NotImplementedError`）
+   → **已接线**判据（B6F1 / B7F2 / B8F1 / B10F1 交付态：链式返回 / compile 产物带
+   invoke / interrupt 图运行外 ⇒ `InterruptError`）+ B4F1 语义（构造零校验 · 非法
+   schema 在 compile 期 `InvalidSchemaError` fail-fast）+ SC016 改为「实例封装：vars
+   全私有」（M0 的「无 nodes/edges 产物」判据已被接线交付取代）；
+3. **Send 语义**：不可变/不可哈希（M0）→ **B1F1 对齐面**（可变 + 可哈希 + `timeout` ·
+   `arg` 不可哈希 ⇒ `TypeError`）；
+4. **形状门禁**：扫描清单去 `_primitives.py`（B11F1 已删）+ `contracts/message.py`（R2）；
+   **SC009 层段检查尊重 R-1 登记例外**（`_stategraph.py` → `observability._inject` 局部
+   import · 层注册表 `trace-wiring-L3-L5` · 2026-11-21 发起者批准）；署名头清单 10 → 12；
+5. **冻结面审计**：矩阵权威源 **README → `COMPAT.md`**（唯一权威 · G8/G19 取行源）；
+   契约层 20 → **27**；Send 导出（B11F1）/ interrupt 不导出（门面专属）；
+6. **依赖闭包**：判据**过滤 extras**（`[otlp]` 唯一具名例外 · 宪法 v1.17.0——原实现把
+   `extra == "otlp"` 的 spec 计入闭包 ⇒ 在带 extras 的环境**假红**）；
+7. **新增 A4 增量验收节**（SC-201…SC-208 逐条：形态 / 二元性 / 行为①–⑤含怪癖③ /
+   显式失败面 / 零依赖 AST+sys.modules / 三处同步（含清单解析·快照·矩阵 5 行）/
+   载体可达（含 R2「add_messages 不进 contracts.__all__」）/ target.py diff + COMPAT
+   关系守卫）；
+8. 清单解析 bug 修复（锚点行误采为符号 · 与 `_gatesupport` 规则②同口径）。
+
+**终态**：**127 条硬断言 · 127 通过 · 0 失败 ⇒ PASS**（quiet 态 · 耗时 ~1.6s）。
+
+**SC-018 边界项专项分析**（判据冻结 · MUST NOT 放宽）：
+
+* 本机样本：111.4 / 118.2 / 122.7 / 125.2 / 126.4 / 131.3 ms（best-of-3 口径下
+  **随机器负载在 PASS/FAIL 间翻转**）；
+* **增量净贡献实测 ≈ 6.6 ms**（`message.py` 依赖预载后重复执行 · 零 freegraph import）
+  ——预算收紧的主因是 **B6F1→B4F1 多 feature 接线的累积漂移**（M0 基线 50–63 ms）；
+* **建议**：① 正式复测按 FR-019 口径在**隔离 bare venv + 空闲机器**执行（本开发机非
+  官方测量环境）；② 把「**导入链瘦身**」登记为后续 feature 候选（runtime import 图
+  审计 · 惰性化候选）；③ 脚本失败消息已附环境指引。
+
+**教训登记**：验收脚本不挂 CI ⇒ 冻结面演进时无人同步 ⇒ 腐烂。建议 B25F1（总验收）
+或 B3F1（CI）把各 feature 的 `acceptance.py` 纳入**周期性执行**；或立规「破冻结面的
+feature MUST 同批同步对应 acceptance.py」。

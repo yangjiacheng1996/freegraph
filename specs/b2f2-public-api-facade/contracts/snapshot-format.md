@@ -47,6 +47,18 @@
 > `cls.__annotations__` 中的 **`ClassVar`** ＋ 类上的 `property` —— 取其**名字不以下划线开头**者
 > （`R-11` / `R-10` 的口径），dunder **不记**。
 
+### 1.2 TypedDict 字段取数规则（**D-21-5 / D-21-6** · 2026-12-06 B2F2 增量 · 逐字冻结）
+
+> 增量的 `MessagesState` 是本仓库**第一个 TypedDict 形态类**：其字段**不是**运行期类
+> 属性（住在 `__annotations__`），既有 D-21（dataclass）判据**取不到**——实测
+> `_render_attributes` 的 ClassVar 判据会滤掉 `messages` ⇒ `[class]` 条目为空 ⇒
+> **归约器绑定漏出快照**（SC-201 / SC-206 失效）。
+
+| # | 规则 | 判据 | 理由（实测依据） |
+|---|---|---|---|
+| **D-21-5** | **TypedDict 字段**取自 `cls.__annotations__`（求值对象 · D-03 口径）；渲染 `[attribute] name: <规范化注解> = <required> (writable)`（复用既有 `<required>` / 标记词汇——TypedDict 无缺省值概念 · 字段可写） | **主判** `typing.is_typeddict(cls)`（3.11 实测对 `typing.TypedDict` 类为 True）；`typing_extensions` 形态被 G17 第三档禁入 ⇒ **无需**处理 | 不增补则 `MessagesState` 只有空 `[class]` 条目 ⇒ 冻结面失去注解与归约器绑定 |
+| **D-21-6** | **Protocol 类 = 裸 `[class]` 条目**（无成员行） | `typing.Protocol` 子类且非 dataclass / TypedDict ⇒ 既有判据（D-21-1…5 + ClassVar + property）自然产不出条目（实测） | `Message` 的成员面（`id: str \| None`）已由 `data-model.md` §7.1 冻结 · 避免为单符号扩格式规则；成员变更走契约修订评审 |
+
 ---
 
 ## 2. 注解的规范化（D-04 · 逐字冻结）
@@ -59,6 +71,7 @@
 | N-4 | `NoneType` → `None` | `type(None)` → `None` |
 | N-5 | 参数注解与缺省值两侧空白归一为单空格；缺省值用 `repr` 形态 | `ignore_unknown=False` |
 | N-6 | 返回注解写成 `-> <注解>`；无返回注解记 `-> None` | — |
+| N-7 | **`Annotated[X, m…]`**（B2F2 增量 · D-30 · 2026-12-06）：`__metadata__` **鸭子判定** ⇒ 渲染 `Annotated[<基类型规范化>, <元数据逐个规范化>]`；callable 元数据按 **`__qualname__`**（fallback `__name__`）· **MUST NOT 含内存地址**（§5）。⚠️ 现状渲染器对 `Annotated` 的产出在 3.11 属**碰巧正确**（依赖 `get_origin` 返回 `typing.Annotated` · 实测）⇒ 对冻结面属**未定义行为** ⇒ N-7 显式钉死 | `Annotated[list[Message], add_messages]` |
 
 **为何要 N-2 / N-3**：`typing` 的渲染形态在 Python 小版本间有差异（`typing.Any` vs `Any`、
 `Optional[X]` vs `X | None`），而快照是**入库文件**——一旦在 CI 的 3.11 档与开发机的 3.12 档

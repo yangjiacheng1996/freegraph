@@ -11,6 +11,8 @@
     [attribute] update: Any | None = None (readonly)
     [method] __init__(self, *, goto: str | Send | Sequence[str | Send] | None = (), update: Any | None = None, resume: Any | None = None, graph: str | None = None) -> None
 [constant] END = '__end__'
+[class] MessagesState
+    [attribute] messages: Annotated[list[Message], add_messages] = <required> (writable)
 [class] RunConfig
     [attribute] configurable: Mapping[str, Any] = {} (readonly)
     [attribute] context: Any = None (readonly)
@@ -42,5 +44,6 @@
     [method] set_finish_point(self, key: str) -> Self
     [method] set_node_defaults(self, **kwargs) -> Self
     [method] validate(self, interrupt: Sequence[str] | None = None) -> Self
+[function] add_messages(left: list[Message] | Message, right: list[Message] | Message) -> list[Message]
 [function] get_stream_writer() -> StreamWriter
 [function] interrupt(value: Any) -> Any

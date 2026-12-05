@@ -73,6 +73,9 @@ def test_facade_unchanged_and_no_graph_methods() -> None:
         "Command",
         "RunConfig",
         "get_stream_writer",
+        # ── 2026-12-06 B2F2 增量（门面 8 → 10 · R2 · 只增不删）──
+        "MessagesState",
+        "add_messages",
     ]
     assert not hasattr(Graph, "draw_svg")
     assert not hasattr(Graph, "draw_png")

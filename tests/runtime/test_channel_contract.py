@@ -352,8 +352,9 @@ def test_contract_error_rules_e1_to_e5_hold() -> None:
     assert InvalidChannelUpdateError.__module__ == "freegraph.runtime.errors"
     assert "EmptyChannelError" not in contracts.__all__
     assert "InvalidChannelUpdateError" not in contracts.__all__
-    assert len(contracts.__all__) == 23
-    assert len(facade.__all__) == 8
+    # ⚠️ 2026-12-06 B2F2 增量基线更新：23 → 27 · 8 → 10（R2）
+    assert len(contracts.__all__) == 27
+    assert len(facade.__all__) == 10
     # E-2：用户侧 except FreegraphError 均能捕获
     channel = LastValue("k", int)
     with pytest.raises(FreegraphError):

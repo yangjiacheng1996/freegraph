@@ -49,10 +49,18 @@ from freegraph.contracts import (
     # ── B12F1 上游对齐新增的 2 个（P3 · 上游同款）──
     Interrupt,             # 中断信息（.value / .id）—— C17 的类型载体
     PregelTask,            # 一个任务的定格
+
+    # ── B2F2 增量（2026-12-06）新增的 4 个（G7 23 → 27 · R2 裁决 · 发起者当场追认）──
+    Message,               # 消息载体鸭子协议（只声明 id: str | None · 增量 Q1 / D-24）
+    MessagesState,         # 预置消息 schema（C1 预置样例 · 上游 graph/message.py:372-373 同款 · D-27）
+    RemoveMessage,         # 删除语义载体（单字段 id · 上游对位 langchain_core.messages.modifier · D-25）
+    REMOVE_ALL_MESSAGES,   # 全删 sentinel（上游 graph/message.py:38 逐字 "__remove_all__" · D-26）
+    # （add_messages 定义于 contracts/message.py 同模块但**公开出口仅门面** ·
+    #  **不进本清单** ⇒ G7 保持 27 · R2 · 见 harness/verification/B2F2/manual-verification.md §7.2）
 )
 ```
 
-**恰好 23 个**。不多、不少：
+**恰好 27 个**。不多、不少：
 
 > ⚠️ **2026-11-13 订正（上游对齐批次 P3 · 发起者已批准）**：本节清单原为 **18** 个
 > （= B1F1 的 8 + B2F1 的 10）⇒ **批次 P3**（`harness/proposals/上游对齐审计.md` §3 · P3-2 / P3-4 / P3-5）
@@ -187,6 +195,20 @@ from freegraph.contracts import (
 | `Node.name` 缺省语义 | 归一后**恒为字符串**（未给别名时等于 `id`） |
 | `run_id` 的生成方 | **运行时**生成，MUST NOT 可由用户指定或覆盖；`RunConfig` 保留 `run_id` 字段但**运行时忽略**（B1F1 2026-12-03 现行：九字段） |
 
+### 1.4 B2F2 增量新增的 4 个（2026-12-06 · G7 23 → 27 · R2 裁决 · 发起者当场追认）
+
+| 符号 | 形态 | 定义位置 | 语义摘要 | 契约 |
+|---|---|---|---|---|
+| `Message` | `typing.Protocol`（**非** `runtime_checkable` · 运行期不强制） | `freegraph.contracts.message` | 消息载体的**鸭子协议**——只声明 `id: str \| None`（归约的关键判定）；用户环境 langchain 消息对象**结构兼容**、原样流转 | 增量 Q1 / D-24 |
+| `MessagesState` | `typing.TypedDict`（**非** `typing_extensions` · G17 第三档） | `freegraph.contracts.message` | 预置消息 schema：`messages: Annotated[list[Message], add_messages]`（上游 `graph/message.py:372-373` 同款）；**C1 预置样例**（C1 判据不变）；注解**静态可解析**（`add_messages` 同模块 · R2） | 增量 Q3 / Q4 / D-27 |
+| `RemoveMessage` | `@dataclass(frozen=True, slots=True, kw_only=True)`（形状随 §1.2 惯例）+ **显式 `__hash__ = None`** | `freegraph.contracts.message` | 删除语义**最小载体**：单字段 `id: str`（上游对位 `langchain_core.messages.RemoveMessage` 6 字段 → **1** 字段）；构造 `RemoveMessage(id="1")` / `RemoveMessage(id=REMOVE_ALL_MESSAGES)` | 增量 Q2 ⑤ / D-25 |
+| `REMOVE_ALL_MESSAGES` | 模块级常量 `str` | `freegraph.contracts.message` | 全删 sentinel = `"__remove_all__"`（上游 `graph/message.py:38` **逐字**）；`RemoveMessage(id=REMOVE_ALL_MESSAGES)` ⇒ `add_messages` 返回 `right[idx+1:]` | 增量 Q2 ⑤ / D-26 |
+
+> **`add_messages` 不在本清单**（G7 保持 27）：它定义于 `contracts/message.py` **同模块**
+> （R2 裁决 · 上游 `langgraph/graph/message.py` 单模块镜像）但**公开出口仅门面**
+> `freegraph.graph`（**不进** `contracts.__all__`）——门面清单见
+> `specs/b2f2-public-api-facade/contracts/facade-api.md` §0（8 → 10）。
+
 ---
 
 ## 2. 契约清单 C1–C27 冻结对照表
@@ -267,7 +289,7 @@ C23 / C24 / C27）· **挂起 11 条**（C1 / C2 / C3 / C4 / C7 / C8 / C9 / C14 
 
 | 门禁 | 内容 | 状态 |
 |---|---|---|
-| G7 | 公开符号面**清单驱动**（期望值从本节 §0 解析 ⇒ **不硬编码个数**）⚠️ **2026-12-03 订正**：**当前为 23 个**（B1F1 新增 `TimeoutPolicy`；此前 P3 新增 `Interrupt` / `PregelTask`）⇒ 判据零改动 | 本 feature 修改 |
+| G7 | 公开符号面**清单驱动**（期望值从本节 §0 解析 ⇒ **不硬编码个数**）⚠️ **2026-12-03 订正**：**当前为 23 个**（B1F1 新增 `TimeoutPolicy`；此前 P3 新增 `Interrupt` / `PregelTask`）⇒ 判据零改动；⚠️ **2026-12-06 B2F2 增量**：**当前为 27 个**（+`Message` / `MessagesState` / `RemoveMessage` / `REMOVE_ALL_MESSAGES` · R2 裁决 · 发起者当场追认 · `add_messages` 不进本清单 ⇒ 见 §1.4） | 本 feature 修改 |
 | G8 | 文档合规门禁：**兼容矩阵逐符号覆盖 `public-api.md` §0 所列符号**（期望值从 §0 解析）；**保持 4 列**（既有 8 行逐字不动 ⇒ 不可新增列），**行内上游来源行号只对「有上游同名符号」的**新增 10 行**成立**——**写在「差异说明」单元格末尾**；**无上游同名符号者**——`NodeFunc` / `TraceSink` / `Span` / `TraceQuery`——写「无上游对应」+ 契约条目号） | 本 feature 修改（改为清单驱动 + 逐符号；**本 feature 起即可启用**——本层 10 行已在本 feature 补入） |
 | G10 | 协议**纯抽象**（方法体只有 `...`） | 本 feature 新增 |
 | G11 | 结构化子类型判定可用（完整实现判真 / 缺方法判假） | 本 feature 新增 |

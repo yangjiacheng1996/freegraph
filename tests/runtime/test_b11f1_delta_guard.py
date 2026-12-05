@@ -66,16 +66,16 @@ def test_downstream_contracts_carry_fanout_field() -> None:
 
 
 def test_public_api_files_carry_current_baselines() -> None:
-    """§F F-19 / F-20：B2F1 = 23 符号 + 七形态；B2F2 = 门面 8。"""
+    """§F F-19 / F-20：B2F1 = 27 符号 + 七形态；B2F2 = 门面 10（⚠️ 2026-12-06 B2F2 增量 · R2；此前 23 / 8）。"""
     b2f1 = _read(
         ROOT / "specs" / "b2f1-contracts-protocols" / "contracts" / "public-api.md"
     )
-    assert "恰好 23 个" in b2f1
+    assert "恰好 27 个" in b2f1  # ⚠️ 2026-12-06 B2F2 增量基线更新（原「恰好 23 个」）
     assert "list[Send]" in b2f1
     b2f2 = _read(
         ROOT / "specs" / "b2f2-public-api-facade" / "contracts" / "facade-api.md"
     )
-    assert "恰好 8 个" in b2f2
+    assert "恰好 10 个" in b2f2  # ⚠️ 2026-12-06 B2F2 增量基线更新（原「恰好 8 个」）
 
 
 def test_compat_matrix_records_contract_not_landed() -> None:

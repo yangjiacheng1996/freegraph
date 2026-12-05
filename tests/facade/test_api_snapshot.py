@@ -248,6 +248,23 @@ class TestSnapshotSelfCheck:
             "extra",
         )
 
+    def test_selfcheck_detects_annotated_rendering_drift(self, tmp_path: Path) -> None:
+        """④ **Annotated 注解**被改动 ⇒ 比对确实失败（B2F2 增量 · D-30 / D-23 口径）。
+
+        归约器绑定（`add_messages`）是 `MessagesState` 的语义核心——若被悄悄换成
+        别的归约器（如 `operator.add`），本例必须当场抓出。
+        """
+        self._run_self_check(
+            tmp_path,
+            lambda text: text.replace(
+                "[attribute] messages: Annotated[list[Message], add_messages]"
+                " = <required> (writable)",
+                "[attribute] messages: Annotated[list[Message], operator.add]"
+                " = <required> (writable)",
+            ),
+            "operator.add",
+        )
+
 
 # ── T023 · 快照文本合规（SC-006）──────────────────────────────────────
 

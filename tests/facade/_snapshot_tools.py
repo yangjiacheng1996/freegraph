@@ -158,6 +158,18 @@ def _origin_name(origin: Any) -> str:
     return _strip_qualifiers(str(origin))
 
 
+def _render_metadata(meta: Any) -> str:
+    """Annotated 元数据渲染（N-7 · B2F2 增量）：callable 按 ``__qualname__``
+    （fallback ``__name__``）· **MUST NOT 含内存地址**（snapshot-format §5）。"""
+    qualname = getattr(meta, "__qualname__", None)
+    if isinstance(qualname, str) and qualname:
+        return qualname
+    name = getattr(meta, "__name__", None)
+    if isinstance(name, str) and name:
+        return name
+    return normalize_annotation(meta)
+
+
 def normalize_annotation(ann: Any) -> str:
     """把一个注解**对象**（或字符串）渲染成快照里的规范形态。
 
@@ -180,6 +192,14 @@ def normalize_annotation(ann: Any) -> str:
         return _normalize_text(ann)  # N-1 … N-5
     if ann is Ellipsis:
         return "..."
+    # N-7（B2F2 增量 · D-30）—— Annotated 显式规范化：``__metadata__`` 鸭子判定
+    # （MUST NOT 依赖 get_origin 返回 typing.Annotated 的**偶然行为**——实测现状
+    # 在 3.11 碰巧正确，但对冻结面属未定义行为）。
+    metadata = getattr(ann, "__metadata__", None)
+    if metadata is not None:
+        inner = normalize_annotation(getattr(ann, "__origin__", ann))
+        rendered_meta = ", ".join(_render_metadata(item) for item in metadata)
+        return f"Annotated[{inner}, {rendered_meta}]"
     origin = typing.get_origin(ann)
     if origin is not None:
         args = typing.get_args(ann)
@@ -294,6 +314,21 @@ def _render_attributes(cls: type) -> list[str]:
         marker = "(readonly)" if frozen else "(writable)"
         rendered = REQUIRED if default is REQUIRED else repr(default)
         entries[field.name] = f"{field.name}: {annotation} = {rendered} {marker}"
+
+    # D-21-5（B2F2 增量 · D-30）—— TypedDict 字段：字段**不是**运行期类属性
+    # （住在 ``__annotations__``），D-21 的 dataclass 判据取不到（实测 messages
+    # 被 ClassVar 判据滤掉 ⇒ ``[class]`` 条目为空 ⇒ 归约器绑定漏出快照）⇒
+    # 主判 is_typeddict + 渲染 ``name: 注解 = <required> (writable)``
+    # （TypedDict 无缺省值概念 · 字段可写）。
+    if typing.is_typeddict(cls):
+        for name, annotation in (
+            getattr(cls, "__annotations__", {}) or {}
+        ).items():
+            if name.startswith("_"):
+                continue
+            entries[name] = (
+                f"{name}: {normalize_annotation(annotation)} = {REQUIRED} (writable)"
+            )
 
     # D-21-2 —— ClassVar（``dataclasses.fields()`` 不含）。
     annotations = dict(getattr(cls, "__annotations__", {}) or {})
