@@ -371,3 +371,148 @@ data-model §4.2（**不**回滚）· plan 的 Complexity Tracking（**不**回�
 > `specs/b7f4-multisource-join/contracts/superstep-multisource-contract.md` ⇒
 > ⇒ ⇒ **既有决策一条不改**（**只加注记**）⇒ ⇒ **发起者追认**（**PR-1…PR-8** · **一次**）落在
 > `harness/verification/B7F4/manual-verification.md`。
+
+---
+
+## §5 `finish()` 收官阶段增量取证（D-13…D-19 · 2026-12-06 · 增量澄清轮 Q26–Q31 的实证支撑）
+
+> **核实环境**：上游 `langgraph` **1.2.11**（仓库 `.venv` 实装 · `importlib.metadata` 实测 == `1.2.11`）
+> —— 核实于 **2026-12-06**（`/speckit.clarify` 增量轮 + 本 plan 轮）。
+> ⚠️ 本节**只更正 / 补充锚点与决策**，**不改** §1–§4 的任何历史取证（拆分而不删）。
+> ⚠️ 判据 = spec 的 **FR-036…FR-040 / SC-027 / SC-028 / 裁定 38–43**；本节 = 证据。
+
+### D-13 · 收官块是上游**唯一**调用点 · `bump_step` 是 `apply_writes` 的**内部计算**（非入参）
+
+**上游**（`langgraph 1.2.11` · 2026-12-06 实测 · `grep -rn "finish()" pregel/` 仅命中一处）：
+
+```python
+# langgraph/pregel/_algo.py:259（apply_writes 内 · 函数签名无 bump_step 参数）
+bump_step = any(t.triggers for t in tasks)
+
+# langgraph/pregel/_algo.py:335-343（收官块 · 注释逐字）
+# If this is (tentatively) the last superstep, notify all channels of finish
+if bump_step and updated_channels.isdisjoint(trigger_to_nodes):
+    for chan in channels:
+        if channels[chan].finish() and next_version is not None:
+            checkpoint["channel_versions"][chan] = next_version
+            # unavailable channels can't trigger tasks, so don't add them
+            if channels[chan].is_available():
+                updated_channels.add(chan)
+```
+
+**结论**：① `bump_step` 为真 = 本批写入含**至少一个带触发源的真实任务**（null-task 输入写入 /
+pending-writes 重放的触发源为空 ⇒ 为假 · 调用点证据：`pregel/main.py` 对
+`PregelTaskWrites((), INPUT, null_writes, [])` 的调用）⇒ freegraph 对应物 =「**本轮是执行轮**
+（任务集非空）」；② 收官 = **全部通道** `finish()`（`:337`）· 返回真 ⇒ 版本推进（`:339`）·
+`is_available()` 真 ⇒ 入 updated 集（`:341-342`）。
+**落点**：FR-036 / FR-037 · 裁定 39 / 40 · parity P-14 / P-15。
+
+### D-14 · 递归上限与收官的交互：上游**触限步到不了 `apply_writes`** ⇒ 不收官
+
+**上游**：`langgraph/pregel/_loop.py:607-609`（`tick()` **开头**）：
+
+```python
+if self.step > self.stop:
+    self.status = "out_of_steps"
+    return False
+```
+
+**freegraph 现状**（`src/freegraph/runtime/superstep.py` · 2026-12-06 实读）：
+`run_super_steps` 循环在**执行轮之前**判 `state.step >= max_steps` ⇒ 抛 `GraphRecursionError`
+（`:1905-1907`）；`run_super_step` 单轮入口同款前置判定（`:1783-1784`）⇒ **触限的轮根本不执行
+⇒ 到不了合并 ⇒ 天然不收官** ⇒ **顺序口径（上限判定先于收官）已天然满足 · 零新增代码**。
+**落点**：FR-036 ⚠️ · SC-027 ④ · parity P-16。
+
+### D-15 · 静默检测谓词的 freegraph 侧对应物 =「dry-run：**下一轮触发判定结果为空**」（唯一非退化读法）
+
+**问题**：上游字面条件 `updated_channels.isdisjoint(trigger_to_nodes)` 在 freegraph **纯边触发
+模型**（P1-0-2 · 2026-11-12 · 通道触发源空间已删除 · `superstep.py:145-151` 注释实测）下
+**无对应对象**（触发源恒为边 ⇒ 「触发源通道集」不存在）⇒ 机械照抄 ⇒ 合取项恒真 ⇒ 每轮都收官
+（明显错误）。
+
+**决策**：语义等价谓词 = **「本轮合并与步末清空完成后，用既有触发判定原语 dry-run 下一轮的
+触发判定，结果为空」** ⇒ 不再产生新任务 ⇒ 收官。
+
+**理由**：① **唯一非退化读法**（上游该条件的语义 = 「本轮更新不再产生新任务」——在 freegraph
+里任务只由边触发源版本产生 ⇒ 该语义的可判定形式就是 dry-run 下一轮触发集）；
+② **复用同一处触发判定实现**（`_determine_triggers` · `superstep.py:799` —— 内部走
+`_trigger_groups` / `_is_triggered` · B7F4 的组口径自动继承）⇒ MUST NOT 另写第二套谓词
+（FR-036 ⚠️）；③ **dry-run MUST NOT 消费版本** —— `_consume_versions`（`:820`）是独立函数
+⇒ dry-run 只调 `_determine_triggers`、**不调** `_consume_versions` ⇒ 真到下一轮时消费照常发生
+（判定与消费分离是既有结构 ⇒ 零改动）；④ **时序同构**：收官在**最后一个执行轮的步末**调用
+（上游 `apply_writes` 内 · D-13）⇒ MUST NOT 推迟到空轮（那正是被否决的候选 B 的分叉点）。
+
+**备选（已否决）**：A 字面 `isdisjoint`（退化恒真）；B「本轮无可触发任务即收官」（时序分叉：
+收官推迟到空轮 · 上游在最后一个**执行轮**收官）；C 给通道加触发语义（破 P1-0-2 与 B28F1 边界）。
+
+**「tentatively」的保留**：若收官使新通道可用并产生新任务 ⇒ 再跑一轮 —— 在**当前**纯边模型下
+该分支为空转（通道可用性不触发节点 · 裁定 43）⇒ B28F1 交付通道可用性触发时，dry-run 谓词
+MUST 随之扩展（**登记给 B28F1** · 本增量零越界）。
+**落点**：FR-036 · 裁定 39 / 43 · 契约 §5.5。
+
+### D-16 · 收官在循环中的落点 = **阶段 ⑤ 的尾部**（步末清空之后 · ⑥ 收尾之前）· 三个入口一致
+
+**上游**：步末 `update(EMPTY_SEQ)`（`:326-333`）与收官 `finish()`（`:336-343`）**同在
+`apply_writes` 内**、顺序固定 ⇒ freegraph 的同构落点 = 写入合并阶段（契约 §4 阶段 ⑤ ·
+步末清空已归 §5.2 / 阶段 ⑤ 尾部 · 裁定 33）之后追加**收官子阶段 §5.5** ⇒ **阶段编号零重排**
+（阶段模型唯一权威 = B12F1 契约 §3 ⇒ MUST NOT 动编号）。
+
+**三个入口**（2026-12-06 实读）：`run_super_step`（单轮）/ `run_super_steps`（多轮 · `:1855+`）/
+`run_graph`（图级 · `_run_graph_loop` `:2169+`）⇒ 收官条件评估与调用 MUST 走**同一个**内部
+helper（实现形态归 tasks）⇒ 三入口语义一致（与裁定 33 对步末清空的同构处理一致）。
+**出错轮不收官**：出错 ⇒ ⑤ 不执行（一个都不合并 · FR-032）⇒ 收官评估自然不发生。
+**落点**：FR-036 / FR-038 · 契约 §4 注记 + §5.5。
+
+### D-17 · 收官的版本推进与异常处置：调度器侧记旧值 ⇒ 异常时**版本回滚**（通道冻结面零改动）
+
+**决策**：收官对每个通道 `finish()` 返回真 ⇒ 推进该通道写入版本（**FR-002 同一机制** ·
+`SchedulerState.channel_versions` +1 · MUST NOT 引入第二套版本口径）；推进**前**在
+**调度器本地**记录 `(通道, 旧版本)` ⇒ 收官环节任一异常 ⇒ **回滚这些版本**并原样传播异常
+（FR-015 同款）⇒ 满足 FR-037 ⚠️「收官出错 MUST NOT 留幽灵触发」。
+
+**理由**：① 通道内部状态（如 `finished` 位）**不可回滚**（B5F1 冻结面零改动 · 无 restore API）
+⇒ 只回滚**调度器侧**的版本记录 ⇒ 版本与「调度器可见的值状态」同进同退；
+② 上游**无此回滚**（异常直接从 `apply_writes` 传播 · 版本可能已推进）⇒ freegraph 在**错误
+路径**上比上游更严 —— 与既有「完全原子」的**已登记机制差异**（plan Complexity Tracking /
+裁定 22 ⚠️）**同族** ⇒ 登记为 **DR-4**（机制边界 · 只登记不改判据）；
+③ 现网两个 AfterFinish 通道的 `finish()` 是纯条件置位（`last_value.py:138-144` /
+`named_barrier_value.py:162-167` · 实测不抛）⇒ 回滚分支是**防御性**的（第三方自定义通道可抛）。
+**落点**：FR-037 ⚠️ · SC-027 ⑥ · 契约 §5.5 · DR-4。
+
+### D-18 · 差分对跑的夹具与场景（复用 B5F2 图级夹具 · 判词三态 · CI 钉 1.2.11）
+
+**现状**（2026-12-06 实读 `tests/differential/`）：图级差分夹具已存在
+（`runner.py` / `spec_builder.py` / `parity_probe.py` / `conftest.py` · B5F2 起 · 判词三态机制
+SAME / DIFF / INCONCLUSIVE 已在 `test_differential.py` 与 `test_b5f1_channels_parity.py` 落地）。
+
+**决策**：收官差分 = **载体通道场景**（`LastValueAfterFinish` / `NamedBarrierValueAfterFinish`
+置于 `GraphSpec.channels` · 节点向其写入）两侧执行至收敛 ⇒ 断言**两侧共同可观察面**：
+通道终态 / 通道版本 / 收敛轮次逐项相等（⇒ 覆盖「收官恰在最后一步发生一次」——上游若每轮误
+收官则版本必然多跳）。CI 钉 `langgraph==1.2.11` + 本地缺席即 **skip（≠ fail）**。
+⚠️ **端到端 defer 场景**（defer 节点静默后真正执行一次）MUST NOT 在本增量对跑 ——
+freegraph 手写规格无 defer 接线（物理不可构造 · 裁定 43）⇒ **登记给 B28F1**。
+**落点**：FR-039 · SC-028 · 裁定 41 / 43。
+
+### D-19 · 既有冻结断言扫描清单 v0（承接义务 ① · 实读盘点 · tasks 轮实测定稿）
+
+本增量**零公开面变更**（裁定 42）⇒ 导出面 / manifest 断言**预期零变红**；但收官新增代码会
+触碰以下**既有断言面**（B5F1 增量教训：15 处 / 11 文件）：
+
+| # | 断言面 | 落点（实读） | 预期影响 |
+|---|---|---|---|
+| 1 | 导出面精确集合 / 计数 | `tests/runtime/_runtime_export_manifest.py`（`SUPERSTEP_EXPORT_SYMBOLS`）· `tests/runtime/test_read_contract.py`（计数 · 现行口径：门面 **10** / 契约层 **27** / runtime **32**） | **零变更**（裁定 42 · 复核即可） |
+| 2 | 契约守卫（解析契约不变量） | `tests/runtime/test_superstep_contract.py`（I-1…I-16） | **新增** I-17…I-20 的守卫条目（只增） |
+| 3 | 纯净性门禁 | `tests/runtime/test_superstep_purity.py`（`run_in_subprocess` + `sys.modules`） | 收官路径**自动**被 `src/freegraph/**` 扫描覆盖 ⇒ 复核 + 补收官专项断言（FR-040 ② · 与 B5F1 FR-107 同口径） |
+| 4 | 覆盖率基线 | quickstart §10（`superstep.py` 全文 100%） | 新增代码 MUST 100% 覆盖（FR-027 既有判据） |
+| 5 | 一键验收脚本 | `harness/verification/B7F1/acceptance.py`（V1–V12） | **同批同步**（承接义务 ②）：新增 V13 / V14 闸口（quickstart 增量节） |
+| 6 | COMPAT 机读段 | `COMPAT.md`（33 行 · B7F1 行 :36 · 功能域 B 行 :247） | 实现轮同批：只销 `finish()` · `checkpoint_ns` **不**越界销账 |
+
+> ⚠️ 本表 = **v0 盘点**（plan 轮实读）⇒ tasks 轮 MUST 以**实跑变红清单**定稿（教训：盘点会漏）。
+
+### §5 附 · 遗留登记的增量处置（DR-3 部分兑现 · 新增 DR-4）
+
+| # | 处置 |
+|---|---|
+| **DR-3**（`consume()` / `finish()` 两钩子未实现） | **拆分而不删**：`finish()` 的**全局接线**由本增量兑现（D-13…D-17）⇒ DR-3 的 finish 半句**退役**；`consume()` 仍**未实现** ⇒ 归 **B7F3 / B14F1**（不变） |
+| **DR-4**（新增 · 机制边界） | 收官异常时**只回滚调度器侧版本**、通道内部状态（如 `finished` 位）**不回滚**（冻结面零改动 · 上游同样不回滚）⇒ 触发重评条件 = 出现「收官中途失败后重跑同一调度状态」的用法 |
+| **P-13 / parity 锚点** | P-13 的「收官钩子不实现」半句由增量附注**退役**（见 `contracts/upstream-parity.md` §1.5）；旧行号锚点（`:333-341` / `:343-346` / `base.py:101` / `:112`）保留为历史记录 ⇒ 权威锚点 = spec 增量节「行号级映射表」+ 本节 D-13（`:325-333` / `:335-343` / `base.py:112-121`） |

@@ -205,3 +205,14 @@
 
 - **D-7（B13F1 → B6F1 · M2 · 静态断点透传）**：`StateGraph` 构建器 MUST 允许用户把 `interrupt_before` / `interrupt_after` 一路带到 `compile()`；MUST NOT 在 `add_node` / `add_edge` 层静默丢弃或改名这两个配置。对外接受形态与失败信号由 **B7F2** 的 `compile()` 入口层收紧。
 
+
+
+---
+
+> **2026-12-06 B7F1 `finish()` 收官增量承接（只登记不改判据）**：收官机制（全局接线）
+> 已由 B7F1 收官增量交付（`specs/b7f1-superstep-loop/` 增量节 · 契约 §5.5 / I-17…I-20 ·
+> 上游锚点 `pregel/_algo.py:335-343`）⇒ 本 feature 立项时核对：`defer=True` 的**构建器侧
+> 接线**（上游 `graph/state.py` 约 :1526-1531 入边路由通道换 `LastValueAfterFinish` /
+> 约 :1562-1565 多源 join 换 `NamedBarrierValueAfterFinish` 的对应物）与**去告警**归
+> 本 feature + **B28F1**（步 16 / 步 19 · COMPAT :35/:60）；载体类与通道级语义已由
+> B5F1 增量交付 ⇒ 只需**消费**（MUST NOT 重复实现收官机制本身）。

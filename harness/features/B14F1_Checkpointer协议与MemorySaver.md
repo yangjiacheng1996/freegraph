@@ -308,3 +308,5 @@
 ---
 
 > **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：来源 = `specs/b5f1-channels/contracts/channel-contract.md` §8 / §8.12（I-8-3）+ `upstream-parity.md` N-03 勘正。① **通道侧**协议方法（`copy` / `checkpoint` / `from_checkpoint`）P2-a 已在、随 B5F1 增量对新 7 类交付（`from_checkpoint` 为 ABC **抽象方法** · 调度器 `superstep._run_channels` 已用）⇒ 上游对照表 **N-03「不做」登记已勘正**；② 归本 feature 的是**持久化集成**：saver 存取载荷（新通道载荷形状已冻结 = `(value, finished)` / `seen` / `(seen, finished)` / 恒 `_MISSING` / 值或 `_MISSING` · 契约 §8.1–§8.7）+ `DeltaChannel` **delta 快照集成面**（`_DeltaSnapshot` blob / `replay_writes` / `get_delta_channel_history` 真实现——B2F1 协议 stub 已在 · 上游 `delta.py` 为 **Beta**（DR-7）⇒ 契约冻结与通道侧**同批**设计）；③ defer checkpoint `finished` 位与 **B28F1** 共担（COMPAT :60 四件套）。
+
+> **2026-12-06 B7F1 `finish()` 收官增量承接（只登记不改判据）**：来源 = `specs/b7f1-superstep-loop/spec.md` 增量节 + 契约 §5.5 / I-17…I-20。① **收官机制已交付**（通道级 + 循环级语义：静默检测 + 全部通道 `finish()` + 版本推进 · 异常回滚）⇒ 本 feature 立项时**不得**重复实现收官本身；② 归本 feature（与 B15F1）的是 **checkpoint `finished` 位持久化**：收官产生的通道状态（`finished` / 版本位）写 checkpoint 的**上游形状**已登记（上游 `_algo.py:339` 的 `channel_versions` 推进形状）⇒ 实现归 B14F1 + B15F1（步 9）；③ `consume()` 钩子的运行期消费仍归 B7F3 / B14F1（DR-3 余量）。

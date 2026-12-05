@@ -129,6 +129,17 @@
 > 持久化 + `DeltaChannel` 快照集成 + `get_delta_channel_history` 真实现 · 载荷形状已冻结
 > 于契约 §8）。
 >
+> **状态更新（2026-12-06 · B7F1 `finish()` 收官增量已交付）**：上列「下游立项时核对承接」
+> 中的 **B7F1**（全局 `finish()` 收官接线）**已兑现** —— 静默检测（dry-run 下一轮触发判定
+> 为空）+ **全部通道** `finish()` + 版本推进（异常回滚 · DR-4）+ 三入口一致 · 判据 =
+> `specs/b7f1-superstep-loop/` spec 增量节（FR-036…FR-040 · SC-027/028 · 裁定 38–43）+
+> 契约 §5.5 + I-17…I-20 · 验收 **V13/V14**（acceptance **106 项 PASS**）· COMPAT 功能域 B 行
+> 已**只销 `finish()`**（`checkpoint_ns` 不越界）。余量归属（**全部 v1 owner · 无 v2 项**）：
+> **B28F1**（defer 端到端 + 端到端 defer 场景差分 + dry-run 谓词随通道可用性触发的扩展）·
+> **B14F1 + B15F1**（checkpoint `finished` 位持久化 · 版本位上游形状登记）· **B6F1**
+> （`defer=True` 去告警 · 构建器侧接线消费面）· **B27F1**（`checkpoint_ns` 载体 · 步 22 ·
+> owner 仍挂 B7F1）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
+>
 > **状态更新（2026-12-04）**：**B1F1 已交付**（2026-12-03 载体对齐增量：`Send` 可变 /
 > 可哈希 / `timeout`、`Command.goto=()`、`RunConfig` 注解对齐、`Interrupt` 非 frozen /
 > `from_ns` / `interrupt_id`、`PregelTask` NamedTuple、新增 `TimeoutPolicy`；公开符号面

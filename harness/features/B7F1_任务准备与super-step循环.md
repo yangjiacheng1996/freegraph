@@ -209,3 +209,14 @@ super-step，从而**独立验收**调度内核。
 ---
 
 > **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：来源 = `specs/b5f1-channels/spec.md` 增量节（FR-106 / FR-111）+ 契约 `specs/b5f1-channels/contracts/channel-contract.md` §8 / §8.12 + `specs/b7f1-superstep-loop/spec.md`「承接注记」节。① 通道级 `finish()` / `consume()` 钩子**已可用**（ABC 缺省 P2-a 已在 + 新类覆写 · **ABC 零改动**）⇒ 本 feature 的 `finish()` 收官阶段（COMPAT :36「补」）兑现时**直接消费**钩子（上游对照 `pregel/_algo.py:326-342`）；② defer 全局静默门 / checkpoint `finished` 位 / 去告警归 **B28F1**（本 feature 不越界实现）；③ 通道载荷**持久化集成**归 **B14F1**（载荷形状已冻结 · 契约 §8.1–§8.7）；④ B7F4 触发层屏障与 `NamedBarrierValue` 通道类**并存**（迁移候选归后续治理 · v1 期机制）。
+
+> **2026-12-06 B7F1 `finish()` 收官增量落实注记（回填 · 只登记不改判据）**：上条承接
+> 注记的 ①「**全局 `finish()` 收官接线**」**已由 B7F1 收官增量兑现** —— 静默检测
+> （dry-run 下一轮触发判定为空 · 上游 `pregel/_algo.py:336` 语义同构 · 权威锚点
+> `:325-343`）+ **全部通道** `finish()` + 版本推进（FR-002 同一机制 · 异常回滚 · DR-4）
+> + 三入口一致 · 判据 = `specs/b7f1-superstep-loop/spec.md` 增量节（FR-036…FR-040 ·
+> SC-027 / SC-028 · 裁定 38–43）+ 契约 §5.5 / I-17…I-20 · 验收 **V13 / V14**
+> （acceptance **116/116 PASS** · 发起者签署见 `harness/verification/B7F1/manual-verification.md` §7.7）。
+> ② defer 端到端余量归 **B28F1**（步 16 · 含端到端 defer 场景差分 + dry-run 谓词随
+> 通道可用性触发的扩展）；`checkpoint_ns` 仍缺（owner B7F1 · 依赖 **B27F1** · 步 22）；
+> `finished` 位持久化归 **B14F1 + B15F1**（步 9）；去告警归 **B6F1**（步 19）。

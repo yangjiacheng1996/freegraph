@@ -67,3 +67,39 @@
 | **DR-1** | `versions_seen` 的消费时点（plan vs apply）与失败后不回滚 | 出现「失败后重试同一调度状态」的用法 |
 | **DR-2** | 同轮执行顺序 = 声明顺序（上游 = 名字序） | 出现与非交换归约器相关的用例 |
 | **DR-3** | 上游的 `consume()` / `finish()` 两个钩子未实现 | B7F3 交付 `invoke()` 的完整状态语义时 |
+
+---
+
+## 1.5 `finish()` 收官增量附注（2026-12-06 · 拆分而不删 · 锚点以本附注为准）
+
+> **核实环境**：上游 `langgraph` **1.2.11**（仓库 `.venv` 实装）· 核实于 **2026-12-06**
+> （`/speckit.clarify` 增量轮 + plan 轮 · research §5 D-13…D-18）。
+> ⚠️ §1 的 **P-13** 与 §4 的 **DR-3** 中「收官钩子不实现」半句由本附注**退役**（原文保留）；
+> 旧行号锚点（`:333-341` / `:343-346` / `base.py:101` / `:112`）保留为**历史记录** ⇒
+> 权威锚点 = 本附注 + spec 增量节「行号级映射表」。
+
+| # | 语义点 | freegraph（增量后） | 上游 `langgraph 1.2.11` | 性质 | 来源 |
+|---|---|---|---|---|---|
+| **P-14** | **收官块（`finish()` 全局接线）** | 静默检测成立 ⇒ **全部通道** `finish()`（通道映射顺序）· 返回真 ⇒ 版本推进 + `is_available()` 真者入 updated 集 | `if bump_step and updated_channels.isdisjoint(trigger_to_nodes):` ⇒ `for chan in channels` ⇒ `finish()` 真 ⇒ `channel_versions[chan] = next_version` ⇒ `is_available()` ⇒ `updated_channels.add(chan)` | **语义逐字同构**（条件语义 + 调用范围 + 副作用三点同构；对象语言的转换见 P-15 注） | `_algo.py:335-343`（**唯一调用点** · 2026-12-06 `grep` 实测） |
+| **P-15** | **静默检测条件的对象语言** | dry-run「下一轮触发判定结果为空」（复用 `_determine_triggers` · 不消费版本 · 契约 §5.5） | `updated_channels.isdisjoint(trigger_to_nodes)`（更新通道集 ∩ 触发源通道集 = ∅） | **语义等价 · 机制差异（登记）** —— 纯边触发模型下字面条件无对应对象（唯一非退化读法 · research D-15）；**MUST NOT** 字面照抄 | `_algo.py:336` + `:259`（`bump_step = any(t.triggers for t in tasks)` · 内部计算非入参） |
+| **P-16** | **触限步不收官** | 上限判定先于轮执行（`GraphRecursionError` 前置抛出）⇒ 触限轮天然不收官（零新增代码） | 上限判定在 `tick()` 开头（`self.step > self.stop` ⇒ `out_of_steps` 返回）⇒ 触限步到不了 `apply_writes` | **顺序同构**（可观察行为一致） | `_loop.py:607-609` |
+| **P-17** | **收官的版本回滚（错误路径）** | 收官异常 ⇒ 调度器侧版本**回滚** + 异常原样传播（I-20 · DR-4） | 无回滚（异常直接从 `apply_writes` 传播 · 版本可能已推进） | **分叉（freegraph 更严 · 登记）** —— 与裁定 22 ⚠️「完全原子」同族的已登记机制差异 | `_algo.py:338-339`（无回滚）· 契约 §5.5 |
+
+### 1.5.1 增量锚点更新（2026-12-06 实测 · 取代历史行号）
+
+| 历史锚点（保留） | 2026-12-06 核实锚点 | 内容 |
+|---|---|---|
+| `_algo.py:333-341`（P-06 / D-05 引用） | `_algo.py:325-333` | 步末 `update(EMPTY_SEQ)` 块（`if bump_step:` 守卫 `:326`） |
+| `_algo.py:343-346`（P-13 / D-12 引用） | `_algo.py:335-343` | **收官块**（注释 `:335` · 条件 `:336` · 循环 `:337` · 版本推进 `:339` · updated 集 `:341-342`） |
+| `channels/base.py:101` / `:112`（B-6 引用） | `channels/base.py:112-121` | `finish()` 缺省 no-op 返回 `False`（`consume()` 锚点未变 · 仍归 B7F3 / B14F1） |
+| — | `channels/last_value.py:138-151` | `LastValueAfterFinish` 的 `finish` / `get` / `is_available`（B5F1 增量已交付 · freegraph 同款在 `defer_channels.py`） |
+| — | `channels/named_barrier_value.py:162-167` | `NamedBarrierValueAfterFinish.finish`（同上） |
+| — | `graph/state.py` 约 `:1526-1531` / 约 `:1562-1565` | defer 构建器侧接线（消费面归 B6F1 / B28F1 · 本增量只登记） |
+
+### 1.5.2 遗留处置（增量）
+
+| # | 处置 |
+|---|---|
+| **DR-3** | finish 半句**退役**（P-14 兑现）；`consume()` 仍归 **B7F3 / B14F1**（原文保留） |
+| **DR-4**（新增） | 收官异常只回滚**调度器侧**版本 · 通道内部状态不回滚（P-17 · 冻结面零改动） |
+| 端到端 defer 差分 | **登记 B28F1**（freegraph 手写规格无 defer 接线 · 本增量物理不可对跑 · 裁定 43） |

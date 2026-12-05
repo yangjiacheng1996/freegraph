@@ -1374,6 +1374,14 @@
   defer 全局静默门 / checkpoint `finished` 位 / 去告警 → **B28F1**（COMPAT :60 四件套 ·
   串行步 16 · 尚未立项 ⇒ 立项时核对承接）；本 feature MUST NOT 实现全局接线（防越界 ·
   B2F2「载体先行」先例同构）。
+  ⚠️ **落实注记（2026-12-06 · B7F1 `finish()` 收官增量 · 回填）**：本条指名的
+  「**全局 `finish()` 收官接线 → B7F1」**已由 **B7F1 收官增量**兑现 —— 静默检测
+  （dry-run 下一轮触发判定为空 · 上游 `pregel/_algo.py:336` 语义同构）+ **全部通道**
+  `finish()` + 版本推进（FR-002 同一机制 · 异常回滚 · DR-4）+ 三入口一致 · 判据 =
+  `specs/b7f1-superstep-loop/` 的 spec 增量节（FR-036…FR-040 · SC-027/028 · 裁定 38–43）
+  + 契约 §5.5 + I-17…I-20 · 验收 V13/V14（`specs/b5f1-channels/contracts/channel-contract.md`
+  §8.12 的 **I-8-1** 行同步回填）。defer 四件套余量归属不变（B28F1 / B14F1+B15F1 /
+  B6F1 / B27F1）。**只加注记 · 不改本 spec 任何判据。**
 
 ### 增量成功标准（SC-101…SC-112）
 

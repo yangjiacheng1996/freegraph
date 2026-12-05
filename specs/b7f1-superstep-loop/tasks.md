@@ -764,3 +764,81 @@ With multiple developers:
 > ⑤ **R-10** ⇒ 本注记 + `research.md` 的同款注记（**只加注记 · 不改历史**）⇒
 > ⇒ ⇒ **破冻结面的代价已付** ⇒ ⇒ **发起者追认**（登记项 **PR-1…PR-8** · **一次**）落在
 > `harness/verification/B7F4/manual-verification.md` ⇒ ⇒ **未追认前 MUST NOT 合入**。
+
+---
+
+## 2026-12-06 · `finish()` 收官阶段增量（增量任务化 · T067–T080 · 拆分而不删）
+
+> **来源**：spec 增量节（FR-036…FR-040 / SC-027 / SC-028 / 裁定 38–43）· plan 增量节
+> （R-6 义务 ①–⑤）· 契约 **§5.5 + I-17…I-20**（已冻结 · 实现轮 MUST NOT 再改判据）·
+> research §5（D-13…D-19）。
+> **范围**：只交付收官**机制**（裁定 38）—— defer 端到端（B28F1）/ `finished` 位（B14F1+B15F1）/
+> 去告警（B6F1）/ `checkpoint_ns`（B27F1）**零越界**（FR-040 ①）。
+> **零公开面变更**（裁定 42）⇒ 无 Setup / Foundational 新任务；上方 T001–T066 与既有闸口
+> **原样有效**（历史执行记录不改）。
+> **TDD 次序**：测试任务（T067 / T068 / T071 / T072）MUST **先写 · 先失败**，实现任务
+> （T069 / T070）使其变绿 —— 与本 feature 既有 Phase 的同款口径。
+
+### Phase I-A · 测试（先写 · 先失败）
+
+- [X] T067 [P] 新建 `tests/runtime/test_superstep_finish.py` —— SC-027 ①–⑥ 行为用例：① 探针通道子类计数「静默检测成立的一轮步末 `finish()` 调用覆盖**全部**通道（含无覆写 · 按通道映射顺序）」；② 「`finish()` 返回真 ⇒ `channel_versions` 推进 == FR-002 同一机制（无第二套版本口径）」；③ 机制层三件事在 `SchedulerState` 可观察（载体通道版本推进 + `is_available()` 翻转 + 入本轮 updated 集 · ⚠️ **MUST NOT** 断言「真正触发一次」—— 裁定 43 · 归 B28F1）；④ 自环触限轮 `finish()` 调用次数 == 0 且仍抛 `GraphRecursionError`（I-18）；⑤ 收官后路由型通道值误清次数 == 0 且 SC-012/V8 判据逐项不变（I-19）；⑥ 自定义通道 `finish()` 抛错 ⇒ 已推进版本逐项还原 + 异常对象 `is` 同一（I-20 · DR-4）；**三入口一致性**（`run_super_step` / `run_super_steps` / `run_graph` 同规格收官调用集合与次数逐项相等）—— MUST 先失败
+- [X] T068 [P] 扩展 `tests/runtime/test_superstep_contract.py` —— 契约守卫**追加** `contracts/superstep-contract.md` §7 的 **I-17…I-20** 四条不变量条目（只增 · I-1…I-16 守卫**逐字不动**）—— MUST 先失败
+- [X] T071 [P] 新建 `tests/differential/test_b7f1_finish_parity.py` —— SC-028 图级差分（复用 `tests/differential/` 既有夹具 · MUST NOT 新造夹具形态）：载体通道场景 ≥ 2（`LastValueAfterFinish` / `NamedBarrierValueAfterFinish` 置于 `GraphSpec.channels` · 节点向其写入）⇒ 断言**两侧共同可观察面**（通道终态 / 通道版本 / 收敛轮次逐项相等）· 判词三态（SAME / DIFF / INCONCLUSIVE）· 判定表固化 · CI 钉 `langgraph==1.2.11` + 本地缺席即 **skip（≠ fail）**；⚠️ **MUST NOT** 包含端到端 defer 场景（裁定 43 ⇒ 登记 B28F1）
+- [X] T072 [P] 扩展 `tests/runtime/test_superstep_purity.py` —— 收官实现路径**零第三方 import** 专项断言（AST / `sys.modules` 门禁 · 与 B5F1 FR-107 同口径 · 复用既有 `run_in_subprocess` 夹具）+ 复核 `pyproject.toml` 零 diff（`dependencies = []` 不变）
+
+### Phase I-B · 实现（使 Phase I-A 变绿）
+
+- [X] T069 在 `src/freegraph/runtime/superstep.py` 实现**收官 helper**（契约 §5.5 · research D-15 / D-17）：① 静默检测 = 「本轮是执行轮 ∧ **dry-run 下一轮触发判定为空**」—— MUST 复用 `_determine_triggers`（B7F4 组口径自动继承）· MUST **不**调 `_consume_versions`（dry-run 不消费版本）· MUST NOT 另写第二套谓词 · MUST NOT 字面照抄 `isdisjoint`；② 条件成立 ⇒ 对**全部通道**按**通道映射顺序**调 `finish()`（MUST NOT 裁剪范围）；③ 返回真 ⇒ 推进**前**记 `(通道, 旧版本)` ⇒ `channel_versions` +1（FR-002 同一机制）⇒ `is_available()` 真者入本轮 updated 集；④ 任一异常 ⇒ **回滚**已推进版本（调度器侧 · 通道内部状态不回滚）+ 异常**原样**传播；⑤ 出错轮 / 触限轮天然不收官（⑤ 未执行 / 上限前置判定 · 零额外分支）；⑥ MUST NOT 以 `clear()` 替代 `finish()` · MUST NOT 借收官清路由值；零新增导出 / 零新字段 / 零新依赖
+- [X] T070 在 `src/freegraph/runtime/superstep.py` 把收官 helper 接入**阶段 ⑤ 尾部**（步末清空之后 · ⑥ 收尾之前）于**三个入口**（`run_super_step` / `run_super_steps` / `run_graph`→`_run_graph_loop`）—— MUST 走 T069 的**同一个** helper（三入口语义一致 · research D-16）· 阶段编号零重排（B12F1 阶段模型权威不动）
+
+### Phase I-C · 验收与承接义务（R-6 ①–⑤ · 实现轮同批）
+
+- [X] T073 覆盖率取证：`coverage run --branch -m pytest tests/runtime/ -q` ⇒ `src/freegraph/runtime/superstep.py` **行 / 分支 == 100%**（FR-027 既有判据 · 新增收官代码计入）· 输出记入 T079
+- [X] T074 同批同步 `harness/verification/B7F1/acceptance.py` —— 新增**闸口 V13（SC-027）/ V14（SC-028）**（quickstart §14 口径）+ 退出码约定不变（承接义务 ② · 不挂 CI 会腐烂）
+- [X] T075 **既有冻结断言扫描定稿**（承接义务 ①）：全量 `pytest` 实跑 ⇒ 以**实跑变红清单**对 research **D-19 v0**（6 面）定稿补漏（B5F1 教训：15 处 / 11 文件）；复核冻结面**零变更**：`_runtime_export_manifest.SUPERSTEP_EXPORT_SYMBOLS` / 计数（门面 **10** / 契约层 **27** / runtime **32** / `superstep.__all__` == **9**）/ 门禁总数 == 30 连续
+- [X] T076 `COMPAT.md` 销账（承接义务 ③ · **措辞不得越界**）：B7F1 行（:36）状态 · 串行步 8（:92-93）· 功能域 B 行（:247）**只销 `finish()`**（~~`finish()`~~ 已销账）—— `checkpoint_ns` 的 owner 仍是 **B7F1（依赖 B27F1）** ⇒ MUST NOT 随之销账；机读段判据核对（契约层 ∪ 门面层 ⇒ L2 导出不进矩阵）
+- [X] T077 `specs/b5f1-channels/spec.md` 增量节 **I-8-1**（FR-111「全局 `finish()` 收官接线 → B7F1」）+ `specs/b5f1-channels/contracts/channel-contract.md` **§8.12** 对应行 —— **回填落实注记**（本增量即其兑现 · 只加注记不改判据）
+- [X] T078 下游承接注记（宪法 v1.8.0 · 只接线 · MUST NOT 新增门禁编号 / 放宽判据）：`harness/features/README.md` 登记 + **B28F1**（收官机制已交付 · 余量 = 全局静默门 + defer 触发时机 + 端到端差分 + dry-run 谓词随通道可用性触发扩展）/ **B14F1 + B15F1**（`finished` 位持久化 · 版本位上游形状）/ **B27F1**（`checkpoint_ns`）/ **B6F1**（去告警）的提示词初稿承接注记（尚未立项者 ⇒ 「立项 / 补做时核对承接」措辞）
+- [X] T079 `harness/verification/B7F1/manual-verification.md` 增量回填：五段式增量段（环境 / 步骤 / 实际输出 / 结论 / 遗留问题）+ 来源覆盖表增补（FR-036…FR-040 / SC-027 / SC-028 / I-17…I-20 · 覆盖率 == 100%）+ 覆盖率实测输出（T073）
+- [X] T080 执行 `quickstart.md` 全闸口 **V1–V14**（含增量 §14）+ 全量门禁核对（G1–G30 恒绿 · 零新增编号）⇒ 真实输出入 T079
+
+### 增量 · 依赖与执行次序
+
+```text
+T067 ─┐
+T068 ─┼─►（先失败确认）─► T069 ─► T070 ─► T067/T068 变绿 ─► T073 ─► T079 ─► T080
+T072 ─┘                          │
+T071（独立 · 需 langgraph==1.2.11 · 缺席 skip）─┘
+T074 / T075 / T076 / T077 / T078（实现变绿后并行 · 承接义务 ①②③ 与回填）
+```
+
+- **T069 依赖 T067 / T068**（先失败）；**T070 依赖 T069**（同一 helper）；
+- **T071 / T072** 与 Phase I-A 其余任务**并行**（不同文件）；
+- **T073–T080** 依赖实现变绿；其中 T074–T078 互不依赖（不同文件）可并行；
+- **阻断合入**：无新增追认任务（裁定 38–43 均**发起者本人拍板** ⇒ 无需 R-4 式追认；
+  既有 **T053** 的 R-1 / R-2 / R-4 / R-5 追认状态**不变**）。
+
+### 增量 · 任务 ↔ spec 追溯表（追加到上方总表之后 · 原表不动）
+
+| 任务 | FR | SC / 不变量 | 说明 |
+|---|---|---|---|
+| T067 | FR-036 · FR-037 · FR-038 | SC-027 ①–⑥ · I-17…I-20 | 收官行为单测（含三入口一致 · 机制层口径 · 裁定 43） |
+| T068 | FR-027（既有） | I-17…I-20 | 契约守卫追加（只增） |
+| T069 | FR-036 · FR-037 | SC-027 | 收官 helper（dry-run 谓词 / 全通道 / 版本回滚 · 契约 §5.5） |
+| T070 | FR-036 · FR-038 | SC-027 | 三入口接入（阶段 ⑤ 尾部 · 同一 helper） |
+| T071 | FR-039 | SC-028 | 图级差分（载体通道 · 判词三态 · 缺席 skip） |
+| T072 | FR-040 ② | SC-014（既有） | 收官路径零第三方 import（B5F1 FR-107 同口径） |
+| T073 | FR-027（既有） | SC-017（既有） | 覆盖率 100%（新增代码计入） |
+| T074 | FR-035（既有 · 增量扩展） | SC-026（既有）· SC-028 | acceptance.py V13 / V14（承接义务 ②） |
+| T075 | FR-040 ③ · FR-024 / FR-025（既有） | SC-015 / SC-016（既有） | 冻结断言扫描定稿（承接义务 ① · R-6 ①） |
+| T076 | FR-040 ① | — | COMPAT 只销 `finish()`（承接义务 ③ · R-6 ③ · 不越界销 `checkpoint_ns`） |
+| T077 | FR-040 ① | — | B5F1 I-8-1 / §8.12 回填落实注记（R-6 ④） |
+| T078 | FR-040 ① | — | 下游承接注记五项（R-6 ⑤ · 宪法 v1.8.0 只接线） |
+| T079 | FR-030（既有） | SC-021（既有） | 人工记录增量段 + 来源覆盖表增补 |
+| T080 | FR-029（既有 · 增量锚点已核实） | SC-019（既有） | quickstart V1–V14 + 全量门禁核对 |
+
+> **增量覆盖快照**：**FR 40/40**（FR-001…FR-040 全部出现 · 增量新增 FR-036…FR-040 由
+> T067…T078 覆盖）· **SC 28/28**（增量新增 SC-027 由 T067 / T069 / T070 覆盖 ·
+> SC-028 由 T071 覆盖）· **增量任务 14 条**（T067–T080 · 编号连续无跳号）⇒
+> **双向覆盖无空缺**；判据**只增、不放宽**（零新增门禁编号 · 宪法正文与 G1–G30 一字不动 ·
+> `src/**` / `tests/**` 在本轮 **未动** —— 本文件只是任务清单）。

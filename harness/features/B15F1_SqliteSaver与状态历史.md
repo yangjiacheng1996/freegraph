@@ -244,3 +244,12 @@
 > （additive 关键字参数 · 上游 `pregel/main.py:1392`），运行期传 `True` 现**显式
 > `NotImplementedError`**（指向 B15F1 / B27F1）——本 feature 的「补」包括**其行为实现**
 > （子图运行期关联 **B27F1**）。承接块见本 spec 的「B2F1 增量承接」节；async 归 **B30F1**。
+
+
+---
+
+> **2026-12-06 B7F1 `finish()` 收官增量承接（只登记不改判据）**：收官机制（通道级 +
+> 循环级）已由 B7F1 收官增量交付（`specs/b7f1-superstep-loop/` 增量节 · 契约 §5.5 /
+> I-17…I-20）⇒ 本 feature 立项时核对：checkpoint 载荷的 **`finished` 位持久化**
+> （Sqlite 侧 · 与 B14F1 同批语义）归本 feature + B14F1（步 9 · COMPAT :60 四件套）；
+> 载荷形状已冻结于 `specs/b5f1-channels/contracts/channel-contract.md` §8.1–§8.7。

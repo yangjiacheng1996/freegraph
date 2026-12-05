@@ -280,3 +280,71 @@ grep -n "B7F1" harness/features/README.md
 | 路由通道的值「一写就消失」 | 步末清了**本轮写过的**路由通道 | MUST **只清「本轮未被写入的」**（research **D-05**） |
 | `GraphRecursionError` 提前抛出 | 图里有自环；上限缺省 **25** | 修图，或显式传 `max_steps` |
 | CI 报 `RUNTIME_SYMBOL_COUNT` 不符 | 导出面从 **14 → 20** | 同步更新 `tests/runtime/test_read_contract.py:80` |
+
+---
+
+## 14. `finish()` 收官增量验证（2026-12-06 · 闸口 **V13 / V14** · SC-027 / SC-028）
+
+> 判据 = spec 增量节（FR-036…FR-040 / SC-027 / SC-028 / 裁定 38–43）·
+> 契约 **§5.5** + **I-17…I-20** · research §5（D-13…D-19）。
+> ⚠️ 事实性注记：上方 §5 / §13 的「上限 **25**」是**历史口径**（2026-11-12 P2-c 已订正为
+> **10007** · FR-011）⇒ 本节一律以 **10007** 为准（原文保留 · 拆分而不删）。
+
+### 14.1 闸口 V13 · 收官行为（SC-027 ①–⑥）
+
+```bash
+.venv/bin/python -m pytest tests/runtime/test_superstep_finish.py -v
+```
+
+**期望**：
+
+| # | 场景 | 期望值 |
+|---|---|---|
+| ① | 静默检测成立（dry-run 下一轮触发集为空）的一轮步末 | 收到 `finish()` 调用的通道数 == **全部通道数**（含无覆写通道 · 探针计数 · I-17） |
+| ② | `finish()` 返回真且有版本的通道 | `channel_versions` 推进率 == **100%**（FR-002 同一机制 · 无第二套版本口径） |
+| ③ | 收官后新可用的 `LastValueAfterFinish` / `NamedBarrierValueAfterFinish` 载体通道 | **版本推进 + `is_available()` 翻转 + 入本轮 updated 集**三者在 `SchedulerState` 可观察 == **100%**（⚠️ 机制层判据 · 裁定 43 —— 「真正触发一次」**不归本闸口** · 归 B28F1） |
+| ④ | 自环规格触限（`max_steps` 用尽） | 触限轮 `finish()` 调用次数 == **0** 且仍抛 `GraphRecursionError`（I-18） |
+| ⑤ | 收官发生后检查路由型通道 | 误清次数 == **0** 且 SC-012 判据（V8）**逐项不变**（I-19） |
+| ⑥ | 自定义通道 `finish()` 抛错 | 已推进版本**逐项还原** + 异常**原样**传播（对象 `is` 同一 · I-20 · DR-4） |
+| 一致性 | 三个入口（`run_super_step` / `run_super_steps` / `run_graph`）同规格 | 收官的调用集合与次数**逐项相等** |
+
+### 14.2 闸口 V14 · 差分对跑（SC-028 · FR-039 · research D-18）
+
+```bash
+# 载体通道差分（复用 B5F2 图级夹具 · 判词三态）—— 需 langgraph==1.2.11（缺席即 skip ≠ fail）
+.venv/bin/python -m pip install "langgraph==1.2.11"   # 测试侧 · 不进 dependencies
+.venv/bin/python -m pytest tests/differential/test_b7f1_finish_parity.py -v -rs
+```
+
+**期望**：
+
+| 项 | 期望值 |
+|---|---|
+| 场景数 | ≥ **2**（`LastValueAfterFinish` 载体 / `NamedBarrierValueAfterFinish` 载体） |
+| 断言面 | **两侧共同可观察面**：通道终态 / 通道版本 / 收敛轮次逐项相等（⇒ 收官恰在最后一步发生一次 —— 误每轮收官则版本必然多跳） |
+| 判词 | ∈ {SAME, DIFF, INCONCLUSIVE} · 1.2.11 在场时 **DIFF == 0** |
+| 缺席行为 | 本地无 `langgraph` ⇒ **skip 且不判 fail**（退出码不因 skip 变红） |
+| ⚠️ 边界 | **端到端 defer 场景 MUST NOT** 出现在本闸口（freegraph 无 defer 接线 · 裁定 43 ⇒ 归 B28F1） |
+
+### 14.3 零依赖与冻结面复核（FR-040 · 承接义务 ①②）
+
+```bash
+# 收官实现路径零第三方 import（与 B5F1 FR-107 同口径 · AST / sys.modules 门禁）
+.venv/bin/python -m pytest tests/runtime/test_superstep_purity.py -v
+
+# 冻结面零变更（裁定 42 · 现行口径：门面 10 / 契约层 27 / runtime 32 · superstep.__all__ == 9）
+.venv/bin/python -m pytest tests/runtime/_runtime_export_manifest.py tests/runtime/test_read_contract.py -v
+
+# 一键验收（同批同步后 V13 / V14 入闸 · 承接义务 ②）
+.venv/bin/python harness/verification/B7F1/acceptance.py
+```
+
+**期望**：全部通过；`dependencies = []` 不变（`pyproject.toml` 零 diff）；
+`superstep.__all__` 仍 == **9** 符号（manifest 零改动）。
+
+### 14.4 闸口表增补（追加到 §12.2 的 V1–V12 之后 · 原表不动）
+
+| **闸口** | 内容 | 章节 | 判据 |
+|---|---|---|---|
+| **V13** | 收官行为（全通道 finish / 版本推进 / updated 集 / 触限不收官 / 分立 / 无幽灵推进 / 三入口一致） | §14.1 | SC-027 · I-17…I-20 |
+| **V14** | 收官差分对跑（载体通道 · 判词三态 · 缺席 skip） | §14.2 | SC-028 · FR-039 |

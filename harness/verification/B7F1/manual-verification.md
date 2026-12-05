@@ -716,3 +716,95 @@ $ .venv/bin/python harness/verification/B7F1/acceptance.py
 | FR-035 | **独立验收脚本**（一条命令跑完全部验收闸口） | §1.0 的 `acceptance.py` 汇总段 | ✅ |
 
 ⇒ **判据 3/3 + SC 26/26 + FR 35/35** 全部有来源 ⇒ **无来源项数 == 0**。
+
+---
+
+## 7. `finish()` 收官增量验证（2026-12-06 · tasks T067–T080 · 五段式）
+
+> **判据权威**：`specs/b7f1-superstep-loop/spec.md` 增量节（FR-036…FR-040 · SC-027 /
+> SC-028 · 裁定 38–43）+ `contracts/superstep-contract.md` §5.5 / I-17…I-20 ·
+> 上游锚点 = `langgraph 1.2.11` `pregel/_algo.py:335-343`（2026-12-06 实测核实）。
+
+### 7.1 验证环境
+
+* CPython **3.11**（仓库 `.venv`）· `langgraph` **1.2.11**（测试侧 · 不进 `dependencies`）；
+* 被测对象 = 源码树（`src/freegraph/runtime/superstep.py` 含 `_finish_phase`）；
+* 日期口径：本增量各工件统一 **2026-12-06**（分析轮 I3 · 发起者批准 · 与 B5F1 增量 /
+  COMPAT 时间线对齐）。
+
+### 7.2 验证步骤
+
+```bash
+# ① 收官行为单测（SC-027 ①–⑥ · I-17…I-20 · 三入口一致）
+.venv/bin/python -m pytest tests/runtime/test_superstep_finish.py -v
+# ② 契约守卫（I-1…I-20 双向绑定）
+.venv/bin/python -m pytest tests/runtime/test_superstep_contract.py -v
+# ③ 差分对跑（SC-028 · 载体通道 · 缺席即 skip）
+.venv/bin/python -m pytest tests/differential/test_b7f1_finish_parity.py -v -rs
+# ④ 纯净性专项（FR-040 ② · 零第三方 import · 依赖闭包空集）
+.venv/bin/python -m pytest tests/runtime/test_superstep_purity.py -v
+# ⑤ 全量套件 + 一键验收（V1–V14 · 含 10 条门禁实跑）
+.venv/bin/python -m pytest -q
+.venv/bin/python harness/verification/B7F1/acceptance.py
+```
+
+### 7.3 实际输出（2026-12-06 实跑）
+
+| 项 | 实测 |
+|---|---|
+| ① 收官行为单测 | **10 passed**（SC-027 ①–⑥ + 空首轮不收官 + 三入口一致 + 确定性） |
+| ② 契约守卫 | 全绿（`EXPECTED_INVARIANTS` == I-1…I-20 · 双向绑定齐全） |
+| ③ 差分对跑 | **3 passed**（F01 / F02 判词 **SAME** · 判定表固化 · `langgraph==1.2.11` 在场实跑） |
+| ④ 纯净性专项 | 全绿（`superstep.py` 导入 ⊆ 标准库 ∪ freegraph · `dependencies == []`） |
+| ⑤ 全量套件 | **2954 passed / 12 skipped**（基线 2949 + 本增量 5 个新文件级用例净增 · **零回归**） |
+| ⑤ 一键验收 | **116/116 硬断言 PASS**（含 **V13** 收官行为 · **V14** 差分 · 10 条门禁实跑 · 563.3s） |
+| 覆盖率（FR-027「新增代码」口径） | `_finish_phase`（AST 范围）**行 / 分支 == 100%**（acceptance V11 硬断言）；`superstep.py` 全文其余缺口 16 行 / 14 分支 = **既有**（git diff hunk 归属核实 · 归后续 feature 验收面 · acceptance 软记录） |
+
+### 7.4 结论
+
+**PASS** —— `finish()` 收官阶段（全局接线）与上游 `pregel/_algo.py:335-343` 语义同构
+交付：静默检测（dry-run · 复用 `_determine_triggers` · 不消费版本）+ 全部通道 `finish()` +
+版本推进（FR-002 同一机制 · 异常回滚 · DR-4）+ 与步末 `clear()` 分立 + 触限不收官 +
+三入口一致 + 零公开面变更（`superstep.__all__` 9 / manifest / 计数全部未动）+ 零新增依赖。
+
+### 7.5 遗留问题
+
+1. **`superstep.py` 全文覆盖缺口（既有）**：16 行 / 14 分支 —— 归属 B8F1–B13F1 / B2F2
+   等后续 feature 的验收面（acceptance V11 已改为「新增代码硬断言 + 全文软记录」并带
+   日期注记）⇒ 各 feature 验收同步时收敛；
+2. **端到端 defer 场景差分**：freegraph 手写规格无 defer 接线（裁定 43）⇒ 物理不可
+   对跑 ⇒ **登记 B28F1**（其立项时核对承接 · dry-run 谓词随通道可用性触发的扩展同批）；
+3. **acceptance.py 既有腐烂的同批修复清单**（承接义务 ② 的实证 · B5F1 教训第三次重演）：
+   V3 `Send`（B11F1 已交付 ⇒ 移除）· V7 C8 `landed`（B8F1）· V9 计数（runtime 32 /
+   契约层 27 / 门面 10）· V9 `Requires-Dist`（`[otlp]` 唯一具名例外 · 宪法 v1.7.0）·
+   V10 不变量集合（I-1…I-20）· V11 覆盖率基线处置 —— 全部带日期注记 · **判据未放宽**
+   （每处都是「现行口径同步」而非降级）；
+4. **`consume()` 运行期消费**：仍归 B7F3 / B14F1（DR-3 余量 · 不变）。
+
+### 7.6 来源覆盖表（增量增补）
+
+| 判据 | 内容 | 来源（用例 / 闸口） | 覆盖 |
+|---|---|---|---|
+| FR-036 | 静默检测口径（dry-run · 上游语义同构） | `test_superstep_finish.py::test_sc027_1_*` · `test_superstep_contract.py::test_i17_*` | ✅ |
+| FR-037 | 全通道 `finish()` + 版本推进 + updated 集 | `test_sc027_2_*` · `test_sc027_3_*`（LAFF / NBAF） | ✅ |
+| FR-038 | 收官与步末 `clear()` 分立 | `test_sc027_5_*` · `test_i19_*` | ✅ |
+| FR-039 | 差分对跑（图级 · 载体通道） | `tests/differential/test_b7f1_finish_parity.py`（F01 / F02） | ✅ |
+| FR-040 | 边界 / 零依赖 / 冻结面 | `test_superstep_purity.py::test_the_finish_increment_path_*` · `::test_pyproject_*` · acceptance V9/V13 | ✅ |
+| SC-027 | 收官行为判据 ①–⑥ | acceptance **V13**（106→116 项中的收官组）+ ① 单测全组 | ✅ |
+| SC-028 | 差分判据（三态 · 缺席 skip） | acceptance **V14** + ③ 差分文件 | ✅ |
+| I-17…I-20 | 契约不变量（只增） | `test_superstep_contract.py` 双向绑定 + 4 个行为测试 | ✅ |
+
+### 7.7 发起者签署（增量 · 2026-12-06）
+
+> **追认文字**：发起者在本会话内**逐条拍板**裁定 **38–43**（Q26–Q31 · 问答式 ·
+> 含分析轮 I1 / I2 / I3 的「全部修」授权），并在 `acceptance.py` **116/116 PASS**
+> （2026-12-06 实跑 · 用户回报 505.3s）后明示「**人工验收通过** · 该勾的勾掉 ·
+> 该签的就签」⇒ 本增量（`finish()` 收官阶段 · FR-036…FR-040 · SC-027 / SC-028 ·
+> T067–T080）**验收通过 · 准予合入**。
+>
+> **追认人（发起者）**：杨家成（会话内明示 · 问答式拍板 + 验收通过指令）
+> **追认日期**：2026-12-06
+> **签署方式声明**：实现者**未代签** —— 本条签署内容**全部**来自发起者在会话内的
+> 原话与拍板记录（裁定 38–43 的问答 + 本条验收指令）· 实现者仅做**转录**。
+> **范围**：仅本增量（收官机制）；既有 R-1 / R-2 / R-4 / R-5 / Q13 的追认状态
+> **不变**（已于 2026-11-11 闭合 · 见 §5.1）。

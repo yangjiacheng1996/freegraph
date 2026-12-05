@@ -434,3 +434,115 @@ harness/features/B7F1_任务准备与super-step循环.md
 > （B9F1 的 **裁定 21** / plan 登记项 **R-7**）。
 > ⇒ ⚠️ **`None` 的显式失败口径未放宽**（B7F1 的运行时**仍拒绝** `None`）⇒
 > L1 协议与 B7F1 运行时的这一处**既有偏差**已登记为**遗留**（**不在 B9F1 修**）。
+
+---
+
+## 2026-12-06 · `finish()` 收官阶段增量（增量修订 · 只增不删 · 旧内容 = 历史执行记录）
+
+> **来源**：spec 的 `## 2026-12-06 B7F1 finish() 收官阶段（增量）` 节 + 裁定 **38–43**
+> （Q26–Q31 · 全部发起者拍板）· COMPAT B7F1 行（串行步 8）· 承接注记（2026-12-06 · B5F1 增量）第 2 条的兑现。
+> **本节性质**：按「拆分而不删」追加 —— 上方全部旧内容（Summary / Technical Context /
+> Constitution Check / R-1…R-5 / Project Structure / Complexity Tracking / B9F1 回溯注记）
+> **仍是当时的真实记录 · 不改**；增量判据以 **spec 增量节 + 本节 + 契约 §5.5 / I-17…I-20** 为准。
+
+### 增量 Summary
+
+交付 **`finish()` 收官阶段（全局接线）**—— 上游唯一调用点
+`langgraph 1.2.11` `pregel/_algo.py:335-343` 的同构落地（research **D-13**）：
+
+| 交付物 | 语义 | 关键规则 |
+|---|---|---|
+| **静默检测** | 「(tentatively) 最后一个 super-step」判定 | 纯边模型下的唯一非退化读法 =「本轮合并与步末清空后，**dry-run 下一轮触发判定为空**」（复用 `_determine_triggers` · **不消费**版本 · research **D-15**） |
+| **全通道 `finish()`** | 对**全部通道**调用（含无覆写 · 缺省 no-op） | MUST NOT 裁剪为「只对有覆写的通道」（裁定 40 · 上游 `:337`） |
+| **版本推进** | 返回真 ⇒ `channel_versions` +1（**FR-002 同一机制**） | 调度器本地记旧值 ⇒ 异常时**版本回滚**（通道冻结面零改动 · research **D-17** · DR-4） |
+| **updated 集** | 新可用通道入本轮 updated 集 | 机制层可观察（SC-027 ③）；「真正触发一次」**归 B28F1**（裁定 43） |
+| **与步末 `clear()` 分立** | 两操作 · 范围 / 时机 / 语义各自写死 | 收官 MUST NOT 清路由值 · 步末判据（SC-012）一字不变（契约 §5.5） |
+| **上限交互** | 触限步**不收官** | freegraph 现状天然满足（上限判定先于轮执行 · research **D-14** · 零新增代码） |
+| **三入口一致** | `run_super_step` / `run_super_steps` / `run_graph` | 同一内部 helper（research **D-16** · 与裁定 33 同构处理） |
+| **差分对跑** | 载体通道场景 · 两侧共同可观察面 | 复用 `tests/differential/` 夹具 · 判词三态 · CI 钉 1.2.11 + 缺席 skip（research **D-18**） |
+
+**范围边界（裁定 38）**：只交付收官**机制**；defer 端到端（**B28F1**）/ `finished` 位持久化
+（**B14F1+B15F1**）/ 去告警（**B6F1**）/ `checkpoint_ns`（**B27F1**）= 余量 + owner（spec 增量 1）。
+**公开面（裁定 42）**：`superstep.__all__` **9** 符号 / `SuperStepResult` / `SchedulerState` /
+`Channel` ABC / B7F4 触发层 —— **全部零变更**。
+
+### 增量 Technical Context（Constraints 增补 · 与上方 Constraints 表并列 · 权威 = spec）
+
+| 约束 | spec 条目 |
+|---|---|
+| 静默检测 MUST 上游语义同构：dry-run 谓词复用既有触发判定实现 · MUST NOT 另写第二套 · dry-run MUST NOT 消费版本 | FR-036 · 裁定 39 / 43 |
+| 收官 MUST 对**全部通道**调 `finish()` · MUST NOT 裁剪范围 | FR-037 · 裁定 40 |
+| 收官版本推进 MUST 用 FR-002 同一机制 · MUST NOT 引入第二套版本口径 | FR-037 ① |
+| 收官 MUST NOT 清路由型值 · 步末清空判据不变 · 两操作分立 | FR-038 · SC-012 不变 |
+| 触限步 MUST NOT 收官 · 仍抛 `GraphRecursionError` | FR-036 ⚠️ · FR-011 不变 |
+| 收官 MUST 有图级差分对跑（载体通道场景）· MUST NOT 只做单测 · MUST NOT 对跑端到端 defer 场景 | FR-039 · SC-028 |
+| 收官实现路径 MUST 零第三方 import（AST / `sys.modules` 门禁 · `dependencies = []` 不变） | FR-040 ② |
+| 既有冻结面零变更（`superstep.__all__` 9 / `SchedulerState` / `GraphSpec` / `NodeSpec` / `Channel` ABC / B7F4 触发层） | FR-040 ③ · 裁定 42 |
+| MUST NOT 实现余量四项（defer 端到端 / `finished` 位 / 去告警 / `checkpoint_ns`） | FR-040 ① · 裁定 38 |
+
+### 增量 Constitution Check（Phase 0 前过闸 + Phase 1 后复核）
+
+| 宪法条款 | 增量的落点 | 状态 |
+|---|---|---|
+| 原则 I / II（零 LangSmith · 内核纯净 · 零依赖） | 收官路径零第三方 import（FR-040 ② · research D-19 #3 · 既有 G3 / G21–G24 / G26 / G27 恒绿 · `dependencies = []` 不变） | ✅ |
+| 原则 VII（契约冻结） | `Channel` ABC / `superstep.__all__` / `SchedulerState` / `SuperStepResult` 零变更（裁定 42）⇒ 破冻结面**零** ⇒ v1.8.0「只增三条」**不触发** | ✅ |
+| 原则 VIII（证据纪律） | 全部上游锚点 2026-12-06 于 1.2.11 重新核实（research §5 D-13…D-18 · spec 增量 2 映射表）；dry-run 谓词是**唯一非退化读法**的论证（D-15 备选表） | ✅ |
+| 原则 XI（上游优先 · 逐字含怪癖） | 收官块逐字同构（D-13）；「tentatively」语义保留（D-15）；错误路径的更严处置登记为机制差异（DR-4 · 与裁定 22 ⚠️ 同族） | ✅ |
+| 原则 XII（最优设计 · 破冻结面三条） | 零破面 ⇒ 无需追认 | ✅ |
+| v1.7.0 / v1.17.0（零依赖发行元数据） | `pyproject.toml` 零改动 | ✅ |
+| 质量门禁编号 | **零新增**（G1–G30 不变 · 收官由既有门禁自动覆盖） | ✅ |
+
+**增量无新的宪法违反** ⇒ Complexity Tracking 只增一行（下表）。登记项 **R-1…R-5 全部维持原状**
+（R-1 的偏离根因不变 · 收官不引入可跑脚本）。
+
+### 增量 Complexity Tracking（只增一行）
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|-----------|------------|-------------------------------------|
+| **「最后一轮可触发」在 freegraph 不可断言**（SC-027 ③ 收窄为机制层 · 裁定 43） | freegraph 现行 = **纯边触发**（P1-0-2）且手写规格无 defer 接线 ⇒「defer 节点静默后真正执行一次」物理不可构造；上游该行为依赖「通道即触发源」 | **替代方案 A：维持字面判据** ⇒ 不可满足的 MUST（违原则 VIII）或被迫越界给通道加触发语义（破 P1-0-2 + 侵入 B28F1）⇒ 不可行。<br>**替代方案 B：留 plan 决策** ⇒ 两条矛盾 MUST 过夜 ⇒ 不可行。<br>**采用的处置**：机制层判据（版本推进 + `is_available` 翻转 + 入 updated 集 · `SchedulerState` 可观察）+ 端到端触发与端到端 defer 差分**登记 B28F1**（v1 owner · 步 16）⇒ 判据**可判定且零越界**。 |
+
+### 增量 Project Structure（实现轮要改的文件 · 本轮一律未动）
+
+```text
+src/freegraph/runtime/superstep.py     # ★ 收官阶段实现（阶段 ⑤ 尾部 · 三入口共用 helper）
+                                        #   —— 零新增导出 · 零新字段 · 零新依赖
+tests/runtime/test_superstep_finish.py # ★ 新增：收官行为单测（SC-027 ①–⑥）
+tests/differential/test_b7f1_finish_parity.py
+                                        # ★ 新增：载体通道差分（SC-028 · 复用既有夹具 · 缺席 skip）
+tests/runtime/test_superstep_contract.py
+                                        # ★ 改：契约守卫追加 I-17…I-20（只增）
+tests/runtime/test_superstep_purity.py  # ★ 改（预期极小）：收官路径零 import 专项断言
+harness/verification/B7F1/acceptance.py
+                                        # ★ 改：V13 / V14 闸口（承接义务 ② · 同批）
+harness/verification/B7F1/manual-verification.md
+                                        # ★ 改：增量五段式记录 + 来源覆盖表增补
+specs/b7f1-superstep-loop/contracts/superstep-contract.md   # ★ 已随本 plan 冻结 §5.5 + I-17…I-20
+specs/b7f1-superstep-loop/contracts/upstream-parity.md      # ★ 已随本 plan 冻结 §1.5（P-14…P-16）
+COMPAT.md                               # ★ 实现轮同批：B7F1 行 / 串行步 8 / 功能域 B 行只销 finish()
+specs/b5f1-channels/spec.md + contracts/channel-contract.md
+                                        # ★ 实现轮同批：I-8-1 / §8.12 回填落实注记
+harness/features/README.md + B28F1 / B14F1 / B15F1 / B27F1 / B6F1 的提示词初稿（立项时）
+                                        # ★ 承接注记（宪法 v1.8.0 · 只接线）
+```
+
+### 增量登记项 R-6（承接义务登记 · 判据零变更 · **无需追认** —— 裁定 38–43 均发起者拍板）
+
+| # | 义务 | 落点 | 时机 |
+|---|---|---|---|
+| ① | **既有冻结断言扫描**（research D-19 v0 清单 · tasks 轮以实跑变红清单定稿） | tests/ + manifest | 实现轮同批 |
+| ② | **acceptance.py 同批同步**（V13 / V14 · 不挂 CI 会腐烂） | `harness/verification/B7F1/acceptance.py` | 实现轮同批 |
+| ③ | **COMPAT 销账边界**：功能域 B 行**只销 `finish()`**；`checkpoint_ns` 的 owner 仍是 B7F1（依赖 B27F1）⇒ 措辞不得越界 | `COMPAT.md` :36 / :92-93 / :247 | 实现轮同批 |
+| ④ | **B5F1 spec I-8-1 / channel-contract §8.12 回填落实注记**（「全局 finish 接线 → B7F1」= 本增量兑现） | `specs/b5f1-channels/` | 实现轮同批 |
+| ⑤ | **下游承接注记**：B28F1（收官机制已交付 · 四件套余量 + 端到端 defer 差分）/ B14F1+B15F1（`finished` 位）/ B27F1（`checkpoint_ns`）/ B6F1（去告警） | 各立项轮 + `harness/features/README.md` | 各立项轮 |
+
+### 增量 · 设计后复核（Phase 1 后）
+
+| 复核项 | 结论 |
+|---|---|
+| 宪法条款 | **无新增违反** —— 收官 = L2 内部行为 · 零依赖 · 零破面 · 零新门禁 |
+| 公开面 | **零变更**（裁定 42）⇒ 承接义务 ③ 现行口径（门面 10 / 契约层 27 / runtime 32 / 机读段 33 行 · `superstep.__all__` 9）**全部不动** |
+| 契约终态 | 已冻结：`contracts/superstep-contract.md` **§5.5**（收官规则）+ **I-17…I-20**（新不变量 · 只增）+ §8 边界表增注；`contracts/upstream-parity.md` **§1.5**（P-14…P-16 + P-13/DR-3 退役注记 + 锚点更新）⇒ 实现轮 MUST NOT 再改判据 |
+| 数据模型 | `SchedulerState` / `SuperStepResult` **零新字段**（data-model 增量节已核）；收官异常回滚用**调度器本地**旧值记录（实现细节 · 非模型字段） |
+| 与 B12F1 阶段模型的关系 | 收官 = 阶段 ⑤ 尾部子阶段（§5.5）⇒ **阶段编号零重排**（阶段模型唯一权威 = B12F1 契约 §3 · MUST NOT 动） |
+| 遗留 | **DR-3** finish 半句退役（consume 仍归 B7F3 / B14F1）· **DR-4** 新增（收官异常只回滚调度器侧版本 · 机制边界） |
+| 下一步 | `/speckit.tasks`（增量任务化：实现 helper + 单测 + 差分 + 守卫 + acceptance 同步 + 义务 ①–⑤ 接线）⇒ 然后 `/speckit.implement` |

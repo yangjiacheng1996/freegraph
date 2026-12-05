@@ -325,7 +325,7 @@
 
 | # | 边界 | 归属 |
 |---|---|---|
-| I-8-1 | 全局 `finish()` 收官接线（super-step 收官阶段调用通道钩子） | **B7F1**（COMPAT :36） |
+| I-8-1 | 全局 `finish()` 收官接线（super-step 收官阶段调用通道钩子）—— ✅ **已兑现 · 2026-12-06 B7F1 收官增量**（静默检测 + 全部通道 `finish()` + 版本推进 + 三入口一致 · 判据 = `specs/b7f1-superstep-loop/` spec 增量节 + 契约 §5.5 / I-17…I-20 · 验收 V13/V14 · **只回填注记 · 不改判据**） | **B7F1**（COMPAT :36 · 已交付） |
 | I-8-2 | defer 全局静默门 / checkpoint `finished` 位 / 去告警 | **B28F1**（COMPAT :60 四件套 · 载体已交付） |
 | I-8-3 | 通道载荷**持久化集成**（saver 存取 · `DeltaChannel` 快照回放 · `get_delta_channel_history`） | **B14F1**（载荷形状已冻结登记 §8.1/§8.2/§8.3/§8.7） |
 | I-8-4 | 通道注解形态注入（`Annotated[T, SomeChannel(...)]`） | 既有 Out of Scope（B4F1 裁定 13）· analyze 轮 C2 裁定：消费路径 = **显式构造** · 将来需要 ⇒ 另行裁定 |
