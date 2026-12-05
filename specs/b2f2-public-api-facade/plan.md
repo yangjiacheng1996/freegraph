@@ -10,6 +10,9 @@
 
 > **📌 2026-12-04 现行口径**：门面 **8**（B8F2 `get_stream_writer`）· L1 **23**（B1F1 `TimeoutPolicy`）；
 > 本计划历史「7 个 / 18 个」口径按 **8 / 23** 重读；`Send` 为可变 + 可哈希 + 三字段。
+> **📌 2026-12-06 增量现行口径（`MessagesState` / `add_messages` 导出）**：门面 **8 → 10** ·
+> L1 **23 → 27**（增量决策 D-24…D-32 · 详见文末增量节 I-1…I-6 与 [research.md](./research.md) §8；
+> spec 落点 = 增量节 FR-201…FR-210 / SC-201…SC-208）。
 
 ---
 
@@ -338,3 +341,178 @@ tests/facade/               # ★ 新增测试目录（门面不在 contracts �
 | **`graph_core.py` 的用例全红**被误读为「本 feature 没做完」 | 误判交付状态 | spec FR-009 / FR-018 / Out of Scope 与 quickstart 的场景 C **明写**预期行为：**退出码 1**（断言失败）而非 2（环境未就绪）；人工记录第 4 节结论中写明「用例未转绿是预期状态」 |
 | **门面的层归属未落地即接线**（A1 的历史风险 · 已闭环）：B6F1 / B10F1 / B11F1 把外壳搬到 L2 / L3 后，L1 门面 import L2/L3 会违反 ARCH-1 | 若不修订，等 M2 接线时才会暴露违规、届时返工面波及三个 feature | **已闭环（2026-11-07 发起者裁定）**：门面的「层」记为**跨层单元（层 =「—」）**，作为 ARCH-1 的**唯一例外**；例外条款 + §5.2 的 B2F2 行已修订进立项书。**建议 B6F1 / B10F1 / B11F1 的提示词显式引用该例外条款**（它们接线时门面将首次 import L3 / L2） |
 | **下游 feature 接线时改了门面导出面**（如 B6F1 加了第 8 个导出符号） | 破坏「门面是唯一入口」的冻结面 | 任何导出面变化都会**同时**触发门禁 G15 与快照 G16 ⇒ 显式可见；合法变更须走「快照更新 + 人工 review」流程（`snapshot-format.md` §6） |
+
+---
+
+# 增量计划 · MessagesState / add_messages 导出（2026-12-06）
+
+> 来源 = spec 增量节（`## 2026-12-05 B2F2 MessagesState / add_messages 导出（增量）` ·
+> Session 2026-12-06 澄清 Q1–Q5 · FR-201…FR-210 / SC-201…SC-208）· `COMPAT.md` **B2F2 行**（:32）·
+> **串行步 6**（:91 · 前置 = 步 2 B1F1 ✅ + 步 5 B4F1 ✅ 已交付 · commit `a73cd35`）·
+> **v1 圆满清单**（2026-11-26 · runtime 第一目标 · 无「留给 v2」）。
+> **上游核实环境**：`langgraph 1.2.11`（`.venv` · CPython 3.11.16 · `langchain_core 1.9.1`）·
+> 行号 2026-12-06 逐条核实 + **行为实测**（原则 XI「行为断言 MUST 有实测支撑」· 原则 VIII）。
+> 结构沿用 B4F1 增量先例（I-1…I-6）。
+
+## I-1. Summary（增量）
+
+让门面对齐上游 LangGraph 的 `MessagesState` / `add_messages` 导出能力（COMPAT B2F2 行 ·
+串行步 6）：门面 **8 → 10** · 契约层 **23 → 27** · 零依赖红线不破 · `target.py` 一字不改。
+**关键事实（本轮实证 · 决定增量的真实工作量）**：
+
+1. **schema 侧已就绪（B4F1 增量）**：`parse_state_schema` 的「是类 + 有 `__annotations__`」
+   判据（`src/freegraph/runtime/schema.py:259`）天然接受 `MessagesState` 形态 ⇒ **B4F1 侧零改动**
+   （spec 承接注记第 1 条已登记 · 本轮复核成立）。
+2. **怪癖 ③ 实测带前提**：langchain_core 1.9.1 的消息对象**构造时自动赋 `lc_<uuid4>` id**
+   ⇒ 上游 `message.py:202-208` 的「就地赋 uuid4」分支只对 **`.id is None`** 的对象触发；
+   `convert_to_messages` 对 `BaseMessage` 实例**透传不拷贝**（实测 `conv[0] is m3`）⇒
+   突变发生在**用户原对象**上（实测：显式 `id=None` 构造 ⇒ 调用后被赋**裸 `uuid4` 字符串**）。
+   ⇒ freegraph 侧 MUST 用 `str(uuid.uuid4())`（上游逐字 · **无 `lc_` 前缀**）；差分场景 MUST
+   显式构造 `id=None` 的消息才能观测怪癖 ③。
+3. **快照渲染器两处现状（实测）**：① `_render_attributes` **不渲染 TypedDict 字段**
+   （`messages` 非 ClassVar / 非 dataclass 字段 / 非 property ⇒ `MessagesState` 只会得到
+   空 `[class]` 条目 ⇒ **归约器绑定漏出快照**）⇒ 需增补 **D-21-5**；② `normalize_annotation`
+   对 `Annotated[...]` 在 3.11 的产出**碰巧正确**（实测 `Annotated[list[Message], add_messages]`
+   · 函数按 `__name__` 渲染无地址）——但属**依赖 `get_origin` 返回 `typing.Annotated` 的
+   偶然行为** ⇒ 冻结面 MUST 以显式规则 **N-7** 钉死（防御性 · 跨版本稳定）。
+4. **上游图门面命名空间不含载体（实测）**：`langgraph/graph/__init__.py:1-11` 的 `__all__`
+   = 6 名（不含 `RemoveMessage` / `REMOVE_ALL_MESSAGES`）⇒ 载体**不进门面**（增量 Q3 ③ /
+   Q5 ② 的同款依据坐实）；载体进**契约层公开面**（freegraph 的对位层 = `langchain_core`
+   的消息类型库角色 · `RemoveMessage` 实际落位 `langchain_core.messages.modifier` 实测）。
+5. **上游接受 dict 表示（实测）**：`add_messages([], [{"role": "user", "content": …}])`
+   **成功**（convert 成 `HumanMessage`）⇒ freegraph 的显式失败属**能力缺位 DIFF**——
+   订正 spec「候选 STRICTER」为 **DIFF**（上游接受 dict 是成功路径而非失败信号 ⇒ 不构成
+   「更严」· 三态标注一致 · 宪法 v1.12.0 · 详见 research D-29）。
+6. **包装器 curry 语义实测**：零参 ⇒ `partial` · 单参 ⇒ `ValueError` · 非法 `format` ⇒
+   `ValueError`（`message.py:41-58`）——freegraph **不照抄**（`partial` 分支是 `format`
+   预绑定的载体 · freegraph 不支持 `format` ⇒ 无存在理由 · 登记 DIFF · research D-28/D-29）。
+
+⇒ **增量的真实剩余工作**（全部登记给 tasks）：
+
+| # | 工作项 | spec 条目 | 性质 |
+|---|---|---|---|
+| W1 | 契约层载体模块 `src/freegraph/contracts/message.py`（`Message` Protocol + `RemoveMessage` + `REMOVE_ALL_MESSAGES` + `MessagesState`）+ `contracts/__init__.py` 再导出（+4 符号 ⇒ G7 清单 **23 → 27**） | FR-201 / FR-205 / FR-206 | 实现（L1） |
+| W2 | L1 归约器（**与 W1 同模块** `src/freegraph/contracts/message.py` · **R2 裁决** 2026-12-06 · 发起者当场追认）（`add_messages` 裸两参 · 语义 ①–⑤ 含怪癖 ③ · 不支持形态显式失败） | FR-202 / FR-203 / FR-204 | 实现（L1 · **并入 W1** · 原 `runtime/_messages.py` 取消） |
+| W3 | 门面 `src/freegraph/graph.py`（+2 import 行 · `__all__` **8 → 10**）+ 门面清单 `facade-api.md` §0 更新（8 → 10） | FR-201 / FR-202 | 实现 |
+| W4 | 快照格式增补（`snapshot-format.md`：**N-7** + **D-21-5** + TypedDict 属性形态 · 只增不改）+ 渲染器两分支（`_snapshot_tools.py`）+ 快照重生成（显式入口 + 人工 review diff）+ 自检用例扩展 | FR-208 · SC-201 / SC-206 | 实现 + 契约 |
+| W5 | 测试：freegraph 侧单测（①–⑤ + 怪癖 ③ + 显式失败 + 鸭子 fixture · **CI 可跑**）+ 零 import 门禁（AST / `sys.modules` · FR-106 同口径）+ 三处同步机读断言（FR-208）+ 形态断言（SC-201 / SC-202 / SC-204 / SC-207） | SC-201…SC-205 / SC-207 | 测试 |
+| W6 | 差分测试 `tests/differential/test_b2f2_messages_parity.py`（**10 场景** = SAME×7 + DIFF×3 · 判定表固化 · 缺席即 skip） | FR-209 · SC-203 | 测试 |
+| W7 | `COMPAT.md`：**新增 5 行**（`MessagesState` / `add_messages` / `Message` / `RemoveMessage` / `REMOVE_ALL_MESSAGES`）+ B2F2 行（:32）/ 步 6（:91）/ 功能域 A（:241）/ 覆盖表 #2（:199）/ 证据节（:261）销账 + README 联动确认 | FR-208 · 增量 Q2 / Q4 | 文档（**与 W1–W4 同批** · 否则 G8 / G19 红） |
+| W8 | 追认文字落点 `harness/verification/B2F2/` + 人工验证记录更新（五段式 · **SC-018 导入预算复测** · 差分实跑记录） | 增量 Q3 ④ · 原则 V | 文档 / 验证 |
+| W9 | 下游登记：B34F1 承接条款（立项时）· B6F1 / B29F1 无涉注记 | spec 回溯义务表 | 文档（已登记） |
+
+## I-2. Technical Context（增量）
+
+- **Language / 构件**：不变（Python ≥ 3.11 · typing 上限 3.11 · G9 静态断言范围不变）。
+  新增用到的构件**全部 ≤ 3.11**：`typing.Protocol`（3.8+）· `typing.TypedDict`（3.8+）·
+  `typing.Annotated`（3.9+）· `dataclasses` · `uuid`（标准库 ✓）。
+  ⚠️ **MUST NOT 使用 `typing_extensions`**（G17 第三档禁入）⇒ `MessagesState` 用
+  **`typing.TypedDict`**（上游用 `typing_extensions.TypedDict` ⇒ 注解差异登记进兼容矩阵
+  · 3.11 下两者语义等价 · research D-27）。
+- **依赖**：`dependencies = []` **不变**（宪法 v1.7.0 / v1.17.0）；W1 / W2 仅标准库；
+  `THIRD_PARTY_NOTICES` 无新增（D-20 沿用）。
+- **测试依赖**：差分场景需 `langgraph` + `langchain_core`——**仅 dev 环境**（`.venv` 实测
+  1.2.11 / 1.9.1）· CI 不装 ⇒ **缺席即 skip**（`tests/differential/conftest.py` 既有机制 ·
+  skip ≠ pass ⇒ 记入人工验证记录「遗留问题」· B4F1 D-18 同口径）。freegraph 侧单测用
+  **鸭子 fixture**（自定义小类 · 带 `.id` / `.content`）⇒ **CI 可跑**。
+- **差分场景前提（实测）**：langchain_core 1.9.1 构造时自动赋 `lc_` 前缀 id ⇒ 怪癖 ③ 场景
+  MUST 显式 `id=None` 构造；freegraph 侧赋值形态 = 裸 `uuid4` 字符串（上游同款）。
+- **导入预算（FR-019 / SC-018）**：新模块均为**零 I/O 纯定义**（`contracts/message.py`
+  ≈ 80–120 行 · `runtime/_messages.py` ≈ 150–250 行）⇒ 预期仍在 **< 120 ms** 内；
+  **复测义务**登记 W8（暖机 best-of-3 · CPython 3.11.x 档 · 记入人工验证记录第 3 节）。
+- **`add_messages` 是纯函数**：不读环境变量 · 不出站 · 不写文件 · 不调用归约器之外的任何
+  回调（与门面依赖卫生红线 FR-014 同向）。
+
+## I-3. Constitution Check（增量复核）
+
+| 条款 | 增量影响 | 状态 |
+|---|---|---|
+| **原则 I / II**（零依赖 · 内核纯净） | 零 import（MUST NOT 照抄上游 `message.py:14-22` 的 `langchain_core.messages` 硬 import）；langchain 消息对象**鸭子放行**（原样流转 · 不强制转换）；W5 以 AST + `sys.modules` 门禁固化（FR-207 · FR-106 同口径） | ✅ |
+| **原则 II 的 `.id` 依赖注记** | 「MUST NOT 依赖 `.content` / `.id` 语义」约束的是**工具调用管线**；`add_messages` 对 `.id` 的依赖 = **上游行为面的必要成分**（上游同款 `message.py:202-233`）⇒ 消息归约器以**上游为权威**（原则 XI）· 两者不冲突（spec 增量 Q1 注记已登记） | ✅ |
+| **原则 VII**（MUST NOT 实现消息体系） | **关键论证**（本行即原则 VII Requirement「新增能力 MUST 先论证不属于三类」的履行）：① `add_messages` / `MessagesState` 是上游 **langgraph** 的 runtime 面（`langgraph.graph` 导出 · **不是** langchain 的消息体系）；② freegraph **不实现消息类**（`HumanMessage` / `AIMessage` 等一律鸭子承载 · freegraph 不需要懂消息类型 · 18 项覆盖表 #11）；③ `RemoveMessage` = 发起者**增量 Q1 = A 裁定**的最小载体（COMPAT B2F2 行明写「最小内置或 freechain」二选一已裁定）⇒ **不属于** VII 禁做的「消息体系」三类 | ✅（论证登记） |
+| **原则 III**（验收契约只读） | `target.py` 一字不改（增量 Q4 · FR-210 · SC-014 / SC-208 恒绿）；demo 的 `operator.add` 与导出 `add_messages` 的语义关系已登记（并存不冲突） | ✅ |
+| **原则 VI**（规格驱动） | spec 增量节（FR / SC 齐备 · 追溯表双向）→ 本增量计划（I-1…I-6）→ tasks（下一步）→ 实现 | ✅ |
+| **原则 VIII**（证据与术语纪律） | 上游行号 **2026-12-06 逐条核实**（`message.py:14-22,29-34,36,38,41-58,61-66,187-192,193-201,202-208,209-213,215-234,236-244,372-373,376-389` · `graph/__init__.py:1-11`）；行为断言全部**实测**支撑（怪癖 ③ / 透传 / dict 接受 / curry / `lc_` 前缀 / 渲染器现状） | ✅ |
+| **原则 X**（文档合规） | 兼容矩阵**新增 5 行**（W7 · G8 / G19 取行源）；新源文件署名头（G20 覆盖）；`THIRD_PARTY_NOTICES` 无新增 | ✅ |
+| **原则 XI**（上游优先） | ① 逐字：参数名 `left` / `right` · sentinel 值 `"__remove_all__"` · 裸 `uuid4` 赋值 · 两参签名；② 含怪癖：就地突变照抄（MUST NOT 修正）；③ 不抄依赖：零 import；版本变化重新核实（2026-12-06 档） | ✅ |
+| **v1.7.0 / v1.17.0**（零依赖发行元数据） | `dependencies = []` 不变 · 无新 extra · `[otlp]` 唯一具名例外不受扰 | ✅ |
+| **冻结面** | 契约层既有 23 符号 / 门面既有 8 符号的**字段面只增不删**；G7 / G15 **清单驱动** ⇒ 扩容 = 清单更新（追认路线 = 增量 Q3 ④ · Session 2026-12-06 即发起者事前追认载体）；`target.py` / 既有门禁实现零改动（新断言落 `tests/` 新文件 · **不新增 G 编号** · B4F1 W3 同口径） | ✅ |
+
+**⇒ 无新增违宪项；Complexity Tracking 零新增行。**
+
+## I-4. Structure Decision（增量）
+
+- **新模块落位（R2 裁决 · 单模块镜像 · 2026-12-06 发起者当场追认）**：
+  - **全部一个模块** = `src/freegraph/contracts/message.py`（**新文件** · 镜像上游
+    `langgraph/graph/message.py` 的**单模块结构** · 原则 XI ①）：`Message` Protocol +
+    `RemoveMessage` dataclass + `REMOVE_ALL_MESSAGES` 常量 + `MessagesState` TypedDict +
+    **`add_messages` 裸两参函数**。
+    **不塞进 `types.py`**（已 9 符号 · 消息族是独立关注点 · D-01 的「按关注点分模块」先例）。
+  - **裁决理由**（详情 `harness/verification/B2F2/manual-verification.md` §7.2）：原「两层分置」
+    （类型 L1 / 行为 L2）与 **SC-201**（注解须静态持有函数对象）× **ARCH-1**（L1 零内部
+    import）**联合不可满足**；`add_messages` 是**纯函数**（零运行时上下文 · `interrupt` 须
+    L2 的理由对其不成立）⇒ 落 L1 与载体同模块。**公开出口仍仅门面**（**不进**
+    `contracts.__all__` ⇒ G7 清单 **27 不变**）。
+  - **教义张力的诚实登记**：「L1 只有类型没有行为」的教义（**非编码门禁** · 实测无
+    「L1 禁函数」门禁 · L1 纯执行先例 = `TimeoutPolicy.coerce` classmethod）在本案让位于
+    「联合不可满足 + 上游单模块保真」。
+- **门面只加 import 行**（G14 零实现体不变）：`from .contracts import MessagesState` +
+  `from .runtime._messages import add_messages` · `__all__` 8 → 10。
+- **`Message` 公开**（G7 +1 · 相对 spec 预期「25/26」的**增量收敛为 27**）：
+  `protocols.py` 先例（`NodeFunc` 等 4 个鸭子协议全部公开）+ `py.typed` 复用价值 +
+  注解引用它 ⇒ 公开面更干净；清单驱动 ⇒ 判据不硬编码个数（**登记供发起者 plan review** ·
+  I-5）。
+- **快照格式增补（只增不改）**：**N-7**（`Annotated` 显式规范化：`__metadata__` 鸭子判定 ·
+  callable 元数据按 `__qualname__`（fallback `__name__`）· MUST NOT 含地址）+ **D-21-5**
+  （TypedDict 字段取数：`typing.is_typeddict` 主判 + `cls.__annotations__` 取数 +
+  渲染 `name: 注解 = <required> (writable)`）+ **Protocol 类 = 裸 `[class]` 条目**
+  （成员面已由 data-model §7.1 冻结 · 避免为单符号扩格式规则）。落盘时机 = 实施轮与
+  快照重生成**同批**（契约修订流程 `snapshot-format.md` §6：先改格式契约 ⇒ 再重生成 ⇒
+  人工确认 diff）。
+- **清单 / 快照 / 矩阵更新的原子批**：W1（G7 清单）+ W3（门面清单）+ W4（快照）+ W7
+  （COMPAT 行）**必须同批落地**——拆批会使 G7 / G8 / G15 / G16 / G19 任一短暂变红
+  （MUST NOT 写永久红或中间红的 CI）。
+- **契约文件不在本 plan 轮落盘**：`facade-api.md` §0 / B2F1 `public-api.md` §0 /
+  `snapshot-format.md` / `COMPAT.md` 都是**门禁驱动的冻结面** ⇒ 终态内容已在本轮
+  research D-31 / data-model §7 给出（实施轮可机械套用）；提前改清单会在代码落地前
+  把 G7 / G15 打红。
+- **差分测试落位**：`tests/differential/test_b2f2_messages_parity.py`（既有目录 +
+  conftest 缺席即 skip 机制复用）；判定表 = **固化快照**（B4F1 判定表 C 同构 · 判词三态
+  · 每场景带上游 `路径:行号`）。
+
+## I-5. 遗留 → 闭合登记（本轮 plan 闭合的延迟决策）
+
+| 原延迟项（来源） | 处置 |
+|---|---|
+| sentinel 形态（spec 增量 Q5：独立符号 vs 类属性） | **闭合 = 独立符号** `REMOVE_ALL_MESSAGES = "__remove_all__"`（上游 `message.py:38` 逐字 · G7 +1 ⇒ 清单 **27**） |
+| 载体类型命名与模块落位（spec 回溯义务表） | **闭合**：类型面命名 **`Message`**（Protocol · **不**叫 `AnyMessage`——上游 `AnyMessage` 是消息类联合、freegraph 的是鸭子协议，同名会误导迁移）· 模块 = `contracts/message.py`（镜像上游模块名） |
+| 鸭子判定的必需属性面（spec 增量 Q1 ①） | **初版口径闭合**：归约的关键判定 = **`.id` 可读 / 可写**（Protocol 只声明 `id: str \| None`）；`.content` / `.type` 为**非强制**鸭子面 ⇒ 最终面仍由实施轮以差分钉死（维持延迟 · 判据初值冻结） |
+| 消息样表示的判词（spec 增量 Edge Cases「候选 STRICTER」） | **闭合 = DIFF（能力缺位 · 零依赖红线）**——实测上游接受 dict 是**成功路径**（非失败信号）⇒ 不构成「更严」· 三态标注一致（v1.12.0）；freegraph 侧显式 `TypeError`（内置 · 零新增错误类型） |
+| 包装器 curry 语义（spec 增量 Q2 范围外注记） | **闭合 = 不照抄**（`partial` 分支是 `format` 预绑定的载体 · freegraph 不支持 `format` ⇒ 无存在理由；零 / 单参 ⇒ 原生 `TypeError` · 登记 DIFF） |
+| 快照的 TypedDict 记录规则（spec 回溯义务表「plan 轮核对」） | **闭合 = 需增补**（渲染器实测：TypedDict 字段不渲染 ⇒ D-21-5；Annotated 属偶然正确 ⇒ N-7 显式化） |
+| 上游 `RemoveMessage` 对象的删除判定面（spec 增量 Q1 ①「实施轮冻结」） | **部分闭合**：主判 = `isinstance(m, freegraph RemoveMessage)`；辅判 = 上游载体的**名字级鸭子**（`type(m).__name__ == "RemoveMessage"` · 理由：零依赖红线不可 import langchain 载体 ⇒ 只能名字级判定）⇒ 误报边界由实施轮差分钉死并登记契约文档 |
+| Q3②「行为面 L2」× Q3①「类型面 L1」**联合不可满足**（SC-201 注解须静态持有函数对象 × ARCH-1 L1 零内部 import · plan 轮盲区） | **闭合（R2 · 发起者 2026-12-06 当场追认 · 详见 `harness/verification/B2F2/manual-verification.md` §7.2）**：`add_messages` → **L1 `contracts/message.py`**（与载体同模块 · 上游单模块镜像）；门面出口不变 · **G7 = 27 不变**；`runtime/_messages.py` **取消**（tasks T054 并入 T052） |
+
+## I-6. 下一步
+
+1. **`/speckit.tasks`**：把 W1–W9 任务化（**SC 判据级覆盖** · 宪法原则 VI v1.11.0：
+   SC-201…SC-208 每条挂可判定它的测试任务；追认文字落点登记为显式任务）；
+2. **实施轮次序**：W1 → W2 → W3 → W4 → W5 → W6 → W7 → W8（W9 已登记）——
+   **W1 + W3 + W4 + W7 同一原子批**（清单 / 快照 / 矩阵同步 · I-4）；
+3. **人工验证记录**（`harness/verification/B2F2/`）：SC-018 导入预算**复测** + 差分实跑
+   记录（dev 环境）+ 追认文字（发起者事前追认 · Session 2026-12-06）落点；
+4. 差分 skip 登记：CI 不装 `langgraph` ⇒ 差分用例 skip ≠ pass ⇒ 记入「遗留问题」节
+   （B4F1 D-18 同口径）。
+
+### I-7. 行数实测回填（2026-12-06 实现轮 · 只登记 · 不改立项书）
+
+| 类别 | 实测 | 落点 |
+|---|---|---|
+| **实现** | **189 行** | `src/freegraph/contracts/message.py`（R2 单模块：载体 4 符号 + `add_messages` · 文档字符串占多数）+ `contracts/__init__.py` / `graph.py` / `_snapshot_tools.py` 增量行 |
+| **测试** | **656 行**（新 2 文件） | `tests/facade/test_messages_state.py` 204 · `tests/differential/test_b2f2_messages_parity.py` 263 + 门禁三件套 / 自检例④ / G20 清单 +3 |
+| **文档 / 契约** | — | COMPAT 5 行 + 五处销账 · 两份清单 · 快照格式 N-7 / D-21-5 / D-21-6 · 快照重生成 · spec / research / data-model / quickstart / tasks 增量节 |
+| **既有冻结断言回填** | **20 文件 · 33 处** | 基线绿义务（宪法 v1.11.0 / v1.14.0）· 明细见 `harness/verification/B2F2/manual-verification.md` §7.4 |
+
+**全量实测**：`pytest tests/ -q` ⇒ **2777 passed · 12 skipped**（基线 2741 + 36 = 新增测试 33 +
+G20 参数化 +3）。**实现:测试比值** ≈ **1 : 3.5**（门禁密度型 · 按本 plan「Scale/Scope」的
+登记口径：低于 B2F2 基线的 11.4:1——增量无新门禁编号 · 复用既有清单驱动判定）。

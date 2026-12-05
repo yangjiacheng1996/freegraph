@@ -42,6 +42,15 @@
 | D-21 | 快照的 **dataclass 属性取数规则**（4 条） | 快照格式契约 · 快照可复现性 |
 | D-22 | 门禁 **G17** 的依赖卫生判据改**两档制** | G17 · `architecture-gates.md` |
 | D-23 | 快照**自检增强**到真实比对路径 | FR-011 ② · SC-005 |
+| D-24 | 载体类型面 = **`Message` Protocol**（最小 · 公开 · L1 `contracts/message.py`） | G7 清单 · FR-205 · py.typed |
+| D-25 | `RemoveMessage` 载体形状 + **删除判定面**（isinstance 主判 + 名字级鸭子辅判） | FR-203 ⑤ · FR-205 |
+| D-26 | `REMOVE_ALL_MESSAGES` = **模块级常量**（上游 `:38` 逐字） | FR-206 · G7 清单 |
+| D-27 | `MessagesState` = **`typing.TypedDict`**（G17 第三档禁 typing_extensions） | FR-201 · 快照 · 矩阵 |
+| D-28 | `add_messages` = **L1 `contracts/message.py` 同模块裸两参函数**（R2 裁决 · 无包装器 / 无 curry） | FR-202 / FR-204 |
+| D-29 | 不支持形态**显式失败**（内置 `TypeError`）· 判词 **DIFF**（订正「候选 STRICTER」） | FR-203 / FR-204 |
+| D-30 | 快照格式**增补**（N-7 Annotated 显式化 + D-21-5 TypedDict 字段 + Protocol 裸条目） | 快照格式契约 · SC-201 / SC-206 |
+| D-31 | 清单 / 快照 / 矩阵更新的**原子批**次序（G7 **23 → 27** · 门面 **8 → 10** · COMPAT **5 行**） | G7 / G8 / G15 / G16 / G19 |
+| D-32 | 差分测试设计（**10 场景** = SAME×7 + DIFF×3 · 实测前提 · 缺席即 skip） | FR-209 · SC-203 |
 
 ---
 
@@ -523,3 +532,198 @@ interrupt(value: Any) -> Any
 | 11 | API 快照检查**挂进 CI 流水线** | **B3F1** | 工程设施 |
 | 12 | 兼容矩阵的**全库补全与定稿**（`COMPAT.md`） | **B24F1** | 文档 |
 | 13 | freechain 侧的**门面复用**（同一入口的用户 API） | 未来 | 跨仓库 |
+
+---
+
+## 8. 增量决策台账（2026-12-06 · `MessagesState` / `add_messages` 导出）
+
+> 来源 = spec 增量节（Session 2026-12-06 · Q1–Q5）· plan 增量节（I-1…I-6）。
+> **上游核实环境**：`langgraph 1.2.11` / `langchain_core 1.9.1`（`.venv` · CPython 3.11.16）·
+> 行号 2026-12-06 逐条核实 · 行为断言全部有**实测**支撑（原则 XI「行为断言 MUST 有实测支撑」·
+> 原则 VIII）。本节的「上游证据」随条目给出（§6 的交付时点清单不动）。
+
+### D-24 决策：载体类型面 = `Message` Protocol（最小 · 公开）
+
+- **决策**：新模块 `src/freegraph/contracts/message.py`（L1）定义
+  `class Message(Protocol): id: str | None`——
+  ① **最小**：只声明 `id`（归约的关键判定——上游的合并 / id 赋值 / 删除语义只依赖
+  `.id` · `message.py:202-233` 实测）；`.content` / `.type` 为**非强制**鸭子面（提示词示例
+  口径仅作文档说明，不进门禁）；② **公开**（G7 清单 +1）：`protocols.py` 先例（`NodeFunc`
+  等 4 个鸭子协议全部公开）+ `py.typed` 复用价值 + `MessagesState` 注解引用它；
+  ③ **命名 = `Message`** 而**非** `AnyMessage`：上游 `AnyMessage` 是消息**类联合**
+  （langchain_core），freegraph 的是**鸭子协议**——同名会误导迁移；freegraph 原生命名有
+  先例（`StateDict` · COMPAT 首行「LangGraph 无同名公开符号」）；④ 运行期**不强制**
+  （非 `runtime_checkable` · 鸭子属性访问）——类型检查交给用户的 IDE / mypy。
+- **理由**：FR-205 ③「注解 MUST 用内置载体类型（MUST NOT 用 `list[Any]`）」要求具名类型；
+  Protocol 是零依赖下表达「任何有 `.id` 的对象」的唯一机制。
+- **被否的备选**：① `list[Any]`（FR-205 禁止 · 无 py.typed 价值）；② 命名 `AnyMessage`
+  （同名异义误导）；③ 私有 `_Message`（用户不可复用 · 快照渲染含私有名）；④ 自定义消息类
+  联合（违反原则 VII「不实现消息体系」）。
+- **上游证据**：`message.py:372-373`（注解形态 `Annotated[list[AnyMessage], add_messages]`）·
+  `:202-208`（`.id` 是唯一归约依赖）。
+
+### D-25 决策：`RemoveMessage` 载体形状 + 删除判定面
+
+- **决策**：`@dataclass(frozen=True, slots=True, kw_only=True)` · **单字段 `id: str`** ·
+  **显式 `__hash__ = None`**；构造形态 `RemoveMessage(id="1")` / `RemoveMessage(id=REMOVE_ALL_MESSAGES)`。
+  **删除判定面**（增量 Q1 ① 的「实施轮冻结」项 · 本轮定初版）：主判 =
+  `isinstance(m, freegraph 的 RemoveMessage)`；辅判 = 上游载体的**名字级鸭子**
+  （`type(m).__name__ == "RemoveMessage"`——零依赖红线不可 import langchain 载体 ⇒
+  只能名字级）；误报边界（用户自定义同名类）由实施轮差分钉死并登记契约文档。
+- **理由**：frozen = 值对象（仓库「不可变记录」基调）；kw_only = 契约层 dataclass 惯例
+  （上游 pydantic 模型同样不接受位置构造）；显式不可哈希 = 上游 `BaseModel` 默认不可哈希
+  （实测）+ `ChannelSpec` / `SchemaSpec` 纪律同构；单字段 = 最小载体（删除语义只读 `.id`；
+  上游 `RemoveMessage` 的其余 5 个 `model_fields` 均有缺省且不参与判定）。
+- **被否的备选**：① 全量 6 字段（需 BaseMessage 语义 ⇒ 违反零依赖）；② 纯鸭子无载体
+  （增量 Q1 = B 被否）；③ 非 frozen（删除命令被突变 ⇒ 时序坑）。
+- **上游证据**：`message.py:209,221,227`（isinstance 判定点）·
+  `langchain_core.messages.modifier.RemoveMessage`（落位实测 · pydantic `BaseModel` 子类）。
+
+### D-26 决策：`REMOVE_ALL_MESSAGES` = 模块级常量
+
+- **决策**：`REMOVE_ALL_MESSAGES = "__remove_all__"`——契约层 `message.py` 的**模块级常量** ·
+  公开（G7 +1）。
+- **理由**：上游逐字（`message.py:38` · 值 `"__remove_all__"`）；sentinel 是全删语义的
+  触发值（FR-203 ⑤）⇒ 必须公开可达（增量 Q5 = A）。
+- **被否的备选**：类属性 `RemoveMessage.REMOVE_ALL`（与上游命名分叉 · 原则 XI ①）；
+  私有常量（用户无法表达全删 ⇒ ⑤ 不可用）。
+- **上游证据**：`message.py:38` · `:33`（message 模块 `__all__` 含它）·
+  `graph/__init__.py:1-11`（图门面**不含**它 ⇒ freegraph 的对位公开层 = 契约层 ·
+  与增量 Q5 ② 一致）。
+
+### D-27 决策：`MessagesState` = `typing.TypedDict`
+
+- **决策**：`class MessagesState(TypedDict): messages: Annotated[list[Message], add_messages]`
+  ——用 **`typing.TypedDict`**（**非** `typing_extensions.TypedDict`）。
+- **理由**：G17 第三档禁入 `typing_extensions`（FR-014 ① 既有判据）；3.11 基线下
+  `typing.TypedDict`（3.8+）足够；`typing.is_typeddict` 对其返回 **True**（实测）⇒
+  快照 D-21-5 的主判可用。
+- **差异登记**：上游用 `typing_extensions.TypedDict`（`message.py:23` import）⇒ 3.11 下
+  两者语义等价 · 登记进兼容矩阵 `MessagesState` 行的「差异说明」列。
+- **被否的备选**：`typing_extensions.TypedDict`（破 G17 第三档）；pydantic 模型
+  （破零依赖 + 增量 Q1 裁定）。
+- **上游证据**：`message.py:372-373`。
+
+### D-28 决策：`add_messages` = L1 `contracts/message.py` 同模块裸两参函数（R2 裁决）
+
+- **决策（2026-12-06 实现轮 R2 裁决 · 发起者当场追认 · 详情
+  `harness/verification/B2F2/manual-verification.md` §7.2）**：`add_messages` 定义在
+  **L1 `src/freegraph/contracts/message.py`**（与载体 / `MessagesState` **同模块** ·
+  **非独立 runtime 模块**——原 plan 的 `runtime/_messages.py` 取消）· 签名冻结为
+  `add_messages(left: list[Message] | Message, right: list[Message] | Message) -> list[Message]`
+  ——**裸两参**（**无**上游 `_add_messages_wrapper` 式包装器 ⇒ 无 curry / partial 语义；
+  参数名 `left` / `right` 上游逐字）。语义 ①–⑤ 逐字照抄（增量 Q2 表 · 含怪癖 ③：
+  就地 `str(uuid.uuid4())` 赋值 · left / right 两侧 · 实测上游亦赋**裸 uuid4**）。
+- **R2 裁决理由**：① 原「类型 L1 / 行为 L2」两层分置与 **SC-201**（注解须静态持有函数
+  对象）× **ARCH-1**（L1 零内部 import）**联合不可满足**；② `add_messages` 是**纯函数**
+  （零运行时上下文 · `interrupt` 须 L2 的理由对其不成立）；③ 上游
+  `langgraph/graph/message.py` 即**单模块结构**（原则 XI ①「逐字照抄含命名/结构」·
+  freegraph `message.py` = 精确镜像）；④ 实测**无「L1 禁函数」门禁** + L1 纯执行先例
+  （`TimeoutPolicy.coerce` classmethod）。**公开出口仍仅门面**：**不进** `contracts.__all__`
+  ⇒ G7 清单 **27 不变**。
+- **理由**：FR-202（行为面 + 二元性判据：位置参数恰 2 ⇒ B4F1 `binary-criterion.md`
+  §2 第 2 行 `two_positional` 同款 · SC-202）· 增量 Q2 ⑥（两参签名 · 无 `format`）·
+  增量 Q3 ②（L2 落点 · `interrupt` / `get_stream_writer` 先例）。
+- **被否的备选**：① 照抄包装器（curry 的 `partial` 分支是 `format` 预绑定的载体 ·
+  freegraph 不支持 `format` ⇒ 无存在理由 · 登记 DIFF · D-29）；② ~~L2 私有模块
+  `runtime/_messages.py`~~（**原 plan 方案 · 已被 R2 裁决取消**：与 SC-201（注解须静态
+  持有函数对象）× ARCH-1（L1 零内部 import）**联合不可满足** · 发起者 2026-12-06 当场
+  追认 · 详见 `harness/verification/B2F2/manual-verification.md` §7.2）；③ L2 公开模块
+  `runtime/messages.py`（同 ② 之联合不可满足）。**注**：R2 **不是**增量 Q3 = C（全部进
+  契约层）——C 的被否理由（「行为函数进 L1 违反分层纪律」）在 R2 裁决中已就**这一个
+  纯函数**重新审视：层注册表编码的是 **import 方向**规则，`add_messages` 零内部 import
+  ⇒ 不触碰任何已编码门禁（实测无「L1 禁函数」门禁 · L1 纯执行先例 =
+  `TimeoutPolicy.coerce`）。
+- **上游证据**：`message.py:61-66`（签名）· `:41-58`（包装器 · **不抄**）·
+  `:187-244`（语义主体）。
+
+### D-29 决策：不支持形态显式失败 · 判词 = **DIFF**（订正 spec 的「候选 STRICTER」）
+
+- **决策**：下列形态 MUST **显式失败**（内置 `TypeError` · **零新增公开错误类型** ·
+  Q2 先例同构）：
+  | 形态 | 上游行为（**实测**） | freegraph 行为 | 判词 |
+  |---|---|---|---|
+  | 消息样表示（dict / `(role, content)` 元组） | **成功**（convert 成 `HumanMessage` · `:193-201`） | 显式 `TypeError` | **DIFF（能力缺位 · 零依赖红线）** |
+  | chunk（`message_chunk_to_message`） | 成功（转换） | 显式 `TypeError`（`.id` 不可读时） | **DIFF（同上）** |
+  | `format=` 关键字 | 成功（`langchain-openai`）/ `ValueError`（非法值） | 显式 `TypeError`（非预期关键字） | **DIFF（能力缺位 · 增量 Q2 ⑥）** |
+  | 零参 / 单参调用 | `partial` / `ValueError` | 原生 `TypeError` | **DIFF（能力缺位 · curry 无存在理由）** |
+- **订正登记（三态标注一致 · 宪法 v1.12.0）**：spec 增量 Edge Cases 对 dict 形态写的是
+  「候选 STRICTER」——本轮**实测**上游接受 dict 是**成功路径**（非失败信号）⇒ 不构成
+  「更严」⇒ **钉死为 DIFF（能力缺位）**；上游对照表与偏离登记 MUST 用**逐字一致**的判词。
+- **理由**：FR-203（此类形态 MUST 显式失败）· FR-204（format DIFF）· 原则 XI ③
+  （不抄依赖 ⇒ `convert_to_messages` / `message_chunk_to_message` 不照抄）。
+- **上游证据**：`message.py:36`（`Messages` 类型含 `MessageLikeRepresentation`）·
+  `:193-201`（convert）· `:236-240`（format 分派）· `:41-58`（curry）。
+
+### D-30 决策：快照格式增补（N-7 + D-21-5 + Protocol 裸条目）
+
+- **决策**（**只增不改**既有规则 · 实施轮与快照重生成同批落 `snapshot-format.md`）：
+  - **N-7（Annotated 规范化）**：`hasattr(ann, "__metadata__")` 鸭子判定 ⇒ 渲染
+    `Annotated[<基类型规范化>, <元数据逐个规范化>]`；callable 元数据按 `__qualname__`
+    （fallback `__name__`）· MUST NOT 含内存地址（§5）。**现状实测**：渲染器对
+    `Annotated[...]` 在 3.11 的产出**碰巧正确**（`Annotated[list[Message], add_messages]`
+    · 函数按 `__name__` 无地址）——但依赖 `get_origin` 返回 `typing.Annotated` 的
+    **偶然行为** ⇒ 对冻结面属未定义行为 ⇒ N-7 显式钉死。
+  - **D-21-5（TypedDict 字段取数）**：主判 `typing.is_typeddict(cls)`（实测对
+    `typing.TypedDict` 为 True）；字段取 `cls.__annotations__`（求值对象 · D-03 口径）；
+    渲染 `[attribute] name: <规范化注解> = <required> (writable)`（复用既有 `<required>` /
+    标记词汇——TypedDict 无缺省值概念）。**现状实测**：`_render_attributes` 的
+    ClassVar 判据会**滤掉** `messages` ⇒ 不增补则 `MessagesState` 只有空 `[class]` 条目
+    ⇒ **归约器绑定漏出快照**（SC-201 / SC-206 失效）。
+  - **Protocol 类 = 裸 `[class]` 条目**（`Message`）：成员面已由 data-model §7.1 冻结 ·
+    避免为单符号扩格式规则（G7 清单保证名字 · 成员变更走契约修订评审）。
+  - **渲染器改动**（`_snapshot_tools.py` · 实施轮）：`normalize_annotation` 加
+    `__metadata__` 分支 + `_render_attributes` 加 TypedDict 分支 + **自检用例扩展**
+    （Annotated 渲染的确定性：两次生成逐字节相同 · D-23 口径）。
+- **理由**：FR-208（快照 = 冻结面权威）· SC-201 / SC-206（形态机读断言）。
+- **上游证据**：N/A（freegraph 自有格式面 · 现状为实测结论）。
+
+### D-31 决策：清单 / 快照 / 矩阵更新的**原子批**次序
+
+- **决策**：下列各项 MUST **同批落地**（拆批会使 G7 / G8 / G15 / G16 / G19 任一短暂变红
+  ——MUST NOT 写永久红或中间红的 CI）：
+  | 批内项 | 文件 | 变化 |
+  |---|---|---|
+  | G7 清单 | `specs/b2f1-contracts-protocols/contracts/public-api.md` §0 | **+4 符号**（`Message` / `MessagesState` / `RemoveMessage` / `REMOVE_ALL_MESSAGES` · 新桶注释「B2F2 增量（2026-12-06）新增 4 个」）·「恰好 23」→「**恰好 27**」 |
+  | 契约层 `__all__` | `src/freegraph/contracts/__init__.py` | +4 再导出（G7 集合相等断言同步） |
+  | 门面清单 | `contracts/facade-api.md` §0 | **+2 符号**（`MessagesState` / `add_messages` · 新桶注释）·「恰好 8」→「**恰好 10**」 |
+  | 门面 | `src/freegraph/graph.py` | +2 import 行 · `__all__` 8 → 10（G14 零实现体不变） |
+  | 快照格式 | `contracts/snapshot-format.md` | +N-7 / +D-21-5 / +Protocol 裸条目（D-30 · 契约修订流程 §6） |
+  | 快照 | `contracts/public-api-snapshot.txt` | 重生成（`pytest --update-api-snapshot` + 人工 review diff · FR-011 ①） |
+  | 兼容矩阵 | `COMPAT.md`「## API 兼容矩阵」 | **+5 行**（G8 取契约层 4 符号 · G19 取门面 `MessagesState` / `add_messages` 行） |
+  | 销账 | `COMPAT.md` :32 / :91 / :241 / :199 / :261 | 五处状态更新 +「不在本版」注记作废（改历史注记） |
+- **矩阵 5 行的等价程度建议值**（实施轮按 Q5「按当前实现状态如实标注」口径定稿）：
+  `MessagesState` = **行为等价**（注解形态上游同款 · 差异 = `typing.TypedDict` + 内置载体
+  ⇒ 登记差异说明列）· `add_messages` = **部分等价**（①–⑤ SAME · format / curry 缺位
+  DIFF · D-29）· `Message` = **不支持（无上游对应 / 自由设计）**（鸭子协议 · 契约条目 =
+  增量 Q1）· `RemoveMessage` = **部分等价**（最小载体 vs langchain pydantic 模型 ·
+  6 → 1 字段）· `REMOVE_ALL_MESSAGES` = **行为等价**（值逐字）。
+- **理由**：FR-208（三处同步机读断言 · 缺一即红）· 增量 Q3 ④（五件联动）·
+  `snapshot-format.md` §6（变更流程）。
+
+### D-32 决策：差分测试设计（**10 场景** = SAME×7 + DIFF×3）
+
+- **决策**：`tests/differential/test_b2f2_messages_parity.py` · 与上游 `langgraph 1.2.11`
+  **同场景对跑** · **缺席即 skip**（`conftest.py` 既有机制复用）· 判定表为**固化快照**
+  （B4F1 判定表 C 同构 · 每场景带上游 `路径:行号`）：
+  | # | 场景 | 上游锚点 | 判词 |
+  |---|---|---|---|
+  | 1 | append（两侧均有 id） | `:215-234` | SAME |
+  | 2 | 同 id 替换（含**撤销删除标记**：`RemoveMessage(id=X)` 后再来 id=X 的真实消息 ⇒ 替换且不留删除） | `:220-225` | SAME |
+  | 3 | **id=None 就地赋 uuid4**（显式构造 · left / right 两侧观测 · 赋**裸 uuid4 字符串** · 无 `lc_` 前缀 · 突变发生在用户原对象） | `:202-208` | SAME |
+  | 4 | `right` 为单个 Message（非 list） | `:188-192` | SAME |
+  | 5 | `RemoveMessage` 按 id 删 | `:221-222,234` | SAME |
+  | 6 | `REMOVE_ALL_MESSAGES` 全删（返回 `right[idx+1:]`） | `:209-213` | SAME |
+  | 7 | 删除不存在的 id ⇒ `ValueError`（**同类型**） | `:227-230` | SAME |
+  | 8 | `format="langchain-openai"` 关键字 | `:236-237,376-378` | **DIFF**（能力缺位 · D-29） |
+  | 9 | dict 表示（`{"role": …, "content": …}`） | `:193-201` | **DIFF**（能力缺位 · freegraph 显式失败 · D-29） |
+  | 10 | 零参 / 单参调用（curry） | `:41-58` | **DIFF**（能力缺位 · D-28 / D-29） |
+  - **消息 fixture** = langchain_core 消息对象（实测边界：上游 `convert_to_messages`
+    **不接受** freegraph 鸭子 fixture）· 场景 3 MUST 显式 `id=None` 构造（langchain_core
+    1.9.1 构造时自动赋 `lc_` 前缀 id · 实测）。
+  - **freegraph 侧单测**（W5 · **CI 可跑**）：鸭子 fixture（自定义小类 · 带 `.id` /
+    `.content`）覆盖 ①–⑤ + 显式失败形态 + SC-201 / SC-202 / SC-204 / SC-205 / SC-206 /
+    SC-207 断言。
+- **理由**：FR-209（≥ 5 场景覆盖 ①–⑤ · 本设计 10 场景）· 原则 XI 的可验证出口 ·
+  判词三态（v1.12.0 一致性）。
+- **上游证据**：锚点全表如上（2026-12-06 核实）。

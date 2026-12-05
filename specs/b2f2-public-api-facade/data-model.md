@@ -291,3 +291,138 @@
 > **无「部分接线」状态**：M0 阶段门面**要么**整体未接线、**要么**（B6F1 之后）整体接线；
 > 允许「`add_node` 能用、`compile` 不能用」的半接线状态会产生难以诊断的行为 ⇒ 明确禁止。
 > 该约束由 §4 的统一异常表 + `test_facade.py` 的逐方法断言共同保证。
+
+---
+
+## 7. 增量冻结规格（2026-12-06 · `MessagesState` / `add_messages` 导出）
+
+> 来源 = spec 增量节（FR-201…FR-210 · SC-201…SC-208）· research §8（D-24…D-32）·
+> plan 增量节（I-1…I-6）。本节是增量 5 符号的**设计冻结规格**——清单 / 契约 / 快照的
+> 正式落盘在实施轮**原子批**完成（D-31）；本节是其实时依据。
+
+### 7.0 增量符号总览
+
+| 符号 | 类别 | 定义落位 | 契约层公开面（G7） | 门面导出 | 上游对位 |
+|---|---|---|---|---|---|
+| `Message` | Protocol（类型） | L1 `contracts/message.py` | ✔（+1） | ✗ | `AnyMessage`（langchain_core 类联合 ≠ 鸭子协议 · D-24） |
+| `MessagesState` | TypedDict（类型） | L1 `contracts/message.py` | ✔（+1） | ✔ | `langgraph.graph.MessagesState`（`message.py:372-373`） |
+| `RemoveMessage` | dataclass（类型） | L1 `contracts/message.py` | ✔（+1） | ✗ | `langchain_core.messages.RemoveMessage`（6 字段 → **1** 字段 · D-25） |
+| `REMOVE_ALL_MESSAGES` | constant | L1 `contracts/message.py` | ✔（+1） | ✗ | `message.py:38`（值逐字） |
+| `add_messages` | function（行为） | **L1 `contracts/message.py`（同模块 · R2 裁决）** | ✗（**门面专属出口 · 不进 `contracts.__all__`**） | ✔ | `langgraph.graph.add_messages`（`message.py:61`） |
+
+⇒ **G7 清单 23 → 27**（+4）· **门面 8 → 10**（+2）· 载体**不进门面**（上游
+`langgraph/graph/__init__.py:1-11` 命名空间面同款 · 增量 Q3 ③ / Q5 ②）；`add_messages`
+**定义于 L1** 但**公开出口仅门面**（**不进** `contracts.__all__` ⇒ G7 保持 27 · R2 裁决 ·
+2026-12-06 发起者当场追认）。
+
+### 7.1 `Message`（Protocol · L1 · 契约层公开）
+
+**形状（冻结 · 逐字）**：
+
+```python
+class Message(Protocol):
+    id: str | None
+```
+
+- **最小**：只声明 `id`——归约的关键判定（上游合并 / id 赋值 / 删除语义只依赖 `.id` ·
+  `message.py:202-233` 实测）；`.content` / `.type` 为**非强制**鸭子面（文档口径 · 不进门禁）。
+- **结构兼容**：freegraph `RemoveMessage`（`id: str` ⊑ `str | None`）✓ · langchain 消息对象
+  （有 `.id`）✓ · 自定义鸭子对象（有 `.id`）✓。
+- **运行期不强制**（非 `runtime_checkable` · 鸭子属性访问）——类型检查交给用户 IDE / mypy。
+- **快照形态**：裸 `[class] Message` 条目（成员面由本节冻结 · D-30）。
+- **命名理由**：不叫 `AnyMessage`（同名异义误导迁移 · D-24）。
+
+### 7.2 `MessagesState`（TypedDict · L1 · 门面导出）
+
+**形状（冻结 · 逐字）**：
+
+```python
+class MessagesState(TypedDict):
+    messages: Annotated[list[Message], add_messages]
+```
+
+- **`typing.TypedDict`**（非 `typing_extensions` · G17 第三档 · D-27）；与上游的注解差异
+  （上游 `typing_extensions.TypedDict` + `list[AnyMessage]`）登记进兼容矩阵「差异说明」列。
+- **注解静态可解析（R2）**：`add_messages` 与 `MessagesState` **同模块**
+  （`contracts/message.py`）⇒ 类定义时注解直接持有函数对象（SC-201 的 `is` 判据成立 ·
+  无需跨层 import · 无字符串前向引用 · 无运行期补丁）。
+- **C1 关系**：`MessagesState` 是立项书 §5.3 **C1 的预置 schema 样例**——C1 判据不变。
+- **schema 侧零改动**：天然落在 `parse_state_schema` 接受面内（「是类 + 有
+  `__annotations__`」· `src/freegraph/runtime/schema.py:259` · 已实证 · 承接注记第 1 条）。
+- **构造形态**：`StateGraph(MessagesState)`（18 项覆盖表 #2 · **只保证构造形态** ·
+  增量 Q4 ④）；`target.py:78-79` 的自建版（`operator.add`）与导出版**并存不冲突**（增量 Q4 ③）。
+- **快照形态**（D-21-5 增补后）：
+  `[class] MessagesState` + 缩进条目
+  `    [attribute] messages: Annotated[list[Message], add_messages] = <required> (writable)`。
+
+### 7.3 `RemoveMessage`（dataclass · L1 · 契约层公开）
+
+**形状（冻结 · 逐字）**：
+
+```python
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RemoveMessage:
+    id: str
+
+    __hash__ = None
+```
+
+- **构造**（仅关键字）：`RemoveMessage(id="1")` / `RemoveMessage(id=REMOVE_ALL_MESSAGES)`。
+- **frozen**（值对象）⇒ 快照属性 `(readonly)`；**显式不可哈希**（上游 `BaseModel` 默认
+  不可哈希 · 实测 + `ChannelSpec` / `SchemaSpec` 纪律）。
+- **最小载体**：单字段 `id`（删除语义只读 `.id`；上游 6 字段中其余 5 个均有缺省且不参与
+  判定 · D-25）。
+- **结构兼容 `Message`** ✓（`id: str` ⊑ `str | None`）。
+- **快照形态**：`[class] RemoveMessage` +
+  `    [attribute] id: str = <required> (readonly)` +
+  `    [method] __init__(self, *, id: str) -> None`。
+
+### 7.4 `REMOVE_ALL_MESSAGES`（constant · L1 · 契约层公开）
+
+**形状（冻结 · 逐字）**：`REMOVE_ALL_MESSAGES = "__remove_all__"`（上游 `message.py:38` 逐字）。
+
+- **快照形态**：`[constant] REMOVE_ALL_MESSAGES = '__remove_all__'`。
+
+### 7.5 `add_messages`（function · **L1 `contracts/message.py` 同模块** · 门面导出 · R2 裁决）
+
+**签名（冻结 · 逐字）**：
+
+```python
+def add_messages(
+    left: list[Message] | Message,
+    right: list[Message] | Message,
+) -> list[Message]:
+```
+
+- **裸两参**（无包装器 / 无 `format` / 无 curry · D-28）；位置参数计数 == 2 ⇒ 二元性判据
+  （B4F1 `binary-criterion.md` §1 · SC-202）。
+- **语义 ①–⑤（逐字照抄 · 含怪癖 · 上游锚点 `message.py:187-244`）**：
+
+  | # | 语义 | 行为（上游同款） |
+  |---|---|---|
+  | ① | append-only | `right` 的新消息追加到 `left` 尾部（`:215-234`） |
+  | ② | 同 `id` 替换 | `right` 中同 id 消息替换 `left` 既有项 · **并撤销该 id 的删除标记**（`:220-225` · `:224` discard） |
+  | ③ | 无 `id` 就地赋 `uuid4` | `left` / `right` 两侧 · `str(uuid.uuid4())`（**裸 uuid4 · 无 `lc_` 前缀**）· **突变用户原对象**（怪癖照抄 · MUST NOT 修正 · `:202-208`） |
+  | ④ | 单个 Message | `left` / `right` 非 list ⇒ coerce 成 1 元素 list（`:188-192`） |
+  | ⑤ | 删除语义 | `RemoveMessage(id=X)` 删 X（`:221-222,234`）；`RemoveMessage(id=REMOVE_ALL_MESSAGES)` ⇒ 返回 `right[idx+1:]`（`:209-213`）；**删除不存在的 id ⇒ `ValueError`**（`:227-230` · **同类型**） |
+
+- **失败面（显式 · 内置 `TypeError` · 零新增公开错误类型 · D-29）**：消息样表示（dict /
+  `(role, content)` 元组）· chunk · `format=` 关键字 · 零参 / 单参调用。
+- **删除判定面**：主判 `isinstance(m, freegraph 的 RemoveMessage)`；辅判 = 上游载体的
+  **名字级鸭子**（`type(m).__name__ == "RemoveMessage"`）——误报边界实施轮差分钉死（D-25）。
+- **纯函数**：零 I/O · 零环境变量 · 不出站 · 不调用归约器之外的任何回调（FR-014 同向）。
+- **快照形态**：`[function] add_messages(left: list[Message] | Message, right: list[Message] | Message) -> list[Message]`。
+
+### 7.6 增量校验规则汇总（对应 SC-201…SC-208）
+
+| 断言 | 判据（机读） | SC |
+|---|---|---|
+| `MessagesState` 形态 | `get_type_hints(MessagesState, include_extras=True)["messages"]` 的 `__metadata__` 末位 **is** `add_messages`；元素类型 **is** `Message`（非 `Any`）；`StateGraph(MessagesState)` 构造成功 | SC-201 |
+| `add_messages` 二元性 | `inspect.signature` 位置参数计数 == 2 | SC-202 |
+| 归约器提取 | `parse_state_schema(MessagesState)` 的 `messages` 通道 `has_reducer == True` 且 `reducer is add_messages` | SC-202 |
+| 语义 ①–⑤ | 差分判词 `SAME`（≥ 7 场景 · D-32）+ 怪癖 ③ 突变观测（`id=None` 构造 ⇒ 调用后为裸 uuid4 字符串） | SC-203 |
+| `format` 关键字 | 显式 `TypeError` · 静默成功数 == 0 | SC-204 |
+| 零依赖 | AST import 数 == 0（`langchain*` / `langgraph*` / `langsmith` / `pydantic`）+ `sys.modules` 无增量 + `dependencies = []` | SC-205 |
+| 三处同步 | 门面 `__all__` == `facade-api.md` §0 == 快照 == **10** 名；`freegraph.contracts.__all__` == B2F1 `public-api.md` §0 == **27** 名；COMPAT 每新符号**恰一行**（5 行 · D-31） | SC-206 |
+| 载体可达 | `from freegraph.contracts import Message, MessagesState, RemoveMessage, REMOVE_ALL_MESSAGES` 成功；载体**不在**门面 `__all__` | SC-207 |
+| `target.py` | `git diff --exit-code -- harness/demo/target.py` 为空 | SC-208 |

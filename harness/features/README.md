@@ -98,6 +98,20 @@
 > `diagnostics.py` 补齐并纳入四组；迁移说明 + README 收口；一键验收
 > **A1/A3/A4/A5 + DEP PASS**；真实模型轮 **A2 人工验收通过**；
 > 全量 **2489 passed / 13 skipped**）⇒ **M4 完成 · v1.0 收口条件满足**。
+>
+> **状态更新（2026-12-06）**：**B2F2 增量已交付**（`MessagesState` / `add_messages`
+> 导出 · 门面 **8 → 10** · 契约层 **23 → 27** · COMPAT 机读段 **33 行** · **R2 裁决**：
+> `add_messages` 落 L1 `contracts/message.py` 同模块（上游单模块镜像）· 一键验收
+> **127 项 PASS**（含 A4 增量节 SC-201…208 · 发起者签署见记录 §7.5）· 全量
+> **2777 passed / 12 skipped**）⇒ 串行**步 6 完成** ⇒ 下一步 **B5F1 增量**
+> （串行步 7 · `LastValueAfterFinish` / `NamedBarrierValueAfterFinish` 通道）。
+> **承接义务（本增量新增 · 生成后续 feature 提示词时必读）**：
+> ① 破冻结面的 feature MUST **同批扫描既有冻结断言**（符号数 / 矩阵行数 / 验收脚本
+> 基线——本轮教训：20 文件 · 33 处变红需回填 · `verification/B2F2` 记录 §7.4）；
+> ② MUST **同批同步对应 `harness/verification/<feature>/acceptance.py`**（该脚本不挂
+> CI · 冻结面演进时无人同步 ⇒ 腐烂 · 教训见记录 §7.7）；
+> ③ 引用公开面时按**现行口径重读**：门面 10 / 契约层 27 / runtime 23 / 矩阵 33 行
+> （历史「7 / 8 / 18 / 20 / 23 / 28」口径一律以 `COMPAT.md` + 两份清单 §0 重读）。
 > 本目录原有 32 个 feature 初稿；**2026-12-03 起按 `COMPAT.md` 的 v1 圆满清单补入新
 > feature 提示词**（见 §1.1；v2 / B26 不在本目录）。
 >

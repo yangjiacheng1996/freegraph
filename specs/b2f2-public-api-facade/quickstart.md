@@ -29,6 +29,10 @@
 | I | 只读基准 / 署名头 | `git diff --exit-code -- harness/demo/target.py` | SC-014 |
 | J | 验收脚本的预期退出码 | `python harness/demo/graph_core.py; echo $?` | SC-011 |
 | K | 导入开销预算 | 见 §12 | SC-018 |
+| L | 增量 · 导出形态与形状（实施轮后） | 见 §15.1 | SC-201 / SC-202 / SC-207 |
+| M | 增量 · `add_messages` 行为 ①–⑤ + 显式失败（实施轮后 · CI 可跑） | 见 §15.2 | SC-203 / SC-204 |
+| N | 增量 · 零依赖门禁 + 三处同步 + 语义关系守卫（实施轮后） | 见 §15.3 | SC-205 / SC-206 / SC-208 守卫 |
+| O | 增量 · 差分对跑（**仅 dev 环境** · 装 langgraph 时） | 见 §15.4 | SC-203 |
 | 全量 | 本 feature + 既有门禁 | `pytest -q` | 全部 |
 
 ---
@@ -344,3 +348,128 @@ python -m pytest -q          # 本 feature 的用例 + 既有的契约层用例�
 
 > **若某个既有门禁变红**：先查是否**误改**了 `src/freegraph/contracts/**` 或
 > `tests/contracts/**`——本 feature **不要求**改动它们（见 plan「与既有 feature 的关系」）。
+
+---
+
+## 15. 增量场景（2026-12-06 · `MessagesState` / `add_messages` 导出）
+
+> **前提**：同 §1（零依赖 · 源码可见 · 仓库根为工作目录）。
+> ⚠️ 本节场景在**实施轮原子批落地后**生效（plan I-4 / research D-31）——plan 轮它们即
+> **冻结判据**（命令里的测试文件名 / 用例名以实施轮 tasks 为准）。
+> 冻结规格见 [data-model.md](./data-model.md) §7 · 决策依据见 [research.md](./research.md) §8。
+
+### 15.1 场景 L · 导出形态与形状（SC-201 / SC-202 / SC-207）
+
+```bash
+python - <<'EOF'
+import inspect, typing
+from freegraph.graph import MessagesState, add_messages
+from freegraph.contracts import Message, RemoveMessage, REMOVE_ALL_MESSAGES
+
+# SC-201：注解形态（上游 message.py:372-373 同款）
+ann = typing.get_type_hints(MessagesState, include_extras=True)["messages"]
+assert ann.__metadata__[-1] is add_messages            # 归约器绑定（同一对象）
+elem = typing.get_args(ann.__origin__)[0]
+assert elem is Message                                 # 载体类型 = 内置载体（非 Any）
+
+# SC-202：二元性判据（B4F1 binary-criterion.md §1 · 位置参数恰 2）
+params = inspect.signature(add_messages).parameters.values()
+assert sum(p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD) for p in params) == 2
+
+# SC-202：归约器提取（B4F1 解析产物）
+from freegraph.runtime.schema import parse_state_schema
+channel = parse_state_schema(MessagesState).channels["messages"]
+assert channel.has_reducer and channel.reducer is add_messages
+
+# SC-207：载体族契约层可达 + 不进门面（门面保持 10）
+import freegraph.graph as facade
+assert "RemoveMessage" not in facade.__all__
+assert "Message" not in facade.__all__
+assert len(facade.__all__) == 10
+print("场景 L PASS")
+EOF
+```
+
+**期望**：`场景 L PASS`（退出码 0）。
+
+### 15.2 场景 M · `add_messages` 行为 ①–⑤ + 显式失败（SC-203 / SC-204 · **CI 可跑**）
+
+```bash
+python - <<'EOF'
+import uuid
+from freegraph.graph import add_messages
+from freegraph.contracts import RemoveMessage, REMOVE_ALL_MESSAGES
+
+class Duck:                     # 鸭子 fixture（freegraph 不需要懂消息类型 · 18 项覆盖表 #11）
+    def __init__(self, content, id=None):
+        self.content = content
+        self.id = id
+
+# ① append + ③ 怪癖（无 id 就地赋裸 uuid4 · 突变用户原对象）
+a, b = Duck("a"), Duck("b")
+out = add_messages([a], [b])
+assert len(out) == 2 and out[0] is a and out[1] is b
+uuid.UUID(a.id); uuid.UUID(b.id)                      # 裸 uuid4 字符串（无 lc_ 前缀）
+
+# ② 同 id 替换（含撤销删除标记）
+x = Duck("old", id="1")
+out = add_messages([x], [Duck("new", id="1")])
+assert len(out) == 1 and out[0].content == "new"
+out = add_messages([x], [RemoveMessage(id="1"), Duck("revived", id="1")])
+assert len(out) == 1 and out[0].content == "revived"
+
+# ④ 单个 Message（非 list）
+out = add_messages([Duck("a", id="1")], Duck("b", id="2"))
+assert len(out) == 2
+
+# ⑤ 删除语义（按 id / 全删 / 未知 id ⇒ ValueError 同类型）
+out = add_messages([Duck("a", id="1"), Duck("b", id="2")], [RemoveMessage(id="1")])
+assert [m.content for m in out] == ["b"]
+out = add_messages([Duck("a", id="1")],
+                   [RemoveMessage(id=REMOVE_ALL_MESSAGES), Duck("tail", id="9")])
+assert [m.content for m in out] == ["tail"]
+try:
+    add_messages([Duck("a", id="1")], [RemoveMessage(id="nope")])
+    raise SystemExit("MUST 抛 ValueError")
+except ValueError:
+    pass
+
+# SC-204：format 关键字 ⇒ 显式失败（TypeError · 不静默）
+for call in (lambda: add_messages([], [], format="langchain-openai"),
+             lambda: add_messages([], [{"role": "user", "content": "x"}]),   # D-29 DIFF
+             lambda: add_messages()):                                        # curry 不照抄
+    try:
+        call()
+        raise SystemExit("MUST 显式失败")
+    except TypeError:
+        pass
+print("场景 M PASS")
+EOF
+```
+
+**期望**：`场景 M PASS`（退出码 0）。
+
+### 15.3 场景 N · 零依赖门禁 + 三处同步 + 语义关系守卫（SC-205 / SC-206 / SC-208 守卫）
+
+```bash
+# 零依赖门禁（AST + sys.modules · FR-207 · 与 B4F1 FR-106 同口径 · 用例名已在 T051 钉死）
+python -m pytest tests/ -q -k "test_messages_zero_import_gate"
+# 三处同步机读断言（FR-208 · G7 清单 / 门面清单 / 快照 / 兼容矩阵 · 缺一即红）
+# + SC-208 文档守卫断言（COMPAT 语义关系表述 · 宪法 v1.13.0 · T051）
+python -m pytest tests/ -q -k "test_manifest_snapshot_matrix_sync or test_compat_messages_relationship_guard"
+# 全量（增量用例 + 既有用例 · 必须全绿）
+python -m pytest -q
+```
+
+**期望**：全绿；`git diff --exit-code -- harness/demo/target.py` 为空（SC-208）。
+
+### 15.4 场景 O · 差分对跑（SC-203 · **仅 dev 环境**）
+
+```bash
+# 前提：环境装有 langgraph + langchain_core（.venv 实测 1.2.11 / 1.9.1）
+python -m pytest tests/differential/test_b2f2_messages_parity.py -v
+```
+
+**期望**：10 场景判定表（research D-32）= **SAME×7 + DIFF×3**；判定表为固化快照。
+⚠️ `langgraph` 缺席 ⇒ **skip**（skip ≠ pass ⇒ 记入 `harness/verification/B2F2/manual-verification.md`
+「遗留问题」节 · B4F1 D-18 同口径）。
