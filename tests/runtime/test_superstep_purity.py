@@ -234,3 +234,52 @@ def test_the_scheduler_runs_without_any_builder_dependency() -> None:
     result = run_super_step(spec, SchedulerState())
 
     assert result.executed == ("worker",)
+
+
+# ── 2026-12-06 `finish()` 收官增量 · 专项断言（tasks T072 · FR-040 ②）──
+
+
+def test_the_finish_increment_path_introduces_no_third_party_import(
+    src_dir: Path,
+) -> None:
+    """**FR-040 ②**：收官实现路径（``superstep.py`` 全文 · 含 ``_finish_phase``）
+    **零第三方 import** —— 与 B5F1 FR-107 同口径（AST 扫描）：
+
+    全部导入模块 MUST ∈ {标准库} ∪ {``freegraph.*``} ⇒ 依赖闭包保持**空集**
+    （「缺组件不 pip」· 宪法 v1.7.0 / v1.17.0）。
+    """
+    import sys
+
+    source = (src_dir / "freegraph" / "runtime" / "superstep.py").read_text(
+        encoding="utf-8"
+    )
+    tree = ast.parse(source)
+    stdlib = frozenset(sys.stdlib_module_names)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules = [alias.name for alias in node.names]
+            levels = [0] * len(modules)
+        elif isinstance(node, ast.ImportFrom):
+            modules = [node.module or ""]
+            # level > 0 ⇒ **包内相对导入**（``from ._concurrency import ...``）
+            # ⇒ 属 freegraph 内部（L2 同层模块）⇒ 与 ``freegraph.*`` 同判。
+            levels = [node.level or 0]
+        else:
+            continue
+        for module, level in zip(modules, levels):
+            if level > 0:
+                continue
+            root = module.split(".", 1)[0]
+            assert (
+                root in stdlib or root == "freegraph" or module.startswith("freegraph.")
+            ), f"superstep.py 引入了非标准库 / 非 freegraph 的模块：{module!r}"
+
+
+def test_pyproject_dependencies_stay_empty_for_the_finish_increment() -> None:
+    """**FR-040 ②**：``pyproject.toml`` 的运行时依赖保持**空集**
+    （``dependencies = []`` 不变 ⇒ 收官增量零新增依赖）。"""
+    import tomllib
+
+    repo_root = Path(__file__).resolve().parents[2]
+    data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["project"]["dependencies"] == []

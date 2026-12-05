@@ -1310,6 +1310,60 @@ def _clear_step_end(
         channel.update([])
 
 
+def _finish_phase(spec: GraphSpec, state: SchedulerState) -> None:
+    """**收官阶段**（阶段 ⑤ 的尾部子阶段 · 契约 §5.5 · 2026-12-06 增量）。
+
+    **上游同构**（``langgraph 1.2.11`` · 2026-12-06 实测核实 · research D-13）：
+    ``pregel/_algo.py:335-343`` 是 ``finish()`` 的**唯一**调用点 ——
+
+    * 静默检测（FR-036 · research D-15）=「本轮是执行轮（调用方已保证）∧
+      **dry-run 下一轮触发判定为空**」⇒ 不再产生新任务 ⇒ 收官；
+      dry-run **复用** :func:`_determine_triggers`（整集判定 · B7F4 的组口径
+      自动继承）且 **MUST NOT** 调 :func:`_consume_versions`（dry-run 不消费
+      版本）· **MUST NOT** 字面照抄上游的 ``isdisjoint``（纯边触发模型下
+      「触发源通道集」无对应对象 · 裁定 43）；
+    * 对**全部通道**（含无覆写者 · 缺省 no-op 返假）按**通道映射顺序**调
+      ``finish()``（上游 ``:337`` · 注释「notify **all** channels」）⇒
+      MUST NOT 裁剪范围；
+    * ``finish()`` 返回真 ⇒ 版本推进 == **FR-002 同一机制**
+      （``channel_versions`` +1 · MUST NOT 引入第二套版本口径）；
+      推进后 ``is_available()`` 真者入**本轮 updated 集**——updated 集为
+      **局部变量**（与上游 ``updated_channels`` 同款 · **零新增字段** ·
+      裁定 42）；其可观察代理 = 版本推进 + ``is_available()`` 翻转
+      （SC-027 ③ · 「defer 节点真正执行一次」归 **B28F1**）；
+    * 任一异常 ⇒ **回滚**本次已推进的版本（**调度器侧** · 通道内部状态不回
+      滚 —— B5F1 冻结面零改动 · 上游同样不回滚 ⇒ 机制边界 **DR-4**）并
+      **原样**传播异常（FR-015 同款）⇒ MUST NOT 留「值未变、版本前进」的
+      幽灵触发（FR-037 ⚠️ · I-20）。
+
+    ⚠️ 与步末清空（:func:`_clear_step_end` · §5.2）是**两个不同操作**：
+    收官 MUST NOT 以 ``clear()`` / ``update([])`` 替代 ``finish()``，也
+    MUST NOT 借收官清路由值（FR-038 · I-19）。
+    """
+    # ── 静默检测（dry-run · 不消费版本）──
+    if _determine_triggers(spec, state) or state.fanout:
+        return
+    channels = _run_channels(spec, state)
+    updated: set[str] = set()
+    advanced: list[tuple[str, int]] = []
+    try:
+        for key, channel in channels.items():
+            if channel.finish():
+                old = state.channel_versions.get(key, 0)
+                state.channel_versions[key] = old + 1
+                advanced.append((key, old))
+                if channel.is_available():
+                    updated.add(key)
+    except BaseException:
+        # 收官出错 ⇒ 已推进的版本逐项还原（逆序 · 与推进序互逆）+ 原样传播
+        for key, old in reversed(advanced):
+            if old:
+                state.channel_versions[key] = old
+            else:
+                state.channel_versions.pop(key, None)
+        raise
+
+
 def _evaluate_source_routes(
     spec: GraphSpec,
     state: SchedulerState,
@@ -1672,6 +1726,11 @@ def _run_round(
             )
             raise
         _clear_step_end(spec, state, written)
+        # ── ⑤ 尾部 · 收官阶段（2026-12-06 `finish()` 收官增量 · 契约 §5.5）──
+        # ⚠️ **中断轮不收官**（运行**挂起** ≠ **完成** · 恢复后仍有后续轮 ⇒
+        # 收官必须在真正的最后一次执行轮之后 —— B10F1 的中断路径与收官互斥）。
+        if not interrupts:
+            _finish_phase(spec, state)
 
     # ── ⑥ 收尾（唯一抛出点） ──
     executed = tuple(target_by_id[task_id] for task_id in sorted(by_id))

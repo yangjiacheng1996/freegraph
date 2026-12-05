@@ -56,8 +56,9 @@ SUPERSTEP_CONTRACT_PATH = (
     / "superstep-contract.md"
 )
 
-#: 契约 §7 冻结的**不变量编号集合**（**逐条** · I-1…I-15）。
-EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 17))
+#: 契约 §7 冻结的**不变量编号集合**（**逐条** · I-1…I-20 —— I-17…I-20 为
+#: **2026-12-06 `finish()` 收官增量**新增 · 只增不删）。
+EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 21))
 
 #: **编号 → 断言**的绑定表（每条不变量**恰好**一个**真实断言**的测试函数）。
 INVARIANT_TESTS: dict[str, str] = {
@@ -77,6 +78,10 @@ INVARIANT_TESTS: dict[str, str] = {
     "I-14": "test_i14_a_filled_conditional_edges_field_is_accepted_and_carried_verbatim",
     "I-15": "test_i15_a_node_exception_propagates_as_the_very_same_object",
     "I-16": "test_i16_the_same_spec_runs_concurrently_without_interference",
+    "I-17": "test_i17_finish_is_called_on_every_channel_when_the_run_goes_quiet",
+    "I-18": "test_i18_no_finish_happens_on_a_recursion_limited_run",
+    "I-19": "test_i19_the_finish_phase_never_clears_routing_channels",
+    "I-20": "test_i20_a_finish_error_rolls_back_the_advanced_versions",
 }
 
 
@@ -737,3 +742,116 @@ def test_i16_the_same_spec_runs_concurrently_without_interference() -> None:
 
     # ③ **模板**不被运行期改写 ⇒ 图规格可反复复用
     assert spec.channels["acc"].get() == []
+
+
+# ── I-17…I-20 · 2026-12-06 `finish()` 收官增量（契约 §7 / §5.5）────────
+
+
+class _CountingFinishLastValue(LastValue):
+    """**计数型**覆盖通道 —— ``finish()`` 只计数、缺省语义不变（返假）。"""
+
+    def __init__(self, key: str, value_type: Any = int) -> None:
+        super().__init__(key, value_type)
+        self.finish_calls = 0
+
+    def finish(self) -> bool:
+        self.finish_calls += 1
+        return False
+
+
+class _TrueFinishProbe(LastValue):
+    """``finish()`` 返回真的探针通道（⇒ 版本推进 · I-20 的回滚对象）。"""
+
+    def finish(self) -> bool:
+        return True
+
+
+class _RaisingFinishLastValue(LastValue):
+    """``finish()`` 抛错的通道（⇒ I-20 的版本回滚判据）。"""
+
+    _ERROR = RuntimeError("boom-from-finish-guard")
+
+    def finish(self) -> bool:
+        raise self._ERROR
+
+
+def test_i17_finish_is_called_on_every_channel_when_the_run_goes_quiet() -> None:
+    """**I-17**：静默检测成立（§5.5）⇒ ``finish()`` 调用覆盖**全部通道**
+    （含无覆写通道 · 按通道映射顺序 · 且**恰好一次** ⇒ 兼钉「不每轮收官」）。"""
+    first = _CountingFinishLastValue("first")
+    second = _CountingFinishLastValue("second")
+    spec = GraphSpec(
+        channels={"first": first, "second": second},
+        nodes={
+            "a": NodeSpec(subscribes=(), run=lambda _s: {"first": 1}),
+            "b": NodeSpec(subscribes=(), run=lambda _s: {"second": 2}),
+        },
+        edges={"__start__": ("a",), "a": ("b",)},
+    )
+    from freegraph.runtime import run_super_steps
+
+    state = SchedulerState()
+    run_super_steps(spec, state)
+    assert state.channels["first"].finish_calls == 1
+    assert state.channels["second"].finish_calls == 1
+
+
+def test_i18_no_finish_happens_on_a_recursion_limited_run() -> None:
+    """**I-18**：触限的轮 MUST NOT 收官（``finish()`` 调用次数 == 0）且仍抛
+    ``GraphRecursionError``（上限判定先于收官 · 上游 ``_loop.py:607-609`` 同构）。"""
+    from freegraph.contracts.errors import GraphRecursionError
+    from freegraph.runtime import run_super_steps
+
+    probe = _CountingFinishLastValue("probe")
+    spec = GraphSpec(
+        channels={"count": LastValue("count", int), "probe": probe},
+        nodes={"a": NodeSpec(subscribes=(), run=lambda _s: {"count": 1})},
+        edges={"__start__": ("a",), "a": ("a",)},  # 自环 ⇒ 永不静默
+    )
+    state = SchedulerState()
+    with pytest.raises(GraphRecursionError):
+        run_super_steps(spec, state, max_steps=2)
+    assert state.channels["probe"].finish_calls == 0
+
+
+def test_i19_the_finish_phase_never_clears_routing_channels() -> None:
+    """**I-19**：收官阶段对路由型通道值的误清次数 == 0（步末清空判据
+    SC-012 / §5.2 在收官引入后**逐项不变** —— 清空只来自步末那一次）。"""
+    route = _CountingEphemeral("route", str)
+    spec = GraphSpec(
+        channels={"count": LastValue("count", int), "route": route},
+        nodes={
+            "a": NodeSpec(
+                subscribes=(), run=lambda _s: {"count": 1, "route": "r"}
+            ),
+            "b": NodeSpec(subscribes=(), run=lambda _s: {}),
+        },
+        edges={"__start__": ("a",), "a": ("b",)},
+    )
+    from freegraph.runtime import run_super_steps
+
+    state = SchedulerState()
+    run_super_steps(spec, state)
+    # 第 1 轮步末：route 本轮被写入 ⇒ 不清；第 2 轮步末：清一次；收官不追加
+    # ⚠️ 观察面 = **运行期实例**（P2-b）—— 不是模板
+    assert state.channels["route"].clear_calls == 1
+
+
+def test_i20_a_finish_error_rolls_back_the_advanced_versions() -> None:
+    """**I-20**：收官环节出错的轮 ⇒「通道值未变而写入版本前进」== 0
+    （已推进版本**逐项还原** · 异常**原样**传播 · DR-4）。"""
+    t_first = _TrueFinishProbe("t_first", int)
+    z_bad = _RaisingFinishLastValue("z_bad", int)
+    spec = GraphSpec(
+        channels={"t_first": t_first, "z_bad": z_bad},
+        nodes={"n": NodeSpec(subscribes=(), run=lambda _s: {})},
+        edges={"__start__": ("n",)},
+    )
+    from freegraph.runtime import run_super_steps
+
+    state = SchedulerState()
+    with pytest.raises(RuntimeError) as excinfo:
+        run_super_steps(spec, state)
+    assert excinfo.value is _RaisingFinishLastValue._ERROR
+    # t_first 从未被写入 ⇒ 收官推进必须被回滚 ⇒ 无版本记录
+    assert state.channel_versions.get("t_first", 0) == 0

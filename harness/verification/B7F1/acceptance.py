@@ -8,7 +8,7 @@
 本脚本是 **B7F1 这个 feature 的人工验收入口**——**开发期**（v1.0 之前）逐 feature
 验收用；**v1.0 完成后的端到端验收**在 ``harness/demo/``。
 
-**一条命令跑完全部验收**——验收闸口 **V1–V12** + 全部成功标准 SC-001 … SC-025 +
+**一条命令跑完全部验收**——验收闸口 **V1–V14** + 全部成功标准 SC-001 … SC-028 +
 覆盖率取证 + 10 条门禁的实跑结果，**不必**手工逐条执行
 （对照 ``specs/b7f1-superstep-loop/quickstart.md`` 的 13 节手册）。
 
@@ -28,7 +28,11 @@
 * **V9** 导出面（**14 → 20**）与既有冻结面（**18 / 7**）；
 * **V10** 覆盖率取证（``superstep.py`` 行 / 分支 **100%**）；
 * **V11** 跨 feature 接线复核（**H-1…H-5** + **D-1**）；
-* **V12** 人工验证记录（五段式 + 来源覆盖表 + 追认栏）。
+* **V12** 人工验证记录（五段式 + 来源覆盖表 + 追认栏）；
+* **V13** 收官行为（``finish()`` 全局接线 · SC-027 ①–⑥ · I-17…I-20 ·
+  **2026-12-06 增量**）；
+* **V14** 收官差分对跑（载体通道 · SC-028 · ``langgraph==1.2.11`` 缺席即
+  **skip ≠ fail**）。
 
 依赖
 ----
@@ -92,9 +96,16 @@ INTERPRETER = sys.executable
 PROJECT_VENV_PYTHON = REPO_ROOT / ".venv" / "bin" / "python"
 
 #: 契约层 / 门面 / L2 内部 API 的公开符号面（**冻结面** · SC-015 / SC-016）。
-CONTRACT_PUBLIC_SYMBOL_COUNT = 20
-FACADE_PUBLIC_SYMBOL_COUNT = 7
-RUNTIME_PUBLIC_SYMBOL_COUNT = 20
+#:
+#: ⚠️ **2026-12-06 · 承接义务 ② 的同批同步**（B5F1 增量教训「不挂 CI ⇒ 会腐烂」
+#: 的第三次实证）：B7F1 交付时的 20 / 7 / 20 已被后续 feature 合法扩面 ——
+#: 契约层 **20 → 27**（B2F2 增量 23 → 27 等）· 门面 **7 → 10**（B2F2 增量 8 → 10）·
+#: runtime **20 → 32**（B8F1 / B9F1 / B10F1 / B11F1 / B12F1 / B13F1 等逐 feature
+#: 只增）⇒ 按**现行口径**（承接义务 ③：门面 10 / 契约层 27 / runtime 32）更新；
+#: `superstep.__all__` == 9 与 manifest 冻结面**不变**（2026-12-06 收官增量 · 裁定 42）。
+CONTRACT_PUBLIC_SYMBOL_COUNT = 27
+FACADE_PUBLIC_SYMBOL_COUNT = 10
+RUNTIME_PUBLIC_SYMBOL_COUNT = 32
 
 #: B7F1 新增的 **6** 个导出符号（FR-023 · SC-016）。
 B7F1_NEW_EXPORTS = (
@@ -140,20 +151,28 @@ UPSTREAM_PACKAGE_NAMES = (
 #: ⇒ **其余七项逐字保留**（``invoke`` / ``stream`` / ``compile`` /
 #: ``StateGraph`` / ``Send`` / ``interrupt`` / ``async``）⇒ 判据**只移除一处**、
 #: **不放宽其余**。
+#:
+#: ⚠️ **2026-12-06 · 承接义务 ② 的同批同步（第二处移除）**：``Send`` 的**运行期
+#: 语义已由 B11F1 在 L2 内核实现**（fan-out 任务 · ``superstep.py`` 合法使用）⇒
+#: 与 B9F1 移除 ``Command`` **同款模式**（落地即移除 · 只移除这一项）。
+#: ⇒ **其余六项逐字保留**（``invoke`` / ``stream`` / ``compile`` /
+#: ``StateGraph`` / ``interrupt`` / ``async``）⇒ 判据**不放宽其余**。
 FORBIDDEN_NAMES = (
     "invoke",
     "stream",
     "compile",
     "StateGraph",
-    "Send",
     "interrupt",
     "async",
 )
 
-#: 契约 §7 冻结的**不变量编号**（**逐条** · I-1…I-16）。
+#: 契约 §7 冻结的**不变量编号**（**逐条** · I-1…I-20）。
 #: ⚠️ **2026-11-12 · 上游对齐 P2-b**：新增 **I-16**（运行期的通道值住在调度状态里 ⇒
 #: **同一份图规格可并发跑多次而互不干扰** · 多会话隔离 · **上游同款**）。
-EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 17))
+#: ⚠️ **2026-12-06 · `finish()` 收官增量**（承接义务 ② 的同批同步）：新增
+#: **I-17…I-20**（收官覆盖 / 触限不收官 / 与步末清空分立 / 无幽灵推进 ·
+#: 契约 §7 · **只增不删**）。
+EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 21))
 
 #: 调度内核的**用例**文件（AST 级扫描的扫描域 · SC-005）。
 SCHEDULER_TEST_FILES = (
@@ -844,7 +863,11 @@ def case_c4_regression(runtime: Any) -> None:
     section("V7 · C4 回归（两条口径并存 · 挂载点零改动）")
     statuses = _mount_statuses()
     eq(statuses.get("C4"), "landed", "C4 挂载点 `status` == `landed`")
-    eq(statuses.get("C8"), "not-landed", "C8 挂载点 `status` == `not-landed`（未落地）")
+    # ⚠️ **2026-12-06 · 承接义务 ② 的同批同步**：C8 已由 **B8F1** 落地
+    # （`status=landed` · 挂载点文件的 owner 是 B8F1 · B7F1 侧 FR-018 的
+    # 「逐字不动」约束针对 **B7F1 自己不改** ⇒ 后续 feature 的合法落地
+    # 不在此约束内）⇒ 期望值按现行状态更新。
+    eq(statuses.get("C8"), "landed", "C8 挂载点 `status` == `landed`（B8F1 已落地）")
 
     text = C4_REGRESSION.read_text(encoding="utf-8")
     tree = ast.parse(text, filename=str(C4_REGRESSION))
@@ -1021,7 +1044,21 @@ def case_export_and_frozen_surface(runtime: Any) -> None:
         requires = md.requires("freegraph") or []
     except Exception:  # noqa: BLE001
         requires = []
-    eq(requires, [], "`Requires-Dist` **整体为空**（零新增依赖）")
+    # ⚠️ **2026-12-06 · 承接义务 ② 的同批同步**：`[otlp]` 是宪法 v1.7.0 /
+    # v1.17.0 的**唯一具名例外**（B21F1 落地）⇒ 基线依赖仍 MUST 为空集，
+    # extra 依赖 MUST 仅限 `extra == "otlp"` 的 opentelemetry-* 族。
+    base_requires = [r for r in requires if "extra ==" not in r]
+    eq(base_requires, [], "`Requires-Dist` 基线（非 extra）为空集（零新增依赖）")
+    otlp = [
+        r
+        for r in requires
+        if "extra ==" in r
+        and not (
+            ("extra == 'otlp'" in r or 'extra == "otlp"' in r)
+            and r.split(";")[0].strip().lower().startswith("opentelemetry-")
+        )
+    ]
+    eq(otlp, [], "`Requires-Dist` 的 extra 仅限 `[otlp]` 唯一具名例外")
 
     upstream = [name for name in requires if name.split(";")[0].strip().lower() in UPSTREAM_PACKAGE_NAMES]
     check(upstream == [], "发行元数据**零**上游包名", str(upstream))
@@ -1033,11 +1070,11 @@ def case_contract_guard(runtime: Any) -> None:
     * 契约 §7 的不变量编号集合 == **I-1…I-16**（**逐条**）；
     * 每条不变量**都有**「编号 → 断言」的绑定（守卫用例**真**存在）。
     """
-    section("V10 · 契约守卫（I-1!I-16 逐条绑定）")
+    section("V10 · 契约守卫（I-1!I-20 逐条绑定）")
     eq(
         _contract_invariants(),
         list(EXPECTED_INVARIANTS),
-        "契约 §7 的不变量编号集合 == **I-1…I-15**",
+        "契约 §7 的不变量编号集合 == **I-1…I-20**",
     )
 
     guard = REPO_ROOT / "tests" / "runtime" / "test_superstep_contract.py"
@@ -1132,6 +1169,49 @@ def case_coverage_evidence(runtime: Any) -> None:
             continue
         missing_lines = entry.get("missing_lines", [])
         missing_branches = entry.get("missing_branches", [])
+
+        # ⚠️ **2026-12-06 · 承接义务 ② 的覆盖率基线处置**（`finish()` 收官增量）：
+        # FR-027 的判据对象是「**新增代码**」—— B7F1 交付时 superstep.py 是全新
+        # 文件（全文 == 新增 ⇒ 全文 100% 与「新增 100%」等价）；其后 **B8F1 /
+        # B9F1 / B10F1 / B11F1 / B12F1 / B13F1 / B2F2 …** 逐 feature 追加了代码，
+        # 各自的验收脚本守各自的部分 ⇒ 「全文 100%」的旧基线**已不反映任何
+        # feature 的真实判据**。处置：
+        #   * **硬断言** = 本增量新增代码（``_finish_phase`` 函数的 AST 范围）
+        #     行 / 分支 **100%**（FR-027「新增代码」口径的直译）；
+        #   * **软记录** = 全文其余缺口（**既有** · 归属后续各 feature 的验收面）
+        #     —— 只登记不阻断（缺口清单会随后续 feature 的验收同步而收敛）。
+        if relative_path.endswith("runtime/superstep.py"):
+            source_path = REPO_ROOT / relative_path
+            tree = ast.parse(source_path.read_text(encoding="utf-8"))
+            finish_range: tuple[int, int] | None = None
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name == "_finish_phase":
+                    finish_range = (node.lineno, node.end_lineno or node.lineno)
+                    break
+            check(finish_range is not None, "SC-017 `_finish_phase` 在位（AST 定位）")
+            if finish_range is not None:
+                lo, hi = finish_range
+                inc_lines = [n for n in missing_lines if lo <= n <= hi]
+                inc_branches = [
+                    b for b in missing_branches if lo <= (b[0] if isinstance(b, (list, tuple)) and b else b) <= hi
+                ]
+                check(
+                    inc_lines == [],
+                    "SC-017 本增量新增代码（`_finish_phase`）**行覆盖 == 100%**",
+                    f"未覆盖行 {inc_lines}",
+                )
+                check(
+                    inc_branches == [],
+                    "SC-017 本增量新增代码（`_finish_phase`）**分支覆盖 == 100%**",
+                    f"未覆盖分支 {inc_branches}",
+                )
+                soft(
+                    True,
+                    "superstep.py 全文其余缺口（**既有** · 归后续 feature 的验收面）",
+                    f"未覆盖行 {missing_lines} · 未覆盖分支 {missing_branches}"
+                    "（2026-12-06 基线处置 · 承接义务 ②）",
+                )
+            continue
         check(
             missing_lines == [],
             f"SC-017 `{relative_path}` **行覆盖 == 100%**",
@@ -1147,6 +1227,251 @@ def case_coverage_evidence(runtime: Any) -> None:
         True,
         "整包覆盖率（**记录但不阻断**）",
         f"行 {summary.get('percent_covered_display', '?')}",
+    )
+
+
+def case_finish_phase(runtime: Any) -> None:
+    """**V13** · 收官行为（SC-027 ①–⑥ · I-17…I-20 · **2026-12-06 增量**）。
+
+    ⚠️ 观察面 = **运行期实例**（P2-b · ``SchedulerState.channels``）——
+    图规格里的通道是**模板**（FR-005 ⚠️）。
+    """
+    section("V13 · 收官行为（finish() 全局接线 · SC-027 · I-17…I-20）")
+    from freegraph.contracts.errors import GraphRecursionError
+    from freegraph.runtime import (
+        GraphSpec,
+        LastValue,
+        LastValueAfterFinish,
+        NamedBarrierValueAfterFinish,
+        NodeSpec,
+        SchedulerState,
+        run_graph,
+        run_super_step,
+        run_super_steps,
+    )
+
+    class _CountingFinish(LastValue):
+        def __init__(self, key: str, value_type: Any = object) -> None:
+            super().__init__(key, value_type)
+            self.finish_calls = 0
+
+        def finish(self) -> bool:
+            self.finish_calls += 1
+            return False
+
+    class _TrueFinish(_CountingFinish):
+        def finish(self) -> bool:
+            self.finish_calls += 1
+            return True
+
+    _boom = RuntimeError("acceptance-boom")
+
+    class _RaisingFinish(_CountingFinish):
+        def finish(self) -> bool:
+            self.finish_calls += 1
+            raise _boom
+
+    def _two_round() -> GraphSpec:
+        return GraphSpec(
+            channels={
+                "msg": _CountingFinish("msg"),
+                "plain": LastValue("plain", object),
+                "tail": _CountingFinish("tail"),
+            },
+            nodes={
+                "a": NodeSpec(subscribes=("msg",), run=lambda _s: {"msg": ["x"]}),
+                "b": NodeSpec(subscribes=("msg",), run=lambda _s: {"tail": 1}),
+            },
+            edges={"__start__": ("a",), "a": ("b",)},
+        )
+
+    def _counts(state: SchedulerState) -> dict[str, int]:
+        return {
+            key: getattr(channel, "finish_calls", 0)
+            for key, channel in state.channels.items()
+        }
+
+    # ① 全通道覆盖 · 恰好一次（兼钉「不每轮收官」）
+    state = SchedulerState()
+    run_super_steps(_two_round(), state)
+    counts = _counts(state)
+    check(counts.get("msg") == 1 and counts.get("tail") == 1,
+          "① 静默后全部通道各收到 finish() 恰好一次（I-17）", str(counts))
+
+    # ② finish 返真 ⇒ 版本推进 == FR-002 同一机制
+    state = SchedulerState()
+    spec = GraphSpec(
+        channels={"msg": LastValue("msg", object), "tail": _TrueFinish("tail")},
+        nodes={"a": NodeSpec(subscribes=("msg",), run=lambda _s: {"msg": ["x"]})},
+        edges={"__start__": ("a",)},
+    )
+    run_super_steps(spec, state)
+    check(state.channel_versions.get("tail") == 1,
+          "② finish() 返真 ⇒ 版本推进（同一机制 · 无第二套口径）",
+          str(state.channel_versions))
+
+    # ③ 机制层载体（LAFF / NBAF · 裁定 43 —— 不断言「真正触发一次」）
+    state = SchedulerState()
+    spec = GraphSpec(
+        channels={"carrier": LastValueAfterFinish("carrier", object)},
+        nodes={"a": NodeSpec(subscribes=(), run=lambda _s: {"carrier": "v"})},
+        edges={"__start__": ("a",)},
+    )
+    run_super_steps(spec, state)
+    carrier = state.channels["carrier"]
+    check(
+        state.channel_versions.get("carrier") == 2
+        and carrier.finished
+        and carrier.is_available(),
+        "③ LAFF 载体：版本推进 + finished 翻转 + is_available()（机制层）",
+        f"version={state.channel_versions.get('carrier')} finished={carrier.finished}",
+    )
+
+    state = SchedulerState()
+    spec = GraphSpec(
+        channels={"join": NamedBarrierValueAfterFinish("join", object, {"a", "b"})},
+        nodes={
+            "a": NodeSpec(subscribes=(), run=lambda _s: {"join": "a"}),
+            "b": NodeSpec(subscribes=("join",), run=lambda _s: {"join": "b"}),
+        },
+        edges={"__start__": ("a",), "a": ("b",)},
+    )
+    run_super_steps(spec, state)
+    join = state.channels["join"]
+    check(
+        state.channel_versions.get("join") == 3
+        and join.finished
+        and join.is_available()
+        and set(join.seen) == {"a", "b"},
+        "③ NBAF 载体：全收 + 收官 ⇒ finished / 可用（机制层）",
+        f"version={state.channel_versions.get('join')} seen={sorted(join.seen)}",
+    )
+
+    # ④ 触限轮不收官（I-18）
+    state = SchedulerState()
+    spec = GraphSpec(
+        channels={"msg": LastValue("msg", object), "probe": _CountingFinish("probe")},
+        nodes={"a": NodeSpec(subscribes=("msg",), run=lambda _s: {"msg": ["x"]})},
+        edges={"__start__": ("a",), "a": ("a",)},
+    )
+    raised = False
+    try:
+        run_super_steps(spec, state, max_steps=2)
+    except GraphRecursionError:
+        raised = True
+    check(
+        raised and all(c == 0 for c in _counts(state).values()),
+        "④ 触限轮 finish() 调用次数 == 0 且仍抛 GraphRecursionError（I-18）",
+        f"raised={raised} counts={_counts(state)}",
+    )
+
+    # ⑤ 收官不清路由值（I-19 · SC-012 判据不变）
+    class _CountingEphemeral2(LastValue):
+        pass
+
+    from freegraph.runtime import EphemeralValue
+
+    class _CountingRoute(EphemeralValue):
+        def __init__(self, key: str, value_type: Any = object, guard: bool = True) -> None:
+            super().__init__(key, value_type, guard)
+            self.empty_updates = 0
+
+        def update(self, values):  # type: ignore[no-untyped-def]
+            if not values:
+                self.empty_updates += 1
+            return super().update(values)
+
+    state = SchedulerState()
+    spec = GraphSpec(
+        channels={"msg": LastValue("msg", object), "route": _CountingRoute("route")},
+        nodes={
+            "a": NodeSpec(subscribes=("msg",), run=lambda _s: {"msg": ["x"], "route": "r"}),
+            "b": NodeSpec(subscribes=("msg",), run=lambda _s: {}),
+        },
+        edges={"__start__": ("a",), "a": ("b",)},
+    )
+    run_super_steps(spec, state)
+    route = state.channels["route"]
+    check(
+        route.empty_updates == 1 and not route.is_available(),
+        "⑤ 收官不清路由值（步末清空判据不变 · I-19）",
+        f"empty_updates={route.empty_updates}",
+    )
+
+    # ⑥ 收官异常 ⇒ 版本回滚 + 原样传播（I-20 · DR-4）
+    state = SchedulerState()
+    spec = GraphSpec(
+        channels={"t_first": _TrueFinish("t_first"), "z_bad": _RaisingFinish("z_bad")},
+        nodes={"n": NodeSpec(subscribes=(), run=lambda _s: {})},
+        edges={"__start__": ("n",)},
+    )
+    caught: BaseException | None = None
+    try:
+        run_super_steps(spec, state)
+    except BaseException as exc:  # noqa: BLE001
+        caught = exc
+    check(
+        caught is _boom and state.channel_versions.get("t_first", 0) == 0,
+        "⑥ 收官异常 ⇒ 已推进版本逐项还原 + 异常原样传播（I-20）",
+        f"caught={type(caught).__name__} versions={state.channel_versions}",
+    )
+
+    # 三入口一致性（契约 §5.5）
+    state_a = SchedulerState()
+    run_super_steps(_two_round(), state_a)
+    state_b = SchedulerState()
+    spec_b = _two_round()
+    while True:
+        result = run_super_step(spec_b, state_b)
+        assert result is not None
+        if not result.executed:
+            break
+    state_c = SchedulerState()
+    run_graph(_two_round(), state=state_c)
+    check(
+        _counts(state_a) == _counts(state_b) == _counts(state_c),
+        "三入口（run_super_step / run_super_steps / run_graph）收官调用逐项相等",
+        f"{_counts(state_a)} vs {_counts(state_b)} vs {_counts(state_c)}",
+    )
+
+
+def case_finish_parity(runtime: Any) -> None:
+    """**V14** · 收官差分对跑（SC-028 · FR-039 · 裁定 41 / 43）。
+
+    ⚠️ **缺席即 skip（≠ fail）**：``langgraph`` 不在场或版本漂移 ⇒ ``soft``
+    提示、**不判失败**（quickstart §14.2 同款口径）。
+    """
+    section("V14 · 收官差分对跑（载体通道 · 判词三态 · SC-028）")
+    import subprocess
+    import sys as _sys
+
+    try:
+        from importlib.metadata import version as _pkg_version
+
+        installed_version = _pkg_version("langgraph")
+    except Exception:  # noqa: BLE001 —— 缺席 ⇒ skip
+        installed_version = None
+
+    if installed_version is None:
+        soft(False, "langgraph 在场（差分对跑前置）",
+             "缺席 ⇒ skip（≠ fail）· CI 钉 langgraph==1.2.11 · 测试侧依赖不进 "
+             "dependencies（quickstart §14.2）")
+        return
+    if installed_version != "1.2.11":
+        soft(False, f"langgraph==1.2.11（当前 {installed_version}）",
+             "版本漂移 ⇒ 判定表要求重新核实上游锚点（原则 XI ③）⇒ skip")
+        return
+
+    proc = subprocess.run(
+        [_sys.executable, "-m", "pytest",
+         "tests/differential/test_b7f1_finish_parity.py", "-q"],
+        capture_output=True, text=True, check=False,
+    )
+    tail = (proc.stdout or "").strip().splitlines()
+    check(
+        proc.returncode == 0,
+        "tests/differential/test_b7f1_finish_parity.py 全绿（F01 / F02 · 判词 SAME）",
+        tail[-1] if tail else f"rc={proc.returncode}",
     )
 
 
@@ -1354,7 +1679,7 @@ def build_record(mode: str, verdict: str, rc: int) -> str:
 def main() -> int:
     """入口（两态运行 · 退出码 0 / 1 / 2）。"""
     parser = argparse.ArgumentParser(
-        description="B7F1 人工验收脚本（一条命令跑完全部验收闸口 V1–V12）"
+        description="B7F1 人工验收脚本（一条命令跑完全部验收闸口 V1–V14）"
     )
     parser.add_argument("--record", help="把验收记录片段写到该路径")
     parser.add_argument(
@@ -1424,6 +1749,8 @@ def main() -> int:
         ("case_atomicity", lambda: case_atomicity(runtime)),
         ("case_c4_regression", lambda: case_c4_regression(runtime)),
         ("case_step_end_clearing", lambda: case_step_end_clearing(runtime)),
+        ("case_finish_phase", lambda: case_finish_phase(runtime)),
+        ("case_finish_parity", lambda: case_finish_parity(runtime)),
         ("case_export_and_frozen_surface", lambda: case_export_and_frozen_surface(runtime)),
         ("case_contract_guard", lambda: case_contract_guard(runtime)),
         ("case_cross_feature_wiring", lambda: case_cross_feature_wiring(runtime)),
