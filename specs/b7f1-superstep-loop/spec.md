@@ -1185,3 +1185,27 @@ super-step，从而**独立验收**调度内核 —— 不用等 `StateGraph` / 
   **IX**（依赖许可证与商标红线）· **X**（署名头 + 文档合规）· **v1.6.0**（质量门禁的分阶段落地
   与发起者追认 —— FR-031）· **v1.8.0**（跨 feature 承接的接线通则 —— 本 spec 抬头五条承接条款）·
   「运行时环境基线」（typing 构件上限 3.11）· 「术语约定 · 参考」（`specs/<feature-id>-<short-name>/`）。
+
+---
+
+## 承接注记（2026-12-06 · B5F1 通道面扩容增量 · 只登记不改判据）
+
+> 来源 = `specs/b5f1-channels/spec.md` 增量节（FR-106 / FR-111）·
+> `specs/b5f1-channels/contracts/channel-contract.md` §8 / §8.12 · COMPAT B7F1 行（:36）。
+> 本注记**不改动** B7F1 的任何判据，只登记跨 feature 承接（宪法 v1.8.0 · D16 接线通则）。
+
+1. **通道级 `finish()` / `consume()` 钩子已可用**：`Channel` ABC 的缺省钩子
+   **P2-a（2026-11-12）时已在**（`channel.py:161-167` · 上游 `base.py:101-121` 同款
+   no-op）；B5F1 增量的新通道类**覆写**之（`LastValueAfterFinish` /
+   `NamedBarrierValueAfterFinish` 为条件式语义 · 其余类缺省）⇒ **ABC 零改动** ·
+   既有三类通道可观察行为零改动（契约 I-29 · SC-106）。
+2. **全局收官接线仍归 B7F1**（COMPAT :36 · 串行步 8）：B5F1 增量**未实现**任何
+   全局接线（FR-111 · SC-111「顺手实现数 == 0」）⇒ B7F1 兑现 `finish()` 收官
+   阶段时**直接消费**通道级钩子即可（上游对照：`pregel/_algo.py:326-342`）。
+3. **defer 边界**：defer 全局静默门 / checkpoint `finished` 位 / 去告警归
+   **B28F1**（COMPAT :60 四件套 —— 载体（`LastValueAfterFinish` /
+   `NamedBarrierValueAfterFinish`）已由 B5F1 增量交付 ⇒ 只剩其余三件）。
+4. **通道载荷持久化集成归 B14F1**：新类的 `checkpoint()` / `from_checkpoint()`
+   **通道侧**协议方法已随本增量交付（载荷形状已冻结：`(value, finished)` /
+   `seen` / `(seen, finished)` / 恒 `_MISSING` · 契约 §8.1–§8.7）；saver 的
+   **存取**（跨运行持久化）归 B14F1（B2F1 协议 stub 已在）。

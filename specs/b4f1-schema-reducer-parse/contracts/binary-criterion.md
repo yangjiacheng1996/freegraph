@@ -207,3 +207,28 @@ def _is_field_binop(typ: type[Any]) -> BinaryOperatorAggregate | None:
 > （`tests/runtime/test_non_typed_dict_schemas.py` **24/24 绿** · C-7 随 T067 的
 > `required` 推导修复成立）；行数断言 == 7 落 `tests/runtime/test_binary_criterion.py`
 > （`test_schema_form_criterion_covers_seven_forms` · 只增不改 §2 / §3）。
+
+---
+
+## 8. 判定表 · D —— **批式归约**形态（增量 2026-12-06 · B5F1 通道面扩容 · FR-108 ③ · 只增不改 §2 / §3 / §7）
+
+> **📌 边界**：§2（二元性 16 类）/ §3（提取 2 类）/ §7（schema 形态 7 类）的判定权威
+> **全部不变**；本节是**新增**的「批式归约」形态登记表 —— 载体 = ``DeltaChannel``
+> （``channels/delta.py:25-204``）：其归约器签名 ``(state, [write1, write2, ...]) ->
+> new_state``（上游实测 ``:181-183``）—— **两个位置参数**（满足 §2 二元性判定）但
+> 第二参是**写入批列表**（非单值）⇒ 属二元性表之外的**新归约形态**；通道层
+> **MUST NOT** 重做二元性校验（FR-025 ④ · B4F1 判定权威不变）。
+> 判词三态：`SAME` / `STRICTER` / `DIFF`（原则 XI）· **上游锚点**：``langgraph 1.2.11`` ·
+> **2026-12-06 实测**（``.venv`` CPython 3.11）· B5F1 增量 research D-23。
+
+| # | 形态 | freegraph 行为 | 上游行为（实测） | 判词 | 来源 |
+|---|---|---|---|---|---|
+| D-1 | 批式归约器（2 参 · 第二参为写入批列表） | ``DeltaChannel.update`` 调 ``reducer(base, list(values))``（base = 当前值或**写入期**空实例） | 同款调用形式（``base = self.typ() if MISSING else self.value``） | SAME | ``langgraph/channels/delta.py:181-183`` |
+| D-2 | 非 2 参归约器（1 参 / ≥3 参） | 通道层**不校验**（FR-025 ④）⇒ 运行期 ``TypeError`` 向上传播 | 上游同样不校验（直接调用） | SAME（行为一致） | ``delta.py:181`` · FR-025 ④ |
+
+> **⚠️ 实施轮冻结纪律**：freegraph 侧行为以**实施轮实测**为准回填本表（测试：
+> ``tests/runtime/test_optional_channels.py::test_delta_batched_reduction_shape`` ·
+> 差分：``tests/differential/test_b5f1_channels_parity.py`` S21 · 判词全 SAME）；
+> 行数断言 == 2 落 ``tests/runtime/test_binary_criterion.py``
+> （``test_delta_form_criterion_covers_two_forms`` · 只增不改 §2 / §3 / §7）。
+> 上游版本变化 ⇒ 行号 MUST 重新核实（§6 变更纪律原样适用）。

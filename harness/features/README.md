@@ -115,6 +115,20 @@
 > 本目录原有 32 个 feature 初稿；**2026-12-03 起按 `COMPAT.md` 的 v1 圆满清单补入新
 > feature 提示词**（见 §1.1；v2 / B26 不在本目录）。
 >
+> **状态更新（2026-12-06 · B）**：**B5F1 增量已交付**（通道面扩容 · 串行**步 7 完成** ——
+> 7 新通道类（`LastValueAfterFinish` / `NamedBarrierValue`（+AfterFinish）/ `AnyValue` /
+> `UntrackedValue` / `Topic` / `DeltaChannel`）+ `Overwrite` 哨兵与 binop 覆盖分支 +
+> `InvalidUpdateValueError` · `runtime.__all__` **23 → 32**（L2 内部 · G7 = 27 / G15 = 10
+> **零改动** · 机读段零新增行）· 差分 **27 场景判词全 SAME**（真实执行）· 一键验收
+> **214 项 PASS** · 全量 **2927 passed / 12 skipped** · 新模块覆盖率 **100%**（行+分支）·
+> 冻结断言回填 **15 处 / 11 文件**（拆分而不删）· **追认待签署**（`InvalidUpdateValueError`
+> 命名 + `Overwrite` 落位 DIFF · 见 `verification/B5F1/manual-verification.md` §8.4 ·
+> 阻断合入）⇒ **下游立项时核对承接**：**B7F1**（全局 `finish()` 收官接线 —— 其 spec 承接节已登记）·
+> **B28F1**（defer 四件套 —— 载体已交付 · 只剩其余三件）· **B29F1**（`Topic` 等消费方）·
+> **B27F1**（`DeltaChannel` 潜在消费方）· **B8F2**（stream v2 潜在）· **B14F1**（saver 载荷
+> 持久化 + `DeltaChannel` 快照集成 + `get_delta_channel_history` 真实现 · 载荷形状已冻结
+> 于契约 §8）。
+>
 > **状态更新（2026-12-04）**：**B1F1 已交付**（2026-12-03 载体对齐增量：`Send` 可变 /
 > 可哈希 / `timeout`、`Command.goto=()`、`RunConfig` 注解对齐、`Interrupt` 非 frozen /
 > `from_ns` / `interrupt_id`、`PregelTask` NamedTuple、新增 `TimeoutPolicy`；公开符号面

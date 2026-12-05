@@ -205,3 +205,7 @@ super-step，从而**独立验收**调度内核。
    与 **B5F2** 共同承接（读取面 / 应用面二处之一落地即可 · 落地时登记 DIFF-free 判词）。
 2. **`required` 标记的新口径**（FR-108 · 无默认值 ⇒ 必选）：B7F3 的入参校验将消费修正后的
    标记 —— 本 feature 无需动作，仅登记口径已变（dataclass / pydantic 不再恒 False）。
+
+---
+
+> **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：来源 = `specs/b5f1-channels/spec.md` 增量节（FR-106 / FR-111）+ 契约 `specs/b5f1-channels/contracts/channel-contract.md` §8 / §8.12 + `specs/b7f1-superstep-loop/spec.md`「承接注记」节。① 通道级 `finish()` / `consume()` 钩子**已可用**（ABC 缺省 P2-a 已在 + 新类覆写 · **ABC 零改动**）⇒ 本 feature 的 `finish()` 收官阶段（COMPAT :36「补」）兑现时**直接消费**钩子（上游对照 `pregel/_algo.py:326-342`）；② defer 全局静默门 / checkpoint `finished` 位 / 去告警归 **B28F1**（本 feature 不越界实现）；③ 通道载荷**持久化集成**归 **B14F1**（载荷形状已冻结 · 契约 §8.1–§8.7）；④ B7F4 触发层屏障与 `NamedBarrierValue` 通道类**并存**（迁移候选归后续治理 · v1 期机制）。

@@ -7,6 +7,14 @@
 
 **Status**: Draft
 
+> **📌 增量修订注记（2026-12-06）**：本 spec 已做「**通道面扩容 · v1.0 runtime 完整性**」
+> 增量修订（Session 2026-12-06 · **增量 Q1–Q5** 全部裁定 = A）⇒ 见
+> 「**2026-12-06 B5F1 通道面扩容（增量 · v1.0 runtime 完整性）**」节。基线（2026-11-08 ·
+> 裁定 1–17 · FR-001…FR-027 · SC-001…SC-028 · Out of Scope）**整体保留为历史**；凡冲突处以
+> **增量节为准**（被更替条款的逐条清单见增量节「冻结面与既有口径的更替登记」——
+> 含 FR-018 / Out of Scope 的就地标注）。本轮**只改 spec**（实现 / COMPAT / acceptance.py /
+> plan / tasks 的同步 = 后续义务 · 见增量节「回溯修订义务登记」）。
+
 **Input**: User description: "B5F1 · Channel 抽象 + `LastValue` + `BinaryOperatorAggregate` + `EphemeralValue`"
 —— 完整提示词正文见 `harness/features/B5F1_Channel抽象与三类通道.md`。要点：交付 freegraph 的**通道抽象**
 与三类通道实现 —— **无归约器 → 覆盖**（`LastValue`）、**有归约器 → 归约**（`BinaryOperatorAggregate`）、
@@ -20,6 +28,144 @@
 
 > 本节记录本 feature 的**裁定**（提示词未逐字规定、或与仓库既有冻结面 / 上游行为存在张力处的取舍）。
 > 全部裁定均已闭合，正文**无未闭合的澄清标记残留**。
+
+### Session 2026-12-06（增量 · 通道面扩容 · v1.0 runtime 完整性）
+
+> 本节 = **增量修订轮**（发起者提示词「B5F1 修改提示词 · v1.0 runtime 完整性 · 通道面扩容」）。
+> 触发 = `COMPAT.md` **B5F1 行**（:34 ·「新增 `LastValueAfterFinish` / `NamedBarrierValueAfterFinish`
+> （defer 必需）；可选 `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` / `Overwrite`」）+
+> §4.1 **串行步 7**（:92 · 前置步 4 B2F1 ✅ 已交付）+ `## v1 圆满清单` 设计决定
+> （v2 取消 · runtime 第一目标 · 缺组件不 pip · 数据可导出可被调用 = 圆满）。
+> **编号约定**：本轮澄清问题编号 = **增量 Q1…增量 Q5**（与基线轮 Q1–Q15 **独立** · 对应发起者
+> 提示词的 Q1–Q5）；增量需求 / 成功标准编号 = **FR-101… / SC-101…**（与 B4F1 增量同款编号法）。
+> **上游锚点纪律**：本增量引用的全部上游行号均于**本轮实测重核实**（`langgraph 1.2.11` ·
+> `.venv` CPython 3.11 · Session 2026-12-06）⇒ MUST NOT 沿用其他补丁版行号（宪法原则 VIII / XI）。
+
+- **增量 Q1（增量通道面的范围 · 必做 2 类之外的可选面）** → **A（一批全量）** ——
+  **问题**：本次扩容是把上游通道面**一批补全**（`LastValueAfterFinish` + `NamedBarrierValue`
+  （+AfterFinish）+ 可选四类 `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` +
+  `Overwrite` 哨兵的 binop 处理），还是只做必做 2 类的**最小批**、可选面留作 B5F1 余量？
+  **候选**：A 一批全量（选定）· B 最小批（仅 `LastValueAfterFinish` + `NamedBarrierValue`
+  （+AfterFinish）· 可选面登记为余量）· C 自定义组合。
+  **理由**：① 全部是**纯数据小通道**（每个 ≈ 几十行 · 零依赖 · 无运行时上下文）⇒ 边际成本低；
+  ② v1 圆满清单口径下 B5F1 是通道面的**唯一 owner** ⇒ 分两批 = B5F1 二次修订；
+  ③ 下游 B7F1（defer）/ B29F1（节点策略可能消费 `Topic`）/ B27F1（子图潜在消费
+  `DeltaChannel`）/ B8F2（stream v2 潜在消费）按需取用 ⇒ **地基一次到位**；
+  ④ `Overwrite` 处理是上游 `channels/binop.py:44` 的**既有行为面**（不补 = 与上游分叉的
+  **永久 DIFF** · 补 = 逐字）—— v1 圆满清单不允许 runtime 能力缺口留给 v2。
+  **落点**：增量节「增量需求」FR-101…（逐类通道语义 + `Overwrite` binop 处理）·
+  「冻结面与既有口径的更替登记」（FR-018 / Out of Scope 的 `Topic` / `Barrier` / `Overwrite`
+  排除条款被更替）· SC-101…（逐类断言 + 差分场景）。
+
+- **增量 Q2（`NamedBarrierValue` 基类的落点与 B7F4 既有屏障的关系）** → **A（补基类 +
+  AfterFinish 双类 · 与 B7F4 触发层屏障并存）** ——
+  **问题**：freegraph 现状**无**屏障通道类（B7F4 多源汇合边的 AND / 屏障语义在
+  **superstep 触发层**实现）；上游用 `NamedBarrierValue` **通道类**承载屏障。本次要不要把
+  基类与 `NamedBarrierValueAfterFinish` **一起补**（上游同款双类），还是只补 AfterFinish
+  一个类、把基类语义登记为「已由 B7F4 覆盖」的结构差异？
+  **候选**：A 补双类并存（选定）· B 只补 `NamedBarrierValueAfterFinish`（基类登记 DIFF）。
+  **本轮实证（澄清轮实测 · 宪法原则 VIII）**：
+  ① **B7F4 屏障载体 = 触发层**：`src/freegraph/runtime/superstep.py` 的 `_trigger_groups`
+  「**组内全**（AND / 屏障）· 组间任一」（:725）· :653 注释引上游
+  `NamedBarrierValue(str, set(starts))` 的去重语义 · :833「未满足的组不记账 ⇒ 屏障后来齐了
+  仍能再次触发」——**无通道类参与**；B7F4 **H-4** 冻结「屏障语义 MUST 完全由触发层实现 ⇒
+  `Channel` 四个操作逐字不变」；
+  ② **上游双类各自直承 `BaseChannel[Value, Value, set[Value]]`**（非继承关系 ·
+  `named_barrier_value.py:13` 与 `:84-85`）⇒「只补 AfterFinish」不存在「无基类可继承」的
+  形状问题，但会把基类留成**永久结构 DIFF**；
+  ③ **上游消费方** `graph/state.py:1561-1568`：多源汇合边注册 `join:<源们>:<目标>` 通道 ——
+  目标节点 `defer=True` ⇒ `NamedBarrierValueAfterFinish(str, set(starts))`（:1564）·
+  否则 ⇒ `NamedBarrierValue(str, set(starts))`（:1568）⇒ **defer 必需 AfterFinish 变体**
+  （COMPAT B5F1 行 :34 明载）。
+  **理由**：① 上游同款双类是原则 XI「上游优先 · 逐字（含怪癖）」的默认形态，COMPAT B5F1 行
+  把双类都列为交付面；② 两者**载体独立**（B7F4 = 触发层 · 上游 = 通道类）⇒ 补双类与既有
+  屏障**并存**即可 ⇒ B7F4 已交付冻结面**零改动**（只增不删）；③ v1 圆满清单不允许 runtime
+  能力缺口（含结构缺口）留给 v2；④ 若后续步骤发现两套载体语义重叠 ⇒ 登记「**迁移候选**」
+  给后续步（**不属本增量** · 本增量 MUST NOT 改动 B7F4 的触发层屏障行为）。
+  **附带定论（构造形状 · 有既有先例 ⇒ 不再设问）**：新通道类的构造签名沿用 freegraph 既有
+  冻结面口径（`key` 在前的 `(key, value_type, ...)` 形态 · 与 `LastValue(key, value_type)`
+  同族）+ 上游语义逐字的 `names` 参数 —— 上游构造为 `(typ, names)`（`named_barrier_value.py:21`）·
+  freegraph 基线已确立「参数序随 freegraph 冻结面 · 语义随上游逐字」的先例（`Channel(key, value_type)`
+  vs 上游 `BaseChannel(typ, key="")`）⇒ 构造参数序属 L2 内部形状、非语义契约。
+  **落点**：增量节「增量需求」FR-1xx（`NamedBarrierValue` + `NamedBarrierValueAfterFinish`
+  语义逐条 + 与 B7F4 的关系登记）· 「冻结面与既有口径的更替登记」（Out of Scope 的
+  「`NamedBarrierValue` 等其它通道类型 —— v1.0 只需三类」被更替）· B7F4 承接注记
+  （「迁移候选」通道 · 回溯修订义务登记）。
+
+- **增量 Q3（通道层的公开面与 COMPAT 登记）** → **A（维持 L2 内部 API · 上游同款）** ——
+  **问题**：新增通道类要不要进 freegraph 的**公开面**（契约层 / 图门面 + COMPAT 机读段
+  新增行），还是维持 **L2 内部 API**（与既有通道类同款处置）？
+  **候选**：A 维持 L2 内部 API（选定）· B 进公开面（`runtime.__all__` 扩容并上契约层 +
+  COMPAT 新增行）。
+  **本轮实证（澄清轮实测）**：
+  ① freegraph 既有 4 个通道符号（`Channel` / `LastValue` / `BinaryOperatorAggregate` /
+  `EphemeralValue`）**已在** `src/freegraph/runtime/__init__.py` 的 `__all__`（**23 符号**）
+  里；该包 docstring 自我声明「**L2 内部 API · 用户可 import 但不承诺稳定性**」；
+  ② 上游 `langgraph.channels` 导出 11 符号（`channels/__init__.py:14-29`）但 `langgraph.graph`
+  门面**不**导出通道类 ⇒ L2 内部 API 是上游同款形态；
+  ③ COMPAT 机读段判据 = **契约层 ∪ 门面层**（现行口径：门面 **10** / 契约层 **27** /
+  runtime **23** / 矩阵 **33** 行）⇒ 通道类不上契约层 / 门面层 ⇒ 矩阵**零新增行**。
+  **理由**：① 与 B4F1 增量「零新增公开 API ⇒ 矩阵零新增行」先例**同构**；
+  ② G7（契约层 27）/ G15（门面 10）**零改动**、无需追认；
+  ③ 进公开面与上游形态分叉 · 破 G7/G15 代价高，且无「freechain 直接消费通道类」的明确需求；
+  ④ 下游承接（B7F1 / B28F1 / B29F1 / B27F1）以「承接条款 / 承接注记」登记到各自 spec
+  （尚未立项 ⇒ 「立项时核对承接」）。
+  **连带义务（承接义务 ① · 同批扫描）**：`runtime.__all__` 由 **23 → 扩容**会触碰
+  **既有冻结断言**（符号数 / 通道清单类断言 · B2F2 增量教训：20 文件 33 处变红）⇒
+  MUST 在实现轮**同批扫描**既有冻结断言并回填（扫描清单登记入「回溯修订义务登记」）；
+  `runtime/__init__.py` 的 docstring（B5F1 段通道清单 + 「零新增公开 API」计数口径）
+  MUST 同批更新（实现轮义务 · 本轮不动 `src/`）。
+  **落点**：增量节「增量需求」（公开面口径条款）· 「回溯修订义务登记」（承接义务 ①③）·
+  SC-1xx（公开面零变更断言：G7 = 27 / G15 = 10 / 矩阵行数不变）。
+
+- **增量 Q4（差分测试的场景深度）** → **A（通道级对跑 · 复用既有差分机制）** ——
+  **问题**：新通道的差分验证深度，定为「与上游 `langgraph 1.2.11` **通道级同场景对跑**」，
+  还是只写 freegraph 单测、不与上游对跑？
+  **候选**：A 通道级对跑（选定）· B 只做单测（违反原则 XI 的可验证出口）。
+  **本轮实证（澄清轮实测）**：
+  ① 机制**已存在**：`tests/differential/conftest.py` 的「**缺席即 skip**」纪律
+  （`pytest.importorskip("langgraph")` · :5 / :27 / :32）· CI 的 differential 组钉死
+  `langgraph==1.2.11` ⇒ CI 里差分**真实执行**（2026-12-06 B2F2 增量已验证 · 判词 SAME×7 ·
+  `tests/differential/test_b2f2_messages_parity.py`）；
+  ② 上游通道协议面（对跑的**逐字对照面** · `channels/base.py`）：`copy` :40 ·
+  `checkpoint` :49 · `from_checkpoint` :61 · `get` :70 · `is_available` :75 · `update` :90 ·
+  `consume` :101（缺省 no-op 返假）· `finish` :112（缺省 no-op 返假）。
+  **对跑场景（逐类）**：
+  - `LastValueAfterFinish`：finish **前**不可用（`get` 抛 / `is_available` 假）·
+    `finish()` 后可用 · **新写入复位 `finished`**（`last_value.py:126`）·
+    `consume()` 清除（:130-136）· 空序列 no-op（:123-124）；
+  - `NamedBarrierValue`（+AfterFinish）：`seen` 累积规则（只记 `names` 内的值 ·
+    重复值不重复记账 · 非 `names` 值抛错）· 全收才放行 · `consume` 复位 ·
+    AfterFinish 的 `finish` / `consume` 双槽行为；
+  - `Overwrite` 旁路（binop）：**覆盖而非归约**（`binop.py:139`）· 同批第二个 `Overwrite`
+    抛错（:132-138）· **怪癖：同批 `Overwrite` 之后的普通值被跳过不归约**（:142-143 ·
+    原则 XI「含怪癖」逐字）· 三种识别形态（dataclass 实例 / 单键 `{"__overwrite__": …}` /
+    JSON 剥型形态 · `_get_overwrite` :31-51）；
+  - 可选四类（`Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel`）：各自协议面
+    同场景对跑。
+  **理由**：① 原则 XI「可验证出口」的**唯一自动化判据**；② 机制已验证两次（B4F1 / B2F2）⇒
+  边际成本最低；③ 通道级对跑**无需图**——直接构造通道对象喂同一写入 / 读取 / finish /
+  consume 序列 ⇒ 成本远低于图级差分；④ 判词三态（**SAME / DIFF / STRICTER**）+ 判定表
+  固化快照是仓库既有纪律。
+  **落点**：增量节「增量需求」（差分条款）· SC-1xx（差分判词表固化 + 缺席即 skip +
+  CI 钉 1.2.11 真实执行）· 「回溯修订义务登记」（`tests/differential/` 新增对跑文件 ·
+  本轮不动 `tests/`）。
+
+- **增量 Q5（defer 边界的验收口径）** → **A（通道级验收 · 归属写死）** ——
+  **问题**：`LastValueAfterFinish` / `NamedBarrierValueAfterFinish` 的验收边界 —— 本增量只验
+  **通道级语义**（`value` / `finished` 槽位 · 可用性判定 · 清除时机 · `MISSING` 哨兵 ——
+  单测直接构造通道对象驱动 · **不依赖**全局 finish 接线），还是把全局 `finish()` 接线拖进本批？
+  **候选**：A 通道级验收（选定）· B 本增量含 finish 接线（边界越界 · 批次膨胀）。
+  **理由**：① 通道级语义**可独立验收** —— 上游 `finish` / `consume` 本就是**通道协议钩子**
+  （`channels/base.py:101-121` · 缺省 no-op 返假）⇒ 单测直接构造通道对象调用即可驱动全部
+  语义，无需图、无需全局接线；② 全局接线归属**已有权威记载** —— COMPAT B7F1 行（:36 ·
+  「`finish()` 收官阶段 + `defer` 全局静默门（依赖 B28F1）」）· B28F1 行（:60 · 「`LastValueAfterFinish`
+  通道 + `finish()` 收官阶段 + checkpoint `finished` 位 + 去告警」四件套）⇒ spec **写死归属**
+  防「顺手实现」越界；③ 与 B2F2「**载体先行**」先例同构（载体与接线分批 · 各自 owner）；
+  ④ 三段分工正好对齐 COMPAT：本增量 = **载体**（步 7）· B7F1 = **接线**（步 8）·
+  B28F1 = **兑现**（步 16）。
+  **落点**：增量节 FR-106（通道级钩子 · additive）· FR-111（defer 边界与归属）· SC-111 ·
+  「v1.0 完整性审计」表的 B7F1 / B28F1 行 · B7F1 承接注记（回溯修订义务登记项 3）。
 
 ### Session 2026-11-08
 
@@ -764,6 +910,14 @@
   调度循环 / super-step（B7F1）· `StateGraph` 构建器（B6F1）· checkpoint 写入与通道复制（B14F1）·
   `Topic` / `Barrier` 等通道类型 · `add_messages` 等 LangChain 特有归约器（freechain 层）·
   `Overwrite` 旁路值。
+  > ⚠️ **增量更替（2026-12-06 · 增量 Q1 / Q2 = A）**：本条中「`Topic` / `Barrier` 等通道
+  > 类型」与「`Overwrite` 旁路值」两项**已被增量节更替** —— 增量交付 `LastValueAfterFinish` /
+  > `NamedBarrierValue`（+AfterFinish）/ `Topic` / `AnyValue` / `UntrackedValue` /
+  > `DeltaChannel` / `Overwrite` 处理（FR-101…FR-105 · `Barrier` 无上游同名类、对位 =
+  > `NamedBarrierValue`）；**其余项（稀疏读取 / 调度循环 / 构建器 /
+  > `add_messages`）继续有效**（`copy` / `checkpoint` / `from_checkpoint` 已在 ABC（P2-a
+  > 现状）⇒ 新通道的通道侧方法**本增量交付**；**持久化集成**仍归 B14F1 · plan 轮勘正）。
+  > 逐条清单见增量节「冻结面与既有口径的更替登记」#1 #2 #7。
 
 - **FR-019（纯单元可测 · 覆盖率与负向用例）**：本 feature 的判据 MUST **全部**以**单元测试**落地
   （无图可跑 ⇒ 不得以「跑图通过」替代）：
@@ -945,9 +1099,20 @@
   本 feature 只交付**通道侧**的多值冲突判定与清空操作。
 - **`StateGraph` 构建器**（把映射规则接进建图 API）—— 属 **B6F1**。
 - **checkpoint 写入 / 通道复制（`copy` / `checkpoint` / `from_checkpoint`）** —— 属 **B14F1**。
+  ⚠️ **收敛（2026-12-06 plan 轮勘正 · P2-a 现状 · 更替登记 #7）**：通道侧协议方法已在
+  ABC（`channel.py:131-159` · `from_checkpoint` 为抽象方法）⇒ 新通道的通道侧方法**本增量
+  交付**；**持久化集成**（saver 存取载荷）归 B14F1。
 - **`Topic` / `Barrier` / `AnyValue` / `NamedBarrierValue` 等其它通道类型** —— v1.0 只需三类。
+  ⚠️ **已被 2026-12-06 增量更替（增量 Q1 / Q2 = A · 更替登记 #1）**：本增量交付
+  `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` / `NamedBarrierValue`
+  （+AfterFinish）/ `LastValueAfterFinish`（增量节 FR-101…FR-104）；`Barrier` 无上游同名
+  通道类（上游对位 = `NamedBarrierValue` · freegraph 的对位载体 = B7F4 触发层屏障 · 并存）。
 - **`add_messages` 等 LangChain 特有归约器** —— 属 freechain 层。
 - **`Overwrite` 旁路值**（上游 `binop.py:31-51` 的单值覆盖旁路）—— 不在最小契约 C1–C27 内。
+  ⚠️ **已被 2026-12-06 增量更替（增量 Q1 = A · 更替登记 #2）**：本增量交付 `Overwrite`
+  载体（L2 · 上游 `types.py:977-978` 形状逐字）与 `BinaryOperatorAggregate` 的覆盖处理
+  （上游 `channels/binop.py:44` 同款 · 含「同批 Overwrite 后普通值跳过」怪癖 ·
+  增量节 FR-105）。
 - **通道注解形态**（`Annotated[T, SomeChannel]` 的通道注入）—— 属 LangGraph 特有机制，v1.0 不支持
   （B4F1 裁定 13）。
 - **节点入参的组装**（哪些 key 进节点入参）—— 属 **B5F2**（C4）。
@@ -955,6 +1120,450 @@
   （须在人工验证记录中明确记「无新增」以区别于「漏更新」）。
 - **CI 流水线的挂载** —— 归 **B3F1**（既有门禁 G1–G30）；本 feature 只交付 pytest 断言。
 - **第三方依赖的引入** —— 本 feature MUST **零新增**（含 `pydantic` / `typing_extensions` / `langgraph`）。
+
+---
+
+## 2026-12-06 B5F1 通道面扩容（增量 · v1.0 runtime 完整性）
+
+> **本节 = 2026-12-06 增量修订**（Session 2026-12-06 · 增量 Q1–Q5 · 逐字见
+> 「澄清与裁定 · Session 2026-12-06」）。触发 = `COMPAT.md` B5F1 行（:34）+ §4.1 串行步 7（:92）
+> + `## v1 圆满清单`（v2 取消 · runtime 第一目标）。
+> **与基线的关系**：基线（2026-11-08 · 裁定 1–17 · FR-001…FR-027 · SC-001…SC-028 ·
+> Out of Scope）**整体保留为历史**；凡与本节冲突的旧口径以**本节为准**
+> （被更替条款的逐条清单见「冻结面与既有口径的更替登记」⇒ 不留两套互相矛盾的 MUST）。
+> **范围（增量 Q1 = A · 一批全量）**：① `LastValueAfterFinish`；② `NamedBarrierValue` +
+> `NamedBarrierValueAfterFinish`；③ 可选四类 `Topic` / `AnyValue` / `UntrackedValue` /
+> `DeltaChannel`；④ `Overwrite` 哨兵的 binop 覆盖处理（上游 `channels/binop.py:44` 同款）；
+> ⑤ defer 边界的**载体 + 通道级语义**（全局接线归 B7F1 / B28F1 · 按增量 Q5 裁定）；
+> ⑥ 公开面维持 L2 内部 API（按增量 Q3 裁定）。**零依赖红线不变**（通道 = 纯标准库 ·
+> 宪法 v1.7.0 / v1.17.0 · `dependencies = []` 不变）。
+
+### 增量裁定（增量 Q1–Q5 · 逐字见「澄清与裁定 · Session 2026-12-06」）
+
+- **增量 Q1 = A（一批全量）**：本增量一次补全上游通道面 —— `LastValueAfterFinish` +
+  `NamedBarrierValue`（+AfterFinish）+ `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` +
+  `Overwrite` 的 binop 处理；**不登记「B5F1 余量」**（v1 清单口径下 B5F1 是通道面唯一 owner）。
+
+- **增量 Q2 = A（补基类 + AfterFinish 双类 · 与 B7F4 并存）**：`NamedBarrierValue` 与
+  `NamedBarrierValueAfterFinish` **都补**（上游同款双类 · 各自直承通道抽象 · 语义逐字）；
+  B7F4 的触发层屏障（`_trigger_groups`「组内全」）**零改动** ⇒ 两套载体**并存**（各自 owner ·
+  B7F4 H-4 冻结面不破）；语义重叠处登记「**迁移候选**」给后续步（不属本增量）。
+  构造签名沿用 freegraph 既有冻结面口径（`key` 在前 · `names` 参数语义上游逐字）。
+
+- **增量 Q3 = A（维持 L2 内部 API）**：新通道类进 `runtime.__all__`（L2 内部导出 · 与既有
+  4 个通道符号同款处置）；**G7（契约层 27）/ G15（门面 10）零改动** · COMPAT 机读段
+  **不新增行**（判据 = 契约层 ∪ 门面层）；下游承接以 spec 承接条款 / 注记登记。
+  连带义务：`runtime.__all__` 扩容触碰既有冻结断言 ⇒ 承接义务 ① 同批扫描。
+
+- **增量 Q4 = A（通道级对跑）**：每个新通道类与上游 1.2.11 **同场景对跑**（通道协议面
+  `update` / `get` / `is_available` / `checkpoint` / `from_checkpoint` / `copy` / `consume` /
+  `finish` 逐字 + AfterFinish 的 finish 前/后行为 + barrier 的 `seen` 累积 + `Overwrite`
+  覆盖旁路含「同批 Overwrite 后普通值被跳过」怪癖）；判词三态（SAME / DIFF / STRICTER）·
+  判定表固化快照 · 复用 `tests/differential/` 机制（CI 钉 `langgraph==1.2.11` 真实执行 ·
+  本地缺席即 skip）。
+  > 📌 **对跑面的范围收口（FR-109 写死 · 2026-12-06 plan 轮勘正）**：对跑面 = **通道级
+  > 协议面**（`update` / `get` / `is_available` / `consume` / `finish` + 基线特有 `clear` +
+  > **`copy` / `checkpoint` / `from_checkpoint`** —— 后三者已在 ABC（P2-a 现状 ·
+  > `channel.py:131-159`）⇒ 通道级往返**无持久化依赖**可直接对跑 · 载荷形状见 FR-101 ⑦ /
+  > FR-102 ⑦ / FR-103 ⑦ / FR-104）；**持久化集成**（saver 存取载荷 · `DeltaChannel` 快照
+  > 回放 · `get_delta_channel_history`）归 **B14F1**（其对跑登记承接 · 回溯义务项 5 ·
+  > 详见「更替登记」末「勘正登记」）。
+
+- **增量 Q5 = A（通道级验收 · 归属写死）**：本增量验收 = **通道级语义**（`value` / `finished`
+  槽位 · 可用性判定 · 清除时机 · `MISSING` 哨兵 —— 逐字上游 · 单测直接构造通道对象驱动 ·
+  **不依赖**全局 finish 接线）+ 通道级 `finish()` / `consume()` 钩子（FR-106）；
+  **全局 `finish()` 收官接线 → B7F1**（COMPAT :36 · 串行步 8）·
+  **defer 全局静默门 / checkpoint `finished` 位 / 去告警 → B28F1**（COMPAT :60 四件套 ·
+  串行步 16 · 尚未立项 ⇒ 立项时核对承接）—— 归属在 spec **写死**，防「顺手实现」越界。
+
+### 增量需求（FR-101…FR-111 · 与旧 FR 并存 · 冲突处以本节为准）
+
+> **上游证据总注**：本节全部行号 = **本轮（Session 2026-12-06）实测重核实** ·
+> `langgraph 1.2.11`（`.venv` CPython 3.11）—— MUST NOT 沿用其他补丁版行号（宪法原则 VIII / XI ·
+> 基线 FR-021 同一纪律）。`MISSING` = 上游 `langgraph._internal._typing.MISSING` 哨兵
+> （freegraph 以基线「无值」表示对位 · 见 FR-108 ④ 的纯度口径扩展）。
+
+- **FR-101（`LastValueAfterFinish` · defer 必需载体 · 通道级语义逐字）**：系统 MUST 新增
+  `LastValueAfterFinish` 通道类（类名与上游逐字 · `channels/last_value.py:81`）。构造签名沿用
+  freegraph 冻结族：`LastValueAfterFinish(key: str, value_type: Any)`。语义逐条（上游锚点）：
+  ① **初始**：无值（`value` = `MISSING` 对位 · `last_value.py:94`）+ `finished` = 假（`:95`）；
+  ② **`update`**：空序列 ⇒ 无操作返假（`:123-124`）；非空 ⇒ **先把 `finished` 复位为假**
+  （`:126`）再**存末值** `values[-1]`（`:127`）返真 —— **MUST NOT 加多值冲突报错**（上游本类
+  **无** guard · 对照 `LastValue` 有 guard `:59-64` ⇒ 原则 XI「逐字含怪癖」· 基线 FR-004 的
+  约束对象**仅** `LastValue` · 更替登记 #5）；
+  ③ **`finish()`**：有值且尚未 finished ⇒ `finished` = 真返真；否则返假（`:138-143`）；
+  ④ **`get()`**：无值**或**未 finished ⇒ 抛 `EmptyChannelError`；否则返回值（`:145-148`）
+  ⇒「**只在 finish 之后可用**」（docstring 逐字 `:84-85`）；
+  ⑤ **`is_available()`**：有值**且** finished（`:150-151`）；
+  ⑥ **`consume()`**：finished ⇒ `finished` = 假 + 值清除（「**可用后即清除**」的清除动作 ·
+  `:130-136`）；否则返假；
+  ⑦ **checkpoint 载荷**（通道侧协议 · **本增量交付** —— 2026-12-06 plan 轮勘正 · 见
+  「更替登记」末「勘正登记」）：`checkpoint()` 返回 `(value, finished)` 二元组；
+  无值 ⇒ `_MISSING`（`:110-113` · 即上游 `BaseChannel[Value, Value, tuple[Value, bool]]`
+  的第三类型参数 · COMPAT B5F1 行）；`from_checkpoint()` 按载荷重建（**MUST 实现** ——
+  ABC 抽象方法 · `channel.py:150-159` 现状）；**持久化集成**（saver 存取载荷）归
+  **B14F1**（更替登记 #7 勘正版）；
+  ⑧ `value` 属性沿用基线 FR-002 口径（只读 · 不可用时抛 `EmptyChannelError` —— 可用性判定
+  以 ⑤ 为唯一口径）。
+
+- **FR-102（`NamedBarrierValue` · 具名值全收放行 · 与 B7F4 并存）**：系统 MUST 新增
+  `NamedBarrierValue` 通道类（类名逐字 · `channels/named_barrier_value.py:13`）。构造签名：
+  `NamedBarrierValue(key: str, value_type: Any, names: set)`（`key` 在前 · `names` 语义上游逐字
+  · 上游 `(typ, names)` `:21` —— 参数序随 freegraph 冻结族 · 增量 Q2 附带定论）。语义逐条：
+  ① 槽位 `names` / `seen`（上游 `__slots__` `:16`）；初始 `seen` = 空集（`:24`）；
+  ② **`update`**（`:56-67`）：逐值判定 —— ∈ `names` 且 ∉ `seen` ⇒ `seen.add` + `updated` = 真；
+  ∈ `names` 且 ∈ `seen` ⇒ **不重复记账**（不影响返回值）；∉ `names` ⇒ **显式失败**（上游
+  `InvalidUpdateError` · 消息要点 `At key '<key>': Value <value> not in <names>` `:62-64` ——
+  freegraph 的**错误类型选择 = plan 决策**（**已决** ⇒ plan I-5①：`InvalidUpdateValueError` ·
+  data-model §7.9 · tasks T054 · 命名待 T070 发起者追认）· 约束：MUST 显式失败 · MUST NOT 静默 ·
+  MUST NOT 破坏 `InvalidChannelUpdateError` 的冻结字段语义（FR-017 ④）· 差分钉上游消息要点）；
+  ③ **`get()`**：`seen` ≠ `names` ⇒ 抛 `EmptyChannelError`；**全收 ⇒ 返回 `None`**
+  （`:69-72` · **上游怪癖**：屏障通道的「值」恒为 `None` —— 放行是**信号**不是值 ·
+  原则 XI 逐字含怪癖）；
+  ④ **`is_available()`**：`seen` == `names`（`:74-75`）；
+  ⑤ **`consume()`**：全收 ⇒ `seen` = 空集复位返真；否则返假（`:77-81`）；
+  ⑥ **边界**：`names` = 空集 ⇒ 空真（vacuous）即「全收」⇒ 构造后即可用（上游同构 ·
+  MUST 入差分场景与 Edge Cases）；
+  ⑦ **checkpoint 载荷**（通道侧 · 本增量交付 · 勘正见「更替登记」末「勘正登记」）：
+  `checkpoint()` 返回 `seen` 集合 —— **MUST 覆写**（ABC 缺省实现取 `get()` · 而本类
+  `get()` 不全收时抛错 · 上游 `:46-49` 直接返回 `seen`）；`from_checkpoint()` MUST 实现
+  （按 `seen` 重建 · `:49-54`）；持久化集成归 B14F1；
+  ⑧ **与 B7F4 的关系（增量 Q2 = A）**：本类 = 上游「屏障通道载体」的 freegraph 对位
+  （上游消费方 `graph/state.py:1561-1568` · 多源汇合边 `join:<源们>:<目标>` 通道）；
+  B7F4 的**触发层**屏障（`superstep.py` `_trigger_groups`「组内全」:725）**零改动** ⇒
+  两套载体**并存**（各自 owner）；语义重叠 ⇒ 登记「**迁移候选**」给后续步（**不属本增量** ·
+  v1 期治理机制 = 原则 XI / XII + COMPAT 维护规则 · **不是「留给 v2」**）。
+
+- **FR-103（`NamedBarrierValueAfterFinish` · defer join 通道载体）**：系统 MUST 新增
+  `NamedBarrierValueAfterFinish` 通道类（类名逐字 · `named_barrier_value.py:84` ·
+  与基类**各自直承**通道抽象 · 非继承关系 —— 上游 `:84-85` 实测）。构造签名同 FR-102
+  （上游 `(typ, names)` `:94`）。语义逐条：
+  ① 槽位 `names` / `seen` / `finished`（上游 `__slots__` `:89`）；
+  ② **`update`**：`seen` 累积规则与 FR-102 ② 逐字同（`:134-145`）；
+  ③ **`finish()`**：尚未 finished 且全收 ⇒ `finished` = 真返真；否则返假（`:162-167`）；
+  ④ **`get()`**：未 finished **或**不全收 ⇒ 抛 `EmptyChannelError`；否则返回 `None`
+  （`:147-150` · 怪癖同 FR-102 ③）；
+  ⑤ **`is_available()`**：finished **且**全收（`:152-153`）；
+  ⑥ **`consume()`**：finished 且全收 ⇒ `finished` = 假 + `seen` = 空集返真；否则返假
+  （`:155-160`）；
+  ⑦ **checkpoint 载荷**（通道侧 · 本增量交付 · 勘正见「更替登记」末「勘正登记」）：
+  `checkpoint()` 返回 `(seen, finished)` 二元组（**MUST 覆写** · ABC 缺省取 `get()` 而
+  不全收时抛错 · 上游 `:124-126`）；`from_checkpoint()` MUST 实现（`:127-131`）；
+  持久化集成归 B14F1；
+  ⑧ **defer 定位（增量 Q5 = A）**：上游 `defer=True` 节点的 join 通道载体
+  （`graph/state.py:1563-1565` 实测）⇒ **B28F1** 的 defer 兑现消费本类；本增量只交付
+  **载体 + 通道级语义**（全局接线归 B7F1 · 静默门 / `finished` 位 / 去告警归 B28F1 ·
+  FR-111）。
+
+- **FR-104（可选四类 · 增量 Q1 = A 一批全量）**：系统 MUST 新增下列四类（类名逐字 ·
+  语义逐字含怪癖 · 构造签名沿用 freegraph 冻结族 + 上游语义参数）：
+  - **`AnyValue`**（`channels/any_value.py:15`）：存**末值**（「假定多值全等」· **无**多值
+    冲突报错 `:52-61`）；**怪癖：空序列 ⇒ 清除**（有值 ⇒ 置无值返真；无值 ⇒ 返假
+    `:53-58` —— 空序列行为**逐类上游同款**：与 `EphemeralValue` 的 P2-a 口径同款
+    （清除）· 与 `LastValue` / `BinaryOperatorAggregate`（无操作）不同 · 更替登记 #3
+    勘正版）；`get` / `is_available` 同基线口径（`:63-69`）。
+  - **`UntrackedValue`**（`channels/untracked_value.py:15`）：存**末值** · **永不 checkpoint**
+    （`checkpoint()` 载荷恒为 `_MISSING` · 上游 `:48-49` · **通道侧本增量交付** ·
+    持久化集成归 B14F1 · plan 轮勘正）；构造带 `guard: bool = True`
+    （上游 `:23`）：`guard` = 真且一步多值 ⇒ **显式失败**（上游消息要点 `UntrackedValue(guard=True)
+    can receive only one value per step…` `:56-65`）；`guard` = 假 ⇒ 取末值不报错。
+  - **`Topic`**（`channels/topic.py:23`）：可配置 PubSub 主题 · 构造带 `accumulate: bool = False`
+    （上游 `:36`）；**非 accumulate ⇒ 每次 `update` 调用开头先清空已积值**（清空调用计入返回值 ·
+    `:77-85` · 怪癖逐字）；写入值支持**一层 list 摊平**（`_flatten` `:13-18`）；`get` ⇒ 值列表
+    副本或 `EmptyChannelError`（上游**抛类本身** `:91` —— freegraph 按基线 FR-017 抛**带结构化
+    `key` 的实例** ⇒ **机制差异登记** · 捕获行为无可观察差异 · 同裁定 6 / 17 先例）；
+    `accumulate` = 真 ⇒ 跨调用累积。
+  - **`DeltaChannel`**（`channels/delta.py:25`）：**批式归约通道** —— 归约器签名
+    `(state, [write1, write2, ...]) -> new_state`（**非**基线二元 `(a, b)` · **新归约形态** ⇒
+    `binary-criterion.md` §2 / §3 权威表**只增**行义务 · 既有行号与测试断言不变 · FR-108 ③）；
+    `update`（`:159-183`）：空 ⇒ 返假；批内 `Overwrite`（第二个 ⇒ 显式失败 `:163-172`）⇒
+    **直接覆盖**（`copy` 语义 · `None` 包装值 ⇒ 空实例 `:174-180`）；否则
+    `reducer(当前值或空值, 全批 list)`（`:181-183`）；构造校验 `snapshot_frequency <= 0` ⇒
+    `ValueError`（`:77-79` · 缺省 1000）；**checkpoint 面拆分**（plan 轮勘正 · 见
+    「更替登记」末「勘正登记」）：通道侧 `checkpoint()` 恒返 `_MISSING`（上游
+    `:193-204` · **本增量交付**）+ `from_checkpoint()` 最小形态（按载荷恢复或 `_MISSING` ·
+    ABC 抽象方法 MUST 实现）；**delta 快照集成面**（`_DeltaSnapshot` blob 形状 ·
+    `replay_writes` `:139` · saver 的 `get_delta_channel_history` 对接 —— B2F1 已留过渡
+    stub · `counters_since_delta_snapshot` 元数据）按基线裁定**归 B14F1**（持久化集成 ·
+    更替登记 #7 勘正版）⇒ 本增量交付**通道载体 + 通道级归约语义 + 构造校验 +
+    通道侧 checkpoint 面**；上游标该类 **Beta**（`delta.py:29-37` warning 逐字在案）⇒
+    **治理登记**：
+    上游版本变化 MUST 重新核实（原则 XI · COMPAT 维护规则）—— **不是「留给 v2」**。
+
+- **FR-105（`Overwrite` 哨兵 + binop 覆盖处理 · 上游 `binop.py:44` 同款）**：
+  ① **载体**：freegraph 自有 `Overwrite`（零依赖红线 ⇒ MUST NOT import `langgraph.types`；
+    形状逐字：`@dataclass(slots=True)` · **两字段** = `value: Any`（`types.py:1016`）+
+    `type` 判别字段（缺省 `"__overwrite__"` · `:1019` —— dataclass 被 JSON 序列化剥型后
+    仍可被 reducer 识别 = 下方 ② 形态 ③ 的来源 · 类本体 `:977-978`）；
+    **落点 = L2**（`freegraph.runtime` 导出 · 与增量 Q3 = A「公开面零变更」一致）⇒ 与上游
+    `langgraph.types` **公开落位**的差异**登记 DIFF**（语义逐字 · 落位收窄；若 freechain 将来
+    需公开面 ⇒ 另行追认 —— v1 owner = 该追认动作 · **能力本身本增量已交付** · 非「留给 v2」）；
+  ② **识别三形态逐字**（`_get_overwrite` `binop.py:31-51`）：dataclass 实例（`:44`）·
+    单键 dict `{"__overwrite__": value}`（`:46-48` · 哨兵键 `"__overwrite__"` · 上游
+    `_internal/_constants.py:95` `sys.intern` 同款）· JSON 剥型形态
+    `{"value": …, "type": "__overwrite__"}`（`:49-50`）；
+  ③ **binop 处理 = 覆盖而非归约**：`BinaryOperatorAggregate.update` 收到 `Overwrite` ⇒
+    值 := 包装值 · **MUST NOT 调用归约器**（`binop.py:139-140`）；**同批第二个 `Overwrite`
+    ⇒ 显式失败**（`:132-138` · 上游消息要点 `Can receive only one Overwrite value per
+    super-step.`）；**怪癖：同批 `Overwrite` 之后的普通值被跳过不归约**（`:142-143`
+    `if not seen_overwrite:` · 原则 XI 逐字含怪癖）；
+  ④ **与既有基线的交互**：FR-006（空值推导）/ FR-007（首值直存 + 逐个归约）**不变** ——
+    `Overwrite` 处理叠加在既有 `update` 分支之上（`:126-128` 首值直存先行 · 与上游同构）；
+  ⑤ `DeltaChannel` 的 `Overwrite` 分支共用同一识别函数（FR-104 · `delta.py:13` import 实测 ·
+    `:159-172`）。
+
+- **FR-106（通道级 `finish()` / `consume()` 钩子 · additive · 既有签名零改动）**：
+  ① 新通道类 MUST 提供**通道级** `finish()` / `consume()` 钩子（语义逐字按类 · 上游缺省
+    no-op 返假 `channels/base.py:101-121`）；
+  ② 钩子的落点形态（抽象基类默认钩子 vs 具体类实现）由 **plan** 定；约束：**既有四操作
+    （`update` / `get` / `is_available` / `clear`）的签名与语义逐字不变** · 既有三类通道
+    **可观察行为零改动**（缺省 no-op ⇒ 第三方自定义通道不受影响 · SC-017 可替换性回归不变）；
+  ③ freegraph 特有 `clear()` 与上游 `consume()` 的映射：新通道的 `clear()` 语义 = 基线语义
+    （清空 ⇒ 无值）· 与上游 `consume()` 的清除效果同构；方法面组合由 plan 定 · **可观察语义
+    MUST 与上游逐字**；
+  ④ **边界（增量 Q5 = A）**：钩子**仅通道级** —— 全局 `finish()` 收官接线归 **B7F1** ·
+    defer 全局静默门 / checkpoint `finished` 位 / 去告警归 **B28F1**（FR-111）⇒ 本 feature
+    MUST NOT「顺手实现」全局接线。
+
+- **FR-107（零依赖红线 · 延伸到新代码 · 与 B4F1 FR-106 同口径）**：新通道实现路径 MUST NOT
+  import 任何第三方（**AST 扫描 + `sys.modules` 门禁** · 依赖闭包空集恒绿）；基线 FR-015 /
+  SC-005 口径适用于全部新增模块；`dependencies = []` 与宪法 **v1.7.0 / v1.17.0 不变**；
+  「**缺组件不 pip**」= COMPAT 设计决定 4。注：上游 `DeltaChannel` import
+  `langgraph.checkpoint.*` / `typing_extensions`（`delta.py:8-19` 实测）⇒ freegraph 实现 MUST
+  以**标准库等价物**替代（checkpoint 集成面归 B14F1 ⇒ 本增量**不产生**该依赖面）。
+
+- **FR-108（既有冻结面不变 · 只增不删）**：
+  ① `Channel` 抽象**既有四操作**的签名与语义逐字不变；既有三类通道（`LastValue` /
+    `BinaryOperatorAggregate` / `EphemeralValue`）行为逐字不变（含 `clear()` / 空值推导 /
+    首写分支 / 多值 guard）；
+  ② `ChannelSpec` / `SchemaSpec` 字段（B4F1 FR-020 冻结）**只增不删** —— 新通道若需新规格
+    字段 ⇒ 走「只增」+ 登记（**本增量预判：无需 schema 侧改动** —— 新通道与路由通道同款
+    **显式创建** · 不由 schema 推导 · 见 ⑤）；
+  ③ `binary-criterion.md` §2（16 类）/ §3（2 类）权威表**只增不改** —— `DeltaChannel` 的
+    批式归约器是**新归约形态** ⇒ 增行义务已登记（既有行号 / 测试断言不变）；
+  ④ **纯度口径的加性扩展**（FR-013 ① / SC-009 / SC-022）：公开属性集合与实例槽位白名单按
+    **新类注册表**加性扩展（AfterFinish 族 + `finished` · 屏障族 + `names` / `seen` ·
+    `Topic` 族 + `values` / `accumulate` · `UntrackedValue` 族 + `guard` · `DeltaChannel` 族 +
+    `reducer` / `snapshot_frequency`）—— **既有三类通道的断言不变**（其集合仍恰为基线值）；
+  ⑤ **映射入口零改动**：`build_channel` / `build_channels` 行为不变 —— 新通道**不由 schema
+    推导**（同路由通道先例 · 上游消费方也是显式构造 · `graph/state.py:1561-1568`）。
+
+- **FR-109（差分测试 · 通道级对跑 · 增量 Q4 = A）**：每个新通道类 MUST 与上游 `langgraph
+  1.2.11` **同场景对跑**：交付面协议（`update` / `get` / `is_available` / `consume` /
+  `finish` + 基线特有 `clear`）+ AfterFinish 的 finish 前/后行为 + barrier 的 `seen` 累积
+  （含空 `names` 空真边界）+ `Overwrite` 旁路（含「同批 Overwrite 后普通值跳过」怪癖）+
+  可选四类各自语义；**判词三态（SAME / DIFF / STRICTER）** · **判定表固化快照**；复用
+  `tests/differential/` 机制（**缺席即 skip** · CI differential 组钉 `langgraph==1.2.11`
+  真实执行）。`copy` / `checkpoint` / `from_checkpoint` **已在 ABC**（P2-a 现状 ·
+  `channel.py:131-159` · plan 轮勘正）⇒ 对跑面**含其通道级行为**（`checkpoint()` 载荷
+  形状 · `from_checkpoint()` 往返重建 · `copy()` 浅共享 —— **无持久化依赖** · 与上游
+  `base.py:40-65` 直接可比）；**持久化集成**（saver 存取载荷 · `DeltaChannel` 快照回放 ·
+  `get_delta_channel_history`）归 **B14F1**（其对跑登记承接）。
+
+- **FR-110（公开面与 COMPAT 登记 · 增量 Q3 = A）**：新通道类进 `runtime.__all__`
+  （**L2 内部导出** · 与既有 4 个通道符号同款处置 · 该包自我声明「不承诺稳定性」）；
+  **G7（契约层 27）/ G15（门面 10）零改动**；COMPAT 机读段**不新增行**（判据 = 契约层 ∪
+  门面层）；下游承接以「承接条款 / 承接注记」登记（B7F1 / B28F1 / B29F1 / B27F1 / B8F2 /
+  B14F1）。**承接义务 ①**：`runtime.__all__` 由 **23 → 扩容**触碰既有冻结断言（符号数 /
+  通道清单 / 覆盖率类）⇒ 实现轮 MUST **同批扫描**并回填（扫描清单登记于「回溯修订义务
+  登记」项 7）。
+
+- **FR-111（defer 边界与归属 · 增量 Q5 = A）**：本增量交付 = **载体 + 通道级语义**；验收 =
+  **通道级**（单测直接构造通道对象驱动 · MUST NOT 依赖全局 finish 接线）；归属写死 ——
+  全局 `finish()` 收官接线 → **B7F1**（COMPAT :36 · 串行步 8 · 承接注记见回溯义务项 3）·
+  defer 全局静默门 / checkpoint `finished` 位 / 去告警 → **B28F1**（COMPAT :60 四件套 ·
+  串行步 16 · 尚未立项 ⇒ 立项时核对承接）；本 feature MUST NOT 实现全局接线（防越界 ·
+  B2F2「载体先行」先例同构）。
+
+### 增量成功标准（SC-101…SC-112）
+
+- **SC-101（`LastValueAfterFinish` 通道级语义）**：FR-101 ①–⑧ 逐条断言命中率 == **100%**
+  —— finish 前 `get` 抛错 / `is_available` 为假 · finish 后可用 · `consume` 后即清除 ·
+  **新写入复位 `finished`**（finish 后再写入 ⇒ 又不可用）· 一步多值**取末值不报错**（怪癖
+  断言：与 `LastValue` 抛错行为**并存**）· 空序列无操作 · `(value, finished)` 形状登记存在 ·
+  `MISSING` 对位哨兵语义；差分对跑判词入固化表（FR-109）。
+- **SC-102（`NamedBarrierValue`）**：`seen` 累积三规则（新值记账 / 重复值不记账 / 非 `names`
+  值**显式失败**且值不变）+ 全收才放行 + **`get` 返回 `None` 怪癖**（放行信号非值）+
+  `consume` 复位 + **空 `names` 空真边界**（构造后即可用）—— 命中率 == **100%**；差分对跑。
+- **SC-103（`NamedBarrierValueAfterFinish`）**：`finish` / `consume` 双槽语义逐条（③–⑥）
+  命中率 == **100%** + 差分对跑 + **B7F4 零改动断言**：触发层屏障的既有行为与既有差分场景
+  **全绿**（断言修改数 == **0** · 并存不改判）。
+- **SC-104（可选四类）**：每类至少 **1 正 + 1 负**用例 —— `AnyValue`（末值覆盖 / **空序列
+  清除怪癖**两分支）· `UntrackedValue`（guard 真多值失败 / guard 假取末值 / checkpoint 载荷
+  恒无值）· `Topic`（accumulate 假「调用即清」/ accumulate 真累积 / 一层 list 摊平 / 空值
+  抛错）· `DeltaChannel`（批式归约 `reducer(state, [writes])` / 批内 Overwrite 覆盖 / 第二个
+  Overwrite 失败 / `snapshot_frequency <= 0` 构造 `ValueError`）—— 命中率 == **100%**；
+  逐类差分对跑。
+- **SC-105（`Overwrite`）**：覆盖而非归约（该值对应的**归约器调用次数增量 == 0**）· 同批
+  第二个 Overwrite 显式失败率 == **100%** · **同批 Overwrite 后普通值被跳过**（怪癖断言 ·
+  最终值 == Overwrite 包装值）· 识别三形态各 ≥ 1 例 · 与既有 FR-006 / FR-007 分支的叠加
+  行为与上游一致（差分判词入表）。
+- **SC-106（钩子 additive）**：既有三类通道**可观察行为零改动** —— 既有断言全绿且**修改数
+  == 0**；第三方自定义通道（未覆写钩子 ⇒ 缺省 no-op）的可替换性回归（SC-017）**全绿**。
+- **SC-107（零依赖）**：新增模块的 AST 第三方 import 数 == **0** · `sys.modules` 增量中非
+  标准库条目数 == **0**（口径同 SC-005）· `dependencies = []` 不变（构建元数据核验）。
+- **SC-108（冻结面）**：既有四操作签名逐字一致率 == **100%** · `ChannelSpec` / `SchemaSpec`
+  字段删除数 == **0** · `binary-criterion.md` §2 / §3 既有行未改（`DeltaChannel` 新行**已登记**
+  增行义务）· 既有三类通道纯度断言（FR-013 ① / SC-009）**不变且绿**（新类白名单扩展为
+  **加性** · 更替登记 #4）。
+- **SC-109（差分）**：新通道类对跑覆盖率 == **100%**（**全部**新增类入表）· 判定表固化快照
+  存在 · 「缺席即 skip」机制回归绿 · CI differential 组钉 `langgraph==1.2.11`（版本核验）。
+- **SC-110（公开面）**：G7 == **27** · G15 == **10** · COMPAT 机读段新增行数 == **0** ·
+  `runtime.__all__` 扩容清单登记在案 · **既有冻结断言扫描清单完备**（承接义务 ① ·
+  扫描覆盖：符号数 / 通道清单 / 覆盖率 / 纯度白名单四类断言源）。
+- **SC-111（defer 边界）**：通道级验收**不依赖全局接线**且全绿 · 本 feature 交付中「全局
+  finish 接线 / 静默门 / 去告警」的实现数 == **0**（归属断言：B7F1 / B28F1 条款在案）。
+- **SC-112（acceptance.py 同批同步 · 承接义务 ②）**：`harness/verification/B5F1/acceptance.py`
+  的新通道断言全绿 · 覆盖率基线（SC-015 口径）**保持或同批更新**（新模块纳入 100% 基线 ·
+  既有 149 条断言的处置登记：拆分而不删）· `manual-verification.md` 五段式 + 来源覆盖表
+  同批更新（新增条目全部带本轮重核实的上游锚点）。
+
+### 冻结面与既有口径的更替登记（增量 vs 历史）
+
+> 基线（2026-11-08）条款**整体保留为历史**；下表逐条标注**被本增量更替 / 收敛 / 保留**的口径
+> ⇒ 正文不留两套互相矛盾的 MUST。未列入本表的基线条款**全部继续有效**。
+
+| # | 历史条款（基线） | 历史口径 | 现行口径（2026-12-06 增量后） | 依据 |
+|---|---|---|---|---|
+| 1 | 裁定 13 · FR-018 · Out of Scope「`Topic` / `Barrier` 等通道类型 MUST NOT 实现」 | v1.0 只需三类通道 | **被更替**：本增量交付 `LastValueAfterFinish` / `NamedBarrierValue`（+AfterFinish）/ `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel`（`Barrier` 无上游同名类 —— 上游对位 = `NamedBarrierValue` · 登记） | 增量 Q1 / Q2 = A · FR-101…FR-104 |
+| 2 | Out of Scope「`Overwrite` 旁路值不做」 | 不在最小契约 C1–C27 内 | **被更替**：FR-105 交付（上游 `channels/binop.py:44` 同款 · 三形态 + 怪癖逐字 · 落位 L2 的 DIFF 登记） | 增量 Q1 = A |
+| 3 | FR-002「空序列 ⇒ 无操作返假」 | 对全部通道普适 | **勘正（2026-12-06 实现轮 · P2-a 现状实证）**：空序列行为**逐类上游同款** —— `LastValue` / `BinaryOperatorAggregate` ⇒ 无操作（返假）· `EphemeralValue` ⇒ **清除**（有值返真 · P2-a 现状 · 基线语义测试 `test_channel_semantics.py:376-390` 已钉）· `AnyValue` ⇒ **清除**（上游 `any_value.py:52-58` · 与 Ephemeral 同款）⇒ FR-002「空序列 ⇒ 无操作」的字面**实际仅对 `LastValue` / `BinOp` 成立**（基线 FR-002 / Edge Cases 的措辞债属 **P2-a 轮遗留** · 不属本增量 · 已上报待处置）；新类**无「登记例外」**（与 Ephemeral 同款 · 原 #3 表述作废） | FR-104 · 实现轮实证 |
+| 4 | FR-013 ① / SC-009 / SC-022 纯度白名单（公开属性恰 4 · 槽位 ⊆ 4） | 既有三类通道口径 | **加性扩展**：新类按注册表扩展（`finished` / `names` / `seen` / `values` / `accumulate` / `guard` / `snapshot_frequency` 等）· **既有三类通道的断言不变** | FR-108 ④ |
+| 5 | FR-004「一步内多值 ⇒ 显式失败」 | `LastValue` / `EphemeralValue` | **约束对象不变 + 新类例外登记**：`LastValueAfterFinish` **不加** guard（上游本类无 guard · `last_value.py:122-128` 实测 · 取末值）· `UntrackedValue` 的 guard 由构造参数控制（缺省真）· `AnyValue` 无 guard（假定多值全等） | 原则 XI 逐字含怪癖 |
+| 6 | SC-012 / FR-018「契约层 **18** / 门面 **7**」 | 2026-11-08 基线计数 | **按现行口径重读**（承接义务 ③）：门面 **10** / 契约层 **27** / runtime **23**（本增量扩容）/ COMPAT 机读段 **33** 行；「零新增公开 API ⇒ 矩阵零新增行」的**结论不变** | B1F1 / B2F1 / B2F2 增量 |
+| 7 | Out of Scope「`copy` / `checkpoint` / `from_checkpoint` 属 B14F1」 | 基线口径（2026-11-08） | **收敛（plan 轮勘正 · P2-a 现状）**：通道侧协议方法**已在 P2-a（2026-11-12）进入 ABC**（`channel.py:131-167` · `from_checkpoint` 为抽象方法 · 调度器 `superstep.py:640-645` 已用于每轮新建实例 · 契约 I-20 已列 9 个可调用项）⇒ 新通道的 `checkpoint()` / `from_checkpoint()` / `copy()` = **本增量交付**（载荷形状见 FR-101 ⑦ 等 · 对跑面含之 · FR-109）；**持久化集成**（saver 存取载荷 · `DeltaChannel` 快照回放）仍归 **B14F1** | P2-a 实测 · 见下「勘正登记」 |
+| 8 | `upstream-parity.md` N-01 / N-02 / N-03 / N-04 行（「不做」） | 基线证据表 | **实现轮同批修订**：N-01（`Overwrite`）→ 已交付 · N-02（`Topic` / `NamedBarrierValue` / `AnyValue`）→ 已交付 · N-04（`consume` / `finish` 钩子）→ 通道级已交付（ABC 缺省已在 · P2-a）· N-03（`copy` / `checkpoint` / `from_checkpoint`）→ **勘正**：通道侧已在 P2-a 实现（该行自基线时已过时）· 新通道通道侧方法本增量交付 · 持久化集成仍归 B14F1 | 回溯义务项 8 · 勘正登记 |
+| 9 | 标题 / 正文「**三类通道**」框架 | 历史框架 | **历史保留**：通道面对齐上游 **9 模块 + `Overwrite` 哨兵**（本增量交付后 · 类名逐字上游） | COMPAT B5F1 行 :34 |
+| 10 | B7F4 **H-4**「MUST NOT 新增通道类型」（屏障 = 触发层实现） | 对 **B7F4 自身**的约束 | **B7F4 自身不变**（H-4 对其继续有效）；本增量的通道类与触发层屏障**并存**（B7F4 行为零改动）· 迁移候选登记给后续步（v1 期治理 · 非 v2） | 增量 Q2 = A · SC-103 |
+
+> **📌 勘正登记（2026-12-06 · `/speckit.plan` 轮发现并修正 · 宪法原则 VIII）**：clarify 轮
+> 未实证 **P2-a（2026-11-12 上游对齐）**后 `Channel` ABC 的现状 —— 实证现状：`copy()` /
+> `checkpoint()` / `consume()` / `finish()` **缺省实现** + **`from_checkpoint()` 抽象方法**
+> 已在（`src/freegraph/runtime/channel.py:131-167` · 调度器 `superstep.py:628-646`
+> `_run_channels` 已用其每轮新建实例 · 契约 I-20 已列 9 个可调用项）。原增量表述
+> 「`copy` / `checkpoint` / `from_checkpoint` 方法本体归 B14F1 · 本增量只冻结登记载荷形状」
+> **与代码现状不符**（`from_checkpoint` 不实现则新通道类**无法实例化** —— ABC 抽象方法）
+> ⇒ 已同批勘正：FR-101 ⑦ / FR-102 ⑦ / FR-103 ⑦ / FR-104（UntrackedValue · DeltaChannel）/
+> FR-109 / 增量裁定 Q4 📌 注记 / 本表 #7 #8 / v1 审计表 / 回溯义务项 5 · 6 / FR-018 注记 /
+> Out of Scope「checkpoint 写入」条。**勘正后口径**：通道侧协议方法（`checkpoint()` 载荷 ·
+> `from_checkpoint()` 重建 · `copy()` 浅共享）= **本增量交付**（无持久化依赖 · 对跑面含之）；
+> **持久化集成**（saver 存取载荷 · `DeltaChannel` 快照回放 · `get_delta_channel_history`）
+> = **B14F1**。
+> **另勘正（第 16 处 · plan 轮实测）**：`Overwrite` 字段形状为**两字段** —— `value: Any`
+> （`types.py:1016`）+ `type: Literal["__overwrite__"] = "__overwrite__"` 判别字段
+> （`:1019` · dataclass 自身的 JSON 序列化结果即三形态中的形态 ③）⇒ FR-105 ① 的
+> 「单字段 `value`」表述已同批订正（plan W1 同步）。
+
+### v1.0 完整性审计（圆满定义镜头 · 逐条给 v1 owner · 无「留给 v2」）
+
+> 镜头 = 发起者 v1.0 圆满定义（**runtime 第一目标** · v2 已取消 · 数据可导出可被调用 = 圆满）。
+> 通道层 = 「状态如何累积 / 覆盖 / 放行」的**语义地基**（`LastValueAfterFinish` 是 defer 的
+> **必需载体** —— COMPAT B28F1 行 :60 明载）。缺口清单对齐 `COMPAT.md` 功能域 B 行（:247 ·
+> 「缺 `LastValueAfterFinish` · `finish()` · `checkpoint_ns`」）—— **本增量只销第一缺口**；
+> `finish()` / `checkpoint_ns` 的 owner 是 **B7F1** · 销账措辞 MUST NOT 越界。
+
+| 缺口 / 能力项 | v1 owner | 本增量的动作 |
+|---|---|---|
+| `LastValueAfterFinish`（通道载体） | **本增量（B5F1）** | FR-101 交付 ⇒ 功能域 B 行该缺口**销账**（COMPAT 更新归下一棒 · 义务项 1） |
+| `NamedBarrierValueAfterFinish`（defer 必需） | **本增量（B5F1）** | FR-103 交付（上游 `graph/state.py:1563-1565` 的 defer join 载体对位） |
+| `NamedBarrierValue`（基类） | **本增量（B5F1）** | FR-102 交付（增量 Q2 = A 双类 · 与 B7F4 触发层屏障并存） |
+| `Topic` / `AnyValue` / `UntrackedValue` / `DeltaChannel` | **本增量（B5F1）** | FR-104 交付；消费方立项时核对承接：**B29F1**（节点策略 / `Topic`）· **B27F1**（子图 / `DeltaChannel` 潜在）· **B8F2**（stream v2 潜在） |
+| `Overwrite` 旁路 | **本增量（B5F1）** | FR-105 交付（落位 L2 的 DIFF 登记 · 公开化追认 = 将来动作 · 能力已交付） |
+| `finish()` 收官接线（全局） | **B7F1**（串行步 8 · COMPAT :36） | 本增量只交付**通道级钩子**（FR-106）· B7F1 承接注记（义务项 3） |
+| defer 全局静默门 / checkpoint `finished` 位 / 去告警 | **B28F1**（串行步 16 · COMPAT :60 四件套 · 尚未立项） | 载体已交付 ⇒ 立项时核对承接（义务项 5） |
+| `checkpoint_ns` 维度 | **B7F1**（依赖 B27F1 · COMPAT :36） | **不属本增量** · 销账措辞不得越界（本行即防越界声明） |
+| 新通道的通道侧 `checkpoint()` / `from_checkpoint()` / `copy()`（协议方法） | **本增量（B5F1）** | P2-a 现状已在 ABC ⇒ 本增量交付（FR-101 ⑦ / FR-102 ⑦ / FR-103 ⑦ / FR-104 · 对跑面含之 · FR-109） |
+| `DeltaChannel` delta 快照集成（`_DeltaSnapshot` / `replay_writes` / `get_delta_channel_history` 真实现）+ saver 载荷持久化 | **B14F1**（B2F1 已留协议 stub） | 本增量只交付通道侧 `checkpoint()` 恒 `_MISSING` + 最小 `from_checkpoint()` |
+| 屏障载体迁移（触发层 vs 通道类） | **后续步裁定**（v1 期治理机制：原则 XI / XII + COMPAT 维护规则 · **不是 v2**） | 「迁移候选」登记（增量 Q2 = A · SC-103 零改动断言） |
+| `DeltaChannel` 上游 Beta 面漂移 | **本增量登记 + 原则 XI 常设**（上游版本变化重新核实） | FR-104 治理登记（`delta.py:29-37` Beta warning 在案） |
+| 通道注解形态注入（`Annotated[T, SomeChannel(...)]`） | **后续治理**（B29F1 / B27F1 立项时核对 · COMPAT 维护规则 · **analyze 轮 C2 裁定 · 发起者批准 2026-12-06**） | **登记为已知 DIFF**：上游 `_is_field_channel`（`graph/state.py:1864,1876-1901` · 含 DeltaChannel 参数化特判 `:1881-1893`）支持注解注入（通道实例或子类均可）· freegraph 基线 Out of Scope（B4F1 裁定 13）= 不支持 ⇒ 本增量 7 类的消费路径 = **显式构造**（上游 defer/join 接线本身也是显式构造 `graph/state.py:1561-1568` ⇒ **不阻塞 B28F1 / B7F1**）· 将来若需 schema 注解声明 ⇒ 另行裁定（触 B4F1 解析层 · 不属本增量） |
+
+**审计结论**：上表**无一行**写「留给 v2 / freechain 再说」（v2 已取消 —— COMPAT v1 圆满清单
+设计决定 1）；每个缺口都有 **v1 owner**；可视化三点（mermaid / 事件流导出 / IDE 钩子）不属
+通道层职责（owner 分别为 B22F1 / B35F1+B8F2 / B34F1 · 本增量不触碰）。
+
+### 回溯修订义务登记（本轮只改 spec · 以下均为后续义务）
+
+> 本轮（Session 2026-12-06）**只改本 spec**；下列义务按「下一棒」排序登记 ——
+> `plan.md` / `tasks.md` 同步归 **`/speckit.plan`**（下一棒），其余归实现轮与后续 feature。
+
+1. **`COMPAT.md`**（下一棒 / 实现轮）：B5F1 行（:34）状态更新（增量交付范围逐类列明）·
+   §4.1 串行步 7（:92）状态 · 功能域 B 行（:247）「缺 `LastValueAfterFinish`」**销账**
+   （⚠️ `finish()` / `checkpoint_ns` 两缺口 owner 是 **B7F1** · 销账措辞 **MUST NOT 越界**）·
+   B7F1 行（:36）/ B28F1 行（:60）承接注记。
+2. **`harness/verification/B5F1/acceptance.py` + `manual-verification.md`**（实现轮
+   **同批同步** · **承接义务 ②** —— 验收脚本不挂 CI ⇒ 会腐烂 · B2F2 增量教训）：新通道断言
+   全量补入 · 覆盖率基线处置（SC-015 口径：`channel.py` / `mapping.py` 的 100% 基线**保持或
+   同批更新**纳入新模块 · 既有 **149 条**断言的处置 = **拆分而不删** · B2F1 收尾先例）·
+   五段式 + 来源覆盖表更新（新增条目全部带**本轮重核实**的上游锚点）。
+3. **`specs/b7f1-superstep-loop/spec.md`**（finish 消费方 · **承接注记**）：现行 spec 无
+   `finish()` 条款（本轮实证）⇒ 新立承接节：通道级 `finish()` / `consume()` 钩子已可用
+   （FR-106 形状）· 全局收官接线是 B7F1 的职责（COMPAT :36）· defer 边界（FR-111）。
+4. **`specs/b7f4-multisource-join/spec.md`**（承接注记）：`NamedBarrierValue` 通道类与
+   触发层屏障**并存**（增量 Q2 = A）· H-4「不新增通道类型」是对 B7F4 **自身**的约束、
+   继续有效 · 本增量对 B7F4 行为**零改动** · 「迁移候选」登记给后续步。
+5. **尚未立项的下游**（「**立项时核对承接**」注记 · 登记入 `harness/features/README.md`）：
+   **B28F1**（defer 四件套 · 载体 = FR-101 / FR-103）· **B29F1**（`Topic` 等消费方 / 每节点
+   输入通道收窄）· **B27F1**（`DeltaChannel` 潜在消费方 / 子图）· **B8F2**（stream v2 潜在
+   消费方）· **B14F1**（saver 载荷持久化 + `DeltaChannel` delta 快照集成
+   （`replay_writes` / `get_delta_channel_history` 真实现）—— 新通道的通道侧协议方法已按
+   P2-a 现状 + FR-101 ⑦ 等在本增量交付 · plan 轮勘正）。
+   ⚠️ **通道注解形态注入**（analyze 轮 C2 裁定 · v1 审计表已增行）：本增量 7 类的消费路径 =
+   **显式构造**（上游 defer/join 接线亦为显式构造 · 不阻塞 B28F1 / B7F1）· **B29F1 / B27F1
+   立项时**若消费需要 schema 注解声明（`Annotated[T, SomeChannel(...)]` · 上游
+   `graph/state.py:1864,1876-1901`）⇒ **另行裁定**（触 B4F1 解析层 · 不属本增量）。
+6. **`src/freegraph/runtime/`**（实现落点 · 登记给 tasks · **本轮不动**）：新模块（划分冻结
+   于 plan I-4：`overwrite.py` / `defer_channels.py` / `optional_channels.py`）· `channel.py`
+   （`BinaryOperatorAggregate.update` 的 `Overwrite` 分支 · additive）· `errors.py`（+ 新错误
+   类型 · additive · 见 plan I-4 / I-5）· `mapping.py`（**零改动**核验 · FR-108 ⑤）·
+   `__init__.py`（`__all__` 扩容 + docstring 通道清单与计数口径更新）· `superstep.py`
+   （**零改动** · 触发层屏障是既有 · 迁移候选不属本增量）。
+7. **`tests/`**（**本轮不动**）：单测（新通道逐类断言 · SC-101…SC-106）· 差分场景
+   （`tests/differential/` 新增对跑文件 · FR-109）· 零 import 门禁（FR-107 · AST /
+   `sys.modules`）· **既有冻结断言扫描清单**（**承接义务 ①** —— 符号数 / 通道清单 /
+   覆盖率 / 纯度白名单四类断言源 · B2F2 增量教训 **20 文件 33 处**变红需回填 ⇒ 同批扫描、
+   **拆分而不删**）。
+8. **`specs/b5f1-channels/contracts/`**（实现轮同批）：`channel-contract.md`（新类契约面 +
+   钩子口径）· `upstream-parity.md`（N-01 / N-02 / N-04 行修订 · 新增 P-13+ 对照行 ·
+   「核实环境」更新为**本轮实测**记录 · 更替登记 #8）。
+9. **`plan.md` / `tasks.md`**（本 feature · 下一棒 **`/speckit.plan`**）：增量任务化
+   （FR-101…FR-111 / SC-101…SC-112 进追溯表）；**plan 决策点**（本轮明确留给 plan ·
+   约束已冻结）：① 屏障「非 `names` 值」的错误类型选择（约束：显式失败 · MUST NOT 破坏
+   `InvalidChannelUpdateError` 冻结字段 · 差分钉上游消息要点）② `finish` / `consume` 钩子的
+   落点形态（ABC 默认钩子 vs 具体类）③ `clear()` / `consume()` 的方法面组合 ④ 新模块的
+   文件划分 ⑤ `Overwrite` dataclass 的模块落位（L2 内 · FR-105 ①）。
+10. **承接义务三条登记**（2026-12-06 · `harness/features/README.md` 已固化）：
+    **①** 破冻结面的 feature MUST **同批扫描既有冻结断言**（见项 7）· **②** MUST
+    **同批同步对应 `acceptance.py`**（见项 2）· **③** 引用公开面时按**现行口径**重读 ——
+    **门面 10 / 契约层 27 / runtime 23 / COMPAT 机读段 33 行**（SC-012 的旧「18 / 7」计数
+    按此重读 · 更替登记 #6）。
+11. **`harness/proposals/立项书.md` 历史注记 ×2**（实现轮同批 · **analyze 轮 C1 裁定 ·
+    发起者批准 2026-12-06** · 先例 = 立项书 :430（B2F2）/ :522, :1227（B4F1））：给
+    **:476 §5.2 B5F1 行**（特性名 / 1,060 行 / 小目标列 —— 增量交付范围以 COMPAT 与本 spec
+    增量节为准）与 **:341 §4.6 defer 行**（前提 ③「通道集**恰三类**（B5F1）·
+    `Channel.finish()` 为 no-op 且**从不被调用**」—— 通道集现为 **10 类** · 新类覆写
+    `finish` · B28F1 已按 COMPAT 排期）两处追加「⚠️ 2026-12-06 历史注记
+    （**立项时点口径**）」⇒ 注记文字实现轮拟稿（tasks **T065** 同批）· 发起者于 T070
+    追认签署时顺带过目。
+
+### 增量追溯（FR-101… ↔ SC-101…）
+
+| FR | 主题 | 对应 SC | 上游锚点（本轮重核实 · `langgraph 1.2.11`） |
+|---|---|---|---|
+| FR-101 | `LastValueAfterFinish` 通道级语义 | SC-101 / SC-109 | `channels/last_value.py:81-151` |
+| FR-102 | `NamedBarrierValue` 全收放行 | SC-102 / SC-109 | `channels/named_barrier_value.py:13-81` |
+| FR-103 | `NamedBarrierValueAfterFinish` + B7F4 关系 | SC-103 / SC-109 | `named_barrier_value.py:84-167` · `graph/state.py:1561-1568` |
+| FR-104 | 可选四类（`AnyValue` / `UntrackedValue` / `Topic` / `DeltaChannel`） | SC-104 / SC-109 | `any_value.py:15-71` · `untracked_value.py:15-73` · `topic.py:13-94` · `delta.py:25-204` |
+| FR-105 | `Overwrite` 哨兵 + binop 覆盖处理 | SC-105 / SC-109 | `channels/binop.py:31-51` · `:123-144` · `types.py:977-978` · `_internal/_constants.py:95` |
+| FR-106 | 通道级 `finish` / `consume` 钩子（additive） | SC-106 | `channels/base.py:101-121`（缺省 no-op） |
+| FR-107 | 零依赖红线（延伸新代码） | SC-107 | 宪法 v1.7.0 / v1.17.0 · COMPAT 设计决定 4 |
+| FR-108 | 既有冻结面不变（只增不删） | SC-108 | 基线 FR-013 ① / FR-017 / B4F1 FR-020 |
+| FR-109 | 差分测试（通道级对跑） | SC-109 | `tests/differential/conftest.py`（缺席即 skip）· CI 钉 1.2.11 |
+| FR-110 | 公开面与 COMPAT 登记（L2 内部） | SC-110 / SC-112 | 上游 `channels/__init__.py:14-29`（门面不导出）· G7 / G15 |
+| FR-111 | defer 边界与归属（B7F1 / B28F1） | SC-111 | COMPAT :36 / :60 |
+
+> **反向覆盖**：SC-101…SC-112 每条至少被一条 FR（或回溯义务项）映射 ——
+> SC-112 ← FR-110 + 回溯修订义务登记项 2（承接义务 ②）；其余逐行对应如上。
 
 ---
 

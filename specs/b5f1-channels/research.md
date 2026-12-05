@@ -332,3 +332,131 @@
 | 映射规则 | 有归约器 ⇒ BinOp；否则 ⇒ LastValue | 同 | `graph/state.py:1850-1873` |
 
 > ⚠️ **换上游版本后 MUST 重新核实全部行号**（宪法原则 VIII · spec FR-021）。
+
+---
+
+## 4. 增量轮决策（D-18 … D-25 · Session 2026-12-06 · 通道面扩容）
+
+> 输入 = spec 增量节（FR-101…FR-111 · 增量 Q1–Q5 = A）+ plan 增量节（I-1…I-6）。
+> 全部上游锚点 = **本轮实测重核实**（`langgraph 1.2.11` · `.venv` CPython 3.11 ·
+> 2026-12-06）；freegraph 现状锚点同批实测。格式沿用 §1（决策 / 理由 / 替代方案）。
+
+- **D-18（通道侧协议面现状 = P2-a ⇒ 新类承 ABC + 覆写 · ABC 零改动）** ——
+  **决策**：新通道类**继承既有 `Channel` ABC 并覆写**语义方法；`consume()` / `finish()` /
+  `copy()` / `checkpoint()` 的**缺省实现已在**（P2-a · 2026-11-12）⇒ **ABC 零改动**；
+  `from_checkpoint()` 是 ABC **抽象方法** ⇒ 每个新类 **MUST 实现**（否则无法实例化）。
+  **实测**：`src/freegraph/runtime/channel.py:131-167`（`copy` :131 · `checkpoint` :139 ·
+  `from_checkpoint`（`@abc.abstractmethod`）:150 · `consume` :161 · `finish` :165）·
+  `superstep.py:628-646`（`_run_channels` 用 `template.from_checkpoint(template.checkpoint())`
+  每轮新建实例 · 上游 `pregel/_checkpoint.py:229-277` 同款）· 契约 I-20（9 个可调用项）。
+  **理由**：① 原则 XII「最优设计」—— 不造第二套钩子面；② FR-106 的「钩子落点由 plan 定」
+  由此**自动闭合**（既有缺省钩子 = 上游 `base.py:101-120` 同款形态）；③ clarify 轮
+  「checkpoint 方法本体归 B14F1」的表述与此现状不符 ⇒ spec 已勘正 15 处（「勘正登记」·
+  原则 VIII 发现即修正）。
+  **替代方案**：A 在 ABC 另加新钩子面 ⇒ 重复钩子面 + 动冻结文件类面，否；
+  B 新类不实现 `from_checkpoint` ⇒ **无法实例化**（抽象方法），不可行。
+
+- **D-19（新类槽位/属性 = 私有槽 + 只读 property + 按类加性白名单）** ——
+  **决策**：新类沿用 freegraph 冻结族口径 —— 私有槽（`_finished` / `_names` / `_seen` /
+  `_values` / `_accumulate` / `_guard` / `_snapshot_frequency` 等）+ 只读 `property`；
+  公开属性集合 = 基线 7 项 + **按类加性项**；纯度白名单按**类注册表**扩展（data-model §7
+  冻结）。构造签名 = **`key` 在前**（增量 Q2 附带定论）。
+  **实测**：先例 = `EphemeralValue`（`channel.py:518-533` · `_guard` 槽 + `guard` property）·
+  `test_channel_purity.py:94-109`（**已有按类加性扩展的断言形态**：`expected | {"guard"}` ·
+  `ALLOWED_SLOTS | {"_guard"}`）。
+  **理由**：① 不破基线纯度判据的**形状**（既有三类断言零改动 · SC-108）；② 上游用公开槽
+  （`value` / `finished` / `names` / `seen` 直挂）⇒ freegraph 不照抄槽位形态（L2 内部形状 ·
+  语义逐字才是原则 XI 的对象）；③ 契约 I-1「恰为 7 项」vs `guard` 的既有张力**不重开**
+  （测试已按加性例外处理 · I-5 登记）。
+  **替代方案**：A 公开槽镜像上游 ⇒ 破 freegraph 族口径 + 纯度断言形态分裂，否。
+
+- **D-20（错误类型 = 新增单一 `InvalidUpdateValueError`）** ——
+  **决策**：新增 L2 错误类型 `InvalidUpdateValueError`（`FreegraphError` + `ValueError` ·
+  字段 `key` + `reason` · `reason` = 冻结短码集 `{not_in_names, guard_multi_value,
+  double_overwrite}`）覆盖**四触发点**：屏障非 `names` 值 / `UntrackedValue` guard 违例 /
+  binop 同批双 `Overwrite` / delta 同批双 `Overwrite`。消息 = 上游要点逐字（**可**含值名）；
+  结构化字段 MUST NOT 携带用户值（FR-017 ⑥ / E-3 同纪律）。
+  **实测**：上游**单一** `InvalidUpdateError` 覆盖同四触发点
+  （`named_barrier_value.py:62-64` · `untracked_value.py:56-65` · `binop.py:132-138` ·
+  `delta.py:163-172`）· freegraph 先例 `InvalidSchemaError(FreegraphError, ValueError)` +
+  `key`/`reason` 字段形态（`errors.py:91,109`）· `InvalidChannelUpdateError` 的冻结字段
+  （`received_count` / `expected_count` 恒 1）与四触发点**不匹配**。
+  **理由**：① 单一对位类型 = 上游结构同构（原则 XI）；② 复用 `InvalidChannelUpdateError`
+  被 FR-025 ③ **明确禁止**（「语义只覆盖写入冲突」）；③ 内置 `ValueError` 破内核错误族纪律
+  （用户 `except FreegraphError` 须统一捕获 · 上游亦内核族）。
+  **替代方案**：A 复用既有类型 ⇒ 违 FR-025 ③ + 字段污染，否；B 内置异常 ⇒ 捕获族分裂，否；
+  C 每触发点一个类型 ⇒ 4 个新类型过度分裂（上游是 1 个），否。
+  **⚠️ 命名请发起者 plan review 追认**（非阻断）。
+
+- **D-21（模块划分 = 3 新模块 · 循环依赖分析）** ——
+  **决策**：`overwrite.py`（`Overwrite` + 哨兵键 + `_get_overwrite`）·
+  `defer_channels.py`（AfterFinish + 屏障双类）· `optional_channels.py`（可选四类）。
+  **实测/推理**：`channel.py`（W2 binop 分支）与 `optional_channels.py`（DeltaChannel 分支 ·
+  上游 `delta.py:13` 从 binop import `_get_overwrite` 同款关系）**都**依赖识别函数 ⇒
+  识别函数若放两者之一即成**循环 import** ⇒ 独立小模块是唯一无环落位。
+  **理由**：① 消费方族内聚（defer 族 = B7F1/B28F1 · 可选族 = B29F1/B27F1/B8F2）；
+  ② 冻结文件 `channel.py` 只动 W2 一处 additive（覆盖率基线易保持）；③ 扁平 `runtime/`
+  布局与既有命名风格一致（单数名词小模块）。
+  **替代方案**：A 单模块 `channels_ext.py`（混装 · 否）；B 每类一文件镜像上游（粒度过细 ·
+  否）；C 塞 `channel.py`（膨胀 · 否）—— 详见 plan I-4。
+
+- **D-22（`Overwrite` 识别三形态全逐字 · 含 JSON 剥型形态）** ——
+  **决策**：`_get_overwrite` 的**三形态**全部实现：① dataclass 实例（上游 `binop.py:44`）·
+  ② 单键 dict `{"__overwrite__": value}`（`:46-48` · 哨兵键 = `sys.intern("__overwrite__")` ·
+  上游 `_internal/_constants.py:95` 同款）· ③ JSON 剥型 `{"value": …, "type":
+  "__overwrite__"}`（`:49-50`）。
+  **理由**：① 原则 XI「逐字含怪癖」—— 三形态是上游**既有行为面**（为跨 JSON 边界保留语义 ·
+  上游 docstring `:37-41` 明载）；② 全部是**纯 dict 检查**（标准库可达 · 零依赖红线不破）；
+  ③ 差分对跑可逐形态钉死。
+  **替代方案**：只实现形态 ①（dataclass）⇒ 与上游分叉（形态 ②③ 是上游成功路径 ⇒ 判词
+  DIFF 而非 STRICTER），否。
+
+- **D-23（DeltaChannel 交付面 = 通道侧 · 快照集成面归 B14F1）** ——
+  **决策**：本增量交付 DeltaChannel 的**通道侧**：批式归约 `reducer(state, [writes])`
+  （上游 `:181-183`）· Overwrite 分支（`:159-180` · 含双 Overwrite 失败）· 构造校验
+  `snapshot_frequency <= 0` ⇒ `ValueError`（`:77-79`）· `checkpoint()` 恒返 `_MISSING`
+  （`:193-204`）· 最小 `from_checkpoint()`（按载荷恢复或 `_MISSING` · D-18 抽象方法要求）。
+  **不交付**：`_DeltaSnapshot` blob / `replay_writes`（`:139`）/ saver 的
+  `get_delta_channel_history` 对接 / `counters_since_delta_snapshot` 元数据 ⇒ 归 **B14F1**
+  （B2F1 已留协议 stub · 过渡态）。
+  **实测**：上游 `delta.py:8-19` import `langgraph.checkpoint.base.PendingWrite` +
+  `langgraph.checkpoint.serde.types._DeltaSnapshot` + `typing_extensions` ⇒ **照抄即引依赖**
+  （零依赖红线）；Beta warning `:29-37` 逐字在案（「API 与盘上表示可能变化」）。
+  **理由**：① 原则 XI「不抄依赖」+ 原则 II；② Beta 面的不稳定契约（`get_delta_channel_history`
+  / blob 形状）不该在通道层提前冻结 —— 归 checkpoint owner（B14F1）与其同批设计；
+  ③ 治理登记：上游版本变化 MUST 重新核实（原则 XI ③）。
+  **替代方案**：A 连快照集成面一起做 ⇒ 引 checkpoint 内部类型 + 破 B14F1 边界 + 冻结不稳定
+  契约，否。
+
+- **D-24（差分 = 通道级对跑 · 含协议面三方法的通道级往返）** ——
+  **决策**：`tests/differential/test_b5f1_channels_parity.py` —— 每个新通道类与上游 1.2.11
+  同场景对跑：`update` / `get` / `is_available` / `consume` / `finish` / `clear`（基线特有）
+  + **`checkpoint()` 载荷形状 / `from_checkpoint()` 往返 / `copy()` 浅共享**（通道级 ·
+  **无持久化依赖** —— 上游 `base.py:40-65` 直接可比）+ 5 处怪癖场景 + Overwrite 三形态 +
+  空 `names` 空真边界。判词三态 · 判定表**固化快照**（每场景带上游 `路径:行号`）。
+  **实测**：`tests/differential/conftest.py:5,27,32`（缺席即 skip · `importorskip`）·
+  B2F2 先例（`test_b2f2_messages_parity.py` · 判词 SAME×7 · CI differential 组钉 1.2.11
+  真实执行 —— 2026-12-06 验证）。
+  **理由**：① 原则 XI「可验证出口」唯一自动化判据（增量 Q4 = A）；② 协议面三方法**已在
+  ABC**（D-18）⇒ 通道级往返可测、**不必**等 B14F1；③ 持久化集成对跑归 B14F1（FR-109 勘正后
+  口径）。
+  **替代方案**：只单测不对跑 ⇒ 违原则 XI（增量 Q4 已否）。
+
+- **D-25（契约落盘时机 = 实现轮原子批 · 本轮冻结终态内容）** ——
+  **决策**：`channel-contract.md`（§8 新类契约面 + §6 不变量 I-24+ + B-6 行修订）与
+  `upstream-parity.md`（N-01…N-04 修订 + P-13+ 新行）的**终态内容**由本轮
+  **data-model §7 + 本节 D-18…D-25 冻结**（实施轮机械套用）；**文件改动**归实现轮与
+  W7/W8 测试回填**同一原子批**。
+  **实测**：`test_channel_contract.py:153`（「§6 不变量 MUST **恰为 23 条**」冻结断言）⇒
+  契约先改 / 测试后改（或反之）都会造成**中间红**（违 PR-4「MUST NOT 留永久红 CI」的同源
+  纪律）；`test_channel_purity.py` / `_runtime_export_manifest.py` / `test_invoke_full_state.py:213`
+  同理（I-1 关键事实 2）。
+  **理由**：B2F2 I-4 先例（「契约文件不在本 plan 轮落盘 · 终态内容已在 research / data-model
+  给出 · 提前改清单会在代码落地前把门禁打红」）。
+
+### 遗留登记增补（DR-3 更替 + DR-7 新增）
+
+| # | 变更 | 说明 |
+|---|---|---|
+| **DR-3**（`Overwrite` 不做） | **已被增量更替（2026-12-06 · 增量 Q1 = A）** | 本增量交付 `Overwrite` + binop/delta 分支（D-20 / D-22 · FR-105）；原「v1.0 不做」处置**作废** · 基线记录保留 |
+| **DR-7**（新增） | `DeltaChannel` 上游 **Beta** 面 | 上游自标 beta（`delta.py:29-37`）⇒ freegraph 只交付通道侧（D-23）· **治理**：上游版本变化 MUST 重新核实（原则 XI ③）· 快照集成面的契约冻结归 B14F1 与其同批设计 · **不是「留给 v2」**（能力面已在 v1 清单内分 owner 交付） |

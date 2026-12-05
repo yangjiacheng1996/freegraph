@@ -264,3 +264,5 @@
 
 - **D-05（B14F1 → B8F2 · M3 · `checkpoints` 档数据源）**：B14F1 已交付「每创建一个 checkpoint 一条事件」的数据源（`MemorySaver(on_checkpoint=...)` + `list()`）；`stream(..., stream_mode="checkpoints")` 的消费端接线归 B15F1。本 feature 的 v1 仍忽略 `checkpointer`（不读 / 写快照、不触发恢复），MUST NOT 伪造 checkpoint 事件，MUST NOT 改变七档 `stream_mode` 语义。
 - **落点**：`specs/b14f1-checkpointer-memory-saver/spec.md` 的「下游承接」D-05。
+
+> **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：`stream_events` / v2 信封（COMPAT :40「补」）的**潜在消费方** = 新通道类（`Topic` / `AnyValue` / `DeltaChannel` 等的通道状态事件暴露）；`runtime.__all__` 已扩至 **32**（L2 内部 · 门面/契约层零改动 ⇒ stream 的公开面判据仍按**门面 10 / 契约层 27** 现行口径）——stream v2 增量立项时核对本登记。

@@ -967,3 +967,24 @@
 - **宪法**：`/.specify/memory/constitution.md` —— 原则 **XI**（上游优先）· **XII**（最优设计优先）·
   「质量门禁的分阶段落地与发起者追认」· 「跨 feature 承接的接线通则」（**破冻结面的三条**）·
   「G1–G30 连续无跳号」。
+
+---
+
+## 承接注记（2026-12-06 · B5F1 通道面扩容增量 · 只登记不改判据）
+
+> 来源 = `specs/b5f1-channels/spec.md` 增量节（FR-102 ⑧ / 更替登记 #10）·
+> `specs/b5f1-channels/contracts/channel-contract.md` §8.12（I-8-5）· COMPAT B5F1 行（:34）。
+
+1. **屏障载体并存**：B5F1 增量新增 `NamedBarrierValue` /
+   `NamedBarrierValueAfterFinish` **通道类**（上游屏障通道的对位 · 上游消费方
+   `graph/state.py:1561-1568` 的多源汇合 `join:<源们>:<目标>` 通道）；与本 feature
+   的**触发层**屏障（`superstep._trigger_groups`「组内全」· `superstep.py:653` 注释
+   引上游 `NamedBarrierValue(str, set(starts))`）**并存**（各自 owner）——
+   **本增量对本 feature 行为零改动**（SC-103 · 断言修改数 == 0 · 既有屏障用例与
+   差分场景重跑全绿）。
+2. **H-4 对本 feature 自身继续有效**：「MUST NOT 新增通道类型」是当时对本 feature
+   **载体选择**的约束（触发层等价实现）；B5F1 增量的通道类**不改变**本 feature 的
+   触发层实现路径 ⇒ 无冲突（两者独立 · 本注记即「并存」关系的登记处）。
+3. **迁移候选登记**：若后续步骤发现两套载体的语义重叠 ⇒ 登记「迁移候选」交
+   **v1 期治理机制**裁定（原则 XI / XII + COMPAT 维护规则 · **不是 v2** ·
+   不属任何已交付 feature 的返工）。

@@ -320,3 +320,111 @@ grep -n "not-landed" tests/contracts/test_contract_regressions.py
 | 覆盖率报告里 `channel.py` 分支 < 100% | 缺「不可实例化类型」/「抽象容器映射」/「归约失败」等分支用例 | 对照 spec FR-006 ①②③ · FR-007 ② · FR-008 补用例 |
 | `sys.modules` 增量不为空 | 测试**同进程**断言（pytest 已 import 大量模块） | MUST 在**子进程**里断言（复用 `tests/runtime/conftest.py` 的 `run_in_subprocess`） |
 | 验收脚本报「环境未就绪」（退出码 2） | 当前环境**未安装** freegraph 且脚本跑了 `--require-installed` | 去掉该参数（两态运行会自动测源码树）· 或先 `uv pip install -e .` |
+
+---
+
+## 12. 增量验证场景（2026-12-06 · 通道面扩容 · 闸口 V10–V16）
+
+> 本节 = 增量（spec FR-101…FR-111 / SC-101…SC-112 · plan I-1…I-6）的**验证手册**；
+> 基线闸口 V1–V9（§10.2）继续有效。实体形状的唯一权威 = [data-model.md](./data-model.md) §7；
+> 决策依据 = [research.md](./research.md) §4（D-18…D-25）。**未实现前本节全部不可跑**
+> （实现轮 W1–W9 落地后按序执行）。
+
+### 12.0 前置（增量）
+
+- 环境同 §0.1；**差分实跑**需 dev 环境装 `langgraph==1.2.11`（CI differential 组同款）——
+  未装 ⇒ 差分用例**缺席即 skip**（skip ≠ pass ⇒ 记入人工验证记录「遗留问题」节）。
+- 新模块就位：`src/freegraph/runtime/{overwrite,defer_channels,optional_channels}.py`（W1/W3/W4）。
+
+### 12.1 V10 · `LastValueAfterFinish` 通道级语义（SC-101 · FR-101）
+
+**步骤**（dev Python · 直接构造通道对象 —— **不依赖全局 finish 接线** · FR-111）：
+
+1. 构造 → `is_available()` 为**假**、`get()` 抛 `EmptyChannelError`（finish 前不可用）；
+2. `update([v1])` → `update([v2])` ⇒ 内部存**末值** `v2`（**多值不报错**：`update([v1, v2])`
+   单调用亦取末值 · 怪癖断言）；
+3. `finish()` ⇒ 返真 · `is_available()` 为**真** · `get()` == 末值；
+4. **finish 后再写入** ⇒ `is_available()` 回到**假**（`update` 复位 `finished` · I-24）；
+5. `finish()` + `consume()` ⇒ 返真且**双槽清除**（再 `finish()` 返假 ·「可用后即清除」）。
+
+**期望**：5 步全符合（命中率 100%）；`checkpoint()` 载荷 == `(value, finished)` 二元组、
+无值时 == `_MISSING`。
+
+### 12.2 V11 · 屏障双类（SC-102 / SC-103 · FR-102 / FR-103）
+
+1. `NamedBarrierValue(key, T, names={"a","b"})`：`update(["a"])` ⇒ 不可用；`update(["a"])`
+   重复 ⇒ **不重复记账**（返回值假）；`update(["c"])` ⇒ 抛 `InvalidUpdateValueError`
+   （`reason == "not_in_names"` · 消息含上游要点）且 `seen` 不变；`update(["b"])` ⇒
+   可用 · **`get()` 返回 `None`**（怪癖 · 放行是信号非值）；`consume()` ⇒ 复位；
+2. **空 `names`** ⇒ 构造后即可用（空真边界 · I-25）；
+3. `NamedBarrierValueAfterFinish`：全收后 `get()` 仍抛错（未 `finish`）⇒ `finish()` ⇒
+   `get()` 返 `None` · `is_available()` 真 ⇒ `consume()` 复位双槽；
+4. **B7F4 零改动**：既有触发层屏障测试（`tests/runtime/` 的 B7F4 场景 + 既有差分）
+   **全绿且断言修改数 == 0**（SC-103）。
+
+### 12.3 V12 · `Overwrite` 哨兵 + binop 覆盖处理（SC-105 · FR-105）
+
+1. `BinaryOperatorAggregate`（`operator.add` + list）：`update([Overwrite(value=["b"]), …])`
+   ⇒ 值 == `["b"]` 且**归约器调用次数增量 == 0**（覆盖而非归约）；
+2. 同批**第二个** `Overwrite` ⇒ 抛 `InvalidUpdateValueError(reason="double_overwrite")`
+   （消息 == 上游要点 `Can receive only one Overwrite value per super-step.`）；
+3. **怪癖**：同批 `[x, Overwrite(...), y]` ⇒ 最终值 == Overwrite 包装值（`y` 被跳过；
+   `x` 在 Overwrite **之前**已照常归约 —— binop 口径 · I-28）；
+4. **三形态**各 ≥ 1 例：dataclass 实例 / `{"__overwrite__": v}` / `{"value": v, "type":
+   "__overwrite__"}`（JSON 剥型）；
+5. 既有分支不回归：空值推导 / 首值直存 / 逐个归约（基线 SC-002 / SC-007 全绿）。
+
+### 12.4 V13 · 可选四类怪癖（SC-104 · FR-104）
+
+1. `AnyValue`：`update([])` ⇒ **有值则清除返真**（登记例外 · I-27）；多值取末值不报错；
+2. `UntrackedValue`：`guard=True`（缺省）多值 ⇒ `InvalidUpdateValueError(reason=
+   "guard_multi_value")`；`guard=False` ⇒ 取末值；`checkpoint()` **恒 `_MISSING`**、
+   `copy()` **保值**（I-31）；
+3. `Topic`：`accumulate=False` ⇒ 第二次 `update` **开头先清**（第一次的值消失 · 怪癖）；
+   `accumulate=True` ⇒ 跨调用累积；`update([[1,2],3])` ⇒ 一层摊平 == `[1,2,3]`；空 ⇒
+   `get()` 抛 `EmptyChannelError`（**实例** · 带 `key`）；
+4. `DeltaChannel`：`reducer(state, [w1,w2])` **批式**签名（收集器断言第二参是 list）；
+   批内 Overwrite ⇒ **整批被取代**（与 binop 的「之前照常归约」**不同** · I-28）；
+   `snapshot_frequency=0` ⇒ 构造抛 `ValueError`；`checkpoint()` 恒 `_MISSING`。
+
+### 12.5 V14 · 零依赖门禁（SC-107 · FR-107）
+
+```bash
+pytest tests/runtime/ -q -k "import or dependency or 零"   # 既有 + 新增门禁用例
+```
+
+**期望**：新模块 AST 第三方 import 数 == 0 · 导入 `freegraph.runtime` 后子进程
+`sys.modules` 增量非标准库 == 0（复用 `run_in_subprocess` 夹具）· `dependencies = []`
+不变（`pyproject.toml` 核验）。
+
+### 12.6 V15 · 冻结面审计（SC-108 / SC-110 · 承接义务 ①③）
+
+1. `runtime.__all__` == **32**（集合 = 基线 23 + §7.11 的 9 符号）——
+   `_runtime_export_manifest.py` 与计数断言**同批更新**（拆分而不删）；
+2. G7 == 27 · G15 == 10 · COMPAT 机读段 33 行不变（`pytest tests/facade tests/gates -q` 全绿）；
+3. 既有三类通道断言**修改数 == 0** 且全绿（SC-106）；纯度白名单按 §7.10 注册表扩展
+   （`EphemeralValue.guard` 先例形态）；
+4. `binary-criterion.md` §2 / §3 既有行未改 · DeltaChannel 批式归约**增行**已落（FR-108 ③）。
+
+### 12.7 V16 · 差分实跑（SC-109 · FR-109）
+
+```bash
+# dev 环境（装 langgraph==1.2.11）：
+pytest tests/differential/test_b5f1_channels_parity.py -q
+```
+
+**期望**：每个新通道类 ≥ 1 场景入**固化判定表**（判词 SAME / DIFF / STRICTER · 每场景带
+上游 `路径:行号`）· 5 处怪癖场景 + 空 `names` 空真 + Overwrite 三形态 + 协议面三方法
+（`checkpoint` / `from_checkpoint` / `copy` 通道级往返）全覆盖 · 未装 langgraph 时
+**缺席即 skip**（机制回归绿）。
+
+### 12.8 全量 + 覆盖率 + 验收脚本（SC-112）
+
+```bash
+pytest tests/ -q                                        # 全量（基线 + 增量）
+python harness/verification/B5F1/acceptance.py --record /tmp/b5f1_incr_record.md
+```
+
+**期望**：全量全绿（skip 仅限差分缺席档）；`acceptance.py` 新通道断言全绿 + 覆盖率取证
+（新模块行/分支 100% · `--branch` + 差分口径 · 裁定 17 ⑤）；`--record` 片段含五段式；
+人工验证记录同批更新（来源覆盖表新增条目全部带 2026-12-06 档锚点）。

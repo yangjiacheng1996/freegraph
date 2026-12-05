@@ -304,3 +304,7 @@
 > `delete_for_runs` / `copy_thread` 真实现 + 十三法的载荷形状经契约修订冻结**。
 > 现行口径以 `specs/b2f1-contracts-protocols/spec.md` 增量章节与本 spec 的
 > 「B2F1 增量承接」块为准；async 变体归 **B30F1**（不在本 feature）。
+
+---
+
+> **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：来源 = `specs/b5f1-channels/contracts/channel-contract.md` §8 / §8.12（I-8-3）+ `upstream-parity.md` N-03 勘正。① **通道侧**协议方法（`copy` / `checkpoint` / `from_checkpoint`）P2-a 已在、随 B5F1 增量对新 7 类交付（`from_checkpoint` 为 ABC **抽象方法** · 调度器 `superstep._run_channels` 已用）⇒ 上游对照表 **N-03「不做」登记已勘正**；② 归本 feature 的是**持久化集成**：saver 存取载荷（新通道载荷形状已冻结 = `(value, finished)` / `seen` / `(seen, finished)` / 恒 `_MISSING` / 值或 `_MISSING` · 契约 §8.1–§8.7）+ `DeltaChannel` **delta 快照集成面**（`_DeltaSnapshot` blob / `replay_writes` / `get_delta_channel_history` 真实现——B2F1 协议 stub 已在 · 上游 `delta.py` 为 **Beta**（DR-7）⇒ 契约冻结与通道侧**同批**设计）；③ defer checkpoint `finished` 位与 **B28F1** 共担（COMPAT :60 四件套）。

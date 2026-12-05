@@ -200,3 +200,186 @@ build_channels(schema_spec) ──► 通道集合: dict[str, Channel]（保序 
 | 1 | 集合容器的**可变性** | `SchemaSpec.channels` = **不可变**映射（`MappingProxyType`） | `build_channels(...)` = **可变** `dict` | B4F1 是**冻结的解析产物**；B5F1 返回**活的通道集合**（下游 B5F2 / B7F1 要在其上增补内部通道）· research **D-14** |
 | 2 | 空值/默认值的**表示** | `reducer` 缺省 = `None` | 「无值」= **模块私有 sentinel** `_MISSING` | `None` 是**合法用户值** ⇒ 不能兼任「无值」标记（FR-011 ③ · research **D-03**） |
 | 3 | 类型的**剥离口径** | 剥 `Required` / `NotRequired`（+ 保留 `Annotated` 元数据解析） | 剥 `Annotated` / `Required` / `NotRequired` | 通道消费的是**已解析的基类型**；但该基类型**仍可能**带 `Required` 包装（B4F1 的 `Annotated[Required[list], op]` 边缘形态）⇒ 必须能剥（research **D-05**） |
+
+---
+
+## 7. 增量实体（2026-12-06 · 通道面扩容 · Session 2026-12-06）
+
+> 本节 = 增量实体（7 通道类 + `Overwrite` + `InvalidUpdateValueError`）的**逐符号冻结规格**
+> —— 实施轮**机械套用**（契约文件 `channel-contract.md` §8 / §6-I-24+ 的终态内容以本节 +
+> research D-18…D-25 为准 · 落盘时机 = 实现轮原子批 · plan D-25）。
+> 上游锚点 = **2026-12-06 实测重核实**（`langgraph 1.2.11` · `.venv` CPython 3.11）。
+> 通用纪律沿用基线 §2/§4（浅引用 · 无同步原语 · 构造无副作用 · 签名头 · 纯度白名单见 §7.10）。
+
+### 7.0 通道侧协议面（通用 · P2-a 现状 + 本增量）
+
+| 项 | 冻结内容 |
+|---|---|
+| 协议面（9 项） | `update` / `get` / `is_available` / `clear`（基线四操作）+ `consume` / `finish`（缺省 no-op 已在 · `channel.py:161-167`）+ `checkpoint` / `from_checkpoint`（**抽象** · 必须实现）+ `copy`（ABC 缺省 = `from_checkpoint(checkpoint())`） |
+| 新类承继 | **直承 `Channel`**（ABC 零改动 · D-18）· 构造签名 = **`key` 在前**（`key: str` · `value_type: Any` · 增量 Q2 附带定论） |
+| 槽位/属性 | 私有槽 + 只读 `property`（`EphemeralValue.guard` 先例 · D-19）· 基线公开 7 项 + 按类加性项（§7.10 注册表） |
+| `clear()` 与 `consume()` | **语义分立不别名**（plan I-4）：`clear` = **无条件** ⇒ 无值（返回「是否发生复位」）；`consume` / `finish` = 上游**条件式**逐字 |
+| 类型标注 | `typing.Self` / `typing_extensions` MUST NOT 用 ⇒ 返回标注 = 字符串前向引用（G17 · 关键事实 6） |
+
+### 7.1 `LastValueAfterFinish`（defer 载体 · 上游 `last_value.py:81-151`）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `LastValueAfterFinish(key: str, value_type: Any)` |
+| 槽位 / 属性加性 | `_finished` / `finished`（bool · 只读） |
+| 初始 | `_value = _MISSING` · `finished = False` ⇒ `is_available()` 假（`:94-95`） |
+| `update` | 空 ⇒ 假（`:123-124`）；非空 ⇒ **`finished = False` 复位** + `_value = values[-1]` + 真（`:126-128`）· **无 guard**（多值取末值 · 怪癖 · 对照 `LastValue` :59-64 有 guard） |
+| `finish()` | 有值且非 finished ⇒ `finished = True` 返真；否则假（`:138-143`） |
+| `get()` / `value` | `_value is _MISSING` **或非 finished** ⇒ `EmptyChannelError`；否则值（`:145-148` · `value` 属性同义 · 基线 D-04） |
+| `is_available()` | 有值 **且** finished（`:150-151`） |
+| `consume()` | finished ⇒ `finished = False` + `_value = _MISSING` + 真；否则假（`:130-136` ·「可用后即清除」） |
+| `clear()` | 无条件复位双槽（`_value = _MISSING` + `finished = False`）；返回「是否发生复位」（`_value ≠ _MISSING` 或 `finished` ⇒ 真） |
+| `checkpoint()` | `_MISSING` 或 `(value, finished)` 二元组（`:110-113` · 即 `tuple[Value, bool]` 形状） |
+| `from_checkpoint()` | `_MISSING` ⇒ 空实例；否则按二元组恢复双槽（`:115-120`） |
+| `copy()` | ABC 缺省（= `from_checkpoint(checkpoint())` 重建 · 上游未覆写 · 同构） |
+
+### 7.2 `NamedBarrierValue`（屏障 · 上游 `named_barrier_value.py:13-81`）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `NamedBarrierValue(key: str, value_type: Any, names: set)`（`names` **按引用持有** · 上游 `:21-24` 同款 · 调用方构造后 MUST NOT 突变） |
+| 槽位 / 属性加性 | `_names` / `names` + `_seen` / `seen`（均 set · 只读 property · 上游 `__slots__ = ("names","seen")` :16 对位） |
+| 初始 | `_seen = set()`（**每实例新建**）⇒ `is_available()` = (`_seen == _names`)（空 `names` ⇒ **空真即可用** · 边界 MUST 入差分） |
+| `update` | 逐值（`:56-67`）：∈ `names` 且 ∉ `seen` ⇒ `seen.add` + `updated=True`；∈ 且已 ∈ ⇒ 不记账；∉ ⇒ **`InvalidUpdateValueError(reason="not_in_names")`**（消息要点上游逐字 `At key '<key>': Value <value> not in <names>` · 结构化字段不带用户值）· 返回 `updated` |
+| `get()` | `_seen != _names` ⇒ `EmptyChannelError`；**全收 ⇒ 返回 `None`**（`:69-72` · 怪癖：放行是信号非值） |
+| `is_available()` | `_seen == _names`（`:74-75`） |
+| `consume()` | 全收 ⇒ `_seen = set()`（**重绑新空集** · 上游 `:77-81` 同款）返真；否则假 |
+| `finish()` | **不覆写**（ABC 缺省 no-op · 上游基类无 finish 覆写） |
+| `clear()` | 无条件 `_seen = set()`；返回「是否发生复位」（`_seen` 非空 ⇒ 真） |
+| `checkpoint()` | 返回 `_seen`（**按引用** · 上游 `:46-47` 同款 · MUST 覆写 —— ABC 缺省取 `get()` 而本类不全收时抛错） |
+| `from_checkpoint()` | `_MISSING` ⇒ 空实例；否则 `_seen = checkpoint`（按引用赋值 · 上游 `:49-54` 逐字） |
+| `copy()` | **覆写**：`_seen.copy()` 浅拷贝（上游 `:39-43` 同款） |
+
+### 7.3 `NamedBarrierValueAfterFinish`（defer join 载体 · 上游 `named_barrier_value.py:84-167`）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `NamedBarrierValueAfterFinish(key: str, value_type: Any, names: set)`（与 7.2 同款 · 双类**各自直承** `Channel` · 非继承 · 上游 `:84-85` 实测） |
+| 槽位 / 属性加性 | `_names` / `names` + `_seen` / `seen` + `_finished` / `finished`（上游 `:89`） |
+| `update` | 与 7.2 逐字同（`:134-145` · `not_in_names` 同错误） |
+| `finish()` | 非 finished 且全收 ⇒ `finished = True` 返真；否则假（`:162-167`） |
+| `get()` | 非 finished **或**不全收 ⇒ `EmptyChannelError`；否则 `None`（`:147-150` · 怪癖同 7.2） |
+| `is_available()` | finished **且**全收（`:152-153`） |
+| `consume()` | finished 且全收 ⇒ `finished = False` + `_seen = set()` + 真；否则假（`:155-160`） |
+| `clear()` | 无条件复位三槽（`_seen = set()` + `finished = False`）；返回「是否发生复位」 |
+| `checkpoint()` | `(seen, finished)` 二元组（**MUST 覆写** · 上游 `:124-125`） |
+| `from_checkpoint()` | `_MISSING` ⇒ 空实例；否则按二元组恢复（`:127-131`） |
+| `copy()` | **覆写**：`_seen.copy()` + `finished`（上游 `:116-122` 同款） |
+| defer 定位 | 上游 `graph/state.py:1563-1565`（`defer=True` 节点的 join 通道）⇒ B28F1 消费；**全局接线不在本增量**（FR-111） |
+
+### 7.4 `AnyValue`（上游 `any_value.py:15-71`）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `AnyValue(key: str, value_type: Any)` · 槽位/属性加性 = **无**（基线 7 项） |
+| `update` | 空 ⇒ **有值则清除返真、无值返假**（`:52-58` · 怪癖：空序列行为**逐类上游同款** —— 与 `EphemeralValue` 的 P2-a 口径同款（清除）· 与 `LastValue` / `BinOp`（无操作）不同 · 更替登记 #3 勘正版）；非空 ⇒ `_value = values[-1]` 返真（**无 guard** ·「假定多值全等」`:16-17` docstring） |
+| `get()` / `is_available()` | 基线口径（`:63-69`） |
+| `clear()` | 有值 ⇒ `_MISSING` 返真；否则假 |
+| `checkpoint()` / `from_checkpoint()` | ABC 缺省口径（`checkpoint()` = 值或 `_MISSING` · 上游 `:71-72` 等价）；`from_checkpoint` 按载荷恢复（`:46-50`） |
+| `copy()` | ABC 缺省（重建 + 浅共享 · 与上游 `:41-45` 可观察等价） |
+
+### 7.5 `UntrackedValue`（上游 `untracked_value.py:15-73`）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `UntrackedValue(key: str, value_type: Any, guard: bool = True)`（上游 `:23`） |
+| 槽位 / 属性加性 | `_guard` / `guard`（**`EphemeralValue.guard` 同款先例** · `channel.py:518-533`） |
+| `update` | 空 ⇒ 假；`len(values) != 1` 且 `guard` ⇒ **`InvalidUpdateValueError(reason="guard_multi_value")`**（消息要点上游逐字 `:56-65`）；否则 `_value = values[-1]` 返真 |
+| `get()` / `is_available()` | 基线口径（`:67-73`） |
+| `clear()` | 有值 ⇒ `_MISSING` 返真；否则假 |
+| `checkpoint()` | **恒返 `_MISSING`**（「never checkpointed」· 上游 `:48-49` · MUST 覆写） |
+| `from_checkpoint()` | **不恢复值**（恒初始态 · 上游 `:51-54` 逐字）· 但 `guard` 随实例 |
+| `copy()` | **覆写**：保值浅共享（上游 `:40-46` 同款 —— **不能**走 ABC 缺省，否则会丢值） |
+
+### 7.6 `Topic`（上游 `topic.py:23-94`）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `Topic(key: str, value_type: Any, accumulate: bool = False)`（上游 `:36`） |
+| 槽位 / 属性加性 | `_values`（list）/ `values` + `_accumulate`（bool）/ `accumulate` |
+| `update` | 非 accumulate ⇒ **调用开头先清空**（`updated = bool(_values)` 计入返回 · 怪癖 `:77-85`）；写入值**一层 list 摊平**（`_flatten` `:13-18` 同款）；有摊平值 ⇒ `updated=True` + `extend`；返回 `updated` |
+| `get()` | `_values` 非空 ⇒ **返回列表副本**（`list(...)` · 上游 `:87-90`）；否则 `EmptyChannelError`（freegraph 抛**带 `key` 的实例** · 上游抛类本身 `:91` ⇒ 机制差异登记 · 捕获行为无可观察差异） |
+| `is_available()` | `bool(_values)`（`:93-94`） |
+| `clear()` | `_values` 非空 ⇒ 清空返真；否则假 |
+| `checkpoint()` | 返回 `_values`（按引用 · 上游 `:63-65` 同款 · MUST 覆写 —— ABC 缺省取 `get()` 会返回**副本**且空时抛错） |
+| `from_checkpoint()` | `_MISSING` ⇒ 空实例；否则按 list 恢复（上游 `:66-75` 的 tuple **向后兼容分支不照抄** —— freegraph 无历史载荷形态 · 迁移 shim 非语义怪癖 · 登记） |
+| `copy()` | **覆写**：`_values.copy()`（上游 `:52-58` 同款） |
+| `accumulate=True` | 跨调用累积（`:78-81` 分支不触发） |
+
+### 7.7 `DeltaChannel`（批式归约 · 上游 `delta.py:25-204` · **Beta** 治理登记 DR-7）
+
+| 项 | 冻结 |
+|---|---|
+| 构造 | `DeltaChannel(key: str, value_type: Any, reducer: Callable[[Any, Sequence[Any]], Any], snapshot_frequency: int = 1000)`（`key` 在前 · freegraph 族；上游 `(reducer, typ, *, snapshot_frequency)` `:69-75`）· 校验：`snapshot_frequency <= 0` ⇒ **内置 `ValueError`**（`:77-79` · 基线 FR-025 口径）· 归约器不可调用 ⇒ `TypeError`（基线 FR-025 ①）· 类型归一 = 基线既有 `_strip_type_wrappers` + 抽象容器映射（`channel.py:321-378` 复用 · 上游 `:82-90` 同款 6 项） |
+| 槽位 / 属性加性 | `_snapshot_frequency` / `snapshot_frequency`（`reducer` 属基线 7 项 · 按引用持有 · FR-014 同纪律） |
+| 初始 | **无值**（`_value = _MISSING` · 上游 `:98`）· 空实例**写入期**推导（`:181`）—— 与基线 BinOp「构造期推导」（FR-006）**不同**（按类差异登记）；不可实例化 ⇒ 异常**向上传播**（上游同款 · MUST NOT 套用 FR-006③ 的「无值」语义） |
+| `update` | 空 ⇒ 假（`:160-161`）；**先全批扫 `Overwrite`**：第二个 ⇒ `InvalidUpdateValueError(reason="double_overwrite")`（`:163-172`）；**存在 Overwrite ⇒ 整批不归约**：`_value = copy(overwrite_value)`（`copy.copy` 浅拷贝 · 上游 `:176-177`）若包装值为 `None` ⇒ `_value = typ()` 空实例（`:178-179` · 怪癖逐字）返真；否则 `_value = reducer(base, list(values))`（`base` = 当前值或写入期空实例 · `:181-183` · **批式签名 `(state, [writes])`** = 新归约形态 ⇒ `binary-criterion.md` 增行 · FR-108 ③） |
+| 与 binop 的差异（登记） | binop：Overwrite **之前**的普通值照常归约、其后跳过（`binop.py:130-143`）；delta：**整批**被 Overwrite 取代（早退 · `:174-180`）⇒ 两者都逐字 · MUST NOT 互相「统一」 |
+| `get()` / `is_available()` | 基线口径（`:185-191`） |
+| `clear()` | 有值 ⇒ `_MISSING` 返真；否则假 |
+| `consume()` / `finish()` | 不覆写（ABC 缺省 no-op · 上游无覆写） |
+| `checkpoint()` | **恒返 `_MISSING`**（上游 `:193-204` · MUST 覆写）· 快照 blob 决策归 `create_checkpoint`（**B14F1** · DR-7） |
+| `from_checkpoint()` | 最小形态：`_MISSING` ⇒ 空实例；否则按载荷恢复（`_DeltaSnapshot` 形状**冻结归 B14F1** · DR-7） |
+| `copy()` | **覆写**：`copy.copy(_value)` 浅拷贝值（上游 `:104-110` 同款 · 非共享） |
+| 不交付面 | `replay_writes` / `_DeltaSnapshot` / `get_delta_channel_history` 对接 / `counters_since_delta_snapshot` ⇒ **B14F1**（FR-104 · D-23） |
+
+### 7.8 `Overwrite` + `OVERWRITE` + `_get_overwrite`（上游 `types.py:977-978,1016,1019` · `binop.py:31-51` · `_constants.py:95`）
+
+| 项 | 冻结 |
+|---|---|
+| 载体 | `@dataclass(slots=True) class Overwrite` · **两字段**：`value: Any`（`:1016`）+ `type: Literal["__overwrite__"] = "__overwrite__"` 判别字段（`:1019` · dataclass 的 JSON 序列化结果 = 三形态中的形态 ③）· 落位 = `overwrite.py`（L2 · DIFF 登记：上游公开 `langgraph.types` 落位） |
+| 哨兵键 | `OVERWRITE = sys.intern("__overwrite__")`（上游 `_constants.py:95` 同款） |
+| 识别函数 | `_get_overwrite(value) -> tuple[bool, Any]` **三形态逐字**（`binop.py:31-51`）：① `isinstance(value, Overwrite)`（`:44`）⇒ `(True, value.value)`；② 单键 dict `{"__overwrite__": v}`（`:46-48`）⇒ `(True, v)`；③ `{"value": …, "type": "__overwrite__"}`（`:49-50`）⇒ `(True, value["value"])`；否则 `(False, None)` |
+| 消费方 | `BinaryOperatorAggregate.update`（W2 · binop 语义）+ `DeltaChannel.update`（W4 · delta 语义）—— 共用同一函数（上游 `delta.py:13` 同款关系） |
+
+### 7.9 `InvalidUpdateValueError`（新 L2 错误类型 · D-20）
+
+| 项 | 冻结 |
+|---|---|
+| 继承 | `FreegraphError` **且** `ValueError`（与 `InvalidChannelUpdateError` / `InvalidSchemaError` 同款族） |
+| 结构化字段 | `key: str` + `reason: str` —— `reason` = **冻结短码集** `{not_in_names, guard_multi_value, double_overwrite}`（只增不删 · 未来新触发点走「只增」） |
+| 触发点（4） | ① 屏障非 `names` 值（`not_in_names`）② `UntrackedValue` guard 违例（`guard_multi_value`）③ binop 同批双 `Overwrite`（`double_overwrite`）④ delta 同批双 `Overwrite`（`double_overwrite`） |
+| 消息（上游要点逐字 · **可**含值名） | ① `At key '<key>': Value <value> not in <names>` ② `At key '<key>': UntrackedValue(guard=True) can receive only one value per step. Use guard=False if you want to store any one of multiple values.` ③④ `Can receive only one Overwrite value per super-step.` |
+| 纪律 | 结构化字段 **MUST NOT** 携带用户值（FR-017 ⑥ / E-3 同口径 —— 消息文本是摘要非字段）；`except FreegraphError` 可捕获；L2（不进契约层/门面） |
+
+### 7.10 纯度白名单 · 按类注册表（FR-108 ④ · 实施轮扩展 `test_channel_purity.py` 的形态）
+
+| 类 | 公开属性加性项（基线 7 项之外） | 槽位加性项（基线 4 槽 + 既有 `_guard` 之外） |
+|---|---|---|
+| `LastValueAfterFinish` | `finished` | `_finished` |
+| `NamedBarrierValue` | `names` · `seen` | `_names` · `_seen` |
+| `NamedBarrierValueAfterFinish` | `names` · `seen` · `finished` | `_names` · `_seen` · `_finished` |
+| `AnyValue` | —（无加性） | —（无加性） |
+| `UntrackedValue` | `guard` | `_guard` |
+| `Topic` | `values` · `accumulate` | `_values` · `_accumulate` |
+| `DeltaChannel` | `snapshot_frequency`（`reducer` 属基线 7 项） | `_snapshot_frequency` |
+| **既有三类** | **不变**（断言修改数 == 0 · SC-106 / SC-108） | **不变** |
+
+### 7.11 导出面（FR-110 · `runtime.__all__` **23 → 32**）
+
+新增 **9** 符号（逐字冻结）：`LastValueAfterFinish` · `NamedBarrierValue` ·
+`NamedBarrierValueAfterFinish` · `AnyValue` · `UntrackedValue` · `Topic` · `DeltaChannel` ·
+`Overwrite` · `InvalidUpdateValueError`。
+⚠️ 同批联动（W8 · 拆分而不删）：`_runtime_export_manifest.py`（集合清单 + `errors.__all__`
+清单）· `test_invoke_full_state.py:213`（硬编码计数 23 → 32）· `channel-contract.md` §6
+（I-24+ ⇒ `test_channel_contract.py:153`「恰为 23 条」同批改「恰为 N 条」）。
+**公开面不变**：门面 10 / 契约层 27 / COMPAT 机读段 33 行（G7 / G15 零改动）。
+
+### 7.12 增量不变量（I-24…I-32 · 预冻结 · 契约 §6 增行用 · 只增不改）
+
+| # | 不变量 |
+|---|---|
+| I-24 | `LastValueAfterFinish` 可用性 = 有值 **且** finished；**新写入必复位 `finished`**（finish 后再写 ⇒ 又不可用）；`consume()` 后双槽复位（`last_value.py:126,130-136,150-151`） |
+| I-25 | `NamedBarrierValue` 可用性 = `seen == names`；非 `names` 值 ⇒ `InvalidUpdateValueError(not_in_names)` 且 `seen` 不变；**全收 `get()` 返回 `None`**（怪癖）；空 `names` ⇒ 构造后即可用（`named_barrier_value.py:56-75`） |
+| I-26 | `NamedBarrierValueAfterFinish` 可用性 = finished **且**全收；`consume()` 复位双槽；`finish()` 仅在全收时置位（`:147-167`） |
+| I-27 | `AnyValue` **空序列 ⇒ 清除**（有值返真 / 无值返假）—— 空序列行为**逐类上游同款**（与 `EphemeralValue` 的 P2-a 口径同款 · 更替登记 #3 勘正版 · `any_value.py:52-58`） |
+| I-28 | `Overwrite` ⇒ **覆盖而非归约**（归约器调用次数增量 == 0）· 同批第二个 ⇒ `InvalidUpdateValueError(double_overwrite)` · binop：**其后**普通值跳过；delta：**整批**被取代（两者逐字 · MUST NOT 统一）（`binop.py:132-143` · `delta.py:163-180`） |
+| I-29 | `consume()` / `finish()` 缺省 no-op ⇒ 既有三类通道与第三方自定义通道**零改动**（`channel.py:161-167` · SC-106） |
+| I-30 | `InvalidUpdateValueError.reason` ∈ 冻结短码集 `{not_in_names, guard_multi_value, double_overwrite}` · 结构化字段不带用户值 · `except FreegraphError` 可捕获 |
+| I-31 | `UntrackedValue` 的 `checkpoint()` 恒 `_MISSING`（never checkpointed）· `from_checkpoint()` 不恢复值 · `copy()` 保值（`untracked_value.py:40-54`） |
+| I-32 | `DeltaChannel`：批式归约 `reducer(state, [writes])` · `snapshot_frequency <= 0` 构造 `ValueError` · `checkpoint()` 恒 `_MISSING` · 空实例**写入期**推导（不可实例化 ⇒ 异常上传）（`delta.py:77-79,181-183,193-204`） |
