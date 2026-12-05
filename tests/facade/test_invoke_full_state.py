@@ -209,8 +209,11 @@ class TestFrozenHoldingFace:
         assert len(vars(compiled)) == 12
 
     def test_runtime_export_surface_is_unchanged(self) -> None:
-        """``freegraph.runtime.__all__`` MUST 仍**恰好 23** 个符号（**零新增**导出）。"""
-        assert len(runtime.__all__) == 23
+        """``freegraph.runtime.__all__`` MUST 仍**恰好 32** 个符号（⚠️
+        2026-12-06 B5F1 增量基线更新：23 → 32 · 通道面扩容 +7 通道类 +
+        ``Overwrite`` + ``InvalidUpdateValueError`` · data-model §7.11 ·
+        FR-110 · 承接义务 ① 拆分而不删 · L2 内部 API ⇒ 公开面零变更）。"""
+        assert len(runtime.__all__) == 32
 
     def test_facade_export_surface_is_unchanged(self) -> None:
         """门面导出面 MUST 仍**恰好 10** 个符号（B8F2 +1 · ⚠️ 2026-12-06 B2F2 增量 +2 · R2）。"""

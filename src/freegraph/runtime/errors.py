@@ -2,7 +2,7 @@
 
 """L2 执行内核层的**错误类型** —— 属 **B4F1**（状态 schema 解析）· **B5F1**（通道）· **B10F1**（中断）。
 
-本模块定义四个异常类型：
+本模块定义五个异常类型：
 
 * :class:`InvalidSchemaError`（**B4F1** · 既有 · **一字不动**）——
   * **双重继承** ``FreegraphError`` + ``ValueError``
@@ -18,6 +18,10 @@
 * :class:`EmptyChannelError`（**B5F1**）—— 读取「无值」通道时抛出；
 * :class:`InvalidChannelUpdateError`（**B5F1**）—— 一次写入调用中收到
   多于一个值时抛出；
+* :class:`InvalidUpdateValueError`（**B5F1 增量 2026-12-06** · 通道面扩容）——
+  **更新值不被通道接受**时抛出（屏障非 `names` 值 / `UntrackedValue` guard /
+  同批双 `Overwrite` · data-model §7.9 · **单一类型对位**上游
+  `InvalidUpdateError` 覆盖四触发点 · plan I-5 ①）；
 * :class:`InterruptError`（**B10F1** · **新增**）—— **中断 / 恢复**路径的
   **显式失败**信号（**仅**继承 ``FreegraphError`` · 带**封闭取值域**的
   ``reason`` 原因码 · **不**携带会话标识 / 中断 id 列表等**上下文**）。
@@ -41,8 +45,8 @@
 
 **读结构化字段的路径**（裁定 14 · 调和 **Q4** 与 **Q7**）：需要读取
 ``key`` / ``reason`` 的上层 MAY 从 ``freegraph.runtime`` import 本类
-（**L2 子包**）⇒ 契约层 **20** 符号面与门面 **7** 符号面**均不变**
-（零冻结面变更）。
+（**L2 子包**）⇒ 契约层与门面符号面**均不变**（零冻结面变更 · 计数按
+**现行口径**重读 2026-12-06：契约层 **27** / 门面 **10** · 承接义务 ③）。
 
 **落位登记**（research D-08）：本类型**不进入**契约层
 ``src/freegraph/contracts/__init__.py`` 的 ``__all__``（20 符号面是
@@ -60,6 +64,7 @@ __all__ = [
     "InterruptError",
     "InvalidChannelUpdateError",
     "InvalidSchemaError",
+    "InvalidUpdateValueError",
     "REASON_ANNOTATION_UNRESOLVABLE",
     "REASON_NOT_A_STATE_SCHEMA",
     "REASON_REDUCER_NOT_BINARY",
@@ -195,6 +200,72 @@ class InvalidChannelUpdateError(FreegraphError, ValueError):
                 f"update, expected {expected_count}"
             )
         )
+
+
+class InvalidUpdateValueError(FreegraphError, ValueError):
+    """**更新值不被通道接受**时的显式失败信号（B5F1 增量 2026-12-06 ·
+    spec FR-102 ② / FR-104 / FR-105 ③ · data-model §7.9 · plan I-5 ①）。
+
+    **上游对位**：上游**单一** ``InvalidUpdateError`` 覆盖同四触发点
+    （``named_barrier_value.py:62-64`` · ``untracked_value.py:56-65`` ·
+    ``binop.py:132-138`` · ``delta.py:163-172``）⇒ freegraph 以**本单一类型**
+    对位。**MUST NOT** 复用 :class:`InvalidChannelUpdateError` —— 其冻结字段
+    ``received_count`` / ``expected_count`` 只覆盖「写入冲突」（FR-025 ③
+    「语义只覆盖写入冲突 · 明确禁止复用」）。
+
+    * **继承**：``FreegraphError`` **且** ``ValueError``（与
+      :class:`InvalidSchemaError` / :class:`InvalidChannelUpdateError` 同款：
+      用户侧 ``except FreegraphError`` 统一捕获）；
+    * **结构化字段**（名字逐字冻结）：``key``（出错通道 key）· ``reason``
+      （原因码 · **封闭取值域** :data:`REASONS` · **只增不删**）；
+    * **消息**：缺省**英文摘要**或调用方显式传**上游要点逐字**（``message``）
+      —— 消息文本**可**含值名（上游要点逐字 · 原则 XI）；**结构化字段**
+      MUST **NOT** 携带用户值（FR-017 ⑥ / 契约 E-3 同纪律）。
+    """
+
+    #: 原因码 —— 屏障通道收到**非 ``names``** 值（``named_barrier_value.py:62-64``）。
+    REASON_NOT_IN_NAMES = "not_in_names"
+
+    #: 原因码 —— ``UntrackedValue(guard=True)`` 一步收到**多值**
+    #: （``untracked_value.py:56-65``）。
+    REASON_GUARD_MULTI_VALUE = "guard_multi_value"
+
+    #: 原因码 —— 同一 super-step 内**第二个** ``Overwrite``
+    #: （``binop.py:132-138`` / ``delta.py:163-172``）。
+    REASON_DOUBLE_OVERWRITE = "double_overwrite"
+
+    #: 原因码的**封闭取值域**（data-model §7.9 · 只增不删）。
+    REASONS = frozenset(
+        {
+            REASON_NOT_IN_NAMES,
+            REASON_GUARD_MULTI_VALUE,
+            REASON_DOUBLE_OVERWRITE,
+        }
+    )
+
+    def __init__(self, key: str, reason: str, *, message: str | None = None) -> None:
+        self.key: str = key
+        self.reason: str = reason
+        super().__init__(
+            message if message is not None else _update_value_summary(key, reason)
+        )
+
+
+def _update_value_summary(key: str, reason: str) -> str:
+    """产出**更新值失败**的缺省英文摘要（消息要点与上游逐字 ——
+    :func:`_interrupt_summary` 同款纪律）。"""
+    if reason == InvalidUpdateValueError.REASON_DOUBLE_OVERWRITE:
+        return "Can receive only one Overwrite value per super-step."
+    if reason == InvalidUpdateValueError.REASON_NOT_IN_NAMES:
+        return (
+            f"Channel {key!r}: update value not in the channel's accepted names"
+        )
+    if reason == InvalidUpdateValueError.REASON_GUARD_MULTI_VALUE:
+        return (
+            f"Channel {key!r}: accepts only one value per step "
+            "(guard=True); use guard=False to store any one of multiple values"
+        )
+    return f"Channel {key!r}: invalid update value (reason={reason})"
 
 
 class InterruptError(FreegraphError):

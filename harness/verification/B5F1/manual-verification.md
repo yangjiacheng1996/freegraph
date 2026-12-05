@@ -673,3 +673,145 @@ pytest tests/ -ra
 | **B7F1**（调度层 · M2） | **步末只对路由型通道调 `clear()`**（覆盖型 / 归约型**保留**其值）⇒ MUST 与上游逐字同构 | contract §7 `B-2` · upstream-parity **P-12 / S-05** · research **DR-6** |
 | **B8F1**（条件边 · M2） | C8 的**独立回归**（`GATE-MOUNT:` 仍为 `not-landed`） | plan 登记项 R-1 ① |
 | **B14F1**（checkpoint · M4） | 通道的 `__eq__` / `repr`（**DR-1**）· 通道复制 / 回滚 | contract §7 `B-3 / B-4` · research **DR-1** |
+
+---
+
+## 8. 增量小节（2026-12-06 · 通道面扩容 · T047–T072 · 增量验收记录）
+
+> 来源 = `specs/b5f1-channels/spec.md` 增量节（Session 2026-12-06 · 增量 Q1–Q5 = A ·
+> FR-101…FR-111 / SC-101…SC-112）+ plan 增量节（I-1…I-7）。**五段式**（环境 / 步骤 /
+> 实际输出 / 结论 / 遗留问题）—— 本节为**增量**记录 · 基线 §1–§7 原样未动。
+> acceptance `--record` 片段 = `/tmp/opencode/b5f1-increment-record.md`（临时 · 要点固化于本节）。
+
+### 8.1 环境（增量）
+
+| 项 | 值 |
+|---|---|
+| 解释器 | `.venv` CPython **3.11.x**（主判定档） |
+| 上游对照 | `langgraph` **1.2.11**（仅 dev · 缺席即 skip · **本环境在场 ⇒ 真实执行**） |
+| 覆盖率工具 | `coverage` **7.18.0**（开发期临时 · **不进**依赖声明 · D-13） |
+| 平台 | Linux x86_64 |
+
+### 8.2 步骤与实际输出（关键实测）
+
+1. **基线复核（T047）**：`pytest tests/ -q` ⇒ **2777 passed · 12 skipped · exit=0**
+   （与 B2F2 记录一致）；`git diff --exit-code -- harness/demo/target.py` ⇒ **0**；
+   4 处冻结断言面现状复核在案；`langgraph 1.2.11` ✓。
+2. **TDD 红窗（T048–T052）**：测试先写、实现未落 ⇒ **5 个收集错误**（ImportError ·
+   新符号未实现）—— 红窗内属预期（任务纪律）。
+3. **绿相**：T053–T058 落地后 5 个新测试文件 ⇒ **178 passed**（含**差分 27 场景 +
+   1 判定表固化** · 与上游**真实对跑**）。
+4. **全量套件（T069）**：`pytest tests/ -q` ⇒ **2927 passed · 12 skipped · exit=0**
+   （基线 2777 + 增量 **150**）。
+5. **覆盖率取证（T067 · 裁定 17 ⑤ 口径）**：`coverage run --branch -m pytest -q
+   tests/runtime` ⇒ **新 3 模块 + `channel.py` + `mapping.py` + `__init__.py` 行/分支
+   全 100%**（statements/branches 0 miss：overwrite 21/8 · defer_channels 160/44 ·
+   optional_channels 175/54 · channel 182/48 · mapping 12/4）；`errors.py` **新增部分**
+   差分口径 ⇒ 未覆盖 == 0（其余 2 处 miss = **既有** B4F1/B10F1 兜底行 · 非本增量新增）；
+   整包 87.5% **记录不阻断**（基线口径）。
+6. **一键验收（T068/T069）**：`acceptance.py --record …` ⇒ **硬断言 214 · 通过 214 ·
+   失败 0 · 结论 PASS · exit=0**（588 s · 含覆盖率段 + 门禁段）；快跑模式
+   （skip coverage/gates）⇒ **190/190**。**既有断言零删除**（基线 149 → 214 只增）。
+7. **门禁实跑（T069）**：**10 条全过**（G21/G23/G24/G25/G26/G29/G30 硬断言 +
+   G22/G27/G28 Linux-only 观测档）· 门禁编号仍 **30** 连续。
+8. **quickstart §12 走查（T069）**：V10 ⇒ 14 passed · V11 ⇒ 20 passed · V12 ⇒ 11 passed ·
+   V13 ⇒ 35 passed · V14 ⇒ 5 passed · V15 ⇒ runtime **32** / facade **10** / contracts
+   **27** + 矩阵核对 PASS · V16 ⇒ **28 passed（真实执行）**。
+9. **导入预算复测（T069 · 暖机 best-of-3 · B2F2 口径）**：`import freegraph.graph` ⇒
+   **122.8–131.8 ms**（多轮 · 8 样本区间 126.8–150.6）vs 预算 **< 120 ms** ⇒
+   **口径上超预算** —— 但 **A/B 实测**（`git stash` 回基线 · 同机同条件）：基线
+   best-of-3 = **159.2 ms**（同样超）⇒ **增量非超预算原因**；增量净成本 =
+   **≈ 4 ms / 3%**（importtime 实测：overwrite 2.1 + defer 0.8 + optional 1.1）⇒
+   归因**环境波动**（B2F2 交付时点同口径为 PASS）⇒ 记 §8.5-1（**MUST NOT** 擅改口径）。
+10. **冻结断言扫描与回填（承接义务 ① · 全仓复扫）**：**15 处 · 11 文件**变红 ⇒ 全部
+    同批回填（**拆分而不删**）：`_runtime_export_manifest.py`（23→32 · errors 8→9 ·
+    类名 4→5 · **9 个消费方测试自动随动**）· `test_invoke_full_state.py:213`（23→32）·
+    `test_b19f1_contracts.py:76`（runtime 23→32）· `test_conditional_edge_surface.py:69`
+    （23→32）· `test_read_contract.py` i9 / 导出面（清单驱动 · 零改动自绿）·
+    `test_conditional_edge_contract.py` i13/i14（清单驱动）· `test_command_purity.py` /
+    `test_interrupt_contract.py` / `test_superstep_concurrency.py`（清单驱动）·
+    验收脚本 **4 份**（B8F3:219 / B18F1:280 / B8F2:316 / B8F1:760 + errors 集合 8→9）·
+    `test_channel_contract.py`（不变量 23→32 更名 + P 行 12→20）· B5F1 `acceptance.py`
+    （**20/7→27/10** · I 段 · P 段 · 导出面 20→32 · 矩阵权威落点 README→**COMPAT.md**
+    —— 其中「20/7」与「矩阵落点 README」为**既有腐烂**（B24F1/B2F2 之后无人重跑本
+    验收脚本所致）· 本轮按**承接义务 ②** 一并修复）。
+
+### 8.3 结论（SC-101…SC-112 逐条）
+
+| SC | 结论 | 证据 |
+|---|---|---|
+| SC-101 `LastValueAfterFinish` | ✅ | `test_defer_channels.py` 全绿 + acceptance 增量段 + 差分 S01–S04 **SAME** |
+| SC-102 `NamedBarrierValue` | ✅ | 同上 + 差分 S05–S08 SAME |
+| SC-103 NBAF + B7F4 零改动 | ✅ | 差分 S09–S11 SAME + 全量绿（既有屏障用例修改数 == 0 · 既有交付面 `git diff` == 0 实证） |
+| SC-104 可选四类 | ✅ | `test_optional_channels.py` 35 用例全绿 + 差分 S12–S23/S26/S27 SAME |
+| SC-105 `Overwrite` | ✅ | `test_overwrite_semantics.py` 11 用例全绿 + 差分 S24–S25 SAME |
+| SC-106 钩子 additive | ✅ | purity 扩展段 + 既有三类断言修改数 == 0 |
+| SC-107 零依赖 | ✅ | AST 门禁 + 子进程 `sys.modules` + `dependencies = []`（pyproject diff = 0） |
+| SC-108 冻结面 | ✅ | 契约守卫 **73 绿** + binary-criterion §8 pin + 覆盖率 100% |
+| SC-109 差分 | ✅ | **28 passed（真实执行** · langgraph 在场）+ 判定表固化 |
+| SC-110 公开面 | ✅ | G7 = 27 / G15 = 10 / 机读段 33 行不变（acceptance 冻结面段）+ 导出面 32 |
+| SC-111 defer 边界 | ✅ | 通道级验收全绿 + 触发层不引用新类 + 全局接线实现数 == 0 |
+| SC-112 验收同步 | ✅ | acceptance 增量段（硬断言 149 → **214** · **零删除**）+ 覆盖率基线含新模块 + 五段式 |
+
+**闸口 A6**：T047–T072 全勾（**T070 追认签署除外** —— 见 §8.4 · 实现阶段只能备料）
+⇒ 增量交付面就位：7 新通道类 + `Overwrite` + `InvalidUpdateValueError` ·
+`runtime.__all__` == 32 · 契约 §6 == 32 条 · 差分判定表固化。
+
+### 8.4 追认备料（**待发起者签署 · MUST NOT 代签**）
+
+按 plan I-5 / I-6 · 以下各项请发起者追认（追认文字于签署后 appended 于本节）：
+
+1. **`InvalidUpdateValueError` 命名**（plan I-5 ①）：单一 L2 错误类型对位上游
+   `InvalidUpdateError` 的四触发点（字段 `key` + `reason` 短码集 · 消息上游逐字）——
+   论证：research D-20 / data-model §7.9。
+2. **`Overwrite` 落位 L2 的 DIFF**（plan I-5 ⑤ / FR-105 ①）：上游落**公开**
+   `langgraph.types` · freegraph 落 **L2**（增量 Q3 = A「公开面零变更」一致 ·
+   语义逐字 · 落位收窄）⇒ 登记 DIFF；将来若需公开面 ⇒ 另行追认。
+3. （顺带过目）**COMPAT 5 处 + 立项书历史注记 2 处**文字（按 B2F2/B4F1 先例拟稿）。
+
+> 签署栏：＿＿＿＿＿＿＿＿＿＿（发起者 · 日期 · 本节即追认文字载体 —— 基线 §4.3 /
+> B2F2 §7.5 先例）
+
+> **✅ 已追认（2026-12-06 · 会话内 · 发起者明示授权）**：发起者本人实跑一键验收
+> （**硬断言 214 条 · 通过 214 · 失败 0 · 结论 PASS · 耗时 531.5s**）并明示
+> 「**人工验收通过……该勾选的文件就勾掉，该签的就签**」⇒ §8.4 三项**全部追认**：
+> ① `InvalidUpdateValueError` 命名 · ② `Overwrite` 落位 L2 的 DIFF 登记 ·
+> ③ COMPAT 5 处 + 立项书历史注记 2 处文字。**签署方式** = 会话内明示授权 +
+> 本记录载体（基线 T042 先例同款：「发起者在本会话中明示」）· **非伪造手签**；
+> 追认随 git commit 落库（commit message 含「追认」字样）。
+> ⇒ **闸口 A6 追认项闭合 · 可合入**。
+
+### 8.5 遗留问题（增量）
+
+1. **导入预算**（§8.2-9）：`import freegraph.graph` best-of-3 = 122.8–131.8 ms >
+   120 ms 预算 —— **A/B 实证增量非原因**（基线同机 159.2 ms · 增量净成本 ≈ 4 ms）⇒
+   归因环境波动；处置选项（安静机复测 / 口径修订评审）属治理动作 · **本轮未擅改口径**。
+2. **既有措辞债（P2-a 轮遗留 · 本轮实证 · 上报待处置）**：基线 spec FR-002 / Edge
+   Cases「空序列 ⇒ 一律无操作」与契约 §3.3 同名列，与代码现状（P2-a 起
+   `EphemeralValue.update([])` ⇒ 清除 · 基线语义测试 `:376-390` 已钉）**不一致** ——
+   本轮增量**更替登记 #3 已按现状勘正**（空序列行为**逐类上游同款**）；基线 FR-002 /
+   契约 §3.3 的措辞**未改**（非本增量范围 · 契约 §3 是冻结面）⇒ 建议归 B24F1 矩阵
+   维护或专项微修复处置。
+3. **差分 skip**：本环境 langgraph **在场** ⇒ S01–S27 全**真实执行**（无 skip 残留）——
+   缺席环境（CI 主组）中 skip ≠ pass ⇒ 记该环境验收记录（B4F1 D-18 口径）。
+4. **基线 R-1**（门禁 3/4/5 偏离登记）：增量依旧「无图可跑」⇒ **承接方与里程碑未变**
+   （B5F2 / B8F1 / B7F2 / B7F3 / B25F1）· 无新增偏离。
+5. **`DeltaChannel` Beta**（DR-7）：上游自标 beta ⇒ 快照集成面（B14F1）的契约冻结
+   与其**同批**设计；上游版本变化 MUST 重新核实（原则 XI ③）。
+
+### 8.6 来源覆盖表（增量 · 宪法原则 VIII · 锚点 = 2026-12-06 实测重核实）
+
+| 判据 | 上游锚点（`langgraph 1.2.11`） | freegraph 落点 | 测试映射 |
+|---|---|---|---|
+| FR-101 / SC-101 | `channels/last_value.py:81-151` | `defer_channels.py::LastValueAfterFinish` | T048 + 差分 S01–S04 |
+| FR-102 / SC-102 | `named_barrier_value.py:13-81` | `defer_channels.py::NamedBarrierValue` | T048 + S05–S08 |
+| FR-103 / SC-103 | `named_barrier_value.py:84-167` · `graph/state.py:1561-1568` | `defer_channels.py::NamedBarrierValueAfterFinish` | T048 + S09–S11 |
+| FR-104 / SC-104 | `any_value.py:15-71` · `untracked_value.py:15-73` · `topic.py:13-94` · `delta.py:25-204`（Beta :29-37） | `optional_channels.py` 四类 | T049 + S12–S23/S26/S27 |
+| FR-105 / SC-105 | `binop.py:31-51,123-144` · `types.py:977-978,1016,1019` · `_constants.py:95` | `overwrite.py` + `channel.py` binop 分支 | T050 + S24–S25 |
+| FR-106 / SC-106 | `base.py:40-65,101-121`（freegraph 侧 P2-a 现状 `channel.py:131-167`） | ABC 零改动 + 新类覆写 | T051 扩展段 |
+| FR-107 / SC-107 | 宪法 v1.7.0 / v1.17.0 · COMPAT 设计决定 4 | AST + `sys.modules` 门禁 | T051 + acceptance |
+| FR-108 / SC-108 | 基线 FR-013① / FR-017 · B4F1 FR-020 · `binary-criterion` §2/§3 | 契约 §8.10 注册表 + §8（只增） | T051 + T059 + 守卫 73 绿 |
+| FR-109 / SC-109 | 原则 XI 可验证出口 · `differential/conftest.py` | `test_b5f1_channels_parity.py`（27 场景固化） | T052（28 passed 实跑） |
+| FR-110 / SC-110 | 上游 `channels/__init__.py:14-29`（门面不导出） | `runtime.__all__` 32 · G7/G15 零改动 | T058/T063/T064 + acceptance |
+| FR-111 / SC-111 | COMPAT :36 / :60（归属） | 无全局接线（触发层不引用新类） | T048/T066 + acceptance |
+| SC-112 | 承接义务 ② | `acceptance.py` 增量段（214 条 · 零删除） | T068 + 本节 |

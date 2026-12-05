@@ -15,7 +15,8 @@
       `_BuilderSpec` 无 `alias` 字段。
 - A4  路由 / 流式 / 图导出：fresh 视图无 context；双参路由可读原始 config；
       节点名始终是内部名。
-- A5  公开面 / 零依赖：`runtime.__all__ == 23`；源码无 `langchain*` /
+- A5  公开面 / 零依赖：`runtime.__all__ == 32`（⚠️ 2026-12-06 B5F1 增量基线
+      更新：原 23 · 通道面扩容 +9 · data-model §7.11）；源码无 `langchain*` /
       `langgraph*` / `langsmith*` import。
 - A6  差分 D-137…D-144：上游缺席 ⇒ SKIP；在场 ⇒ 判词全绿。
 - A7  人工验证记录：五段式 + T-1…T-7 追认 + 发起者确认在位。
@@ -216,7 +217,8 @@ def _a4_route_and_names() -> None:
 def _a5_public_and_zero_deps() -> None:
     import freegraph.runtime as runtime
 
-    assert len(runtime.__all__) == 23
+    # ⚠️ 2026-12-06 B5F1 增量基线更新：23 → 32（通道面扩容 +9 · data-model §7.11）
+    assert len(runtime.__all__) == 32
     assert "context" not in SchedulerState().channels
     source = REPO_ROOT / "src" / "freegraph"
     for path in source.rglob("*.py"):

@@ -6,6 +6,12 @@
 「**覆盖 vs 归约 vs 清空**」这条状态语义在本模块**只有一处实现点**
 （spec FR-001 · 收敛目标）。
 
+**增量注记（2026-12-06 · 通道面扩容）**：本模块继续承载**基线三类**通道与
+:class:`Channel` 抽象（既有四操作签名**零改动**）；新通道类落位
+:mod:`freegraph.runtime.defer_channels` / :mod:`freegraph.runtime.optional_channels`
+/ :mod:`freegraph.runtime.overwrite`；本模块的唯一改动点 =
+``BinaryOperatorAggregate.update`` 的 ``Overwrite`` 分支（additive · FR-105）。
+
 **契约权威**：``specs/b5f1-channels/contracts/channel-contract.md``
 （``<!-- authority: yes -->``）⇒ 本模块 MUST NOT 另立一套口径。
 
@@ -39,7 +45,12 @@ import collections.abc
 from collections.abc import Callable, Sequence
 from typing import Any, NotRequired, Required
 
-from .errors import EmptyChannelError, InvalidChannelUpdateError
+from .errors import (
+    EmptyChannelError,
+    InvalidChannelUpdateError,
+    InvalidUpdateValueError,
+)
+from .overwrite import _get_overwrite
 
 __all__ = [
     "BinaryOperatorAggregate",
@@ -57,7 +68,7 @@ _MISSING = object()
 
 #: **公开别名**（上游同款 · ``langgraph._internal._typing.MISSING``）—— 第三方自定义通道实现
 #: ``from_checkpoint`` 时需要它来区分「**无值**」⇒ **不**进 ``freegraph.runtime.__all__``
-#: ⇒ 导出面**仍为 20**（B5F1 的冻结面**不动**）。
+#: ⇒ L2 导出面**仍不计入**它（现行 **32** 符号 · 2026-12-06 增量 · 冻结面纪律不变）。
 MISSING = _MISSING
 
 #: **抽象容器** → **可实例化**容器的映射表（6 项 · FR-006 ② ·
@@ -400,11 +411,17 @@ class BinaryOperatorAggregate(Channel):
     * **归约器抛错**：异常**向上传播**；通道值**不变**（FR-008 ——
       赋值只在 reducer 返回后发生）；
     * **写入（空序列）**：无操作（返回假）；
+    * **``Overwrite`` 旁路**（B5F1 增量 2026-12-06 · FR-105 ③ · 上游
+      ``binop.py:132-143`` 逐字）：收到 ``Overwrite`` 值 ⇒ **覆盖而非归约** ·
+      同批第二个 ⇒ 显式失败（``InvalidUpdateValueError``）· **同批 Overwrite
+      之后的普通值被跳过**（怪癖 · 之前的照常归约）；
     * **``clear()``**：**覆写** ⇒ **无值**（**不回到**初始空值 · FR-022 ③）。
 
     **上游对照**（``langgraph 1.2.11`` · 契约 ``upstream-parity``）：
     ``channels/binop.py:126-128``（首次写入直存）· ``:143``（归约调用形式）·
-    ``:123-125``（空序列 no-op）· ``:82-92``（空值推导）。
+    ``:123-125``（空序列 no-op）· ``:82-92``（空值推导）·
+    ``:31-51`` + ``:129-143``（``Overwrite`` 三形态识别与覆盖分支 ·
+    freegraph 识别函数落位 ``overwrite.py`` · D-21）。
     """
 
     #: **不引入新槽** ⇒ 实例**无** ``__dict__``（裁定 17 ①）。
@@ -453,17 +470,40 @@ class BinaryOperatorAggregate(Channel):
 
         ⚠️ 赋值**只在** reducer 返回后发生 ⇒ 归约失败**不污染**状态
         （FR-008）。
+
+        ⚠️ **B5F1 增量 2026-12-06**（FR-105 ③ · 上游 ``binop.py:129-143``
+        逐字）：``Overwrite`` 值 ⇒ **覆盖而非归约**（:139）· 同批第二个 ⇒
+        ``InvalidUpdateValueError``（:132-138）· **同批 Overwrite 之后的普通
+        值被跳过**（怪癖 :142-143 · 之前的照常归约）。
         """
         if len(values) == 0:
             return False
         if self._value is _MISSING:
             # 首次写入：**直存**首个值（**不调**归约器 · FR-007 ②）
+            # ⚠️ 上游逐字（``binop.py:126-128``）：首值分支**先于** Overwrite
+            # 识别 ⇒ 无值通道 + 单值 Overwrite ⇒ 值 = Overwrite 实例本身
+            # （怪癖 · ``test_overwrite_semantics.py`` 钉死 · MUST NOT「修正」）。
             self._value = values[0]
             remaining = values[1:]
         else:
             remaining = values
+        seen_overwrite = False
         for value in remaining:
-            self._value = self._reducer(self._value, value)  # type: ignore[misc]
+            is_overwrite, overwrite_value = _get_overwrite(value)
+            if is_overwrite:
+                if seen_overwrite:
+                    raise InvalidUpdateValueError(
+                        self._key,
+                        InvalidUpdateValueError.REASON_DOUBLE_OVERWRITE,
+                    )
+                self._value = overwrite_value
+                seen_overwrite = True
+                continue
+            if not seen_overwrite:
+                # 怪癖（上游 :142-143 ``if not seen_overwrite:``）：同批
+                # Overwrite **之后**的普通值**跳过不归约**（**之前**的照常
+                # 归约）· 原则 XI 逐字含怪癖。
+                self._value = self._reducer(self._value, value)  # type: ignore[misc]
         return True
 
     def get(self) -> Any:

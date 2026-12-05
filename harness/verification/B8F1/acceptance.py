@@ -754,11 +754,13 @@ def _check_a7_no_warning() -> tuple[bool, str]:
 
 
 def _check_a8() -> tuple[bool, str]:
-    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量**后 27 / 10 / 23 / 12 键（B19F1 新增 `_tracer`） · 零新增错误类型 · R2）。"""
+    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量** + **2026-12-06 B5F1 增量**后 27 / 10 / **32** / 12 键（B19F1 新增 `_tracer`） · errors 符号集合 9（+``InvalidUpdateValueError`` · B5F1 增量）· R2）。"""
     from freegraph import contracts, graph, runtime
 
     counts = (len(contracts.__all__), len(graph.__all__), len(runtime.__all__))
-    ok = counts == (27, 10, 23)  # ⚠️ 2026-12-06 B2F2 增量基线更新（原 (23, 8, 23) · R2）
+    # ⚠️ 2026-12-06 B2F2 增量基线更新（原 (23, 8, 23) · R2）
+    # ⚠️ 2026-12-06 B5F1 增量基线更新：runtime 23 → 32（通道面扩容 +9 · data-model §7.11）
+    ok = counts == (27, 10, 32)
 
     builder = StateGraph(State)
     builder.add_node("r", lambda state: {})
@@ -772,11 +774,13 @@ def _check_a8() -> tuple[bool, str]:
     from freegraph.runtime import errors
 
     error_symbols = set(errors.__all__)
+    # ⚠️ 2026-12-06 B5F1 增量基线更新：+InvalidUpdateValueError（8 → 9 · data-model §7.9）
     ok = ok and error_symbols == {
         "EmptyChannelError",
         "InterruptError",
         "InvalidChannelUpdateError",
         "InvalidSchemaError",
+        "InvalidUpdateValueError",
         "REASON_ANNOTATION_UNRESOLVABLE",
         "REASON_NOT_A_STATE_SCHEMA",
         "REASON_REDUCER_NOT_BINARY",

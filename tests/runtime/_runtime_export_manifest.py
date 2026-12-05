@@ -28,11 +28,18 @@ from __future__ import annotations
 #:
 #: ⚠️ **L2 内部 API** ⇒ **不进** API 兼容矩阵（B4F1 裁定 6 ③）⇒ ⇒
 #: **不**受门禁 G8 / G19 的「门面 7 符号」约束。
+#:
+#: ⚠️ **B5F1 增量（2026-12-06 · 通道面扩容 · 承接义务 ①）**：+9 符号
+#: （23 → **32** · 7 通道类 + ``Overwrite`` + ``InvalidUpdateValueError`` ·
+#: data-model §7.11 · FR-110）⇒ 既有断言**拆分而不删**（判据仍是
+#: 「符号面 == 清单」· 零放宽）。
 RUNTIME_EXPORT_SYMBOLS: frozenset[str] = frozenset(
     {
+        "AnyValue",
         "BinaryOperatorAggregate",
         "Channel",
         "ChannelSpec",
+        "DeltaChannel",
         "EmptyChannelError",
         "EphemeralValue",
         "GraphSpec",
@@ -40,11 +47,18 @@ RUNTIME_EXPORT_SYMBOLS: frozenset[str] = frozenset(
         "InterruptResult",
         "InvalidChannelUpdateError",
         "InvalidSchemaError",
+        "InvalidUpdateValueError",
         "LastValue",
+        "LastValueAfterFinish",
+        "NamedBarrierValue",
+        "NamedBarrierValueAfterFinish",
         "NodeSpec",
+        "Overwrite",
         "SchedulerState",
         "SchemaSpec",
         "SuperStepResult",
+        "Topic",
+        "UntrackedValue",
         "build_channel",
         "build_channels",
         "local_read",
@@ -80,12 +94,16 @@ SUPERSTEP_EXPORT_SYMBOLS: frozenset[str] = frozenset(
 #:
 #: ⚠️ **B10F1 增**了 ``InterruptError``（**必须**写进 ``errors.__all__``
 #: ⇒ 7 → 8）⇒ ⇒ 期望集合 = **7 + InterruptError**。
+#:
+#: ⚠️ **B5F1 增量（2026-12-06）**：+``InvalidUpdateValueError``（8 → **9** ·
+#: data-model §7.9 · 单一类型对位上游 ``InvalidUpdateError`` 四触发点）。
 ERROR_EXPORT_SYMBOLS: frozenset[str] = frozenset(
     {
         "EmptyChannelError",
         "InterruptError",
         "InvalidChannelUpdateError",
         "InvalidSchemaError",
+        "InvalidUpdateValueError",
         "REASON_ANNOTATION_UNRESOLVABLE",
         "REASON_NOT_A_STATE_SCHEMA",
         "REASON_REDUCER_NOT_BINARY",
@@ -97,11 +115,15 @@ ERROR_EXPORT_SYMBOLS: frozenset[str] = frozenset(
 #:
 #: ⚠️ **B10F1 增**了 ``InterruptError``（**必须**是 ``FreegraphError`` 的子类
 #: ⇒ ⇒ L1 的「捕获基类即可兜住全部内核错误」的冻结承诺**不被破坏**）。
+#:
+#: ⚠️ **B5F1 增量（2026-12-06）**：+``InvalidUpdateValueError``（4 → **5** ·
+#: 同款纪律：必须是 ``FreegraphError`` 子类）。
 ERROR_CLASS_NAMES: frozenset[str] = frozenset(
     {
         "EmptyChannelError",
         "InterruptError",
         "InvalidChannelUpdateError",
         "InvalidSchemaError",
+        "InvalidUpdateValueError",
     }
 )

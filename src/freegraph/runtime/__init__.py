@@ -30,6 +30,26 @@
   **显式失败**信号（结构化字段 ``key`` / ``received_count`` /
   ``expected_count``）。
 
+**B5F1 增量（2026-12-06 · 通道面扩容 · T047–T072）**
+
+* :class:`freegraph.runtime.LastValueAfterFinish` —— **defer 必需载体**
+  （只在 ``finish()`` 后可用 · 可用后即清除 · 多值**无 guard** —— 怪癖上游同款）；
+* :class:`freegraph.runtime.NamedBarrierValue` /
+  :class:`freegraph.runtime.NamedBarrierValueAfterFinish` —— **屏障**通道双类
+  （具名值全收才放行 · 与 B7F4 触发层屏障**并存** · 后者 = defer join 载体）；
+* :class:`freegraph.runtime.AnyValue` / :class:`freegraph.runtime.UntrackedValue` /
+  :class:`freegraph.runtime.Topic` / :class:`freegraph.runtime.DeltaChannel` ——
+  **可选四类**（``DeltaChannel`` = 批式归约 ``(state, [writes])`` · 上游
+  **Beta** · 快照集成面归 **B14F1**）；
+* :class:`freegraph.runtime.Overwrite` —— **旁路归约器**哨兵（三形态识别 ·
+  覆盖而非归约）；
+* :class:`freegraph.runtime.InvalidUpdateValueError` —— **更新值不被接受**的
+  显式失败信号（单一类型对位上游 ``InvalidUpdateError`` 的四触发点）。
+
+⚠️ **边界**（FR-111）：增量只交付**载体 + 通道级语义** —— 全局 ``finish()``
+接线归 **B7F1** · defer 静默门 / ``finished`` 位 / 去告警归 **B28F1** ·
+checkpoint 持久化集成归 **B14F1**。
+
 **B5F2（状态读取）**
 
 * :func:`freegraph.runtime.read_channels` —— **稀疏读**：只返回「**当前有值**」
@@ -70,9 +90,13 @@ freegraph **不承诺**其稳定性。由 **B5F2**（读取层）· **B6F1**
 ⇒ ⇒ **不进**本包的 ``__all__`` ⇒ ⇒ 不进 API 兼容矩阵（同 B12F1 的
 ``_concurrency.py`` **同款**）。
 
-**零新增公开 API**：契约层仍 **20** 个符号、门面仍 **7** 个
-（SC-012 · FR-018）⇒ 本包的导出**不进** API 兼容矩阵
-（沿用 B4F1 裁定 6 ③：「``freegraph.runtime`` 的导出属 L2 内部 API」）。
+**零新增公开 API**：契约层仍 **27** 个符号、门面仍 **10** 个（**2026-12-06
+按现行口径重读** · 承接义务 ③：B2F2 增量后契约层 23→27 / 门面 8→10 · 旧
+「20 / 7」为 2026-11-08 基线计数）（SC-012 · FR-018 · 增量 FR-110）⇒ 本包的
+导出**不进** API 兼容矩阵（沿用 B4F1 裁定 6 ③：「``freegraph.runtime`` 的
+导出属 L2 内部 API」）。本增量的 **L2 导出面扩容**（23 → **32**：+7 通道类
++ ``Overwrite`` + ``InvalidUpdateValueError`` · data-model §7.11）**不构成**
+公开面变更（G7 / G15 零改动 · COMPAT 机读段零新增行）。
 
 **顶层包惰性**（G1 / L-1）：``src/freegraph/__init__.py`` MUST NOT import
 本包 ⇒ ``import freegraph`` 不会连带加载它（quickstart §6 的判据）。
@@ -88,13 +112,21 @@ freegraph **不承诺**其稳定性。由 **B5F2**（读取层）· **B6F1**
 from __future__ import annotations
 
 from .channel import BinaryOperatorAggregate, Channel, EphemeralValue, LastValue
+from .defer_channels import (
+    LastValueAfterFinish,
+    NamedBarrierValue,
+    NamedBarrierValueAfterFinish,
+)
 from .errors import (
     EmptyChannelError,
     InterruptError,
     InvalidChannelUpdateError,
     InvalidSchemaError,
+    InvalidUpdateValueError,
 )
 from .mapping import build_channel, build_channels
+from .optional_channels import AnyValue, DeltaChannel, Topic, UntrackedValue
+from .overwrite import Overwrite
 from .read import local_read, read_channels
 from .schema import ChannelSpec, SchemaSpec, parse_state_schema
 from .superstep import (
@@ -109,9 +141,11 @@ from .superstep import (
 )
 
 __all__ = [
+    "AnyValue",
     "BinaryOperatorAggregate",
     "Channel",
     "ChannelSpec",
+    "DeltaChannel",
     "EmptyChannelError",
     "EphemeralValue",
     "GraphSpec",
@@ -119,11 +153,18 @@ __all__ = [
     "InterruptResult",
     "InvalidChannelUpdateError",
     "InvalidSchemaError",
+    "InvalidUpdateValueError",
     "LastValue",
+    "LastValueAfterFinish",
+    "NamedBarrierValue",
+    "NamedBarrierValueAfterFinish",
     "NodeSpec",
+    "Overwrite",
     "SchedulerState",
     "SchemaSpec",
     "SuperStepResult",
+    "Topic",
+    "UntrackedValue",
     "build_channel",
     "build_channels",
     "local_read",

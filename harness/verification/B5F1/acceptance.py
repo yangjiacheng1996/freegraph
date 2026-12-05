@@ -9,7 +9,8 @@
 验收用；**v1.0 完成后的端到端验收**在 ``harness/demo/``。
 
 **一条命令跑完全部验收**（FR-026 ①）—— A1–A3 + 全部成功标准 SC-001 … SC-028
-+ 覆盖率取证 + 10 条门禁的实跑结果，**不必**手工逐条执行。
++ **增量 SC-101 … SC-112**（2026-12-06 通道面扩容 · FR-101…FR-111 · 见
+`case_incremental_channels`）+ 覆盖率取证 + 10 条门禁的实跑结果，**不必**手工逐条执行。
 
 覆盖的分组：
 
@@ -88,6 +89,9 @@ ARCHITECTURE_GATES = (
 )
 GATES_DIR = REPO_ROOT / "harness" / "scripts" / "gates"
 README = REPO_ROOT / "README.md"
+#: ⚠️ 2026-12-06（承接义务 ②）：兼容矩阵的**权威落点** = `COMPAT.md`（B24F1 起
+#: 从 README 迁出 · README 只留能力处置表与链接）——本脚本的矩阵核对改扫本文件。
+COMPAT_PATH = REPO_ROOT / "COMPAT.md"
 NOTICES = REPO_ROOT / "THIRD_PARTY_NOTICES"
 CI_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 PYPROJECT = REPO_ROOT / "pyproject.toml"
@@ -97,8 +101,10 @@ SIGNATURE_HEADER = (
 )
 
 #: 契约层 / 门面的公开符号面（**冻结面** · SC-012）。
-CONTRACT_PUBLIC_SYMBOL_COUNT = 20
-FACADE_PUBLIC_SYMBOL_COUNT = 7
+# ⚠️ 2026-12-06 按**现行口径**重读（承接义务 ③）：B2F2 增量后契约层 23→27 /
+# 门面 8→10（原「20 / 7」为 2026-11-08 基线计数 · 拆分而不删）。
+CONTRACT_PUBLIC_SYMBOL_COUNT = 27
+FACADE_PUBLIC_SYMBOL_COUNT = 10
 
 #: 本 feature **新建**的源文件（署名头 + docstring 复核的扫描域 · SC-011）。
 NEW_SOURCE_FILES = (
@@ -109,6 +115,14 @@ NEW_SOURCE_FILES = (
     "tests/runtime/test_channel_mapping.py",
     "tests/runtime/test_channel_purity.py",
     "tests/runtime/test_channel_contract.py",
+    # ⚠️ 2026-12-06 B5F1 增量（通道面扩容 · 承接义务 ②）：新文件同批纳入扫描域
+    "src/freegraph/runtime/overwrite.py",
+    "src/freegraph/runtime/defer_channels.py",
+    "src/freegraph/runtime/optional_channels.py",
+    "tests/runtime/test_defer_channels.py",
+    "tests/runtime/test_optional_channels.py",
+    "tests/runtime/test_overwrite_semantics.py",
+    "tests/differential/test_b5f1_channels_parity.py",
 )
 
 #: 上层模块（L3 / L4 / L5）⇒ L2 MUST NOT import 它们（FR-016 · ARCH-1）。
@@ -178,6 +192,10 @@ ERROR_TYPE_NAMES = ("EmptyChannelError", "InvalidChannelUpdateError")
 FULL_COVERAGE_FILES = (
     "src/freegraph/runtime/channel.py",
     "src/freegraph/runtime/mapping.py",
+    # ⚠️ 2026-12-06 B5F1 增量（通道面扩容 · SC-112）：新模块纳入全文 100% 基线
+    "src/freegraph/runtime/overwrite.py",
+    "src/freegraph/runtime/defer_channels.py",
+    "src/freegraph/runtime/optional_channels.py",
 )
 
 #: 覆盖率**只管新增部分**的文件（**差分口径** · SC-015 · 裁定 17 ⑤）。
@@ -699,7 +717,9 @@ def case_zero_side_effects(runtime: Any) -> None:
     )
     eq(delta, [], "导入 `freegraph.runtime` 的 `sys.modules` **非标准库增量 == 0**")
     # ⚠️ **2026-11-12**：L2 导出面随 B7F1 / B9F1 增长到 **20**（本断言原为 12 · 已过期）
-    eq(len(runtime.__all__), 20, "L2 内部 API 的导出符号数 == 20")
+    # ⚠️ **2026-12-06 B5F1 增量**：L2 导出面 23 → **32**（通道面扩容 +9 ·
+    # data-model §7.11 · L2 内部导出 · **公开面零变更** · 拆分而不删）
+    eq(len(runtime.__all__), 32, "L2 内部 API 的导出符号数 == 32（⚠️ 2026-12-06 B5F1 增量基线更新 · 原 20）")
 
 
 def case_frozen_surface(runtime: Any) -> None:
@@ -707,13 +727,17 @@ def case_frozen_surface(runtime: Any) -> None:
     section("冻结面审计")
     contract_all = _public_symbols(REPO_ROOT / "src" / "freegraph" / "contracts" / "__init__.py")
     facade_all = _public_symbols(REPO_ROOT / "src" / "freegraph" / "graph.py")
-    eq(len(contract_all), CONTRACT_PUBLIC_SYMBOL_COUNT, "SC-012 契约层公开符号面仍为 **20** 个（上游对齐 P3）")
-    eq(len(facade_all), FACADE_PUBLIC_SYMBOL_COUNT, "SC-012 门面公开符号面仍为 **7** 个")
+    eq(len(contract_all), CONTRACT_PUBLIC_SYMBOL_COUNT, "SC-012 契约层公开符号面仍为 **27** 个（⚠️ 2026-12-06 现行口径重读 · 原 20 · B2F2 增量后基线）")
+    eq(len(facade_all), FACADE_PUBLIC_SYMBOL_COUNT, "SC-012 门面公开符号面仍为 **10** 个（⚠️ 2026-12-06 现行口径重读 · 原 7 · B2F2 增量后基线）")
 
-    readme = README.read_text(encoding="utf-8")
-    section_match = COMPAT_MATRIX_PATTERN.search(readme)
+    # ⚠️ **2026-12-06 承接义务 ② 同步**：兼容矩阵的权威落点 = **`COMPAT.md`**
+    # （B24F1 起从 README 迁出 · README 只留能力处置表与链接）⇒ 本核对改扫
+    # COMPAT.md 的「## API 兼容矩阵」章节（**拆分而不删** · 判据不变：
+    # 「矩阵行名集合 == 契约层 ∪ 门面层」⇒ 零新增行且零漏行）。
+    compat_text = COMPAT_PATH.read_text(encoding="utf-8")
+    section_match = COMPAT_MATRIX_PATTERN.search(compat_text)
     if not section_match:
-        check(False, "SC-012 README 有「## API 兼容矩阵」章节")
+        check(False, "SC-012 COMPAT.md 有「## API 兼容矩阵」章节")
     else:
         names = {
             match.group(1)
@@ -725,7 +749,7 @@ def case_frozen_surface(runtime: Any) -> None:
         eq(
             names,
             expected,
-            "SC-012 兼容矩阵**零新增行**（符号集合 == 契约层 18 + 门面 7）",
+            "SC-012 兼容矩阵**零新增行**（符号集合 == 契约层 27 + 门面 10 · ⚠️ 2026-12-06 现行口径 · 权威落点 COMPAT.md）",
         )
 
     dependency_text = _dependency_text(PYPROJECT)
@@ -831,7 +855,7 @@ def case_contract_guard(runtime: Any) -> None:
         for cells in (_table_cells(line) for line in contract.splitlines())
         if len(cells) == 2 and re.fullmatch(r"I-\d+", cells[0])
     ]
-    eq(invariants, [f"I-{n}" for n in range(1, 24)], "契约 §6 的不变量 **I-1…I-23** 齐全")
+    eq(invariants, [f"I-{n}" for n in range(1, 33)], "契约 §6 的不变量 **I-1…I-32** 齐全（⚠️ 2026-12-06 B5F1 增量基线更新：原 23 条 · I-24…I-32 只增不改）")
 
     upstream = UPSTREAM_PARITY_PATH.read_text(encoding="utf-8")
     points = [
@@ -839,7 +863,7 @@ def case_contract_guard(runtime: Any) -> None:
         for cells in (_table_cells(line) for line in upstream.splitlines())
         if len(cells) >= 5 and re.fullmatch(r"P-\d+", cells[0])
     ]
-    eq(points, [f"P-{n:02d}" for n in range(1, 13)], "上游对照表 **P-01…P-12** 齐全")
+    eq(points, [f"P-{n:02d}" for n in range(1, 21)], "上游对照表 **P-01…P-20** 齐全（⚠️ 2026-12-06 B5F1 增量基线更新：原 12 条 · P-13…P-20 只增不改）")
     check("1.2.11" in upstream, "上游对照表标注核实版本（`langgraph 1.2.11`）")
 
     # 六类语义逐条有实现与断言（FR-021 · SC-014）。
@@ -1193,6 +1217,235 @@ def build_record(mode: str, verdict: str, rc: int) -> str:
     return "\n".join(out)
 
 
+def case_incremental_channels(runtime: Any) -> None:
+    """增量 2026-12-06 · 通道面扩容（**SC-101…SC-111** · FR-101…FR-111）。
+
+    ⚠️ **通道级验收**（FR-111 · 增量 Q5 = A）：本段全部断言以**直接构造通道
+    对象**驱动 —— **零依赖**全局 finish 接线（全局接线归 B7F1 · defer 静默门 /
+    `finished` 位 / 去告警归 B28F1 · 本段同时断言「顺手实现数 == 0」）。
+    """
+    section("增量 · defer 族载体（SC-101 / SC-111）")
+    lvaf = runtime.LastValueAfterFinish("k", int)
+    check(lvaf.is_available() is False, "SC-101: finish 前不可用（is_available 假）")
+    try:
+        lvaf.get()
+        check(False, "SC-101: finish 前 get MUST 抛错")
+    except runtime.EmptyChannelError:
+        check(True, "SC-101: finish 前 get 抛 EmptyChannelError")
+    check(
+        lvaf.update([1, 2]) is True,
+        "SC-101: 一步多值**取末值无 guard**（怪癖 · 上游 last_value.py:122-128）",
+    )
+    check(lvaf.finish() is True, "SC-101: finish() 有值 ⇒ 真")
+    check(lvaf.get() == 2, "SC-101: finish 后 get == 末值")
+    lvaf.update([3])
+    check(
+        lvaf.is_available() is False,
+        "SC-101/I-24: 新写入复位 finished ⇒ 又不可用",
+    )
+    lvaf.finish()
+    check(lvaf.consume() is True, "SC-101: consume() ⇒ 真")
+    check(
+        lvaf.is_available() is False and lvaf.checkpoint() is runtime.channel.MISSING,
+        "SC-101: 可用后即清除（checkpoint ⇒ MISSING）",
+    )
+
+    section("增量 · 屏障双类（SC-102 / SC-103）")
+    nbv = runtime.NamedBarrierValue("join:a+b:c", str, {"a", "b"})
+    check(nbv.update(["a"]) is True, "SC-102: 新值记账 ⇒ 真（上游 updated 语义）")
+    check(nbv.update(["a"]) is False, "SC-102: 重复值不重复记账 ⇒ 假")
+    try:
+        nbv.update(["zz"])
+        check(False, "SC-102: 非 names 值 MUST 显式失败")
+    except runtime.InvalidUpdateValueError as err:
+        check(err.reason == "not_in_names", "SC-102/I-30: reason == not_in_names")
+    check(
+        nbv.update(["b"]) is True and nbv.is_available() is True,
+        "SC-102: 全收 ⇒ 可用",
+    )
+    check(nbv.get() is None, "SC-102 怪癖: 全收 get() 返 None（放行是信号非值）")
+    check(nbv.consume() is True and nbv.is_available() is False, "SC-102: consume 复位")
+    check(
+        runtime.NamedBarrierValue("k", str, set()).is_available() is True,
+        "SC-102: 空 names 空真即可用（I-25 边界）",
+    )
+    nbaf = runtime.NamedBarrierValueAfterFinish("k", str, {"a"})
+    nbaf.update(["a"])
+    check(nbaf.finish() is True, "SC-103: 全收时 finish 置位 ⇒ 真")
+    check(nbaf.get() is None, "SC-103: finish 后 get 返 None")
+    check(nbaf.consume() is True, "SC-103: consume 复位双槽 ⇒ 真")
+    nbaf2 = runtime.NamedBarrierValueAfterFinish("k", str, {"a"})
+    nbaf2.update(["a"])
+    nbaf2.finish()
+    check(
+        nbaf2.update(["a"]) is False and nbaf2.is_available() is True,
+        "SC-103 怪癖: finish 后重复写入**不复位** finished（对照 LVAAF :126）",
+    )
+
+    section("增量 · Overwrite 与 binop（SC-105）")
+    calls: list[int] = []
+
+    def _counting(current: Any, new: Any) -> Any:
+        calls.append(1)
+        return list(current) + list(new)
+
+    agg = runtime.BinaryOperatorAggregate("k", list, _counting)
+    agg.update([["a"]])
+    before = len(calls)
+    check(
+        agg.update([runtime.Overwrite(value=["b"])]) is True and agg.get() == ["b"],
+        "SC-105: 覆盖而非归约（值 == 包装值）",
+    )
+    check(len(calls) == before, "SC-105: Overwrite 值的归约器调用次数增量 == 0")
+    try:
+        agg.update(
+            [runtime.Overwrite(value=[1]), runtime.Overwrite(value=[2])]
+        )
+        check(False, "SC-105: 同批第二个 Overwrite MUST 显式失败")
+    except runtime.InvalidUpdateValueError as err:
+        check(
+            err.reason == "double_overwrite"
+            and str(err) == "Can receive only one Overwrite value per super-step.",
+            "SC-105/I-28: reason == double_overwrite · 消息上游逐字",
+        )
+    agg2 = runtime.BinaryOperatorAggregate("k", list, _counting)
+    agg2.update([["seed"]])
+    calls.clear()
+    agg2.update([["x"], runtime.Overwrite(value=["b"]), ["y"]])
+    check(
+        agg2.get() == ["b"] and len(calls) == 1,
+        "SC-105 怪癖: Overwrite 之后的普通值跳过（之前照常归约 · calls == 1）",
+    )
+    ow = runtime.Overwrite(value="b")
+    check(
+        ow.type == "__overwrite__" and not hasattr(ow, "__dict__"),
+        "SC-105: Overwrite = 两字段 dataclass（slots · type 判别字段）",
+    )
+    check(
+        runtime.Overwrite is not None
+        and agg2.from_checkpoint(agg2.checkpoint()).get() == ["b"],
+        "SC-105: checkpoint 往返（值形态）",
+    )
+
+    section("增量 · 可选四类（SC-104）")
+    av = runtime.AnyValue("k", int)
+    av.update([1])
+    check(
+        av.update([]) is True and av.is_available() is False,
+        "SC-104/I-27 怪癖: AnyValue 空序列 ⇒ 清除",
+    )
+    uv = runtime.UntrackedValue("k", int)
+    try:
+        uv.update([1, 2])
+        check(False, "SC-104: UntrackedValue(guard=True) 多值 MUST 显式失败")
+    except runtime.InvalidUpdateValueError as err:
+        check(err.reason == "guard_multi_value", "SC-104: reason == guard_multi_value")
+    uv.update([5])
+    check(uv.checkpoint() is runtime.channel.MISSING, "SC-104/I-31: checkpoint 恒 MISSING")
+    check(uv.copy().get() == 5, "SC-104/I-31: copy() 保值（MUST 覆写）")
+    topic = runtime.Topic("k", int)
+    topic.update([1])
+    check(
+        topic.update([2]) is True and topic.values == [2],
+        "SC-104 怪癖: Topic 非 accumulate 调用开头先清",
+    )
+    topic2 = runtime.Topic("k", int, accumulate=True)
+    topic2.update([[1, 2], 3])
+    check(topic2.get() == [1, 2, 3], "SC-104: Topic accumulate + 一层摊平")
+    delta_calls: list[tuple[Any, list[Any]]] = []
+
+    def _delta_rec(state: Any, writes: list[Any]) -> Any:
+        delta_calls.append((state, list(writes)))
+        return (state, tuple(writes))
+
+    dc = runtime.DeltaChannel("k", list, _delta_rec)
+    check(dc.is_available() is False, "SC-104: DeltaChannel 初始无值（写入期推导）")
+    dc.update([1, 2])
+    check(
+        delta_calls == [([], [1, 2])] and dc.get() == ([], (1, 2)),
+        "SC-104/I-32: 批式归约 reducer(state, [writes])（第二参是 list）",
+    )
+    dc.update([3, runtime.Overwrite(value=["b"]), 4])
+    check(
+        dc.get() == ["b"] and len(delta_calls) == 1,
+        "SC-104 怪癖: 批内 Overwrite ⇒ 整批被取代（delta 口径 · 对照 binop）",
+    )
+    try:
+        runtime.DeltaChannel("k", list, _delta_rec, snapshot_frequency=0)
+        check(False, "SC-104: snapshot_frequency <= 0 MUST 构造期 ValueError")
+    except ValueError:
+        check(True, "SC-104: snapshot_frequency <= 0 ⇒ 构造期 ValueError（上游逐字）")
+    check(dc.checkpoint() is runtime.channel.MISSING, "SC-104: DeltaChannel checkpoint 恒 MISSING（快照集成面归 B14F1）")
+
+    section("增量 · 错误契约 / 冻结面 / 边界（SC-106…SC-111）")
+    from freegraph.contracts.errors import FreegraphError
+
+    check(
+        issubclass(runtime.InvalidUpdateValueError, FreegraphError)
+        and issubclass(runtime.InvalidUpdateValueError, ValueError),
+        "§7.9: InvalidUpdateValueError 双重继承（except FreegraphError / ValueError 均可捕获）",
+    )
+    check(
+        runtime.InvalidUpdateValueError.REASONS
+        == frozenset({"not_in_names", "guard_multi_value", "double_overwrite"}),
+        "SC-108: reason 封闭短码集（3 码 · 只增不删）",
+    )
+    probe = runtime.LastValue("k", int)
+    check(
+        probe.consume() is False and probe.finish() is False,
+        "SC-106: 既有三类的 consume/finish 仍缺省 no-op（钩子 additive · 零改动）",
+    )
+    offenders: list[str] = []
+    for relative in (
+        "src/freegraph/runtime/overwrite.py",
+        "src/freegraph/runtime/defer_channels.py",
+        "src/freegraph/runtime/optional_channels.py",
+    ):
+        tree = ast.parse((REPO_ROOT / relative).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            names: list[str] = []
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                names = [node.module or ""]
+            for name in names:
+                root = name.split(".")[0]
+                if root in (
+                    "langchain",
+                    "langgraph",
+                    "langsmith",
+                    "pydantic",
+                    "typing_extensions",
+                ) or (root not in sys.stdlib_module_names and root != "freegraph"):
+                    offenders.append(f"{relative}: {name}")
+    check(
+        not offenders,
+        "SC-107: 新模块 AST 第三方 import 数 == 0（依赖闭包空集）",
+        "; ".join(offenders),
+    )
+    check(len(runtime.__all__) == 32, "SC-110: runtime.__all__ == 32（23 + 9 · L2 内部导出）")
+    for symbol in (
+        "LastValueAfterFinish",
+        "NamedBarrierValue",
+        "NamedBarrierValueAfterFinish",
+        "AnyValue",
+        "UntrackedValue",
+        "Topic",
+        "DeltaChannel",
+        "Overwrite",
+        "InvalidUpdateValueError",
+    ):
+        check(symbol in runtime.__all__, f"SC-110: 导出面含 {symbol}")
+    import freegraph.runtime.superstep as superstep_module
+
+    check(
+        not hasattr(superstep_module, "NamedBarrierValue")
+        and not hasattr(superstep_module, "LastValueAfterFinish")
+        and not hasattr(superstep_module, "NamedBarrierValueAfterFinish"),
+        "SC-111: 触发层不引用新通道类（全局 finish 接线归 B7F1 · 顺手实现数 == 0）",
+    )
+
+
 def main() -> int:
     """入口（两态运行 · 退出码 0 / 1 / 2）。"""
     parser = argparse.ArgumentParser(
@@ -1272,6 +1525,7 @@ def main() -> int:
         ("case_zero_side_effects", lambda: case_zero_side_effects(runtime)),
         ("case_contract_guard", lambda: case_contract_guard(runtime)),
         ("case_frozen_surface", lambda: case_frozen_surface(runtime)),
+        ("case_incremental_channels", lambda: case_incremental_channels(runtime)),
     )
     if not args.skip_coverage:
         cases = cases + (

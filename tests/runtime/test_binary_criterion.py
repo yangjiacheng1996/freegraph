@@ -161,3 +161,25 @@ def test_criterion_row_matches_the_implementation(criterion_row: dict[str, str])
             f"{label}：期望拒绝，却接受了"
         )
         assert excinfo.value.key == "probe"
+
+
+#: §8 判定表 D（**批式归约**形态 · 增量 2026-12-06 · B5F1 通道面扩容 · FR-108 ③）的行数。
+#: ⚠️ **只增不改**：§2 的 16 行 / §3 的 2 行 / §7 的 7 行是既有权威（上方断言），本节只钉 §8。
+DELTA_FORM_CRITERION_ROW_COUNT = 2
+
+
+def test_delta_form_criterion_covers_two_forms(criterion_path) -> None:  # noqa: ANN001
+    """B5F1 增量 FR-108 ③：§8（判定表 D · D-1…D-2）的行数 **== 2**，
+    且**每行**带非空的上游来源（无来源项数 == 0）。
+
+    ⚠️ 本断言与 §2 / §3 / §7 的行数断言**互不干扰**（各自独立 · 只增不改）。
+    """
+    text = criterion_path.read_text(encoding="utf-8")
+    rows = [
+        line for line in text.splitlines() if line.strip().startswith("| D-")
+    ]
+    assert len(rows) == DELTA_FORM_CRITERION_ROW_COUNT
+    for line in rows:
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        assert len(cells) == 6, f"{cells[0] if cells else line!r}：列数 != 6"
+        assert cells[5], f"{cells[0]}：上游来源为空（无来源项数必须 == 0）"

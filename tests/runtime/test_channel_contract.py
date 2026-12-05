@@ -15,7 +15,8 @@
   ``EphemeralValue``）的冻结条目；
 * §4 —— **映射契约** M-1…M-4；
 * §5 —— **错误契约** E-1…E-5；
-* §6 —— **不变量 I-1…I-23**（**全部 23 条** · 含 I-4 ``is_available()``
+* §6 —— **不变量 I-1…I-32**（**全部 32 条** = 基线 23 + 增量 9（I-24…I-32 ·
+  2026-12-06 通道面扩容 · 只增不改）· 含 I-4 ``is_available()``
   恒不抛错 / I-5 ``value`` 与 ``get()`` 同义）—— ⚠️ 每一条 MUST 有断言。
 
 ⚠️ **单独成文件**（plan 结构段 ⑤）—— 与「纯净性」文件的 import 副作用断言
@@ -149,10 +150,12 @@ def test_contract_file_carries_the_authority_marker() -> None:
     assert "<!-- authority: yes -->" in _contract_text()
 
 
-def test_contract_declares_all_twenty_three_invariants() -> None:
-    """§6 的不变量 MUST **恰为 23 条**（I-1…I-23）。"""
+def test_contract_declares_all_thirty_two_invariants() -> None:
+    """§6 的不变量 MUST **恰为 32 条**（I-1…I-32 · ⚠️ 2026-12-06 B5F1 增量
+    基线更新：原 **23** 条 · I-24…I-32 **只增不改** · data-model §7.12 ·
+    承接义务 ① 拆分而不删）。"""
     rows = _invariant_rows()
-    assert [row["index"] for row in rows] == [f"I-{n}" for n in range(1, 24)]
+    assert [row["index"] for row in rows] == [f"I-{n}" for n in range(1, 33)]
 
 
 def test_contract_declares_four_mapping_rules_and_five_error_rules() -> None:
@@ -692,10 +695,11 @@ def _upstream_rows() -> list[dict[str, str]]:
     return rows
 
 
-def test_upstream_parity_table_declares_twelve_points() -> None:
-    """上游对照表 MUST 恰有 **12 条**（P-01…P-12）· 且逐条带 ``路径:行号``。"""
+def test_upstream_parity_table_declares_twenty_points() -> None:
+    """上游对照表 MUST 恰有 **20 条**（P-01…P-20 · ⚠️ 2026-12-06 B5F1 增量
+    基线更新：原 **12** 条 · P-13…P-20 **只增不改**）· 且逐条带 ``路径:行号``。"""
     rows = _upstream_rows()
-    assert [row["index"] for row in rows] == [f"P-{n:02d}" for n in range(1, 13)]
+    assert [row["index"] for row in rows] == [f"P-{n:02d}" for n in range(1, 21)]
     # 每条 MUST 带上游源码的 ``路径:行号``（形如 ``channels/binop.py:143``）。
     for row in rows:
         assert re.search(r"`[\w/]+\.py:\d+", row["text"]), row["text"]
@@ -779,3 +783,34 @@ def test_contract_boundary_b2_assigns_step_end_clearing_to_the_scheduler() -> No
     rows = _rule_rows("## 7.", r"B-\d+")
     b2 = next(row for row in rows if row["index"] == "B-2")
     assert "B7F1" in b2["text"]
+
+
+# ── §8 · 增量契约面（2026-12-06 · 通道面扩容 · T062 · 只增不改）───────────
+
+
+def test_contract_section_8_declares_the_incremental_channel_surface() -> None:
+    """§8：增量契约面 MUST 含 9 个新符号 + 导出面 32 + 语义分立 + 边界 I-8-1…I-8-5。"""
+    joined = "\n".join(_section_lines(_contract_text().splitlines(), "## 8."))
+    for symbol in (
+        "LastValueAfterFinish",
+        "NamedBarrierValue",
+        "NamedBarrierValueAfterFinish",
+        "AnyValue",
+        "UntrackedValue",
+        "Topic",
+        "DeltaChannel",
+        "Overwrite",
+        "InvalidUpdateValueError",
+    ):
+        assert symbol in joined, f"§8 缺 {symbol} 的契约面"
+    assert "32" in joined, "§8.11 导出面（23 → 32）缺失"
+    assert "语义分立" in joined, "§8.0 clear()/consume() 语义分立缺失"
+    for boundary in ("I-8-1", "I-8-2", "I-8-3", "I-8-4", "I-8-5"):
+        assert boundary in joined, f"§8.12 缺边界 {boundary}"
+
+
+def test_contract_section_6_increment_invariants_have_text() -> None:
+    """§6 增量条目 I-24…I-32 MUST 逐条有非空文本（9 条齐全 · 只增不改）。"""
+    rows = {row["index"]: row["text"] for row in _invariant_rows()}
+    for n in range(24, 33):
+        assert rows.get(f"I-{n}", "").strip(), f"I-{n} 文本为空"

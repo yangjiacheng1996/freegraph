@@ -277,7 +277,7 @@ def _surface_and_dependencies() -> None:
     import freegraph.runtime as runtime
 
     check(len(graph.__all__) == 10, "A5 freegraph.graph 公开符号数不变（10 · ⚠️ 2026-12-06 B2F2 增量基线更新 · 原 8）")
-    check(len(runtime.__all__) == 23, "A5 freegraph.runtime.__all__ 不变（23）")
+    check(len(runtime.__all__) == 32, "A5 freegraph.runtime.__all__ 基线更新（23 → 32 · ⚠️ 2026-12-06 B5F1 增量 · 通道面扩容 +9 · data-model §7.11）")
     try:
         requires = importlib.metadata.requires("freegraph") or []
     except importlib.metadata.PackageNotFoundError:

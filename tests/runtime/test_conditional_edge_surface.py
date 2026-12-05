@@ -64,9 +64,10 @@ def test_the_facade_exports_exactly_ten_symbols() -> None:
 
 
 def test_the_runtime_export_face_is_unchanged() -> None:
-    """② ``freegraph.runtime.__all__`` == **清单**（23 个 · **零变更**）。"""
+    """② ``freegraph.runtime.__all__`` == **清单**（32 个 · ⚠️ 2026-12-06
+    B5F1 增量基线更新：原 23 · 通道面扩容 +9 · data-model §7.11）。"""
     assert set(runtime.__all__) == set(RUNTIME_EXPORT_SYMBOLS)
-    assert len(runtime.__all__) == 23
+    assert len(runtime.__all__) == 32
 
 
 def test_the_contract_layer_exports_exactly_twenty_seven_symbols() -> None:

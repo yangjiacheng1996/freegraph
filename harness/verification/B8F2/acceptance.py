@@ -311,9 +311,10 @@ def _public_surface() -> None:
     import freegraph.runtime as runtime
 
     # ⚠️ 2026-12-06 B2F2 增量基线更新：8 → 10 · 23 → 27（R2）
+    # ⚠️ 2026-12-06 B5F1 增量基线更新：runtime 23 → 32（通道面扩容 +9 · data-model §7.11）
     assert len(graph.__all__) == 10
     assert len(contracts.__all__) == 27
-    assert len(runtime.__all__) == 23
+    assert len(runtime.__all__) == 32
 
 
 def _zero_deps() -> None:
