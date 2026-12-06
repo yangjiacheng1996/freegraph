@@ -759,6 +759,7 @@ $ .venv/bin/python harness/verification/B7F1/acceptance.py
 | ⑤ 全量套件 | **2954 passed / 12 skipped**（基线 2949 + 本增量 5 个新文件级用例净增 · **零回归**） |
 | ⑤ 一键验收 | **116/116 硬断言 PASS**（含 **V13** 收官行为 · **V14** 差分 · 10 条门禁实跑 · 563.3s） |
 | 覆盖率（FR-027「新增代码」口径） | `_finish_phase`（AST 范围）**行 / 分支 == 100%**（acceptance V11 硬断言）；`superstep.py` 全文其余缺口 16 行 / 14 分支 = **既有**（git diff hunk 归属核实 · 归后续 feature 验收面 · acceptance 软记录） |
+| CI（GitHub Actions） | **全绿**（run [47646077801](https://github.com/yangjiacheng1996/freegraph/actions/runs/47646077801) · 2026-12-06 · 发起者确认 · 推送 `69b1ddf..8de0f9e`） |
 
 ### 7.4 结论
 
