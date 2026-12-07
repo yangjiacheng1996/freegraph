@@ -84,6 +84,8 @@ def _linear() -> StateGraph:
 
 
 def v1_protocol() -> None:
+    """协议面 + **2026-12-07 增量**：方法名列表 **8 → 13**（RED-16 / IR-6 ·
+    承接义务 ②）+ 六法真实现抽样断言（SC-101…SC-112 的抽样）。"""
     saver = MemorySaver()
     check(isinstance(saver, Checkpointer), "V1 MemorySaver 满足 Checkpointer 协议")
     check(InMemorySaver is MemorySaver, "V1 InMemorySaver is MemorySaver")
@@ -96,8 +98,90 @@ def v1_protocol() -> None:
         "delete_for_runs",
         "copy_thread",
         "get_next_version",
+        # ── 2026-12-07 增量五法（十三法无 stub · SC-101）──
+        "get",
+        "prune",
+        "get_delta_channel_history",
+        "with_allowlist",
     ):
         check(callable(getattr(saver, name)), f"V1 方法存在：{name}")
+    # config_specs 是 **property**（getattr 触发 getter 返回列表 ⇒ 不用 callable 判）
+    import inspect as _inspect
+
+    check(
+        isinstance(_inspect.getattr_static(type(saver), "config_specs"), property),
+        "V1 方法存在：config_specs（property 形态）",
+    )
+    # SC-101：MemorySaver **可执行路径**零 raise NotImplementedError（AST 判定 ·
+    # docstring / 注释里的文字不误判）
+    tree = _inspect.getsource(type(saver))
+    import ast as _ast
+
+    raises_nie = [
+        node
+        for node in _ast.walk(_ast.parse(tree))
+        if isinstance(node, _ast.Raise)
+        and _ast.unparse(node.exc).startswith("NotImplementedError")
+    ]
+    check(not raises_nie, "V1 增量 MemorySaver 源码零 raise NotImplementedError")
+    # SC-101 / FR-103：config_specs == []（上游缺省同构 · getter 不炸）
+    check(saver.config_specs == [], "V1 增量 config_specs == []")
+    # SC-101 / FR-102：get 未命中 ⇒ None（不抛）
+    check(saver.get(RunConfig(thread_id="v1-miss")) is None, "V1 增量 get 未命中 ⇒ None")
+    # SC-105 / FR-108：get_delta_channel_history 空 channels ⇒ {}
+    check(
+        saver.get_delta_channel_history(config=RunConfig(thread_id="v1-dh"), channels=()) == {},
+        "V1 增量 delta history 空 channels ⇒ {}",
+    )
+    # SC-106 / FR-109：with_allowlist([]) ⇒ self
+    check(saver.with_allowlist(()) is saver, "V1 增量 with_allowlist([]) is self")
+    # SC-102 / FR-104：delete_for_runs 幂等（空入参不抛）
+    check(saver.delete_for_runs([]) is None, "V1 增量 delete_for_runs([]) 幂等")
+    # SC-103 / FR-105：copy_thread 同线程无操作（X-13）
+    check(saver.copy_thread("v1-same", "v1-same") is None, "V1 增量 copy_thread 同线程无操作")
+    # SC-104 / FR-106：prune 非法 strategy ⇒ ValueError
+    try:
+        saver.prune(["v1"], strategy="bogus")
+    except ValueError:
+        check(True, "V1 增量 prune 非法 strategy 抛 ValueError")
+    else:
+        check(False, "V1 增量 prune 非法 strategy 未抛错")
+
+
+def v9_increment_thirteen_methods() -> None:
+    """**2026-12-07 增量** · 乙档三法行为 + 甲档载体 + ``finished`` 透明存取
+    （SC-102 / SC-103 / SC-104 / SC-107 抽样）。"""
+    saver = MemorySaver()
+    # SC-102：delete_for_runs 只删命中 run
+    saver.put(RunConfig(thread_id="v9"), values={"x": 1}, metadata={"run_id": "r1"})
+    saver.put(RunConfig(thread_id="v9"), values={"x": 2}, metadata={"run_id": "r2"})
+    saver.delete_for_runs(["r1"])
+    remaining = list(saver.list(RunConfig(thread_id="v9")))
+    check(len(remaining) == 1 and remaining[0].snapshot.metadata["run_id"] == "r2", "V9 delete_for_runs 只删命中 run")
+    # SC-103：copy_thread 完整父链
+    base = saver.put(RunConfig(thread_id="v9-c"), values={"x": 1}, metadata={})
+    base_id = base.configurable["checkpoint_id"]
+    saver.put(RunConfig(thread_id="v9-c", configurable={"checkpoint_id": base_id}), values={"x": 2}, metadata={})
+    saver.copy_thread("v9-c", "v9-copy")
+    copied = list(saver.list(RunConfig(thread_id="v9-copy")))
+    check(len(copied) == 2, "V9 copy_thread 复制完整父链（2 快照）")
+    # SC-104：prune 保守缺省（delta_channels 键缺席 ⇒ 跳过）
+    before = len(list(saver.list(RunConfig(thread_id="v9-c"))))
+    saver.prune(["v9-c"], strategy="keep_latest")
+    check(len(list(saver.list(RunConfig(thread_id="v9-c")))) == before, "V9 prune 键缺席 ⇒ 整体跳过")
+    # SC-107：finished 载荷透明存取（(value, finished) 往返 ==）
+    payload = (["m1"], True)
+    cfg = saver.put(RunConfig(thread_id="v9-fin"), values={"ch": payload}, metadata={"next": ()})
+    found = saver.get_tuple(cfg)
+    check(found is not None and found.snapshot.values["ch"] == payload, "V9 finished 载荷往返相等")
+    # SC-109：_DeltaSnapshot 单字段 + 不进 __all__
+    import dataclasses
+
+    from freegraph.contracts import __all__ as _contracts_all
+    from freegraph.contracts._delta import _DeltaSnapshot
+
+    check([f.name for f in dataclasses.fields(_DeltaSnapshot)] == ["value"], "V9 _DeltaSnapshot 单字段")
+    check("_DeltaSnapshot" not in _contracts_all, "V9 _DeltaSnapshot 不进 contracts.__all__")
 
 
 def v2_snapshots_and_writes() -> None:
@@ -237,6 +321,7 @@ def main() -> int:
         v6_compile_validation,
         v7_span_checkpoint_id,
         v8_on_checkpoint_and_isolation,
+        v9_increment_thirteen_methods,
     ):
         try:
             case()

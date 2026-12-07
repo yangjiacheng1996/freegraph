@@ -191,3 +191,14 @@
 - **D-02（B15F1 → B16F1 · M3 · 组装口径复用）**：`update_state` / 分叉 MUST NOT 破坏原历史快照；`get_state` / `get_state_history` 的组装口径（含 `interrupts` 投影；`get_state` 无 id 时合并 pending、历史不合并）MUST 保持一致；MUST NOT 另写第二套快照组装路径。
 - **D-03（B15F1 → B16F1 · M3 · 静态快照可作重放起点）**：从历史静态快照恢复 MUST NOT 要求动态中断载荷；`interrupts == ()` + `suspension_kind` / `static_ack` 的历史快照 MUST 可直接作为重放起点。
 - **落点**：`specs/b15f1-sqlite-saver-state-history/spec.md` 的「下游承接」D-01 / D-02 / D-03。
+
+## 承接注记（2026-12-07 · B14F1 十三法真实现增量 · 只接线不改判据）
+
+- **I-6 / L-4 生效**：`run_id` 的**运行期填充**归本 feature（B14F1 的
+  `delete_for_runs` 当前只交付**能力面**——freegraph 运行期不写
+  `metadata["run_id"]` · `contracts/types.py:358`；填充落地后 B14F1 SC-102 的
+  **真实运行数据删除**判据自动生效）。
+- **`update_state(task_id=)` 行为**归本 feature（签名已由 B2F1 冻结 · COMPAT 功能域
+  D 行「缺 `task_id`」**不由 B14F1 增量销账**）。
+- 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
+  生效条件」（L-1…L-4）。

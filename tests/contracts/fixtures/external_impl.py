@@ -11,16 +11,19 @@
 
 **全部方法 MUST 写全类型注解**——``mypy --strict`` 的
 ``disallow_untyped_defs`` 会把漏注解直接判错（SC-004）。
-**参数名 MUST 与协议逐字相同**；**未冻结部分**（返回类型 / 载荷 / 命名空间载体）
-用 ``Any`` 占位，与协议侧保持一致。
+**参数名 MUST 与协议逐字相同**；返回类型自 **2026-12-07 B14F1 增量**（裁定 17 ·
+IR-2）起**已冻结** ⇒ 夹具注解**跟随协议**收紧（``CheckpointTupleShape`` 为 L1
+私有形状镜像 · typing-only）；其余**未冻结部分**（载荷 / 命名空间载体）
+仍用 ``Any`` 占位，与协议侧保持一致。
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from freegraph.contracts import Checkpointer, RunConfig, Span, Store, TraceSink
+from freegraph.contracts._checkpoint_tuple import CheckpointTupleShape
 
 
 class InMemoryCheckpointer:
@@ -36,31 +39,31 @@ class InMemoryCheckpointer:
         self._writes: dict[str, list[Any]] = {}
         self._versions: dict[str, int] = {}
 
-    def get_tuple(self, config: RunConfig) -> Any:
+    def get_tuple(self, config: RunConfig) -> CheckpointTupleShape | None:
         """取回**最新**快照。"""
         thread_id = config.thread_id or ""
         return self._snapshots.get(thread_id)
 
-    def list(self, config: RunConfig, *args: Any, **kwargs: Any) -> Any:
+    def list(self, config: RunConfig, *args: Any, **kwargs: Any) -> Iterator[CheckpointTupleShape]:
         """列举**历史**快照。"""
         thread_id = config.thread_id or ""
         return list(self._snapshots.get(thread_id, {}))
 
-    def put(self, config: RunConfig, *args: Any, **kwargs: Any) -> Any:
+    def put(self, config: RunConfig, *args: Any, **kwargs: Any) -> RunConfig:
         """写入一个**快照**。"""
         thread_id = config.thread_id or ""
         payload = args[0] if args else kwargs.get("checkpoint")
         self._snapshots.setdefault(thread_id, {})["latest"] = payload
         return None
 
-    def put_writes(self, config: RunConfig, *args: Any, **kwargs: Any) -> Any:
+    def put_writes(self, config: RunConfig, *args: Any, **kwargs: Any) -> None:
         """写入**待写入数据**（pending writes）。"""
         thread_id = config.thread_id or ""
         payload = args[0] if args else kwargs.get("writes")
         self._writes.setdefault(thread_id, []).append(payload)
         return None
 
-    def delete_thread(self, thread_id: str) -> Any:
+    def delete_thread(self, thread_id: str) -> None:
         """删除某**会话**的全部快照与写入。"""
         self._snapshots.pop(thread_id, None)
         self._writes.pop(thread_id, None)
@@ -70,15 +73,15 @@ class InMemoryCheckpointer:
 
     def delete_for_runs(self, run_ids: Sequence[str]) -> Any:
         """删除若干**运行**的数据（**上游同款** · 上游
-        ``langgraph/checkpoint/base/__init__.py:331``）。"""
+        ``langgraph/checkpoint/base/__init__.py:355``（2026-12-07 重测订正））。"""
         for run_id in run_ids:
             self._runs.pop(run_id, None)
 
     def copy_thread(self, source_thread_id: str, target_thread_id: str) -> Any:
         """复制一个**会话**的数据（**上游同款** · 上游
-        ``langgraph/checkpoint/base/__init__.py:350``）。"""
+        ``langgraph/checkpoint/base/__init__.py:374``（2026-12-07 重测订正））。"""
         self._threads[target_thread_id] = dict(self._threads.get(source_thread_id, {}))
-    def get_next_version(self, *args: Any, **kwargs: Any) -> Any:
+    def get_next_version(self, *args: Any, **kwargs: Any) -> int:
         """生成**下一个版本号**（单调递增）。"""
         thread_id = kwargs.get("thread_id") or (args[0] if args else "")
         if thread_id is None:
@@ -94,30 +97,33 @@ class InMemoryCheckpointer:
     @property
     def config_specs(self) -> Any:
         """配置字段规格（**上游同款** property · 上游
-        ``langgraph/checkpoint/base/__init__.py:219`` 的缺省返回 ``[]``）。"""
+        ``langgraph/checkpoint/base/__init__.py:241``（2026-12-07 重测订正） 的缺省返回 ``[]``）。"""
         return []
 
     def get(self, config: RunConfig) -> Any:
-        """取回**单个检查点**（上游 ``:227`` 同款语义：委托 ``get_tuple``
+        """取回**单个检查点**（上游 ``:250`` 同款语义 · 2026-12-07 重测订正：委托 ``get_tuple``
         取其 ``checkpoint``；本夹具的快照即字典 ⇒ 原样返回、无则 ``None``）。"""
         return self.get_tuple(config)
 
     def prune(self, thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> Any:
-        """按策略裁剪若干会话的检查点（上游 ``:374``）——夹具未实现行为，
-        **显式失败**（真实现归 B14F1 / B15F1）。"""
+        """按策略裁剪若干会话的检查点（上游 ``:398``）——夹具未实现行为，
+        **显式失败**（``MemorySaver`` 的真实现已由 **B14F1 增量 2026-12-07 交付**；
+        本夹具是「模拟外部实现」的对照物、**不是** ``MemorySaver`` ⇒ 判据不变 ·
+        ``SqliteSaver`` 侧真实现归 B15F1）。"""
         raise NotImplementedError("prune is not implemented in the test fixture")
 
     def get_delta_channel_history(
         self, *, config: RunConfig, channels: Sequence[str]
     ) -> Any:
-        """取增量通道历史（上游 ``:582``）——夹具未实现行为，**显式失败**。"""
+        """取增量通道历史（上游 ``:607``）——夹具未实现行为，**显式失败**
+        （``MemorySaver`` 侧已由 B14F1 增量交付）。"""
         raise NotImplementedError(
             "get_delta_channel_history is not implemented in the test fixture"
         )
 
     def with_allowlist(self, extra_allowlist: Any) -> Any:
-        """派生带附加允许清单的浅克隆（上游 ``:713``）——夹具未实现行为，
-        **显式失败**。"""
+        """派生带附加允许清单的浅克隆（上游 ``:742``）——夹具未实现行为，
+        **显式失败**（``MemorySaver`` 侧已由 B14F1 增量交付）。"""
         raise NotImplementedError(
             "with_allowlist is not implemented in the test fixture"
         )

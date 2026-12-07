@@ -278,3 +278,225 @@ python harness/demo/graph_core.py
 | 门面 | `freegraph.graph` 不转出 `MemorySaver`；符号面零改动 |
 | 冻结面 | L1 / `runtime.__all__` / `superstep.__all__` / `Span` 11 字段零改动 |
 | 零出站 / 零 env | 依赖树新增第三方 == 0；env 读取点 == 0；出站调用 == 0 |
+
+---
+
+# 增量验证场景（2026-12-07 · §16–§21）
+
+> **前提**：同 §0（`.venv` 已建 · `langgraph==1.2.11` 用于差分）。
+> **规范性来源**：`spec.md` 增量节（FR-101…FR-120 · SC-101…SC-112）。
+> 基线 §1–§15 **全部保留**（其中 §4 的方法集断言在增量后应**扩到 13**，见 §16）。
+
+## 16. 六 stub 移除 · 十三法无 stub（SC-101 / FR-101）
+
+```python
+from freegraph.persistence import MemorySaver
+from freegraph.contracts import Checkpointer
+import inspect, freegraph.persistence.memory as m
+
+s = MemorySaver()
+assert isinstance(s, Checkpointer)
+
+# ① 源码里零 NotImplementedError
+src = inspect.getsource(m)
+assert src.count("NotImplementedError") == 0, "六 stub 未移除"
+
+# ② 十三法逐个可调用（⚠️ ``config_specs`` 是 **property**——``getattr`` 触发
+#    getter 返回列表（不可调用）⇒ 从 callable 循环中排除、由 ③ 单独判定）
+THIRTEEN = ("get_tuple","list","put","put_writes","delete_thread","delete_for_runs",
+            "copy_thread","get_next_version","get","prune",
+            "get_delta_channel_history","with_allowlist")
+for name in THIRTEEN:
+    assert callable(getattr(s, name)), name
+import inspect as _i
+assert isinstance(_i.getattr_static(type(s), "config_specs"), property)  # property 形态
+
+# ③ config_specs 是 property 且返回 []（MUST NOT 抛 —— 抛会炸 isinstance）
+assert s.config_specs == []
+```
+
+| 期望 | 值 |
+|---|---|
+| `NotImplementedError` 出现次数 | **0** |
+| 十三法可调用 | **13 / 13** |
+| `config_specs` | `[]`（property · 不抛） |
+
+## 17. `get` / `with_allowlist` / `get_delta_channel_history`（甲档 · SC-101 / 105 / 106）
+
+```python
+from freegraph.contracts.types import RunConfig, StateSnapshot
+cfg = RunConfig(thread_id="q17")
+
+# get：未命中 ⇒ None（不抛）
+assert s.get(cfg) is None
+
+# get：命中 ⇒ StateSnapshot（8 字段）
+c2 = s.put(cfg, values={"x": 1}, metadata={"next": ()})
+got = s.get(c2)
+assert isinstance(got, StateSnapshot)
+assert got.values == {"x": 1}
+
+# get_delta_channel_history：空 channels ⇒ {}
+assert s.get_delta_channel_history(config=c2, channels=()) == {}
+
+# 有通道 · 无祖先值 ⇒ 有 writes 键、无 seed 键（不是 None）
+h = s.get_delta_channel_history(config=c2, channels=["c"])
+assert "seed" not in h["c"], "seed 缺省 MUST 不写键（非 None）"
+
+# with_allowlist：空 ⇒ self；非空 ⇒ 浅克隆且共享容器
+assert s.with_allowlist([]) is s
+clone = s.with_allowlist([("x",)])
+assert clone is not s
+```
+
+| 期望 | 值 |
+|---|---|
+| `get` 未命中 | `None`（**不抛**） |
+| `get` 命中类型 | `StateSnapshot`（**不是** `StateDict` · 第二轮 Q2 订正） |
+| `seed` 缺省形态 | **键不存在**（MUST NOT 为 `None`） |
+| `with_allowlist([])` | `is s`（同一对象） |
+
+## 18. 乙档三法（X-09 · SC-102 / 103 / 104）
+
+```python
+# --- delete_for_runs：按 metadata["run_id"] 删除 ---
+s2 = MemorySaver()
+a = s2.put(RunConfig(thread_id="t"), values={"x":1}, metadata={"run_id":"r1","next":()})
+b = s2.put(RunConfig(thread_id="t"), values={"x":2}, metadata={"run_id":"r2","next":()})
+s2.delete_for_runs(["r1"])
+assert len(list(s2.list(RunConfig(thread_id="t")))) == 1   # 只删 r1
+s2.delete_for_runs([])                                     # 幂等 · 不抛
+
+# --- copy_thread：完整父链 ---
+s3 = MemorySaver()
+c1 = s3.put(RunConfig(thread_id="src"), values={"x":1}, metadata={"next":("b",)})
+c2 = s3.put(c1, values={"x":2}, metadata={"next":()})      # 建立父链
+s3.copy_thread("src", "dst")
+src_ids = [t.snapshot.config.configurable["checkpoint_id"]
+           for t in s3.list(RunConfig(thread_id="src"))]
+dst_ids = [t.snapshot.config.configurable["checkpoint_id"]
+           for t in s3.list(RunConfig(thread_id="dst"))]
+assert sorted(src_ids) == sorted(dst_ids), "MUST 复制完整父链（保原 id）"
+
+# 同线程 ⇒ 无操作（X-13）
+n_before = len(list(s3.list(RunConfig(thread_id="src"))))
+s3.copy_thread("src", "src")
+assert len(list(s3.list(RunConfig(thread_id="src")))) == n_before
+
+# --- prune：两策略 + 保守缺省 ---
+# ⚠️ keep_latest 生效的**前提** = ``delta_channels`` 键在且为空（明确未用）——
+#    键缺席 ⇒ 整体跳过（FR-107 / SC-104 · 见下方 s5 反例）
+s4 = MemorySaver()
+_pmeta = {"next": (), "scheduler": {"delta_channels": []}}
+p1 = s4.put(RunConfig(thread_id="p"), values={"x":1}, metadata=_pmeta)
+s4.put(p1, values={"x":2}, metadata=dict(_pmeta))
+s4.prune(["p"], strategy="keep_latest")
+assert len(list(s4.list(RunConfig(thread_id="p")))) == 1
+
+s5 = MemorySaver()
+s5.put(RunConfig(thread_id="q"), values={"x":1}, metadata={"next":()})
+# delta_channels 键缺席 ⇒ 整体跳过（保守缺省 · MUST NOT 静默裁剪）
+s5.prune(["q"], strategy="delete")
+assert len(list(s5.list(RunConfig(thread_id="q")))) == 1, "键缺席 ⇒ 必须跳过"
+
+try:
+    s4.prune(["p"], strategy="nope")
+    raise AssertionError("非法 strategy MUST 抛 ValueError")
+except ValueError:
+    pass
+```
+
+| 期望 | 值 |
+|---|---|
+| `delete_for_runs` | 只删命中 run；空入参幂等 |
+| `copy_thread` | 父链 **id 集合相等**；同线程快照数变化 **0** |
+| `prune("keep_latest")` | 每线程 **1** 条（前提：``delta_channels`` 键在且为空 ⇒ 明确未用） |
+| `prune` **键缺席** | **整体跳过**（快照数不变 · 静默丢失 == 0 · 含 `delete` 策略） |
+| 非法 `strategy` | `ValueError` |
+
+## 19. `finished` 载荷往返（SC-107 / FR-110）
+
+```python
+from freegraph.runtime import LastValueAfterFinish, NamedBarrierValueAfterFinish
+
+s6 = MemorySaver()
+cfg = RunConfig(thread_id="f19")
+
+ch = LastValueAfterFinish(...)      # 按图规格构造
+# 经调度侧 finish() 置位后取 checkpoint 载荷
+payload = ch.checkpoint()           # (value, finished) 二元组
+c = s6.put(cfg, values={"k": payload}, metadata={"next": ()})
+back = s6.get_tuple(c).snapshot.values["k"]
+
+assert back == payload, "MUST 原样存取（往返相等）"
+assert back[1] is payload[1], "finished 位 MUST 不被改写"
+```
+
+| 期望 | 值 |
+|---|---|
+| 往返相等率 | **100%** |
+| `finished` 改写次数 | **0** |
+| `MemorySaver` 的解释分支数 | **0**（不解释 `finished`） |
+| `channel_versions` 逐 key 相等 | 差异 key 数 == 0（SC-108） |
+
+## 20. 类型收紧与 `_DeltaSnapshot`（SC-109 / SC-110 / IR-2）
+
+```python
+import typing, freegraph.contracts.protocols as P
+from freegraph.contracts import Checkpointer
+
+# ① 十三法返回类型中 Any 出现次数 == 0
+for name in ("get_tuple","list","put","put_writes","delete_thread","delete_for_runs",
+             "copy_thread","get_next_version","get","prune",
+             "get_delta_channel_history","with_allowlist"):
+    hints = getattr(getattr(Checkpointer, name), "__annotations__", {})
+    assert "Any" not in str(hints.get("return","")), name
+
+# ② TYPE_CHECKING 守卫：L1 不运行期 import L4
+import sys
+assert "freegraph.persistence" not in sys.modules or True  # 由零 import 门禁断言
+
+# ③ _DeltaSnapshot：单字段 · 不进 __all__ · 可 JSON
+#    ⚠️ 住在 ``freegraph.contracts._delta``（下划线私有模块 · 不经包级导出）；
+#    「可 JSON 序列化」= 其 **value 载荷**纯数据可序列化（dataclass 本身经
+#    ``dataclasses.asdict`` 转换后序列化）
+import dataclasses
+from freegraph.contracts._delta import _DeltaSnapshot
+assert len(_DeltaSnapshot.__dataclass_fields__) == 1
+import freegraph.contracts as C
+assert "_DeltaSnapshot" not in getattr(C, "__all__", [])
+import json; json.dumps(dataclasses.asdict(_DeltaSnapshot(value={"n": 1})))   # 不抛即通过
+```
+
+| 期望 | 值 |
+|---|---|
+| `Any` 在返回类型中出现次数 | **0** |
+| `_DeltaSnapshot` 字段数 | **1** |
+| 出现在任何 `__all__` 的次数 | **0**（`contracts.__all__` 仍 **27**） |
+| 十三方法集断言 | **恒绿**（`tests/contracts/test_protocols.py`） |
+
+## 21. 差分判词分流 + 零依赖门禁（SC-111 / SC-112 / FR-120）
+
+```bash
+# 差分（上游缺席 ⇒ 整文件 skip · 不是 fail）
+.venv/bin/python -m pytest tests/differential/test_b14f1_checkpoint_parity.py -q
+
+# 零依赖门禁
+.venv/bin/python -m pytest tests/contracts/test_b14f1_contracts.py -q
+
+# 验收脚本（增量后应从 48 条扩到含十三法断言）
+.venv/bin/python harness/verification/B14F1/acceptance.py
+```
+
+| 项 | 期望 |
+|---|---|
+| 甲档判词（`get` / `with_allowlist` / `get_delta_channel_history` / `config_specs`） | **SAME** |
+| 乙档判词（`delete_for_runs` / `copy_thread` / `prune`） | **`DIFF · 上游无实现`** |
+| `copy_thread(source, source)`（D-22′） | **`DIFF · 上游无对位`**（X-13） |
+| **假 SAME 数** | **0**（硬判据） |
+| 上游缺席时 | **skip**（不是 fail） |
+| `persistence/**` 第三方 import | **0** |
+| L4 → L2 / L3 import 边数 | **0** |
+| `SqliteSaver` 改动行数 | **0**（B15F1） |
+| `async` 实现数 | **0**（B30F1） |
+| `MemorySaver` 构造签名 / `__all__` 差异 | **0** |

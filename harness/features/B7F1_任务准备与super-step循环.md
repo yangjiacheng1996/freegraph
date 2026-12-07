@@ -220,3 +220,15 @@ super-step，从而**独立验收**调度内核。
 > ② defer 端到端余量归 **B28F1**（步 16 · 含端到端 defer 场景差分 + dry-run 谓词随
 > 通道可用性触发的扩展）；`checkpoint_ns` 仍缺（owner B7F1 · 依赖 **B27F1** · 步 22）；
 > `finished` 位持久化归 **B14F1 + B15F1**（步 9）；去告警归 **B6F1**（步 19）。
+
+## 承接注记（2026-12-07 · B14F1 十三法真实现增量 · 只接线不改判据）
+
+- **I-1 / I-10（余量 · L-1 / L-3 生效）**：DeltaChannel **写侧时机**
+  （`snapshot_frequency` / `DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT` 双触发 · 上游
+  `pregel/_checkpoint.py:50-79` · blob 写入点 `:201`）与
+  `scheduler["delta_channels"]` 键的**加性写入**（L3 调度侧 · 不改既有键）归
+  **B7F1 余量 / B27F1**——写入方接线后：B14F1 的 `get_delta_channel_history`
+  `seed` 值判据（SC-105 · D-19 升级值对拍）与 `prune` 逐线程精确跳过判据
+  （SC-104）自动生效。
+- 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
+  生效条件」（L-1…L-4）。

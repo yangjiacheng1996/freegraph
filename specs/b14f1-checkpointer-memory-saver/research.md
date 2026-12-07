@@ -359,3 +359,239 @@
 | D-18 | FR-031 · SC-002 |
 | D-19 | FR-033 / FR-035 · SC-025 |
 | D-20 | R-7 · tasks 行数预算 |
+
+---
+
+## §5 增量研究（2026-12-07 · D-21…D-30）
+
+> **历史基线**：§1–§4 是 2026-11-22 的取证与设计决策；**本节只补 delta，不改写历史**
+> —— §1 的 F-01…F-15 · §2 的 D-01…D-20 · §3 锚点表 · §4 对应表**逐字保留**（含 D-06 里
+> 「`delete_for_runs` / `copy_thread` v1 `NotImplementedError`」的历史记录，其现行口径以本节为准）。
+> **上游版本**：`langgraph` **1.2.11** · 本节所有行号均为 **2026-12-07 重测真值**，
+> 路径相对 `.venv/lib/python3.11/site-packages/`。
+> **编号说明**：本节的 `D-21…D-30` 是 **research 决策编号**；spec 的「增量差分场景」
+> `D-16…D-27` 是 **测试场景编号**（接 D-15 · 落 `tests/differential/`）—— 两套编号**互相独立**，MUST NOT 混用。
+
+### 5.1 上游取证真值（2026-12-07 重测 · 取代 §3 中同点行号）
+
+**十三法 · `langgraph/checkpoint/base/__init__.py`**：
+
+| # | 成员 | 锚点 | 备注 |
+|---|---|---|---|
+| 1 | `config_specs` | `base/__init__.py:241` | `@property` = `:241` · `def` = `:242`；缺省 `return []` |
+| 2 | `get` | `base/__init__.py:250` | 实现体即 `if value := self.get_tuple(config): return value.checkpoint` |
+| 3 | `get_tuple` | `base/__init__.py:262` | |
+| 4 | `list` | `base/__init__.py:277` | |
+| 5 | `put` | `base/__init__.py:301` | |
+| 6 | `put_writes` | `base/__init__.py:324` | |
+| 7 | `delete_thread` | `base/__init__.py:344` | |
+| 8 | `delete_for_runs` | `base/__init__.py:355` | docstring `:355-372` · 实现体 `raise NotImplementedError` |
+| 9 | `copy_thread` | `base/__init__.py:374` | docstring `:374-396` · 实现体 `raise NotImplementedError` |
+| 10 | `prune` | `base/__init__.py:398` | docstring `:398-439` · 实现体 `raise NotImplementedError` |
+| 11 | `get_delta_channel_history` | `base/__init__.py:607` | 实现体 `:649-676` · Beta 警告 `:611-618` |
+| 12 | `get_next_version` | `base/__init__.py:721` | 默认 int 命名空间（§2 D-04） |
+| 13 | `with_allowlist` | `base/__init__.py:742` | 实现体 `:743-751` |
+
+**载荷 / 元数据 / 写侧锚点**：
+
+| 语义 | 锚点 |
+|---|---|
+| `Checkpoint` TypedDict（**7 字段** · `v` / `id` / `ts` / `channel_values` / `channel_versions` / `versions_seen` / `updated_channels`） | `checkpoint/base/__init__.py:93-125` |
+| `CheckpointTuple`（**5 字段** NamedTuple · `config` / `checkpoint` / `metadata` / `parent_config` / `pending_writes`） | `checkpoint/base/__init__.py:140-147` |
+| `DeltaChannelHistory`（`writes: list[PendingWrite]` 必有 + `seed: NotRequired[Any]` · Beta 警告） | `checkpoint/base/__init__.py:150-182`（Beta 警告 `:152-156`） |
+| `CheckpointMetadata.counters_since_delta_snapshot`（`dict[str, tuple[int, int]]` = `(updates, supersteps)` · Beta 警告 · JSON 落盘为 2 元列表）· `run_id: str` | `checkpoint/base/__init__.py:62-81`（Beta 警告 `:65-67`）· `run_id` = `:60-61` |
+| `get_delta_channel_history` 基类实现体（空 channels ⇒ `{}`；走 `parent_config` **非** `list(before=)`；`pending_writes` 逆序累积后整体 `reversed`；每通道在**最近有值祖先**处终止并以其作 `seed`；`seed` **仅命中时出现**；每祖先只访问一次） | `checkpoint/base/__init__.py:649-676` |
+| `DeltaChannel` Beta 警告 | `channels/delta.py:29-37` |
+| `from_checkpoint`（三形态：MISSING ⇒ 空实例 / `_DeltaSnapshot(v)` ⇒ 取 `.value` / 普通值（迁移）⇒ 直接用） | `channels/delta.py:118-137` |
+| `replay_writes`（祖先写入旧→新**一次** reducer 调用；`Overwrite` 作重置点，只回放到其后的写入） | `channels/delta.py:139-157` |
+| `checkpoint()` **恒返回 MISSING**（docstring `:196-200` 明写「Snapshot decisions live in `create_checkpoint`（which has the channel version）and write `_DeltaSnapshot(ch.get())` directly into `channel_values`」） | `channels/delta.py:193-202` |
+| `_DeltaSnapshot` 的来源（`from langgraph.checkpoint.serde.types import _DeltaSnapshot`） | `channels/delta.py:9` |
+| `_DeltaSnapshot` blob 的**实际写入点**（`values[k] = _DeltaSnapshot(ch.get())` · 在 `create_checkpoint` 内 · **不在 saver 内**） | `pregel/_checkpoint.py:201` |
+| 快照触发（`updates >= ch.snapshot_frequency` **或** `supersteps >= DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT`（缺省 **5000**）） | `pregel/_checkpoint.py:50-79`（`delta_channels_to_snapshot`） |
+| `finish()` 驱动版本推进（注释 `:335`「notify all channels of finish」· 判定 `:338` · 赋值 `:339`） | `pregel/_algo.py:335-343` |
+
+**`InMemorySaver` 覆写面（`checkpoint/memory/__init__.py` · 全 **707** 行）**：
+
+- **覆写**：`get_delta_channel_history :152`（性能覆写 · 实现体 `:155-232` · 注释 `:161-166` 说明
+  「blob 是其祖先处的值、该祖先自己的 writes 仍被收集」）· `get_tuple :239` · `list :321` ·
+  `put :430` · `put_writes :476` · `delete_thread :514` · `get_next_version :622`（**字符串**形式）。
+- **未覆写**（实测调用**全部抛 `NotImplementedError`**）：`delete_for_runs` · `copy_thread` · `prune`。
+- **走基类实现**：`config_specs` · `get` · `with_allowlist`。
+
+**`DeltaChannel` 三条 docstring 语义规格**（自研三法的唯一依据 · D-21 / D-22 / D-27）：
+
+| 方法 | docstring 规格 |
+|---|---|
+| `delete_for_runs`（`base:355-372`） | 删除**关联给定 run ID** 的全部 checkpoint 与 writes；含 `DeltaChannel` 警告——删除**仍活线程的祖先** `checkpoint_writes` 或**唯一的** `_DeltaSnapshot` blob 会破坏重建。 |
+| `copy_thread`（`base:374-396`） | 把 source 的全部 checkpoint 与 writes 复制到 target；`DeltaChannel` **硬要求**——必须复制**完整父链**（全部祖先 checkpoint 及其 `checkpoint_writes`），只复制头快照会让 target 的 `DeltaChannel` 状态**不可重建**。 |
+| `prune`（`base:398-439`） | `strategy` 两值：`"keep_latest"`（每命名空间只保留最新）/ `"delete"`（全部删除）。`DeltaChannel` 警告给出**三条安全策略**：① 从保留点回溯并保留到最近含 `_DeltaSnapshot` 的祖先及其 writes；② 在保留点上**强制写新快照**（重写 `channel_values[k] = _DeltaSnapshot(value)`）再裁剪；③ **跳过使用了 `DeltaChannel` 的线程**直到前两条实现。naive `keep_latest` 会切断祖先链 ⇒ delta 通道**静默重建为空**（不报错、`get_delta_channel_history` simply 不返回 `seed`）。 |
+
+### 5.2 `COMPAT.md` 的「2026-12-04 订正」是**错误订正**（MUST 登记）
+
+- `COMPAT.md:279`（「**B2F1 增量的上游行号订正**（2026-12-04 · 实测 `langgraph 1.2.11`）」）给出的
+  `config_specs :219` / `get :227` / `prune :374` / `get_delta_channel_history :582` /
+  `with_allowlist :713`，以及 `get_tuple :239` / `list :253` / `put :277` / `put_writes :300` /
+  `delete_thread :320` / `delete_for_runs :331` / `copy_thread :350` / `get_next_version :692`
+  —— **与实装 1.2.11 全部不符**，属**错误订正**，MUST NOT 再作为取证来源。
+- 被它「订正」掉的 `COMPAT.md:46`（`## v1 圆满清单` 的 **B14F1** 行）所引
+  `checkpoint/base/__init__.py:355,374,398,607,742` **反而正确**（== 本节 §5.1 的真值）。
+- ⇒ **本文件 §5.1 是本 feature 的唯一行号权威**；`COMPAT.md` 的订正段与 `:46` 行的对齐
+  属**实现轮同批文档修订**，且 MUST 以本节的实测行号为准（**MUST NOT** 反向以 `:279` 覆盖 `:46`）。
+
+### 5.3 增量设计决策（D-21…D-30）
+
+### D-21 · 三法自研的语义依据
+
+- **Decision**：`delete_for_runs` / `copy_thread` / `prune` 上游 `InMemorySaver` **无实现**
+  （实测三者均未覆写 · `memory/__init__.py` 全 707 行 · 基类只 `raise NotImplementedError`
+  · `base/__init__.py:355` / `:374` / `:398`），但上游 **docstring 即语义规格**（§5.1 末表）
+  ⇒ freegraph **按 docstring 自研真实现**，并登记 **X-09**「`DIFF · 上游无实现`」
+  （**非**「更严」——上游是**能力缺位**）。
+- **Rationale**：发起者 v1.0 圆满定义第 3 条「**数据可导出、可被调用**」的位阶**高于**
+  「上游同构」的字面读法；与上游一致地抛异常 = **把 stub 换措辞** ⇒ COMPAT 功能域 **D 行永不销账**。
+- **Alternatives considered**：
+  - 只实现有上游实证的三法（`get` / `with_allowlist` / `get_delta_channel_history`），三法维持
+    `NotImplementedError` 并请 COMPAT 回头改销账措辞 ⇒ **否决**：与 v1 圆满目标冲突。
+  - 完全逐字同构（三法就是抛异常）⇒ **否决**：同上。
+  - 越层照抄上游实现 ⇒ **否决**：违**零依赖红线**（宪法原则 XI「不抄依赖」）。
+- **与 spec 的对应**：增量裁定 14 · FR-104 / FR-105 / FR-106 / FR-107 · X-09 · P-24…P-26 · SC-102 / SC-103。
+
+### D-22 · `prune` 取哪条 `DeltaChannel` 安全策略
+
+- **Decision**：取上游 `prune` docstring（`base/__init__.py:398-439`）给出的**第三条**——
+  **跳过使用了 `DeltaChannel` 的线程**（直到前两条实现落地）。
+- **Rationale**：第一条需要「保留到最近含 `_DeltaSnapshot` 的祖先」、第二条需要「重写 blob
+  强制新快照」（`channel_values[k] = _DeltaSnapshot(value)`）——**两者都依赖写侧能力**
+  （本增量未交付 · 见 spec 的 **L-1**）⇒ **只有第三条可独立成立**。
+- **Alternatives considered**：
+  - 第一条（回溯保留到最近含 `_DeltaSnapshot` 的祖先）⇒ **否决**：依赖写侧 · 本增量不可行。
+  - 第二条（在保留点强制写新快照再裁剪）⇒ **否决**：同样依赖写侧 · 本增量不可行。
+  - 不实现跳过（naive `keep_latest`）⇒ **否决**：接受**静默丢失**——上游点名的**最差结果**
+    （祖先链被切断 · delta 通道静默重建为空 · 不报错 · `get_delta_channel_history` simply 不返回 `seed`）。
+- **与 spec 的对应**：FR-106 / FR-107 · SC-104 · L-1（写侧时机归 B7F1 余量 / B27F1）。
+
+### D-23 · `_DeltaSnapshot` 的落点
+
+- **Decision**：住 **L1** `freegraph.contracts`——单字段**冻结数据类**（字段 `value` ·
+  **下划线前缀** · **不进任何 `__all__`**）。
+- **Rationale**：freegraph 层注册表（`specs/b3f1-scaffold-ci-gates/contracts/layer-registry.md:100`）
+  把 `src/freegraph/persistence/` 定为 **L4**、规则「**L4 只能向下依赖 L1 + 标准库**」；
+  L3 同样只依赖 L1 ⇒ **L1 是唯一能被 L3 与 L4 同时消费的落点**。上游同位物 `_DeltaSnapshot`
+  住 `langgraph/checkpoint/serde/types.py`（checkpoint 层）⇒ **同层同位**。
+- **Alternatives considered**：
+  - 住 L4 `persistence/` ⇒ **否决**：L3 要写 blob 就得 L3 import L4（层注册表禁止向上依赖）。
+  - 住 L2 `runtime/` ⇒ **否决**：L4 读 blob 就得 L4 import L2（违 **G25**）。
+  - 抄上游 `serde/types.py` 的模块布局 ⇒ **否决**：违零依赖红线（宪法原则 XI「不抄依赖」）。
+- **与 spec 的对应**：增量裁定 16 · FR-115 ⑤ · I-1（写侧 owner）· 层注册表 L1 / L3 / L4 边界。
+
+### D-24 · `prune` 跳过判定的数据载体
+
+- **Decision**：`metadata["scheduler"]` 账本**加性增键** `delta_channels`（值 = 该线程用到的
+  `DeltaChannel` 通道名集合）；**L3 调度侧写入**、`MemorySaver` **只读**（不解释内容）；
+  **键缺席 ⇒ 整体跳过该线程**（保守缺省）。
+- **Rationale**：`SchedulerState.to_checkpoint()`（`src/freegraph/runtime/superstep.py:315-352`）
+  **不含 channels**；`DeltaChannel.checkpoint()` 恒 `MISSING`（`optional_channels.py:422` ·
+  上游同点 `channels/delta.py:193-202`）⇒ 该通道**永远不进 `snapshot.values`** ⇒ freegraph
+  现有存储**无从判定**。而裁定 9 / FR-019 已规定 `scheduler` 是**原样存取的纯数据账本**
+  ⇒ 加性增键既**不违**裁定 8「不自创持久化载体」、也**不破**层边界（L4 不 import L2）。
+  上游同位物 = `CheckpointMetadata.counters_since_delta_snapshot`（`base/__init__.py:62-81`）
+  ⇒ **同层同位**。
+- **Alternatives considered**：
+  - 从 `snapshot.values` 推断 ⇒ **否决**：`DeltaChannel` 恒 `_MISSING`，推不出来（**已实测确认**）。
+  - 新建独立持久化字段 ⇒ **否决**：违裁定 8「不自创载体」。
+  - 不实现跳过 ⇒ **否决**：见 D-22（= 接受上游点名的最差结果）。
+- **与 spec 的对应**：增量裁定 14 / 16 · FR-107 · 裁定 8 / 裁定 9 · I-10（跨 feature 接线 · v1 owner）· L-3。
+
+### D-25 · `get` 的返回对位物
+
+- **Decision**：`StateSnapshot | None`（命中 ⇒ 返回 `.snapshot` 的 **8 字段**；未命中 ⇒ `None`）。
+- **Rationale**：上游 `get` 返回 `value.checkpoint`（`Checkpoint` · **7 字段** TypedDict ·
+  `base/__init__.py:93-125` · 实现体 `:250`）；freegraph 的**逐字段对位物**是 `StateSnapshot`：
+  `channel_values` ↔ `values`、`channel_versions` / `versions_seen` ↔ `scheduler` 同名键、
+  `id` ↔ `config.configurable["checkpoint_id"]`、`ts` ↔ `created_at`。
+- **Alternatives considered**：
+  - `StateDict | None`（只返回稀疏状态）⇒ **否决**：丢 `id` / `created_at` / 父链 ⇒ 那不是 `get`
+    而是**半个 `get_tuple`**；且与 spec 第一轮 FR-102 的「快照字典视图」措辞矛盾（**第二轮已订正**）。
+  - 自造 7 字段 `Checkpoint` 对位 TypedDict ⇒ **否决**：新增公开类型 + 与已冻结的
+    `CheckpointTuple` 三字段裁定（裁定 3 / B10F1 契约 §2）**重复造轮子**。
+- **与 spec 的对应**：增量裁定 17（含第一轮 Q5 的**订正项**）· FR-102 · SC-101。
+
+### D-26 · 返回类型收紧的运行期安全性（沙箱实测）
+
+- **Decision**：`protocols.py` 加 `from __future__ import annotations` + `if TYPE_CHECKING:` 守卫块，
+  十三法的返回类型 `Any` → **具体**（契约修订而非破冻结面）。
+- **Rationale**（**沙箱实测** · CPython **3.11.16**）：
+  ① `runtime_checkable` 的 `isinstance` **不受影响**（实测合规实现 `True` / 不合规 `False`）；
+  ② CPython 3.11.16 的 Protocol **没有** `__protocol_attrs__` 属性 ⇒
+  `tests/contracts/test_protocols.py::_protocol_methods` 走 **`vars()` 兜底路径**（按名字过滤）
+  ⇒ **注解变更零影响**；③ `runtime/schema.py` 的 `get_type_hints` 只用于 **state schema**
+  （TypedDict / dataclass / pydantic 鸭子），**不碰** protocols ⇒ 不受 `__future__` 影响。
+- **⚠️ 附带纪律**：`config_specs` **MUST 保持 `return []`** —— 它是 property，CPython 3.11 的
+  `runtime_checkable.__instancecheck__` 做**实例级 `hasattr`**（触发 getter，而 `hasattr` 只吞
+  `AttributeError`）⇒ getter 抛异常会连带炸掉 `isinstance` 与 `compile(checkpointer=...)`
+  （**D-26 补记 · 2026-12-06 CI 修复**）。
+- **Alternatives considered**：
+  - 运行期 import `CheckpointTuple` ⇒ **否决**：L1 import L4（违层注册表）。
+  - 维持 `Any` 把收紧推后 ⇒ **否决**：B2F1 承接节已登记该义务，拖一步就要**再破一次冻结面**。
+  - 用字符串字面量注解而不加 `__future__` ⇒ **否决**：`CheckpointTuple | None` 这种 PEP 604
+    写法在 3.11 运行期求值需要**真实对象**。
+- **与 spec 的对应**：增量裁定 17（载荷类型收紧 = 契约修订「只增 / 等价」三条）· FR-101（十三法**无 stub**）· 差分场景 **D-16**（`config_specs` 两侧均为 `[]`）· 上游 `base/__init__.py:241-242`。
+
+### D-27 · `copy_thread(source, source)` 的处置
+
+- **Decision**：**无操作**（返回 `None`、**不做任何事**），登记 **X-13**
+  「freegraph 自创语义 · 上游无对位」。
+- **Rationale**：上游该方法恒抛 `NotImplementedError`（`base/__init__.py:374-396`）⇒ **走不到此分支**
+  ⇒ 无上游行为可比。无操作与已锁定的「`source` 不存在 ⇒ 无操作 · 不抛」**对称**，
+  且保住 FR-105 的**幂等**要求。
+- **Alternatives considered**：
+  - 字面自复制 ⇒ **否决**：父链成环 / 快照翻倍 / 顺位 id 冲突，需额外的去环与重编号逻辑。
+  - 抛 `ValueError`（STRICTER）⇒ **否决**：把无害误用变硬失败，与幂等纪律冲突。
+- **与 spec 的对应**：第二轮 Q3 = A · FR-105 · X-13 · 差分场景 **D-22′**（判词 **`DIFF · 上游无对位`** · MUST NOT 记 SAME）。
+
+### D-28 · `with_allowlist` 的等价形态
+
+- **Decision**：`extra_allowlist` 为空 ⇒ **返回 `self`**；非空 ⇒ `copy.copy` **浅克隆** + 携带清单。
+  **只交付方法面**，语义效果归 **B15F1**。
+- **Rationale**：上游 `with_allowlist`（实现体 `base/__init__.py:743-751`）的逻辑是
+  「serde 未变 ⇒ 返回 `self`；否则浅克隆 + 换 serde」。freegraph **无 msgpack serde**
+  （用 `copy.deepcopy` · X-05）⇒ 无允许清单可派生 ⇒ 取**语义等价形态**。
+  `self` 早退与浅克隆语义**逐字上游**。
+- **Alternatives considered**：
+  - 真做允许清单约束 ⇒ **否决**：freegraph 不做序列化（**B15F1 职责**）⇒ 会造**假效果**。
+  - 抛 `NotImplementedError` ⇒ **否决**：那是本增量**要移除的六 stub 之一**。
+- **与 spec 的对应**：FR-109 · SC-106 · **X-12** · P-28 · I-3 / I-7（B15F1 · **L-2**）· 上游 `:742-751`。
+
+### D-29 · 差分测试的组织
+
+- **Decision**：**双层对跑 + 判词分流**。
+  ① **saver 级**：同一操作序列在 freegraph `MemorySaver` 与上游 `InMemorySaver` **两侧**跑
+  ⇒ **十三法逐项对拍**。② **图级**：挂 checkpointer 的图跑完 ⇒ `get_state` / 历史 / 恢复对拍
+  （**回归既有 D-01…D-15**）。判词按**实现来源**分流：**甲档**（`get` / `with_allowlist` /
+  `get_delta_channel_history` / `config_specs`）⇒ **SAME**；**乙档三法**（`delete_for_runs` /
+  `copy_thread` / `prune`）⇒ **`DIFF · 上游无实现`**。
+- **Rationale**：`tests/differential/parity_probe.py` 已内建判词三态（`:82-83`：`SAME` /
+  `STRICTER` / `DIFF`）与 `run_freegraph` / `run_upstream` 双侧执行器；
+  `test_b14f1_checkpoint_parity.py` 已落 D-01…D-15（**15 个测试** · 上游缺席**整文件 skip**）。
+  **硬判据：假 SAME 数 == 0** —— 给上游**不存在**的语义记 SAME = **用测试给自研代码背书**
+  （违**原则 VIII 证据纪律**）。
+- **Alternatives considered**：
+  - 只做单测不对跑 ⇒ **否决**：违原则 XI「上游优先」，**stub 移除无判据**。
+  - 只扩图级、不碰共享 `parity_probe.py` ⇒ **否决**：十三法的**逐方法行为**（尤其 `copy_thread`
+    的完整父链）验不到。
+- **与 spec 的对应**：FR-119 · SC-111 · 增量差分场景 **D-16…D-27** · R-8（探针扩展 ·
+  **既有 15 场景的行为与判词逐字不变**）。
+
+### D-30 · 行数与范围
+
+- **Decision**：增量预算 **实现 ≈ 320 行**（六法真实现 + 回放原语 + `_DeltaSnapshot`）/
+  **测试 ≈ 520 行**（单测 + 差分场景 D-16…D-27 + 零 import 门禁）⇒ 合计 **≈ 840 行**。
+- **Rationale**：对照基线的 **2,753 行**（实现 986 / 测试 1,767 · 立项书预算 1,200）；
+  本增量是**在同一批文件上增补**，**不新建包**。
+  **纪律**：实施期**实测**后如实登记；**MUST NOT** 通过削减 FR / SC 来压行数
+  （基线 R-7 的**同款纪律**）。
+- **Alternatives considered**：
+  - 砍差分测试压行数 ⇒ **否决**：stub 移除失去判据（违原则 VI / VIII）。
+  - 砍 `_DeltaSnapshot` 与回放原语 ⇒ **否决**：`copy_thread` 的完整父链与 D-22 的跳过判定无从落地。
+  - 新建独立包承接增量 ⇒ **否决**：层注册表零改动原则 + 无必要的冻结面扩张。
+- **与 spec 的对应**：tasks 行数预算（R-7 同款）· R-8 / R-10 · SC-111 的验收前置。

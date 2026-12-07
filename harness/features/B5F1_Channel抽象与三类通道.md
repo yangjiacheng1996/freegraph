@@ -157,3 +157,14 @@
    （字段级 `Annotated[T, reducer]` 与 TypedDict 同机制）。
 2. **`__root__` 通道不存在**（Q6 = A）⇒ MUST NOT 实现 / 预留任何 `__root__` 消费分支。
 3. **边界 coerce 的执行**归 **B5F2 / B7F1**（节点边界）—— B5F1 **MUST NOT** 在通道层做 coerce。
+
+## 承接注记（2026-12-07 · B14F1 十三法真实现增量 · 补做登记 · 只接线不改判据）
+
+- **I-1 ⑤（补做）**：`DeltaChannel.from_checkpoint` 识别 `_DeltaSnapshot` blob
+  （上游 `channels/delta.py:133-134` 三形态：`MISSING` ⇒ 空实例 ·
+  `_DeltaSnapshot(v)` ⇒ 取 `.value` · 普通值 ⇒ 迁移直用）归 **B5F1 补做**——
+  现 freegraph 为最小形态（`optional_channels.py:426`）；blob 载体
+  `freegraph.contracts._delta._DeltaSnapshot` 已由 B14F1 增量交付（L1 · 单字段
+  冻结数据类）。
+- 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
+  生效条件」（L-1…L-4）。

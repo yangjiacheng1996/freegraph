@@ -265,3 +265,10 @@
 ## 下游承接（B7F2 · 2026-11-16 · 只接线 · 逐条最小改动）
 
 - **D-1（B7F2 → B7F3 · M2 · `invoke()` 执行语义）**：B7F3 的 `CompiledGraph.invoke(input, config=None)` MUST 驱动 L2 的 `run_graph(spec, input, *, checkpointer=..., config=..., ...)` 并把 `SuperStepResult` / `InterruptResult` 归一成**完整状态字典**；**每次 `invoke` MUST 新建通道实例**（多会话隔离的另一半）；MUST NOT 另写一条「编译 → 执行」的路径；**MUST NOT** 复用「编译期已写入值的通道实例」（B7F2 只交付通道**规格**）。
+
+## 承接注记（2026-12-07 · B14F1 十三法真实现增量 · 只接线不改判据）
+
+- **I-9**：`consume()` 的**运行期消费**归本 feature（DR-3 余量 · B14F1 增量只登记
+  owner、未实现）。
+- 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
+  生效条件」（L-1…L-4）。

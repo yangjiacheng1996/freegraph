@@ -28,7 +28,7 @@ from typing import Annotated, TypedDict
 
 import pytest
 
-from freegraph.contracts import Checkpointer
+from freegraph.contracts import Checkpointer, RunConfig
 from freegraph.graph import END, START, StateGraph
 from freegraph.persistence import MemorySaver, SqliteSaver
 
@@ -139,14 +139,13 @@ _NEW_FIVE = (
 def test_memory_saver_still_satisfies_checkpointer_protocol() -> None:
     saver = MemorySaver()
     assert isinstance(saver, Checkpointer), (
-        "协议扩为十三后 MemorySaver MUST 仍满足协议（过渡 stub · D-26）"
+        "协议扩为十三后 MemorySaver MUST 仍满足协议（B14F1 增量已交付十三法真实现）"
     )
     for name in _NEW_FIVE:
         # ⚠️ 用**类级**存在性检查：``config_specs`` 是 property，
-        # ``hasattr(saver, ...)`` 会触发 getter（stub 抛 NotImplementedError，
-        # hasattr 只吞 AttributeError）⇒ 显式失败语义由下方
-        # ``test_*_new_methods_fail_explicitly`` 单独判定。
-        assert hasattr(type(saver), name), f"MemorySaver MUST 有过渡 stub：{name}"
+        # ``hasattr(saver, ...)`` 会触发 getter（B14F1 增量前为 stub、
+        # 现返回上游缺省同款 []）⇒ 类级检查最稳。
+        assert hasattr(type(saver), name), f"MemorySaver MUST 有方法：{name}"
 
 
 def test_sqlite_saver_still_satisfies_checkpointer_protocol() -> None:
@@ -159,28 +158,39 @@ def test_sqlite_saver_still_satisfies_checkpointer_protocol() -> None:
 
 
 def test_memory_saver_new_methods_fail_explicitly() -> None:
-    """四个普通方法 MUST **显式失败**（非静默 · 真实现归 B14F1）。
+    """B14F1 增量（2026-12-07 · RED-15 拆分而不删）：五新法的**真实现已兑现**
+    （裁定 14 · 甲档上游同构 / 乙档自研 · X-09）⇒ 原判据「显式
+    ``NotImplementedError``」**作废**，改为断言「各有真实现」：
 
-    ⚠️ **2026-12-06 CI 修复（research D-26 补记）**：``config_specs`` 是
-    **property**——CPython 3.11 的 ``runtime_checkable.__instancecheck__`` 做
-    **实例级 hasattr**（触发 getter · ``hasattr`` 只吞 ``AttributeError``）⇒
-    getter 抛异常会连带炸掉 ``isinstance`` 与 ``compile(checkpointer=...)``
-    （3.12+ 机制不同、不受影响）。故 ``config_specs`` 的过渡 stub 改为
-    **上游缺省同款** ``return []``（上游 ``:219-225`` 的缺省实现即 ``[]``）；
-    其余四个是普通方法（hasattr 不触发调用）⇒ 维持显式失败。
+    * ``config_specs == []``（**保持原断言不动** · 上游缺省同构 · D-26 补记：
+      property getter 抛异常会炸 ``runtime_checkable`` 的 isinstance）；
+    * ``get`` ⇒ 委托 ``get_tuple``：未命中 ⇒ ``None``（不抛 · FR-102）；
+    * ``prune`` ⇒ 两策略生效 + **保守缺省**（``delta_channels`` 键缺席 ⇒
+      跳过该线程 · FR-106 / FR-107）；
+    * ``get_delta_channel_history`` ⇒ ``{writes, seed?}`` 形状（空 ``channels``
+      ⇒ ``{}`` · FR-108）；
+    * ``with_allowlist`` ⇒ 空清单 ⇒ ``self``（FR-109）。
+
+    完整行为套件见 ``tests/persistence/test_memory_saver.py``（T102 / T106）。
     """
     saver = MemorySaver()
     assert saver.config_specs == [], (
-        "config_specs 的过渡 stub MUST 返回上游缺省同款 []（3.11 兼容 · D-26 补记）"
+        "config_specs MUST 返回上游缺省同款 []（3.11 兼容 · D-26 补记 · 真实现=缺省）"
     )
-    with pytest.raises(NotImplementedError):
-        saver.get(None)
-    with pytest.raises(NotImplementedError):
-        saver.prune(("t",))
-    with pytest.raises(NotImplementedError):
-        saver.get_delta_channel_history(config=None, channels=())
-    with pytest.raises(NotImplementedError):
-        saver.with_allowlist(())
+    # get：未命中 ⇒ None（不抛）· 命中 ⇒ StateSnapshot
+    cfg = RunConfig(thread_id="t-increment")
+    assert saver.get(cfg) is None
+    returned = saver.put(cfg, values={"x": 1}, metadata={})
+    snapshot = saver.get(returned)
+    assert snapshot is not None and snapshot.values == {"x": 1}
+    # prune：空 thread_ids ⇒ 无操作；未知线程 ⇒ 无操作（不抛）
+    assert saver.prune(()) is None
+    assert saver.prune(("no-such-thread",)) is None
+    # get_delta_channel_history：空 channels ⇒ {}（上游同款早退）
+    assert saver.get_delta_channel_history(config=cfg, channels=()) == {}
+    # with_allowlist：空清单 ⇒ self（上游同款早退）
+    assert saver.with_allowlist(()) is saver
+
 
 
 def test_sqlite_saver_new_methods_fail_explicitly() -> None:

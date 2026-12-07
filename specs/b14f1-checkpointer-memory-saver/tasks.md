@@ -64,6 +64,84 @@ Setup / Foundational / Polish 为跨切面，不带故事标签。
 > 实施前 MUST **实测**（改源码 → 跑全量）补全本表（宪法 v1.11.0），
 > 其余测试 MUST 保持绿；**MUST NOT** 写永久红的 CI。
 
+### 增量基线与红点（2026-12-07 · 十三法真实现增量）
+
+**基线**（2026-12-07 实跑）：`.venv/bin/python -m pytest -q --tb=no`
+⇒ **2954 passed, 12 skipped in 141.54s**（2026-11-22 基线 2111/8 ⇒ 已漂移 +843/+4，
+增量来自 B2F1 · B2F2 · B5F1 · B7F1 收官等**已交付** feature）。
+子集 `tests/contracts/ tests/persistence/ tests/facade/` ⇒ **1060 passed, 3 skipped**。
+`.venv/bin/python harness/verification/B14F1/acceptance.py` ⇒ **48 条断言 · 失败 0 条 · PASS**。
+
+> ⚠️ **方法声明（宪法 v1.11.0）**：下表是 **源码定位**（grep + `文件:行号` + 逐条读源码确认断言内容）
+> 得出的，**不是**宪法要求的「**沙箱实测**」（改源码 → 跑全量 → 看什么红）。
+> ⇒ **T090b** MUST 在实施前用沙箱实测**补全**本表（新增项追加 · 未变红项说明原因）。
+>
+> ✅ **T090b 已完成（2026-12-07 · 沙箱 `/tmp/opencode/b14f1_sandbox` 实跑）**：
+> **RED-14 / RED-15 / RED-18 全部命中**（与源码定位一致）；`test_g22` / `test_g29` /
+> `test_interrupt_contract` 为**沙箱环境伪红**（pristine 副本复跑同样红 ⇒ 环境依赖 ·
+> 主工作树全绿）；**无计划外新红点**（无需追加 RED-19+）。**计划外发现 1 项设计冲突**：
+> 裁定 17 的 TYPE_CHECKING 方案与 G25 门禁 + 2 处冻结运行期注解解析测试不相容 ⇒
+> 发起者会话拍板**方案 A**（L1 私有形状镜像 `CheckpointTupleShape`）⇒ 已登记
+> `contracts/_checkpoint_tuple.py`（T094b）+ 追认段（manual-verification）。
+
+| # | 预登记红点（**2026-12-07 源码定位** · 沙箱实测由 **T090b** 补全） | 处置任务 |
+|---|---|---|
+| **RED-14** | `tests/contracts/test_b16f1_contracts.py::test_update_state_boundary_symbols_remain_unimplemented`（`:112-118` · 断言 `delete_for_runs` / `copy_thread` 抛 `NotImplementedError`） | **T091** |
+| **RED-15** | `tests/runtime/test_compiled_graph_increment.py::test_memory_saver_new_methods_fail_explicitly`（`:161-184` · 断言 `get` / `prune` / `get_delta_channel_history` / `with_allowlist` 抛；⚠️ `config_specs == []` 那行**保持绿**） | **T092** |
+| **RED-16** | `harness/verification/B14F1/acceptance.py::v1_protocol`（`:85-100` · **不会红但漏检**五新方法 ⇒ 属**腐烂**非变红） | **T118** |
+| **RED-17** | `tests/contracts/test_protocols.py::test_mypy_strict_accepts_the_fixture`（`:410-` · 本机 **skip**（无 mypy）⇒ **CI 若装 mypy 则真跑**） | **T093**（先实测再决定 · 不过则 **T097** 条 ④ 同批修夹具注解） |
+| **RED-18** | `tests/persistence/test_memory_saver.py::test_delete_for_runs_and_copy_thread_are_not_implemented_in_v1`（`:60-65` · 断言 `delete_for_runs(["r"])` / `copy_thread("a","b")` 抛 `NotImplementedError` ⇒ T103 / T104 真实现落地后必红 · analyse 轮复核补登） | **T106** |
+
+**实测保持绿**（MUST NOT 误改）：
+
+| 工件 | 位置 | 为什么绿 |
+|---|---|---|
+| `tests/contracts/test_b14f1_contracts.py` 方法名断言 | `:46-56` | 只断言 `hasattr(Checkpointer, name)` ⇒ 名字不变 ⇒ 绿 |
+| `test_compiled_graph_increment.py::test_sqlite_saver_new_methods_fail_explicitly` | `:186-` | `SqliteSaver` **零改动**（B15F1）⇒ 仍抛 ⇒ 绿 |
+| `…::test_memory_saver_still_satisfies_checkpointer_protocol` | `:139-` | 协议满足性**更强** ⇒ 绿 |
+| `tests/contracts/fixtures/external_impl.py` 三法桩 | `:92-121` | 是「模拟外部实现」夹具、**非** `MemorySaver` ⇒ 绿（只订正 docstring · **T117**） |
+| `tests/facade/_compiled_support.py::_DummyCheckpointer` | `:50-90` | 同上（鸭子 dummy）⇒ 绿（只订正 docstring · **T117**） |
+| `tests/differential/test_b14f1_checkpoint_parity.py` 的 D-01…D-15 | 全文 | 图级回归行为不变 ⇒ 绿 |
+
+### 增量追溯表（FR → 任务 · SC → 任务）
+
+> ⚠️ 本表由 **2026-12-07 机械核对**（解析任务行尾 `⇒ FR/SC` 标注 → 反查）生成，
+> **T090b 沙箱实测后 MUST 重新生成**（T127 的审计任务即做此事）。
+>
+> ✅ **T127 已完成（2026-12-07 实现轮 · 机械核对）**：解析增量节 **39** 条任务行
+> （T090b + T091…T128 · 编号连续无跳号）的行尾标注 ⇒ **FR-101…FR-120 与
+> SC-101…SC-112 全覆盖**（未覆盖 == 0 · 表外增量 FR/SC == 0）；本表与正文一致
+> （T118 已补 `SC-101 / SC-112` 行尾标注 · analyse 轮 C 系列修复同批）。
+> **T094b（实现轮追加登记）**：`contracts/_checkpoint_tuple.py`（L1 私有形状镜像
+> `CheckpointTupleShape` · 裁定 17 的**实现订正** · 沙箱实测 + 发起者会话拍板方案 A）
+> —— 归入 T094 同批交付（L1 新载体）。
+
+| 增量 FR | 任务 | 增量 SC | 任务 |
+|---|---|---|---|
+| FR-101 十三法无 stub | T092 · T127 | SC-101 | T092 · T098 · T102 · T118 · T123 · T124 · T127 |
+| FR-102 `get` ⇒ `StateSnapshot\|None` | T092 · T098 · T102 | SC-102 `delete_for_runs` | T091 · T103 · T106 |
+| FR-103 `config_specs` 维持 `[]` | T101 · T102 | SC-103 `copy_thread` 父链 | T091 · T104 · T106 |
+| FR-104 `delete_for_runs` | T091 · T103 · T106 | SC-104 `prune` 保守缺省 | T105 · T106 |
+| FR-105 `copy_thread` 完整父链 | T091 · T104 · T106 | SC-105 `get_delta_channel_history` | T100 · T102 |
+| FR-106 `prune` 两策略 | T105 · T106 | SC-106 `with_allowlist` | T099 · T102 |
+| FR-107 `prune` DeltaChannel 跳过 | T105 · T106 | SC-107 `finished` 往返 | T110 · T111 |
+| FR-108 `get_delta_channel_history` | T100 · T102 | SC-108 版本位 | T110 |
+| FR-109 `with_allowlist` | T099 · T102 | SC-109 `_DeltaSnapshot` / 回放 | T094 · T107 · T108 |
+| FR-110 / FR-112 `finished` 透明 | T110 · T111 | SC-110 类型收紧 | T095 · T097 |
+| FR-111 版本位核实 | T110 | SC-111 判词分流 | T112 · T113 · T114 · T127 |
+| FR-113 `_DeltaSnapshot` | T094 · T108 | SC-112 零依赖 / 零改动 | T115 · T118 · T123 · T124 · T125 · T127 · T128 |
+| FR-114 回放原语 | T107 · T108 | —— | —— |
+| FR-115 / FR-116 DeltaChannel 边界 / Beta | T109 · T127 | —— | —— |
+| FR-117 返回类型收紧 | T095 · T097 | —— | —— |
+| FR-118 构造 / 导出面零变更 | T128 | —— | —— |
+| FR-119 差分双层对跑 | T112 · T113 · T114 | —— | —— |
+| FR-120 零依赖门禁 | T115 · T125 · T127 | —— | —— |
+
+**无 FR / SC 标注的任务**（纯登记 / 文档 / 审计类 · 挂 plan 的 IR-n 或 spec 的 R-n）：
+T090b（宪法 v1.11.0 沙箱实测）· T093（IR-8）· T096（spec R-1 / IR-1 行号订正）·
+T116（spec R-1 / IR-1）· T117（spec R-3 / I-8）· T119（spec R-4 · **含宪法 v1.9.0 ③ 追认**）·
+T120（IR-7）· T121（spec R-12）· T122（spec R-13）· T126（plan R-7 行数预算 · ⚠️ spec R-7 是 `test_protocols.py` 义务 · 不同源）
+
 ---
 
 ## 追溯表（FR → 任务）
@@ -407,6 +485,239 @@ Setup / Foundational / Polish 为跨切面，不带故事标签。
 
 ---
 
+---
+
+# 2026-12-07 增量任务（十三法真实现 + `finished` 载荷 + DeltaChannel 快照面）
+
+> **性质**：**增量**（拆分而不删）—— 上方 T001–T090 **全部 `[x]` 已交付**，**不得回改**。
+> 本节从 **T091** 起编号，按 `plan.md` 的 **P14…P21** 实施序列展开。
+> **规范性来源**：`spec.md` 增量节（裁定 14…18 · FR-101…FR-120 · SC-101…SC-112 ·
+> X-09…X-13 · I-1…I-10 · R-1…R-13 · L-1…L-4）。
+>
+> ⚠️ **为什么本节不带 `[USn]` 故事标签**：增量**不新增用户故事**（US1–US6 已交付且语义不变），
+> 而是**补齐既有能力面**的十三法实现与载荷集成。故事归属见下方「增量 FR ⇄ 既有 US 映射」。
+> 任务分组以 **plan 的 P14…P21 依赖序**为准（这是可执行性的权威依据）。
+>
+> ⚠️ **编号防撞名**：本节 `T091+` / `RED-14…RED-17` / `IR-n`（plan 登记项）/
+> `D-21…D-30`（research 决策）；spec 的 `R-1…R-13` 是**回溯义务表**、
+> 上方基线的 `R-1…R-12` 是 **plan 登记项** —— **三者不同源**，引用 MUST 带限定。
+
+### 增量 FR ⇄ 既有 US 映射（追溯用 · 不改故事结构）
+
+| 增量 FR | 服务的既有 US | 说明 |
+|---|---|---|
+| FR-102 / FR-108 | **US1**（每一步可复盘）· **US6**（可关联到 span / 事件） | `get` / 历史读侧是「数据可导出」的取数面 |
+| FR-104 / FR-105 / FR-106 / FR-107 | **US3**（按 thread 隔离） | 按 run / 线程的删除、复制、裁剪都以隔离为前提 |
+| FR-110 / FR-111 | **US5**（静态 / fan-out / 屏障跨 checkpoint 存活） | `finished` 位与版本位是 defer 现场存活的载荷侧 |
+| FR-113…FR-116 | **US5** | DeltaChannel 快照面属「现场跨运行存活」的同一族 |
+| FR-101 / FR-103 / FR-109 / FR-117…FR-120 | 跨切面（无单一 US） | 协议完整性 / 类型收紧 / 门禁 / 差分 |
+
+---
+
+## Phase 10: 增量 Setup（沙箱实测 + 冻结断言预修 · plan **P14a + P14**）
+
+**Purpose**: 先明确红线再落源码（宪法 v1.11.0）；本阶段**只改测试 + 只读沙箱**，不改入库的 `src/`。
+
+- [x] T090b **沙箱实测补全红点清单**（宪法 v1.11.0 · **MUST NOT 只凭推理** · **逻辑前置**）：
+  在 `/tmp/opencode` 建**沙箱副本**（`cp -r` 或用 worktree · **MUST NOT 动主工作树**）⇒ 按本增量的落地形态
+  改动沙箱源码（`memory.py` 六 stub → 真实现 + `protocols.py` 返回类型收紧 + `_DeltaSnapshot`）
+  ⇒ 在沙箱跑 `.venv/bin/python -m pytest -q --tb=no` ⇒ 把**实际变红**的断言逐条登记到
+  `tasks.md` 的「增量基线与红点」表（带 `文件:行号` + **变红原因**）⇒ 与 **RED-14…RED-17** 对照：
+  **新增项 MUST 追加**为 RED-19+（RED-18 已被 analyse 轮占用）· **未变红项 MUST 说明原因**（如「断言只查 `hasattr` ⇒ 名字不变」）；
+  记录**绿基线**计数以便归因；沙箱改动 **MUST NOT 入库** ⇒ 宪法 v1.11.0 · SC-101
+- [x] T091 [P] 拆分 `tests/contracts/test_b16f1_contracts.py::test_update_state_boundary_symbols_remain_unimplemented`（`:112-118` · **RED-14**）：把「`saver.delete_for_runs([])` / `saver.copy_thread("a","b")` 抛 `NotImplementedError`」改为「**两方法成功返回 `None`** 且**幂等**（重复调用不抛）」+「`delete_for_runs` 只删 `metadata["run_id"]` 命中的快照、其它 run / 线程不变」（SC-102 / SC-103）；**保留**「方法存在」断言；docstring 同步为「B14F1 增量已交付真实现（X-09）」⇒ FR-104 / FR-105 · SC-102 / SC-103
+- [x] T092 拆分 `tests/runtime/test_compiled_graph_increment.py::test_memory_saver_new_methods_fail_explicitly`（`:161-184` · **RED-15**）：把「`get` / `prune` / `get_delta_channel_history` / `with_allowlist` 抛 `NotImplementedError`」改为各自**真实现断言**（`get` ⇒ `StateSnapshot | None`；`prune` ⇒ 两策略生效；`get_delta_channel_history` ⇒ `{writes, seed?}`；`with_allowlist([])` ⇒ `is self`）；**保留** `assert saver.config_specs == []` 那行不动；docstring 的「真实现归 B14F1」改为过去式；**同文件** `::test_sqlite_saver_new_methods_fail_explicitly`（`:186-`）**MUST 保持抛异常**（`SqliteSaver` 零改动 · B15F1）⇒ FR-101 / FR-102 · SC-101
+- [x] T093 [P] 实测 **IR-8 / RED-17**：`.venv/bin/python -m pip show mypy` 探测 mypy 是否可用；可用则跑 `.venv/bin/python -m pytest tests/contracts/test_protocols.py -q` 让 `::test_mypy_strict_accepts_the_fixture`（`:410-`）**真跑**并记录结果；不可用则把「本机 skip · CI 若装 mypy 则真跑」写入 `harness/verification/B14F1/manual-verification.md` 的「遗留问题」段。**MUST NOT** 预先加 `# type: ignore`（等 T096 落地后再实测决定）⇒ IR-8
+
+**Checkpoint**: 红线已实测明确（**T090b 的沙箱实测 MUST 先完成**）；T091 / T093 可与 T092 并行（不同文件），但**都 MUST 在 Phase 11 之前完成**。
+
+---
+
+## Phase 11: L1 契约修订（plan P15 · IR-2）
+
+**Purpose**: 十三法返回类型收紧 + `_DeltaSnapshot` 载体。**触碰 L1 冻结面 ⇒ 走 v1.8.0 全程序**。
+
+- [x] T094 在 `src/freegraph/contracts/` 新增 **`_delta.py`** 并实现 `_DeltaSnapshot`（**落点已拍板** · 不触碰 `types.py`；**单字段冻结数据类**：`@dataclass(frozen=True)` · 字段恰 **1** 个 `value: Any`）：署名头逐字 + 模块 docstring 为首个语句；**MUST NOT** 加入 `contracts/__init__.py` 的 `__all__`（`contracts.__all__` 符号数 **27 不变**）；docstring 写明「DeltaChannel 快照 blob 载体 · 上游同位物 `langgraph/checkpoint/serde/types.py` · freegraph 自写以满足零依赖红线」⇒ FR-113 · SC-109 · data-model EM-14 · spec R-6
+- [x] T095 在 `src/freegraph/contracts/protocols.py` 加 `from __future__ import annotations`（**首条语句区** · 在署名头与模块 docstring 之后）+ `if typing.TYPE_CHECKING:` 守卫块引入 L4 类型：把十三法返回类型 `Any` 收紧为 —— `get_tuple` ⇒ `CheckpointTuple | None` · `list` ⇒ `Iterator[CheckpointTuple]` · `put` ⇒ `RunConfig` · `put_writes` / `delete_thread` / `delete_for_runs` / `copy_thread` / `prune` ⇒ `None` · `get` ⇒ `StateSnapshot | None`（**第二轮 Q2 订正** · 非 `StateDict`）· `config_specs` ⇒ `list` · `get_delta_channel_history` ⇒ `Mapping[str, ...]` · `with_allowlist` ⇒ `Checkpointer`；**MUST NOT** 改方法名 / 参数名 / 方法集（**恰十三**）⇒ FR-117 · SC-110
+- [x] T096 在同文件订正 docstring 的**内联上游行号**：`:219 → :241` · `:227 → :250` · `:374 → :398` · `:582 → :607` · `:713 → :742`（2026-12-07 重测真值 · 见 `research.md` §5.1）；并把「过渡 stub · 真实现归 B14F1 / B15F1」的措辞改为「**B14F1 增量已交付 MemorySaver 真实现**；SqliteSaver 仍为 stub（B15F1）」⇒ **spec R-1**（IR-1）
+- [x] T097 [P] 在 `tests/contracts/test_protocols.py` 补断言：① `CHECKPOINTER_METHODS`（`:49`）**保持恰 13 个**且 `::test_method_set_is_exactly_thirteen`（`:196-198`）**恒绿**；② 新增「十三法返回类型注解中 `Any` 出现次数 == 0」；③ 新增「`freegraph.contracts` 在未安装 L4 的情形下可 import」（`TYPE_CHECKING` 守卫生效）；④ 若 T093 实测表明 mypy `--strict` 不过（**RED-17 / IR-8**），同批更新 `::test_mypy_strict_accepts_the_fixture` 相关夹具注解（**MUST NOT** `# type: ignore` 糊弄 / **MUST NOT** 放宽判据）；**先写、先失败**，再跑 T095 ⇒ FR-117 · SC-110
+
+**Checkpoint**: L1 收紧完成且 `tests/contracts/` 全绿 ⇒ 可进入 L4 实现。**T094 / T097 可并行**（不同文件）；**T095 → T096 同文件 MUST 串行**。
+
+---
+
+## Phase 12: 甲档三法（plan P16 · 上游同构）
+
+**Purpose**: `get` / `with_allowlist` / `get_delta_channel_history` + `config_specs` 实证。
+**⚠️ 三条都改 `src/freegraph/persistence/memory.py` ⇒ MUST 串行**。
+
+- [x] T098 在 `src/freegraph/persistence/memory.py` 实现 `get(config) -> StateSnapshot | None`：委托 `get_tuple(config)`；命中 ⇒ 返回其 **`.snapshot`**（L1 `StateSnapshot` 8 字段）；未命中 ⇒ **`None`**（**MUST NOT 抛**）；缺失 `thread_id` 的口径**沿用** `get_tuple`（`ValueError`）⇒ FR-102 · SC-101 · contracts §13.4
+- [x] T099 在 `src/freegraph/persistence/memory.py` 实现 `with_allowlist(extra_allowlist)`：`extra_allowlist` 为空（`len == 0`）⇒ **返回 `self`**（`is` 同一对象）；非空 ⇒ `copy.copy(self)` **浅克隆** + 附加清单（存储容器**不**深拷贝 · 与原实例**共享**底层数据 —— 该行为**照抄上游** `checkpoint/base/__init__.py:743-751`）；**MUST NOT** 制造假效果（SC-106 明列「== 0」）⇒ FR-109 · SC-106 · contracts §13.7 · research D-28
+- [x] T100 在 `src/freegraph/persistence/memory.py` 实现 `get_delta_channel_history(*, config, channels)`：空 `channels` ⇒ **`{}`**（早退）；走 **`parent_config`**（**非** `list(before=)`）逐祖先上溯，每祖先**只访问一次**；每通道在**最近有值祖先**处终止并以该值作 `seed`；`writes` 逆序累积后整体 `reversed` ⇒ **旧→新**；`seed` **仅在命中时写入该键**（MUST NOT 写 `None`）；**seed 祖先自身的 writes MUST 参与收集**（上游 `memory/__init__.py:161-166` 同款）；freegraph 读**稀疏状态 `snapshot.values`** 作 `channel_values` 的等价物（**X-11**）⇒ FR-108 · SC-105 · contracts §13.6
+- [x] T101 在 `src/freegraph/persistence/memory.py` **核对** `config_specs` property **维持 `return []`**（`:397-400` 现状已正确）：**MUST NOT** 改为抛异常 —— CPython 3.11 的 `runtime_checkable.__instancecheck__` 做**实例级 hasattr**（触发 getter · `hasattr` 只吞 `AttributeError`）⇒ getter 抛异常会**连带炸掉** `isinstance` 与 `compile(checkpointer=...)`；只补 docstring 记录「上游缺省同构（`base/__init__.py:241-248`）· 实证结论：缺省即真实现」⇒ FR-103 · research D-26 补记
+- [x] T102 [P] 在 `tests/persistence/test_memory_saver.py` 补甲档用例（**先写、先失败**）：`get` 三态（命中 ⇒ `StateSnapshot` / 未命中 ⇒ `None` 不抛 / 缺 `thread_id` ⇒ `ValueError`）；`get_delta_channel_history` 空入参 ⇒ `{}`、有通道无祖先 ⇒ **无 `seed` 键**（断言 `"seed" not in entry` · **不是** `is None`）、分叉线程只走在路径上的祖先、`writes` 旧→新；`with_allowlist([])` ⇒ `is s`、`with_allowlist([("x",)])` ⇒ `is not s` 且容器共享；`config_specs == []` 且 `isinstance(MemorySaver(), Checkpointer) is True`（getter 不炸）⇒ FR-102 / FR-103 / FR-108 / FR-109 · SC-101 / SC-105 / SC-106
+
+**Checkpoint**: 甲档三法可独立验收（`quickstart.md` §17）；乙档可开工。
+
+---
+
+## Phase 13: 乙档三法（plan P17 · 自研真实现 · X-09）
+
+**Purpose**: `delete_for_runs` / `copy_thread` / `prune`。上游 `InMemorySaver` **无实现** ⇒ 按上游 **docstring 语义规格**自研。
+**⚠️ 三条都改 `src/freegraph/persistence/memory.py` ⇒ MUST 串行**。
+
+- [x] T103 在 `src/freegraph/persistence/memory.py` 把 `delete_for_runs` 的 stub（`:368-369`）替换为真实现：按快照 `metadata["run_id"]`（上游 `CheckpointMetadata.run_id` · `base/__init__.py:60-61`）判定归属，删除 `metadata["run_id"] ∈ run_ids` 的**全部快照及其 pending writes**；**幂等**（`run_ids` 空 / 无命中 ⇒ 无操作 · **不抛**）；**MUST NOT** 影响其它 run / 线程；`run_ids` 非序列或元素非 `str` ⇒ `TypeError`（X-10）；**当前限制**：freegraph 运行期不写 `metadata["run_id"]`（`contracts/types.py:358`）⇒ 本方法交付**能力面**，运行期填充归 **B16F1**（**L-4** / I-6）⇒ FR-104 · SC-102 · contracts §13.1
+- [x] T104 在 `src/freegraph/persistence/memory.py` 把 `copy_thread` 的 stub（`:371-372`）替换为真实现：把 `source` 的**全部祖先快照及其 pending writes** 复制到 `target`（上游 docstring 硬要求 `base/__init__.py:388-396`：只复制头快照 ⇒ target 的 DeltaChannel 状态**不可重建**）；**保留原 `checkpoint_id` 与父链指向**；pending writes 按 `WRITES_IDX_MAP` 去重键 `(task_id, idx)` 一并复制；`target` 的顺位 id 计数器**独立初始化**（复制后 `source` 仍可写而不串扰）；**幂等**（`source` 不存在 ⇒ 无操作 · 不抛）；**`source == target` ⇒ 无操作**（**X-13** freegraph 自创语义 · MUST NOT 字面自复制 · MUST NOT 报错）；非 `str` ⇒ `TypeError` ⇒ FR-105 · SC-103 · contracts §13.2 · research D-27
+- [x] T105 在 `src/freegraph/persistence/memory.py` 把 `prune` 的 stub（`:405-408`）替换为真实现：`strategy="keep_latest"` ⇒ 每线程只保留最新快照（含其 pending writes）；`strategy="delete"` ⇒ 删除全部；其它值 ⇒ **`ValueError`**（点名支持集 · X-10）；**DeltaChannel 安全**：读 `metadata["scheduler"]` 的 **`delta_channels` 键**（data-model EM-16 · 加性新键）判定，**MUST 只读、MUST NOT 解释其内容**；**键缺席 ⇒ 跳过该线程**（无法判定 ⇒ 不动 · **MUST NOT 静默裁剪**）；裁剪后 **MUST NOT** 留下「有快照无父链」的悬挂写入（原子性同 FR-031）；**MUST NOT** 新增持久化载体（合裁定 8）、**MUST NOT** import L2（G25）；写入方 = L3 调度侧（指名 **B7F1 余量 / B27F1** · **I-10** / **L-3**）⇒ FR-106 / FR-107 · SC-104 · contracts §13.3 · research D-22 / D-24
+- [x] T106 [P] 在 `tests/persistence/test_memory_saver.py` 补乙档用例（**先写、先失败**）：`delete_for_runs` 只删命中 run + 空入参幂等 + 其它线程不变；`copy_thread` 的**父链 id 集合相等** + pending writes 逐项相等 + `source == target` 时**快照数变化 == 0**；`prune("keep_latest")` 后每线程 1 条、`prune("delete")` 后 0 条、非法 `strategy` 抛 `ValueError`、**`delta_channels` 键缺席的线程被跳过（快照数不变）**、悬挂写入数 == 0；**并拆分既有用例 `::test_delete_for_runs_and_copy_thread_are_not_implemented_in_v1`（`:60-65` · RED-18）**：「抛 `NotImplementedError`」改为「两方法成功返回 `None` 且幂等」（**拆分而不删** · 判据只可更严 · 保留方法存在断言）⇒ FR-104 / FR-105 / FR-106 / FR-107 · SC-102 / SC-103 / SC-104
+
+**Checkpoint**: 十三法**无一 stub** 达成（`quickstart.md` §16 / §18）；`inspect.getsource(memory).count("NotImplementedError") == 0`。
+
+---
+
+## Phase 14: DeltaChannel 快照面（plan P18 · 按层可交付面拆分）
+
+**Purpose**: 交付 ②blob 载体接线 + ③回放原语；④写侧时机 / ⑤通道识别**指名 v1 owner**（**不越界**）。
+
+- [x] T107 在 `src/freegraph/persistence/` 新增 `_delta_replay.py`（署名头 + 模块 docstring 为首个语句）：实现回放原语 —— 「祖先写入**旧→新**一次 `reducer` 调用 + `Overwrite` 作重置点（只回放到其后的写入）」，同构上游 `langgraph/channels/delta.py:139-157`；**reducer MUST 由调用方以参数传入** ⇒ **MUST NOT** import L2（G25）；只 import L1（`_DeltaSnapshot`）+ 标准库；导出 `_replay_writes(writes, reducer, *, empty)` 之类的**私有**函数（**不进任何 `__all__`**）⇒ FR-114 · SC-109 · contracts §13.9 ③
+- [x] T108 [P] 新增 `tests/persistence/test_delta_replay.py`（署名头 + docstring）：① 回放原语的重建值 == 逐条归约的结果（批式不变性）；② `Overwrite` 后的写入才参与归约；③ 空 `writes` ⇒ 返回基值不改；④ `_DeltaSnapshot` 的字段数 == 1、出现在 `freegraph.contracts.__all__` / `freegraph.persistence.__all__` 的次数 == **0**、`json.dumps` 不抛 ⇒ FR-113 / FR-114 · SC-109
+- [x] T109 在 `src/freegraph/persistence/_delta_replay.py` 或 `memory.py` 的 docstring 中**登记跨层缺口**（**只写文档 · 不写实现**）：④ 写侧时机（`snapshot_frequency` / `DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT` 双触发 · 上游 `pregel/_checkpoint.py:50-79` · blob 写入点 `:201`）归 **B7F1 余量 / B27F1**；⑤ `DeltaChannel.from_checkpoint` 识别 `_DeltaSnapshot` blob（上游 `delta.py:133-134`）归 **B5F1 补做**；并注明「本增量只交付 ①读侧 ②blob 载体 ③回放原语」（spec **I-1** / **L-1** / FR-115）⇒ FR-115 / FR-116
+
+**Checkpoint**: DeltaChannel 的 L4 可交付面完成；**MUST NOT** 因「想让 seed 有效果」而越界做写侧（**K-14**）。
+
+---
+
+## Phase 15: `finished` 载荷存取（plan P19 · 预期零实现改动）
+
+**Purpose**: 验证「透明存取」已天然成立，把判据落成测试。
+
+- [x] T110 新增 `tests/runtime/test_b14f1_finished_payload.py`（署名头 + docstring · **先写、先失败**）：① `LastValueAfterFinish.checkpoint()` 的 `(value, finished)` 经 `put` → `get_tuple` 后 **`==` 原载荷**；② `finished` 位在往返中**不被改写**（`back[1] is payload[1]`）；③ `NamedBarrierValueAfterFinish` 的 `(seen, finished)` 同款；④ `DeltaChannel` / `UntrackedValue` 的 `_MISSING` 载荷往返一致；⑤ `get_tuple().scheduler["channel_versions"]` 与写入时的 `SchedulerState.channel_versions` **逐 key 相等**；⑥ 断言 `MemorySaver` **无** `finished` 相关公开属性（`dir()` 扫描）⇒ FR-110 / FR-111 / FR-112 · SC-107 / SC-108
+- [x] T111 **核对**（不预期改动）：确认 `MemorySaver.put` / `get_tuple` 对 `values` 的深拷贝已使 `finished` 透明存取成立（`superstep.py:315-352` 的 `to_checkpoint` **不含 `channels`** ⇒ `finished` 随稀疏状态 `values` 走）；若 T110 有红 ⇒ 修**测试对载荷的理解**而非在 saver 里加解释分支（**MUST NOT** 解释 `finished` · **MUST NOT** 新增查询面 · 语义消费归 **B28F1**）⇒ FR-110 / FR-112 · SC-107
+
+**Checkpoint**: `finished` 存取有可判定判据；若需改 `src/` 则**必须**先确认不是越界。
+
+---
+
+## Phase 16: 差分 + 门禁（plan P20 · FR-119 / FR-120）
+
+**Purpose**: 双层对跑 + 判词分流 + 零 import 门禁。
+
+- [x] T112 [P] 在 `tests/differential/parity_probe.py` **加性扩展** saver 级对跑能力（可选字段 · **既有 15 个场景的行为与判词 MUST 逐字不变**）：新增可空的 `saver_ops` 字段承载「同一操作序列在两侧各跑一遍」；复用既有 `run_freegraph` / `run_upstream` 双侧执行器与判词三态（`:82-83`）⇒ FR-119 · SC-111 · research D-29
+- [x] T113 在 `tests/differential/test_b14f1_checkpoint_parity.py` 落 **D-16…D-20**（甲档 · 判词 **SAME**）：`config_specs` 两侧均 `[]`（D-16）· `get` 命中/未命中（D-17）· `get_delta_channel_history` 空 `channels` 均 `{}`（D-18）· 有通道无祖先值 ⇒ 无 `seed` 键（D-19 · 注明「**形状对拍、非值对拍**」）· `with_allowlist([])` 同一性（D-20 · 注明「只验方法面」）⇒ FR-119 · SC-111
+- [x] T114 在 `tests/differential/test_b14f1_checkpoint_parity.py` 落 **D-21…D-27**（乙档 + 跨层 · **依赖 T113 · 同文件 MUST 串行**）：`delete_for_runs`（D-21）/ `copy_thread`（D-22）/ `prune`（D-23）三场景上游均 **`NotImplementedError`**、freegraph 成功 ⇒ 判词 **`DIFF · 上游无实现`**（X-09）；**D-22′** 同线程分支 ⇒ 判词 **`DIFF · 上游无对位`**（X-13）；`finished` 往返（D-24）；图级回归（D-25）；`_DeltaSnapshot` 往返（D-26 · 跨层缺口）；零依赖门禁（D-27）。⚠️ **硬判据：假 SAME 数 == 0** —— 给上游不存在的语义记 SAME = 用测试给自研代码背书（违原则 VIII）⇒ FR-119 · SC-111
+- [x] T115 扩展 `tests/contracts/test_b14f1_contracts.py` 的零 import 门禁（AST / `sys.modules`）：覆盖新增真实现路径 —— `src/freegraph/persistence/**` 的第三方 import 数 == 0、L4 → L2 / L3 的 import 边数 == 0、`_DeltaSnapshot` 不进 `contracts.__all__`（符号数仍 **27**）、`persistence.__all__` 仍 **3 符号**、`MemorySaver` 构造签名零变更 ⇒ FR-120 · SC-112
+
+**Checkpoint**: 判词分流可判定；**T112 与 T113/T114 同写不同文件可并行**，但 **T113 → T114 同文件 MUST 串行**。
+
+---
+
+## Phase 17: 文档与承接同批（plan P21 · 承接义务 ①②③）
+
+**Purpose**: spec 的 **R-1…R-13** 回溯义务落地 + `acceptance.py` 同批同步。
+
+- [x] T116 更新 `COMPAT.md`：① **B14F1 行 `:46`** 销账「`delete_for_runs` / `copy_thread` 真实现 + `prune` 等 5 方法」（⚠️ **async 不销** · 归 B30F1）；② **串行步 9 `:94`** 状态更新；③ **功能域 D 行 `:249`** 销账（⚠️ **`task_id` 不销**（B16F1）· **async 不销** · **Store / Postgres 不销**）；④ ⚠️ **订正 `:279` 的「2026-12-04 实测订正」错误行号**（按 `research.md` §5.1 真值回改 · **全 13 法**：`:219→:241` / `:227→:250` / `:374→:398` / `:582→:607` / `:713→:742` / `:239→:262` / `:253→:277` / `:277→:301` / `:300→:324` / `:320→:344` / `:331→:355` / `:350→:374` / `:692→:721`）；⑤ **`Checkpointer` 机读行 `:175`** 的行号列同批回改（同④的全量映射）。⚠️ **`Store` 机读行有逐字 baseline 断言**（`tests/contracts/test_b24f1_compat.py:139-173`）⇒ **MUST NOT 动** ⇒ **spec R-1** / IR-1
+- [x] T117 [P] 更新 `specs/b5f1-channels/contracts/channel-contract.md` **§8.12 I-8-3**：把「saver 存取集成 → B14F1」回填为「**①读侧 ②blob 载体 ③回放原语 → B14F1 已兑现** · **④写侧时机 ⑤通道识别 → 指名 v1 owner（B7F1 余量 / B27F1 · B5F1 补做）**」⇒ **spec R-3** / I-8
+- [x] T118 同批同步 `harness/verification/B14F1/acceptance.py`（**RED-16** · 承接义务 ②）：`v1_protocol`（`:85-100`）的方法名列表 **8 → 13**；新增六法真实现断言（`get` / `delete_for_runs` / `copy_thread` / `prune` / `get_delta_channel_history` / `with_allowlist`）+ SC-101…SC-112 的抽样断言；保持退出码 0/1/2 三态；只 import freegraph + 标准库 ⇒ **spec R-4** / IR-6 · SC-101 / SC-112
+- [x] T119 更新 `harness/verification/B14F1/manual-verification.md`：
+  - ① 追加「2026-12-07 增量」段（环境 / 步骤 / **真实**实测输出 / 结论 / 遗留问题）；
+  - ② ⚠️ **写入「发起者追认」段（宪法 v1.9.0 ③ · 合入前 BLOCKING · MUST NOT 跳过）** —— 逐条登记
+    三处破冻结面 / 偏离，每条写明「**上游对照** + 追认理由 + 日期」：
+    **IR-2**（`src/freegraph/contracts/protocols.py` 的十三法返回类型 `Any` → 具体 · 触碰 **G7 / G8** 冻结面
+    · 上游对照 = 「上游 `get_tuple` / `get` 等**已有具体返回类型** ⇒ freegraph 原用 `Any` 占位是**待收紧**而非上游形态」）·
+    **IR-3 / X-09**（`delete_for_runs` / `copy_thread` / `prune` **自研真实现** · 上游对照 =
+    「上游 `InMemorySaver` **未覆写**（`checkpoint/memory/__init__.py` 全 707 行）· 基类只
+    `raise NotImplementedError`（`base/__init__.py:355/374/398`）⇒ **上游无此项 ⇒ 属自研区**」）·
+    **IR-4 / X-13**（`copy_thread(source, source)` 取**无操作** · 上游对照 = 「上游恒抛异常、
+    **走不到此分支** ⇒ 无上游对位」）；
+    **追认次数每 feature MUST ≤ 1 次**；**未落盘追认文字前 MUST NOT 合入**；
+  - ③ 把 T093 的 mypy 探测结果记入「遗留问题」段；
+  - ④ 贴 acceptance 的新计数（T118 落地后）⇒ **spec R-4** · **IR-6** · 宪法 v1.9.0 ③
+- [x] T120 [P] 更新 `tests/contracts/fixtures/external_impl.py`（`:92-121`）与 `tests/facade/_compiled_support.py`（`:50-90`）的 **docstring**：把「过渡 stub · 真实现归 B14F1」改为「模拟外部实现的夹具（**非** `MemorySaver`）· B14F1 增量已交付 `MemorySaver` 真实现」；**MUST NOT** 把夹具改成真实现（它们是协议一致性断言的对照物）⇒ **IR-7**
+- [x] T121 [P] 下游承接登记：`harness/features/README.md` + **B15F1**（I-3 / I-7 · Sqlite 侧边界 + 允许清单作用面 · **L-2** 生效）· **B28F1**（I-2 · `finished` 语义消费）· **B27F1**（I-5 · `ns` 载体 · **L-1 / L-3** 生效）· **B30F1**（I-4 · async）· **B16F1**（I-6 · `run_id` / `task_id` · **L-4** 生效）· **B7F1 余量**（I-1 / I-10 · DeltaChannel 写侧 + `delta_channels` 键 · **L-1 / L-3** 生效）· **B7F3**（I-9 · `consume()`）⇒「立项 / 补做时核对承接 **并核对「当前限制与判据生效条件」L-1…L-4**」注记 + 对应提示词初稿承接注记 ⇒ **spec R-12**
+- [x] T122 [P] 更新 `harness/proposals/立项书.md` §4.6 defer 行（`:341` 四方回溯清单）：`finished` 位的**存取侧已交付**（B14F1 增量）· **语义消费**归 B28F1 ⇒ **spec R-13**
+
+**Checkpoint**: 承接义务三条全部落地。
+
+---
+
+## Phase 18: 增量 Polish & 审计（plan **P22**）
+
+- [x] T123 跑增量定向回归：`.venv/bin/python -m pytest tests/contracts/ tests/persistence/ tests/differential/test_b14f1_checkpoint_parity.py -q`；确认 RED-14 / RED-15 已消解、其余保持绿 ⇒ SC-101…SC-112
+- [x] T124 跑 `quickstart.md` 的增量场景 **§16–§21**（六法 / 甲档 / 乙档 / `finished` 往返 / 类型收紧 / 判词分流 + 门禁），把不适用项显式记入人工验证「遗留问题」⇒ SC-101…SC-112
+- [x] T125 跑全量回归 `.venv/bin/python -m pytest -q --tb=no`：确认除上游缺席 / 平台档 skip 外**全绿**；把最终 passed / skipped 计数写回 `harness/verification/B14F1/manual-verification.md` 的增量段，并与 **2026-12-07 基线 2954 passed / 12 skipped** 对比（新增用例数应 ≈ 测试增量行数所对应的用例数；**skip 数不得增加**）⇒ FR-120 · SC-112
+- [x] T126 在 `tasks.md` 的「行数预算」表**追加增量行**（实现 ≈ 320 / 测试 ≈ 520 / 合计 ≈ 840 · research **D-30**）并填**实施期实测**；若超预算如实登记，**MUST NOT** 削减 FR / SC ⇒ **plan R-7** 同款纪律（⚠️ spec 的 R-7 是 `test_protocols.py` 修订义务 · 两套编号不同源）
+- [x] T127 做增量追溯审计（**写回 `specs/b14f1-checkpointer-memory-saver/tasks.md` 的两张增量追溯表**）：FR-101…FR-120（20 条）与 SC-101…SC-112（12 条）全部至少挂 1 条任务；用解析脚本从**任务行尾** `⇒ FR/SC` 机械核对「表中有、正文无」与「正文有、表中无」均为 **0**；核对编号连续无跳号；**并审计 `specs/b14f1-checkpointer-memory-saver/spec.md` 的 X-09…X-13 / P-22…P-30 / D-16…D-27 / L-1…L-4 / I-1…I-10 全部有 v1 owner 且无「留给 v2」项** ⇒ FR-101 · FR-115 · FR-116 · FR-120 · SC-101 · SC-111 · SC-112
+- [x] T128 做增量零扩张审计（**证据写回 `harness/verification/B14F1/manual-verification.md` 的增量段**）：`MemorySaver` 构造签名与 `src/freegraph/persistence/__init__.py` 的 `__all__`（3 符号）零变更；`src/freegraph/contracts/__init__.py` 的 `__all__` 仍 **27**；`src/freegraph/persistence/sqlite.py` 改动行数 == **0**；async 实现数 == **0**；零新增第三方依赖 / env / 出站；零新增门禁编号；G25 对 `src/freegraph/persistence/` 判绿 ⇒ FR-118 · SC-112
+
+---
+
+## 增量 Dependencies & Execution Order
+
+### Phase 依赖（增量部分）
+
+```
+Phase 10 (T090b 沙箱实测 · T091-T093 冻结断言预修)
+   T090b (逻辑前置 · 沙箱实测补全红点 · 新增项追加 RED-19+ · 未变红项说明原因)
+   ├─ T091 [P] ─┐
+   ├─ T093 [P] ─┼─→ Phase 11 (L1 契约修订 · BLOCKS 全部 L4 实现)
+   └─ T092 ─────┘        ├─ T094 [P] ─┐
+                         ├─ T095 → T096 (同文件串行)
+                         └─ T097 [P] ─┘
+                                ↓
+                    Phase 12 (甲档 · memory.py 串行)
+                      T098 → T099 → T100 → T101 → T102 [P]
+                                ↓
+                    Phase 13 (乙档 · memory.py 串行)
+                      T103 → T104 → T105 → T106 [P]
+                                ↓
+              ┌─── Phase 14 (DeltaChannel)  T107 → T109 ; T108 [P]
+              ├─── Phase 15 (finished)      T110 → T111
+              └─── Phase 16 (差分门禁)      T112 [P] ; T113 → T114 ; T115 [P]
+                                ↓
+                    Phase 17 (文档承接 · 可并行度高)
+                      T116 ; T117 [P] ; T118 → T119 ; T120 [P] ; T121 [P] ; T122 [P]
+                                ↓
+                    Phase 18 (审计)  T123 → T124 → T125 → T126 → T127 → T128
+```
+
+### 关键串行约束（**MUST NOT 并行**）
+
+| 组 | 原因 |
+|---|---|
+| T095 → T096 | 同写 `src/freegraph/contracts/protocols.py` |
+| T098 → T099 → T100 → T101 | 同写 `src/freegraph/persistence/memory.py` |
+| T103 → T104 → T105 | 同上（且 **Phase 13 依赖 Phase 12** —— 同文件） |
+| T113 → T114 | 同写 `tests/differential/test_b14f1_checkpoint_parity.py` |
+| T118 → T119 | 验收脚本与人工记录同源 |
+| Phase 11 → Phase 12/13 | L1 返回类型收紧是 L4 实现的**类型前提** |
+
+### 可并行组（**不同文件**）
+
+- **Phase 10**：T091 / T093 与 T092 互不重叠（三个不同文件）
+- **Phase 11**：T094（新文件）与 T097（`test_protocols.py`）可与 T095/T096 并行
+- **Phase 12/13 的测试**：T102 / T106 同写 `tests/persistence/test_memory_saver.py` ⇒ **彼此串行**，但与 `src/` 实现可并行编写（先失败后实现）
+- **Phase 16**：T112（`parity_probe.py`）/ T115（`test_b14f1_contracts.py`）与 T113/T114 三者互不重叠
+- **Phase 17**：T117 / T120 / T121 / T122 四者不同文件 ⇒ 高度可并行
+
+### 增量 MVP（最小可验收集）
+
+```
+T090b                （沙箱实测补全红点 · 逻辑前置）
+T091 + T092          （红线预修）
+T095 + T096          （L1 收紧）
+T098 + T099 + T100   （甲档三法）
+T103 + T104 + T105   （乙档三法）
+T102 + T106          （单测）
+T125                 （全量回归）
+```
+⇒ 达成 **SC-101**（十三法无 stub）+ **SC-102/103/104/105/106**（六法行为）
++ **SC-110**（类型收紧）⇒ COMPAT 功能域 D 行的核心缺口**已销账**。
+
+**DeltaChannel（T107–T109）与差分（T112–T115）可延后**，但 **T116（COMPAT 销账）MUST 与
+实现同批** —— 否则兼容矩阵与代码状态不一致。
+
+---
+
 ## 行数预算（**约束** · 立项书 §5.2）
 
 | 项 | 立项书 | 本 tasks 的计划拆分 | 实施期实测 |
@@ -414,6 +725,24 @@ Setup / Foundational / Polish 为跨切面，不带故事标签。
 | 实现 | 560 | L4 包 ~260 · 运行期接线 ~180 · 编译期校验 ~30 · demo / 文档 ~90 | **986**（实测；含 L4 新增 434 · `_checkpoint.py` 148 · `superstep.py` / `_stategraph.py` / `protocols.py` 改动 147 · 验收脚本 257） |
 | 测试 | 640 | L4 单测 ~220 · 运行期 ~260 · 差分 ~120 · 守卫 / 契约 ~40 | **1,767**（实测；新增测试 1,597 + 既有测试适配 / 验收守卫 170） |
 | **合计** | **1,200** | **~1,200** | **2,753**（超预算；按 plan **R-7** 如实登记，**未削减任何 FR / SC**） |
+
+### 增量行数预算（2026-12-07 · 十三法真实现）
+
+| 项 | research **D-30** 的计划拆分 | 实施期实测 |
+|---|---|---|
+| 实现 | ≈ **320**（六法真实现 + 回放原语 + `_DeltaSnapshot`） | **577**（净增；2026-12-07 实测：src 改动 +253 · 新模块 239（`_delta.py` 73 / `_checkpoint_tuple.py` 67 / `_delta_replay.py` 99）· acceptance +85；毛增 647） |
+| 测试 | ≈ **520**（单测 + D-16…D-27 + 零 import 门禁） | **1,304**（净增；既有测试适配 / 增补 +975 · 新文件 329（`test_delta_replay.py` 173 / `test_b14f1_finished_payload.py` 156）；毛增 1,356） |
+| **合计** | **≈ 840** | **1,881**（净增 · 毛增 2,003） |
+
+> **超支登记（R-7 同款纪律 · 2026-12-07）**：合计净增 ≈ **1,881** 行 > 预算 ≈ 840。
+> 超支来源（如实）：① 契约注解纪律下的**高密度 docstring**（protocols / memory /
+> 两个新 L1·L4 模块）；② D-16…D-27 **12 个差分场景** + 夹具 6 方法注解对齐 +
+> `parity_probe` 的 `saver_ops` 机制；③ **G2 / G25 合规返工**（TYPE_CHECKING 方案
+> 与门禁冲突 ⇒ 沙箱实测取证 + 方案 A 落地 + 两轮测试修正）。**未削减任何 FR / SC**；
+> 判据零放宽。
+
+> 增量是**在同一批文件上增补**（不新建包）⇒ 与基线 2,753 行**分开计账**；
+> 超支按 **R-7** 同款纪律如实登记，**MUST NOT** 削减 FR / SC。
 
 > ⚠️ 超支 MUST 按 plan **R-7** 如实登记；**MUST NOT** 通过削减 FR / SC 来压行数。
 > 新增 `harness/verification/B14F1/acceptance.py` 属可选；若落地，行数计入「实现 / 验收」并在 T086 登记。
@@ -516,4 +845,31 @@ Task: "US2 pending writes 往返测试" in tests/persistence/test_memory_saver.p
 - **不越界**：不实现 `SqliteSaver` / `get_state` / `Time Travel` / `Store` / Postgres / async。
 - **文档纪律**：`README.md` 只改 `Checkpointer` 行与边界段，**不新增**兼容矩阵行。
 - **人工验证**：`harness/verification/B14F1/manual-verification.md` 五段齐全 + 真实输出；禁止代签。
-- **红点纪律**：RED-1…RED-7 按「拆分而不删 + 判据只可更严」处置；其余测试保持绿。
+- **红点纪律**：RED-1…RED-13 按「拆分而不删 + 判据只可更严」处置；其余测试保持绿。
+
+---
+
+## 增量 Notes（2026-12-07 · 覆盖上方 Notes 的对应条）
+
+- **唯一权威**：`spec.md` 的**增量节**；上方 T001–T090 **已交付**，**MUST NOT 回改**。
+- **增量不新增用户故事**：US1–US6 语义不变；增量是**补齐既有能力面** ⇒ 任务按
+  `plan.md` 的 **P14…P21** 依赖序分组（见「增量 FR ⇄ 既有 US 映射」追溯）。
+- **三法自研已追认**：`delete_for_runs` / `copy_thread` / `prune` 上游 `InMemorySaver`
+  **无实现** ⇒ freegraph 自研并登记 **X-09**（`DIFF · 上游无实现` · **非「更严」**）；
+  `copy_thread(source, source)` 登记 **X-13**（`DIFF · 上游无对位`）。
+- **判词分流是硬判据**：甲档 SAME / 乙档 `DIFF · 上游无实现`；**假 SAME 数 MUST == 0**
+  （给上游不存在的语义记 SAME = 用测试给自研代码背书 · 违原则 VIII）。
+- **`config_specs` 纪律**：MUST 维持 `return []` —— property getter 抛异常会炸
+  `runtime_checkable` 的 `isinstance` ⇒ 连带炸 `compile(checkpointer=...)`
+  （CPython 3.11 实测 · research D-26 补记）。
+- **`prune` 的保守缺省是安全底线**：`scheduler["delta_channels"]` **键缺席 ⇒ 整体跳过**；
+  MUST NOT 退化为「不跳过」（= 上游点名的**静默数据丢失** · **K-11**）。
+- **不越界**（各有 v1 owner · ⚠️ **没有「留给 v2」**）：async（B30F1）· `SqliteSaver`（B15F1）·
+  `finished` 语义消费（B28F1）· DeltaChannel 写侧时机（B7F1 余量 / B27F1）·
+  通道识别 blob（B5F1 补做）· `ns` 载体（B27F1）· `run_id` / `task_id` 行为（B16F1）。
+- **不造假**：`with_allowlist` 的语义效果（**L-2**）与 `get_delta_channel_history` 的
+  `seed`（**L-1**）MUST NOT 为凑判据而制造假效果（SC-106 明列「== 0」）。
+- **COMPAT 行号**：以 `research.md` §5.1 的 **2026-12-07 重测真值**为唯一权威；
+  ⚠️ **MUST NOT** 反向以 `COMPAT.md:279` 的错误订正覆盖 `:46` 的正确锚点（**T116**）。
+- **行号纪律**：Beta 面（`DeltaChannel` / `get_delta_channel_history` / `DeltaChannelHistory` /
+  `counters_since_delta_snapshot`）换上游版本 MUST 全部重核实（FR-116 · DR-7）。

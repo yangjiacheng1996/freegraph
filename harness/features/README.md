@@ -56,7 +56,7 @@
 | 24 | **B19F1** | [B19F1_TraceSink与current_span.md](B19F1_TraceSink与current_span.md) | L5 | M3 | B18F1 | 840（历史；承接义务上浮，实施实测回填） | 嵌套 span 父子关系正确；不注入 tracer 时零副作用；补充记录与节点 span 一一对齐 | ✅ **已交付（2026-11-21）** |
 | 25 | **B20F1** | [B20F1_本地Trace存储JSONL.md](B20F1_本地Trace存储JSONL.md) | L5 | M3 | B19F1 | 820 | trace 落盘，零出站 | ✅ **已交付（2026-11-21）** |
 | 26 | **B20F2** | [B20F2_Trace查询API与SQLite后端.md](B20F2_Trace查询API与SQLite后端.md) | L5 | M3 | B20F1 | 1,020 | 可按 thread / 时间 / 节点名检索 | ✅ **已交付（2026-11-22）** |
-| 27 | **B14F1** | [B14F1_Checkpointer协议与MemorySaver.md](B14F1_Checkpointer协议与MemorySaver.md) | L4 | M3 | B7F3 | 1,200 | 快照 + pending writes 双层持久化 | |
+| 27 | **B14F1** | [B14F1_Checkpointer协议与MemorySaver.md](B14F1_Checkpointer协议与MemorySaver.md) | L4 | M3 | B7F3 | 1,200 | 快照 + pending writes 双层持久化 | ✅ **已交付（2026-11-22 基线 · 2026-12-07 十三法真实现增量 · acceptance 67/67 PASS）** |
 | 28 | **B15F1** | [B15F1_SqliteSaver与状态历史.md](B15F1_SqliteSaver与状态历史.md) | L4 | M3 | B14F1 | 1,240 | 历史快照可枚举 | |
 | 29 | **B16F1** | [B16F1_update_state与时间旅行.md](B16F1_update_state与时间旅行.md) | L4 | M3 | B15F1 | 1,040 | 可从历史 checkpoint 重放 | |
 | 30 | **B21F1** | [B21F1_OTLP导出插件与后端对接.md](B21F1_OTLP导出插件与后端对接.md) | L5 | M4 | B20F2 | 700 | OTLP exporter（可选 extra）+ 三个后端最小对接示例 + 失效风险说明；默认关闭 | |
@@ -139,6 +139,26 @@
 > **B14F1 + B15F1**（checkpoint `finished` 位持久化 · 版本位上游形状登记）· **B6F1**
 > （`defer=True` 去告警 · 构建器侧接线消费面）· **B27F1**（`checkpoint_ns` 载体 · 步 22 ·
 > owner 仍挂 B7F1）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
+>
+> **状态更新（2026-12-07 · B14F1 十三法真实现增量已交付）**：`MemorySaver` 的
+> **十三法真实现全部落地**（六 stub 移除 · 无一 `NotImplementedError` · X-09 自研登记
+> `DIFF · 上游无实现` · X-13 同线程无操作）+ `finished` 载荷**透明存取** +
+> DeltaChannel 快照面 **①②③ 交付**（读侧 `get_delta_channel_history` · L1 blob 载体
+> `_DeltaSnapshot` · L4 回放原语）+ 十三法**返回类型收紧**（裁定 17 · 实现订正：
+> `get_tuple`/`list` 以 **L1 私有形状镜像** `CheckpointTupleShape` 承载——原
+> TYPE_CHECKING 方案与 G25 门禁不相容 · 沙箱实测 + 发起者确认）· 判据 =
+> `specs/b14f1-checkpointer-memory-saver/` spec 增量节（FR-101…FR-120 ·
+> SC-101…SC-112 · 裁定 14…18）· COMPAT B14F1 行 / 串行步 9 / 功能域 D 行已销账
+> （**async / `task_id` / `ns` / Store / Postgres 不销**）。⇒ **下游立项 / 补做时核对承接**
+> （宪法 v1.8.0 · 只接线 · **并核对 spec 增量节「当前限制与判据生效条件」L-1…L-4 表**）：
+> **B15F1**（I-3 `SqliteSaver` 同款十三法真实现 + I-7 允许清单作用面 ⇒ **L-2 生效**）·
+> **B28F1**（I-2 `finished` 位语义消费 · defer 兑现的门）· **B27F1**（I-5 `checkpoint_ns`
+> 载体 ⇒ **L-1 / L-3 生效** · 与 B7F1 余量共同承接 DeltaChannel 写侧）· **B30F1**
+> （I-4 async 十法）· **B16F1**（I-6 `run_id` 运行期填充 + `update_state(task_id=)` 行为
+> ⇒ **L-4 生效**）· **B7F1 余量**（I-1 / I-10 DeltaChannel 写侧时机 +
+> `scheduler["delta_channels"]` 键写入 ⇒ **L-1 / L-3 生效**）· **B5F1 补做**（⑤
+> `DeltaChannel.from_checkpoint` 识别 `_DeltaSnapshot` blob · I-1）· **B7F3**（I-9
+> `consume()` 运行期消费 · DR-3 余量）。
 >
 > **状态更新（2026-12-04）**：**B1F1 已交付**（2026-12-03 载体对齐增量：`Send` 可变 /
 > 可哈希 / `timeout`、`Command.goto=()`、`RunConfig` 注解对齐、`Interrupt` 非 frozen /

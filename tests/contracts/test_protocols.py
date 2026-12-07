@@ -538,3 +538,123 @@ class TestIncrement20261204:
         assert params[1].name == "ops", (
             "batch 的首参名 MUST 为 ops（上游 BaseStore.batch(ops) · spec FR-203）"
         )
+
+
+class TestIncrement20261207:
+    """**2026-12-07 B14F1 增量**（十三法真实现 · 裁定 17 · FR-117 / SC-110 ·
+    tasks T097）的契约级断言。
+
+    ⚠️ **实现订正登记（T090b 沙箱实测 · 发起者已确认选项 A）**：``get_tuple`` /
+    ``list`` 的收紧目标以 **L1 私有形状镜像**
+    :class:`freegraph.contracts._checkpoint_tuple.CheckpointTupleShape` 承载
+    （typing-only · 结构化镜像 L4 ``CheckpointTuple`` 的恰 3 字段）——原规划的
+    「``TYPE_CHECKING`` 守卫引入 L4 具名载体」与 **G25 门禁**（扫描全部 import ·
+    FR-018 禁豁免机制）及 **2 处冻结的运行期注解解析测试**不相容。
+    """
+
+    def test_return_annotations_have_no_any(self, repo_root: Path) -> None:
+        """SC-110：十三法的**返回类型**注解中 ``Any`` 出现次数 == 0。
+
+        AST 扫描 ``protocols.py`` 的 ``Checkpointer`` 类：逐个方法取
+        **return** 注解的源码文本，断言不含 ``Any``（参数位的 ``*args: Any``
+        不在本判据范围——只判返回类型）。
+        """
+        import ast
+
+        source = (
+            repo_root / "src" / "freegraph" / "contracts" / "protocols.py"
+        ).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        checkpointer = next(
+            node
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef) and node.name == "Checkpointer"
+        )
+        members = {
+            node.name
+            for node in checkpointer.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        assert members == set(CHECKPOINTER_METHODS), (
+            "类内方法集漂移（恰十三 · 不多不少）"
+        )
+        offenders: list[str] = []
+        for node in checkpointer.body:
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            returns = node.returns
+            assert returns is not None, f"{node.name} 缺返回注解"
+            text = ast.get_source_segment(source, returns) or ""
+            if "Any" in text:
+                offenders.append(f"{node.name}: {text}")
+        assert offenders == [], f"返回类型注解仍含 Any：{offenders}"
+
+    def test_contracts_importable_without_l4(self, repo_root: Path) -> None:
+        """SC-110：``freegraph.contracts`` 在**未安装 / 不可导入 L4** 的情形下
+        可 import（L1 零运行期 L4 依赖 · 裁定 17 冻结面纪律）。
+
+        用 ``-X importtime`` 之外的最直接手段：子进程里给 ``freegraph.persistence``
+        装一个 **import blocker**（``sys.meta_path`` 抛 ``ImportError``），再
+        import ``freegraph.contracts`` 并解析 ``Checkpointer`` 全部方法的注解。
+        """
+        code = """
+import sys
+
+class _BlockPersistence:
+    def find_spec(self, name, path=None, target=None):
+        if name == "freegraph.persistence" or name.startswith("freegraph.persistence."):
+            raise ImportError(f"L4 blocked for test: {name}")
+        return None
+
+sys.meta_path.insert(0, _BlockPersistence())
+
+import freegraph.contracts as contracts
+from freegraph.contracts import Checkpointer
+from typing import get_type_hints
+import inspect
+
+assert len(contracts.__all__) == 27, contracts.__all__
+for name in contracts.__all__:
+    getattr(contracts, name)
+for attr_name, attr in vars(Checkpointer).items():
+    if attr_name.startswith("_"):
+        continue
+    if callable(attr) and not isinstance(attr, property):
+        hints = get_type_hints(attr)
+        assert hints, attr_name
+print("OK")
+"""
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            cwd=str(repo_root),
+            env={**os.environ, "PYTHONPATH": str(repo_root / "src")},
+        )
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert "OK" in proc.stdout
+
+    def test_shape_mirror_matches_l4_carrier_fields(self, repo_root: Path) -> None:
+        """形状镜像与 L4 载体**恰同 3 字段**（B10F1 契约 §2 · 裁定 3 ·
+        dataclass 字段序 ``snapshot`` / ``pending_writes`` / ``scheduler``）。
+
+        ⚠️ L4 载体经 ``importlib`` **动态**导入（G2 内部 import 档扫
+        ``tests/contracts/**`` 的 AST import ⇒ 直接 import 会被误判）。
+        """
+        import dataclasses
+        import importlib
+
+        from freegraph.contracts._checkpoint_tuple import CheckpointTupleShape
+
+        CheckpointTuple = importlib.import_module(
+            "freegraph.persistence"
+        ).CheckpointTuple
+        mirror_fields = set(getattr(CheckpointTupleShape, "__annotations__", {}))
+        carrier_fields = {
+            f.name for f in dataclasses.fields(CheckpointTuple)
+        }
+        assert mirror_fields == carrier_fields == {
+            "snapshot",
+            "pending_writes",
+            "scheduler",
+        }

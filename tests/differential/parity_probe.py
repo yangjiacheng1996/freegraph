@@ -164,6 +164,22 @@ class Scenario:
     #: ``tests/differential/test_parity_probe.py`` 的**一条断言**锁住（FR-032）。
     conditional_edges: dict[str, tuple[dict[str, Any], ...]] | None = None
 
+    # ── B14F1 增量扩展（2026-12-07 · 全部可选 · 缺省 ⇒ 既有场景逐字不变）──
+
+    #: **saver 级**操作序列（``(name, op)`` · ``op(saver)`` 在 freegraph
+    #: ``MemorySaver`` 与上游 ``InMemorySaver`` **两侧各跑一遍同一操作序列**、
+    #: 产出**可观察结果**）⇒ 供「十三法逐项对拍」（FR-119 ① · research D-29）。
+    #:
+    #: ⚠️ **判词分流是硬判据**：甲档（``get`` / ``with_allowlist`` /
+    #: ``get_delta_channel_history`` / ``config_specs``）⇒ **SAME**（两侧结果
+    #: MUST 相等）；乙档三法（``delete_for_runs`` / ``copy_thread`` / ``prune``）
+    #: ⇒ **``DIFF · 上游无实现``**（上游恒抛 ``NotImplementedError``、freegraph
+    #: 成功 ⇒ **MUST NOT 记假 SAME** —— 差异本身就是判词的证据）。
+    #:
+    #: 执行器 = :func:`run_saver_ops`（比对两侧结果或异常类型名 · 由调用方按
+    #: ``verdict`` 分流判读）。
+    saver_ops: list[tuple[str, Callable[[Any], Any]]] | None = None
+
     def clear(self) -> None:
         self.calls.clear()
         self.windows.clear()
@@ -749,6 +765,48 @@ def run_upstream(scenario: Scenario) -> tuple[str, Any, str, dict[str, Any]]:
         },
     )
 
+
+
+# ── B14F1 增量 · saver 级对跑执行器（FR-119 ① · research D-29）────────────────
+
+
+def _saver_op_outcome(op: Callable[[Any], Any], saver: Any) -> tuple[str, Any]:
+    """在**一侧** saver 上跑一个操作 ⇒ ``("ok", 结果)`` 或 ``("error", 异常类型名)``。
+
+    结果**原样**返回（由 ``op`` 自己投影成**可跨侧比较**的纯数据 —— 两侧的
+    载体类型不同 ⇒ 比较口径由操作函数负责，如取 ``config_specs`` / 长度 /
+    ``is None`` 等**可观察投影**）。
+    """
+    try:
+        return ("ok", op(saver))
+    except Exception as exc:  # noqa: BLE001 —— 差分探针的既定口径：异常 ⇒ 类型名
+        return ("error", type(exc).__name__)
+
+
+def run_saver_ops(scenario: Scenario) -> list[tuple[str, bool, str]]:
+    """``saver_ops`` 的**双侧对跑** ⇒ ``[(name, 是否一致, detail)]``。
+
+    * 同一 ``op`` 分别在 freegraph ``MemorySaver`` 与上游 ``InMemorySaver``
+      上各跑一遍（**两侧各一个全新实例**）；
+    * 「一致」= 两侧的 ``("ok"|"error", 投影)`` **相等**；
+    * **判读权在调用方**：``scenario.verdict == "SAME"`` ⇒ 全部 MUST 一致
+      （否则判据失败）；``verdict`` 为 ``DIFF`` 系 ⇒ 只记录、**不判失败**
+      （差异本身就是 ``DIFF · 上游无实现`` 判词的证据 · **MUST NOT 记假 SAME**）。
+    """
+    if scenario.saver_ops is None:
+        raise ValueError("scenario 未设置 saver_ops")
+    from freegraph.persistence import MemorySaver  # noqa: PLC0415
+    from langgraph.checkpoint.memory import InMemorySaver  # noqa: PLC0415
+
+    results: list[tuple[str, bool, str]] = []
+    for name, op in scenario.saver_ops:
+        fg_outcome = _saver_op_outcome(op, MemorySaver())
+        up_outcome = _saver_op_outcome(op, InMemorySaver())
+        same = fg_outcome == up_outcome
+        results.append(
+            (name, same, f"freegraph={fg_outcome!r} · upstream={up_outcome!r}")
+        )
+    return results
 
 
 # ── B8F1 · 条件边载荷的**差分侧**构造（**派生口径 == L3**）────────────────────

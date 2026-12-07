@@ -3,7 +3,8 @@
 """L4 持久化层 · **内存 checkpointer** —— 属 **B14F1**。
 
 ``MemorySaver`` 按 ``thread_id`` 分区保存**状态快照**与 **pending writes**，满足
-L1 ``Checkpointer`` 的 8 个方法。它定位为**开发 / 调试**（与上游
+L1 ``Checkpointer`` 的 **十三**个方法（2026-12-07 增量 · 裁定 14 —— 六 stub 全部
+移除、**无一显式「未实现」失败 stub**）。它定位为**开发 / 调试**（与上游
 ``InMemorySaver`` 一致），不保证跨进程 / 跨重启；生产场景由 B15F1 的
 ``SqliteSaver`` 承担。
 
@@ -22,6 +23,7 @@ from datetime import datetime, timezone
 from threading import RLock
 from typing import Any
 
+from freegraph.contracts._delta import DeltaChannelHistory
 from freegraph.contracts.types import RunConfig, StateSnapshot
 
 from ._types import CheckpointTuple
@@ -135,6 +137,9 @@ class MemorySaver:
         self._on_checkpoint = on_checkpoint
         self._lock = RLock()
         self._threads: dict[str, _ThreadStore] = {}
+        # 附加允许清单（``with_allowlist`` 携带 · X-12 / L-2 —— freegraph 无
+        # msgpack serde ⇒ 本增量**只携带不消费**；作用面归 B15F1 · I-7）。
+        self._extra_allowlist: tuple[tuple[str, ...], ...] = ()
 
     def _make_tuple(self, stored: _StoredCheckpoint, writes: Mapping[Any, _StoredWrite]) -> CheckpointTuple:
         pending = tuple(
@@ -366,10 +371,99 @@ class MemorySaver:
             self._threads.pop(thread_id, None)
 
     def delete_for_runs(self, run_ids: Sequence[str]) -> None:
-        raise NotImplementedError("delete_for_runs is not implemented in v1")
+        """按快照 ``metadata["run_id"]`` 删除归属这些 run 的全部快照及写入。
+
+        **乙档 · 自研真实现**（裁定 14 第 3 条 · FR-104 · X-09）：上游
+        ``InMemorySaver`` **未覆写**（基类只抛显式「未实现」失败 ·
+        ``checkpoint/base/__init__.py:355-372``）⇒ 按上游 **docstring 语义规格**
+        自研；差分判词 **`DIFF · 上游无实现`**（MUST NOT 记 SAME）。
+
+        * 载体 = 快照 ``metadata`` 的 ``run_id`` 键（上游 ``CheckpointMetadata.run_id``
+          · ``base/__init__.py:60-61``）；freegraph 运行期**不写**该键
+          （``contracts/types.py:358``）⇒ 本方法是**能力面**，运行期填充归
+          **B16F1**（spec L-4 / I-6）；
+        * **幂等**（怪癖照抄）：空 ``run_ids`` / 无命中 ⇒ 无操作 · 不抛；
+        * **隔离**：MUST NOT 影响其它 run / 其它线程；
+        * 失败信号（X-10 · STRICTER）：``run_ids`` 非序列 / 元素非 ``str`` ⇒ ``TypeError``。
+        """
+        if isinstance(run_ids, (str, bytes)) or not isinstance(run_ids, Sequence):
+            raise TypeError("run_ids must be a sequence of str")
+        for item in run_ids:
+            if not isinstance(item, str):
+                raise TypeError("run_ids elements must be str")
+        targets = set(run_ids)
+        with self._lock:
+            for store in self._threads.values():
+                hit_ids = [
+                    checkpoint_id
+                    for checkpoint_id, stored in store.snapshots.items()
+                    if stored.metadata.get("run_id") in targets
+                ]
+                for checkpoint_id in hit_ids:
+                    del store.snapshots[checkpoint_id]
+                    store.writes.pop(checkpoint_id, None)
+                    if checkpoint_id in store.order:
+                        store.order.remove(checkpoint_id)
+                if store.snapshots:
+                    store.latest_id = max(store.snapshots)
+                else:
+                    store.latest_id = None
 
     def copy_thread(self, source_thread_id: str, target_thread_id: str) -> None:
-        raise NotImplementedError("copy_thread is not implemented in v1")
+        """把 ``source`` 的**完整父链**（全部快照及其写入）复制到 ``target``。
+
+        **乙档 · 自研真实现**（裁定 14 第 4 条 · FR-105 · X-09）：上游
+        ``InMemorySaver`` **未覆写**（``base/__init__.py:374-396``）⇒ 按上游
+        docstring **硬要求**自研——只复制头快照 ⇒ target 的 DeltaChannel 状态
+        **不可重建**（无路径回到 ``_DeltaSnapshot`` 祖先）。
+
+        * 保留原 ``checkpoint_id`` 与**父链指向**；pending writes 按
+          ``(task_id, WRITES_IDX_MAP)`` 去重键一并复制；值**深拷贝**（FR-017）；
+        * ``target`` 的顺位 id 计数器**独立初始化**（≥ 已复制最大 id + 1）⇒
+          复制后 source / target 都可继续写入而不串扰、不覆盖；
+        * **幂等**（怪癖照抄）：``source`` 不存在 ⇒ 无操作 · 不抛；
+        * **同线程**：``source == target`` ⇒ **无操作**（X-13 · freegraph 自创语义
+          —— 上游恒抛异常、走不到此分支 ⇒ 判词 ``DIFF · 上游无对位``）；
+        * 失败信号（X-10）：非 ``str`` 参数 ⇒ ``TypeError``。
+        """
+        if not isinstance(source_thread_id, str):
+            raise TypeError("source_thread_id must be a str")
+        if not isinstance(target_thread_id, str):
+            raise TypeError("target_thread_id must be a str")
+        if source_thread_id == target_thread_id:
+            return  # X-13 · 无操作（MUST NOT 字面自复制 · MUST NOT 报错）
+        with self._lock:
+            source = self._threads.get(source_thread_id)
+            if source is None:
+                return  # 幂等 · 无操作
+            target = self._threads.get(target_thread_id)
+            if target is None:
+                target = _ThreadStore()
+                self._threads[target_thread_id] = target
+            for checkpoint_id, stored in source.snapshots.items():
+                target.snapshots[checkpoint_id] = _StoredCheckpoint(
+                    snapshot=copy.deepcopy(stored.snapshot),
+                    metadata=copy.deepcopy(stored.metadata),
+                    created_at=stored.created_at,
+                    parent_config=stored.parent_config,
+                )
+                target.order.append(checkpoint_id)
+                bucket = source.writes.get(checkpoint_id)
+                if bucket:
+                    target.writes[checkpoint_id] = {
+                        key: _StoredWrite(
+                            task_id=write.task_id,
+                            channel=write.channel,
+                            value=copy.deepcopy(write.value),
+                            task_path=write.task_path,
+                            idx=write.idx,
+                        )
+                        for key, write in bucket.items()
+                    }
+            if target.snapshots:
+                highest = max(int(item) for item in target.snapshots)
+                target.next_seq = max(target.next_seq, highest + 1)
+                target.latest_id = max(target.snapshots)
 
     def get_next_version(self, current: int | None, channel: None = None) -> int:
         if current is None:
@@ -378,46 +472,189 @@ class MemorySaver:
             raise TypeError("current must be an int or None")
         return current + 1
 
-    # ── 2026-12-04 v1.0 契约完整性增量 · 过渡 stub（spec FR-202 · research D-26）──
-    # 协议扩为十三法后，本组 stub 保住 ``isinstance(..., Checkpointer)``
-    # （``_stategraph.py`` 的 compile 入参校验）对现有 saver **继续成立**——
-    # **显式失败、非静默**；真实现归 **B14F1**（COMPAT 串行第 9 步）。
-    #
-    # ⚠️ **2026-12-06 CI 修复（research D-26 补记）**：``config_specs`` 是
-    # **property**——CPython **3.11** 的 ``runtime_checkable.__instancecheck__``
-    # 会对协议成员做**实例级 hasattr**（触发 getter；``hasattr`` 只吞
-    # ``AttributeError``）⇒ 若 getter **抛异常**，``isinstance`` 会**连带抛出**，
-    # ``compile(checkpointer=MemorySaver())`` 在 3.11 上必炸（3.12+ 机制不同、
-    # 不受影响）。故本 stub 改为**上游缺省同款语义** ``return []``
-    # （上游 ``BaseCheckpointSaver.config_specs`` 的缺省实现即返回 ``[]`` ·
-    # 上游 ``checkpoint/base/__init__.py:219-225`` · 核实版本见 research D-26
-    # 补记）——**照抄上游**且消除
-    # property 陷阱；其余四个是普通方法（hasattr 不触发调用）⇒ 维持显式失败。
+    # ── 2026-12-07 B14F1 增量 · 五新法真实现（裁定 14 · spec FR-101…FR-109）──
+    # 上游 ``InMemorySaver`` 实况（2026-12-07 重测 · ``checkpoint/memory/__init__.py``
+    # 全 707 行）：``get`` / ``get_delta_channel_history`` / ``with_allowlist`` /
+    # ``config_specs`` 走基类实现或覆写（甲档 ⇒ 上游同构）；``delete_for_runs`` /
+    # ``copy_thread`` / ``prune`` **未覆写**（乙档 ⇒ 按上游 docstring 语义规格自研 ·
+    # X-09）。**MUST NOT 保留任何显式「未实现」失败 stub**（SC-101 ·
+    # 判词口径 = 源码文本零出现 · quickstart §16 ①）。
 
     @property
-    def config_specs(self) -> Any:
-        # 上游缺省同款（返回空列表）；真实现归 B14F1（含配置字段规格的实际内容）。
+    def config_specs(self) -> list:
+        # 上游缺省同款（返回空列表 · ``base/__init__.py:241-248``）⇒
+        # **实证结论：缺省即真实现**（裁定 14 第 2 条 · FR-103）。
+        # ⚠️ MUST NOT 改为抛异常：它是 **property**，CPython 3.11 的
+        # ``runtime_checkable.__instancecheck__`` 做实例级 hasattr（触发 getter ·
+        # ``hasattr`` 只吞 ``AttributeError``）⇒ getter 抛异常会连带炸掉
+        # ``isinstance`` 与 ``compile(checkpointer=...)``（research D-26 补记）。
         return []
 
-    def get(self, config: RunConfig) -> Any:
-        raise NotImplementedError("get is not implemented; owner: B14F1")
+    def get(self, config: RunConfig) -> StateSnapshot | None:
+        """委托 :meth:`get_tuple`：命中 ⇒ 返回其 ``.snapshot``；未命中 ⇒ ``None``。
+
+        **甲档 · 上游同构**（裁定 14 第 1 条 · FR-102 · 第二轮 Q2 = A 订正）：
+        上游 ``get`` 返回 ``value.checkpoint``（``Checkpoint`` · 7 字段 TypedDict ·
+        ``base/__init__.py:250-258``）；freegraph 的**逐字段对位物**是 L1
+        ``StateSnapshot``（``channel_values``↔``values`` · ``channel_versions`` /
+        ``versions_seen``↔``scheduler`` 同名键 · ``id``↔``config.configurable["checkpoint_id"]``
+        · ``ts``↔``created_at``）。未命中 ⇒ ``None``（**不抛**）。
+        """
+        found = self.get_tuple(config)
+        return found.snapshot if found is not None else None
 
     def prune(
         self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
-    ) -> Any:
-        raise NotImplementedError("prune is not implemented; owner: B14F1")
+    ) -> None:
+        """按策略裁剪指定线程的快照。
+
+        **乙档 · 自研真实现**（裁定 14 第 5 条 · FR-106 / FR-107 · X-09）：
+        上游 ``InMemorySaver`` **未覆写**（``base/__init__.py:398-439``）⇒ 按上游
+        docstring 语义规格自研。
+
+        * ``"keep_latest"`` ⇒ 每线程**只保留最新**快照（含其 pending writes）；
+          ``"delete"`` ⇒ **删除全部**；其它值 ⇒ ``ValueError``（X-10 · STRICTER）；
+        * **DeltaChannel 安全策略**（上游三条中取**第三条**「跳过使用了
+          DeltaChannel 的线程」· research D-22）：判定依据 = 快照
+          ``metadata["scheduler"]`` 的 **``delta_channels`` 键**（加性新键 ·
+          data-model EM-16 · 写入方 = L3 调度侧 · owner B7F1 余量 / B27F1 ·
+          spec I-10 / L-3）——本方法**只读**该键、MUST NOT 解释其内容；
+        * **保守缺省**（K-11 安全底线）：该键**缺席 ⇒ 跳过该线程**
+          （无法判定 ⇒ 不动 · MUST NOT 静默裁剪 ⇒ 静默丢失事件数 == 0）；
+        * **原子性**（FR-031 口径）：裁剪在锁内一次完成，MUST NOT 留下
+          「有快照无父链」的悬挂写入（快照与其写入桶同删）。
+        """
+        if strategy not in ("keep_latest", "delete"):
+            raise ValueError(
+                "strategy must be 'keep_latest' or 'delete' "
+                f"(got {strategy!r})"
+            )
+        if isinstance(thread_ids, (str, bytes)) or not isinstance(thread_ids, Sequence):
+            raise TypeError("thread_ids must be a sequence of str")
+        for item in thread_ids:
+            if not isinstance(item, str):
+                raise TypeError("thread_ids elements must be str")
+        with self._lock:
+            for thread_id in thread_ids:
+                store = self._threads.get(thread_id)
+                if store is None:
+                    continue
+                if self._thread_delta_channels_verdict(store) is not False:
+                    # None（键缺席 ⇒ 无法判定）/ True（在用）⇒ 一律跳过（保守缺省）
+                    continue
+                if strategy == "delete":
+                    del self._threads[thread_id]
+                    continue
+                # keep_latest：只保留最新快照（id 零填充 ⇒ 字典序 == 数值序）
+                if not store.snapshots:
+                    continue
+                latest_id = max(store.snapshots)
+                for checkpoint_id in list(store.snapshots):
+                    if checkpoint_id != latest_id:
+                        del store.snapshots[checkpoint_id]
+                        store.writes.pop(checkpoint_id, None)
+                store.order = [
+                    item for item in store.order if item in store.snapshots
+                ]
+                store.latest_id = latest_id
+
+    @staticmethod
+    def _thread_delta_channels_verdict(store: _ThreadStore) -> bool | None:
+        """``prune`` 的 DeltaChannel 判定（FR-107 · **只读** ``delta_channels`` 键）。
+
+        返回 ``True``（线程在用 DeltaChannel · 有非空 ``delta_channels``）/
+        ``False``（明确未用 · 所有含键快照的该键均为空）/
+        ``None``（**键缺席** ⇒ 无法判定 ⇒ 调用方按保守缺省跳过）。
+        """
+        seen = False
+        for stored in store.snapshots.values():
+            scheduler = stored.metadata.get("scheduler")
+            if isinstance(scheduler, Mapping) and "delta_channels" in scheduler:
+                seen = True
+                if scheduler["delta_channels"]:
+                    return True
+        return False if seen else None
 
     def get_delta_channel_history(
         self, *, config: RunConfig, channels: Sequence[str]
-    ) -> Any:
-        raise NotImplementedError(
-            "get_delta_channel_history is not implemented; owner: B14F1"
-        )
+    ) -> Mapping[str, DeltaChannelHistory]:
+        """走父链返回每通道的 ``{writes, seed?}``（**甲档 · 上游同构**）。
+
+        逐字同构上游 ``checkpoint/base/__init__.py:649-676`` 的返回契约
+        （FR-108 · Beta · DR-7）：
+
+        * 每通道一条 ``{writes, seed?}``；``writes`` **旧→新**
+          （各祖先的 ``pending_writes`` 逆序累积后整体 ``reversed``）；
+        * ``seed`` **仅在命中最近有值祖先时出现**（MUST NOT 写 ``None``）；
+          freegraph 读**稀疏状态 ``snapshot.values``** 作上游
+          ``checkpoint["channel_values"]`` 的等价物（**X-11** · 载体差异）；
+        * 走 **``parent_config``**（**非** ``list(before=)``）⇒ 分叉线程只有
+          **在路径上**的祖先参与；每祖先**只访问一次**；
+        * **seed 祖先自身的 writes MUST 参与收集**（上游
+          ``memory/__init__.py:161-166`` 同款）；
+        * 空 ``channels`` ⇒ ``{}``（上游同款早退 · ``:648``）。
+
+        **当前限制**（spec L-1 · 第二轮 Q4 = A）：写侧未接线前（blob 写入归
+        B7F1 余量 / B27F1 · I-1）``seed`` **恒缺省**——差分 D-19 判词为
+        「形状对拍、非值对拍」；``seed`` 值判据在接线后自动生效。
+        """
+        if not channels:
+            return {}
+        collected: dict[str, list[tuple[str, str, Any]]] = {
+            channel: [] for channel in channels
+        }
+        seed_by_channel: dict[str, Any] = {}
+        remaining = set(channels)
+        target = self.get_tuple(config)
+        cursor = target.snapshot.parent_config if target is not None else None
+        while cursor is not None and remaining:
+            ancestor = self.get_tuple(cursor)
+            if ancestor is None:
+                break
+            if ancestor.pending_writes:
+                for write in reversed(ancestor.pending_writes):
+                    channel = write[1]
+                    if channel in remaining:
+                        collected[channel].append(
+                            (write[0], write[1], write[2])
+                        )
+            for channel in list(remaining):
+                values = ancestor.snapshot.values
+                if isinstance(values, Mapping) and channel in values:
+                    seed_by_channel[channel] = values[channel]
+                    remaining.discard(channel)
+            cursor = ancestor.snapshot.parent_config
+        result: dict[str, DeltaChannelHistory] = {}
+        for channel in channels:
+            entry: DeltaChannelHistory = {
+                "writes": list(reversed(collected[channel]))
+            }
+            if channel in seed_by_channel:
+                entry["seed"] = seed_by_channel[channel]
+            result[channel] = entry
+        return result
 
     def with_allowlist(
         self, extra_allowlist: Collection[tuple[str, ...]]
-    ) -> Any:
-        raise NotImplementedError("with_allowlist is not implemented; owner: B14F1")
+    ) -> MemorySaver:
+        """返回**浅克隆**并携带附加允许清单（**甲档 · 上游同构**）。
+
+        同构上游 ``checkpoint/base/__init__.py:742-751``（FR-109）：
+
+        * ``extra_allowlist`` 为空 ⇒ **返回 ``self``**（上游同款早退）；
+        * 非空 ⇒ ``copy.copy`` **浅克隆**（存储容器**不**深拷贝 · 与原实例
+          **共享**底层数据 —— 该行为**照抄上游**）。
+
+        **当前限制**（spec L-2 · X-12）：freegraph **无 msgpack serde** ⇒ 本方法
+        只交付**方法面**（浅克隆 + ``self`` 早退 + 携带清单），**无可观察的语义
+        效果**；允许清单的实际作用面由 **B15F1** 的序列化职责兑现（I-7）。
+        **MUST NOT 制造假效果**（SC-106「== 0」）。
+        """
+        if not extra_allowlist:
+            return self
+        clone = copy.copy(self)
+        clone._extra_allowlist = tuple(extra_allowlist)
+        return clone
 
 
 InMemorySaver = MemorySaver

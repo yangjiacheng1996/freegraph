@@ -54,6 +54,9 @@ class _DummyCheckpointer:
     ⚠️ **2026-12-04 增量（spec FR-202 · research D-26）**：协议扩为十三法后，
     本桩同批补过渡 stub（`config_specs` 按上游缺省返回 `[]` · 其余四个 ``NotImplementedError`` 显式失败 · 2026-12-06 CI 修复）——否则
     ``compile()`` 的 ``isinstance`` 校验会拒绝本桩。
+    ⚠️ **2026-12-07 B14F1 增量后记（IR-7）**：``MemorySaver`` 的十三法真实现
+    **已交付**（本桩是「鸭子类型 dummy · 供 compile() 校验用」的夹具、**不是**
+    ``MemorySaver`` ⇒ 桩本身合法、判据不变 · **MUST NOT** 改成真实现）。
     """
 
     def get_tuple(self, config: Any) -> Any:

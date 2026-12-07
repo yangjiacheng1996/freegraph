@@ -5,7 +5,7 @@
 本模块定义 5 个协议：
 
 * :class:`NodeFunc` —— 节点函数协议；
-* :class:`Checkpointer` —— 检查点协议（8 方法）；
+* :class:`Checkpointer` —— 检查点协议（**十三**方法 · 2026-12-07 增量收紧返回类型）；
 * :class:`TraceSink` —— 可观测接收端协议（3 方法）；
 * :class:`Store` —— 长期存储协议（6 方法）；
 * :class:`CompiledGraph` —— 编译产物能力面（6 方法）。
@@ -19,9 +19,13 @@
 本模块**零** freegraph 内部 import、**零**第三方 import（仅标准库）。
 """
 
+from __future__ import annotations
+
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
 
+from ._checkpoint_tuple import CheckpointTupleShape
+from ._delta import DeltaChannelHistory
 from .graph import Graph
 from .trace import Span
 from .types import Command, RunConfig, Send, StateDict, StateSnapshot
@@ -103,44 +107,56 @@ class Checkpointer(Protocol):
     ================ ==================================== ==============================
     成员             签名                                 语义
     ================ ==================================== ==============================
-    ``get_tuple``    ``(config: RunConfig) -> Any``        取回**最新**快照
-    ``list``         ``(config: RunConfig, ...) -> Any``   列举**历史**快照
-    ``put``          ``(config: RunConfig, ...) -> Any``   写入一个**快照**
-    ``put_writes``   ``(config: RunConfig, ...) -> Any``   写入**待写入数据**
-    ``delete_thread`` ``(thread_id: str) -> Any``           删除某**会话**的全部数据
-    ``delete_for_runs`` ``(run_ids: Sequence[str]) -> Any`` 删除若干**运行**的数据
-    ``copy_thread``  ``(source_thread_id: str, target_thread_id: str) -> Any`` 复制一个**会话**的数据
-    ``get_next_version`` ``(...) -> Any``                  生成**下一个版本号**
-    ``config_specs`` ``() -> Any``（**property**）          配置字段规格
-    ``get``          ``(config: RunConfig) -> Any``        取回**单个检查点**
-    ``prune``        ``(thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> Any`` 按策略裁剪
-    ``get_delta_channel_history`` ``(*, config: RunConfig, channels: Sequence[str]) -> Any`` 增量通道历史
-    ``with_allowlist`` ``(extra_allowlist: Collection[tuple[str, ...]]) -> Any`` 派生带附加允许清单的浅克隆
+    ``get_tuple``    ``(config: RunConfig) -> CheckpointTupleShape | None``        取回**最新**快照
+    ``list``         ``(config: RunConfig, ...) -> Iterator[CheckpointTupleShape]``   列举**历史**快照
+    ``put``          ``(config: RunConfig, ...) -> RunConfig``   写入一个**快照**
+    ``put_writes``   ``(config: RunConfig, ...) -> None``   写入**待写入数据**
+    ``delete_thread`` ``(thread_id: str) -> None``           删除某**会话**的全部数据
+    ``delete_for_runs`` ``(run_ids: Sequence[str]) -> None`` 删除若干**运行**的数据
+    ``copy_thread``  ``(source_thread_id: str, target_thread_id: str) -> None`` 复制一个**会话**的数据
+    ``get_next_version`` ``(...) -> int``                  生成**下一个版本号**
+    ``config_specs`` ``() -> list``（**property**）          配置字段规格
+    ``get``          ``(config: RunConfig) -> StateSnapshot | None``        取回**单个检查点**
+    ``prune``        ``(thread_ids: Sequence[str], *, strategy: str = "keep_latest") -> None`` 按策略裁剪
+    ``get_delta_channel_history`` ``(*, config: RunConfig, channels: Sequence[str]) -> Mapping[str, DeltaChannelHistory]`` 增量通道历史
+    ``with_allowlist`` ``(extra_allowlist: Collection[tuple[str, ...]]) -> Checkpointer`` 派生带附加允许清单的浅克隆
     ================ ==================================== ==============================
 
     ⚠️ **2026-11-12 上游对齐 P3**（**上游同款** · 上游 ``langgraph/checkpoint/base/__init__.py``）：
-    新增 ``delete_for_runs``（`:331`）与 ``copy_thread``（`:350`）—— 这两个在**上游是
+    新增 ``delete_for_runs``（**:355**）与 ``copy_thread``（**:374**）—— 这两个在**上游是
     **必须实现**的**（无默认实现）⇒ **上游形状的 saver 若缺它们就**结构化**不满足本协议**
     ⇒ 补上后 **上游的 ``BaseCheckpointSaver`` 子类可直接满足本协议** ⇒ **兼容性闭环**。
     ⚠️ **2026-12-04 v1.0 契约完整性增量**（spec FR-202 · Q2 裁定 = A · 上游同款 ·
     ``langgraph 1.2.11``）：方法集由**八**扩为**恰为十三**——新增 ``config_specs``
-    （`:219` · **property** 形态照抄 · research D-21）/ ``get``（`:227`）/
-    ``prune``（`:374`）/ ``get_delta_channel_history``（`:582`）/ ``with_allowlist``
-    （`:713``）；**方法名 + 关键参数名逐字对齐上游**、载荷 / 返回类型以 ``Any`` 占位。
-    **实现 owner = B14F1 / B15F1**（其 ``MemorySaver`` / ``SqliteSaver`` 已同批补
-    过渡 stub——``config_specs`` 按**上游缺省**返回 ``[]``（2026-12-06 CI 修复 ·
-    research D-26 补记：CPython 3.11 的 ``runtime_checkable`` isinstance 会触发
-    实例级 property getter，抛异常会炸掉 ``compile()``）· 其余四个显式
-    ``NotImplementedError``——否则 ``_stategraph.py`` 的 ``isinstance`` 校验会
-    拒绝现有 saver）。
+    （**:241** · **property** 形态照抄 · research D-21）/ ``get``（**:250**）/
+    ``prune``（**:398**）/ ``get_delta_channel_history``（**:607**）/ ``with_allowlist``
+    （**:742**）；**方法名 + 关键参数名逐字对齐上游**。
+    ⚠️ **行号订正（2026-12-07 · B14F1 增量 T096 · spec R-1 / IR-1）**：本 docstring
+    原引的 ``:219 / :227 / :374 / :582 / :713 / :331 / :350`` 沿自 ``COMPAT.md:279``
+    的「2026-12-04 实测订正」——该批号**与实装 1.2.11 不符**（整体偏移）；真值以
+    **上表为准**（2026-12-07 重测 · ``research.md`` §5.1）。
+    **实现 owner = B14F1 / B15F1**——``MemorySaver`` 的十三法真实现已由 **B14F1
+    增量（2026-12-07）交付**（六 stub 全部移除 · 无一 ``NotImplementedError``）；
+    ``SqliteSaver`` 仍为 stub（owner = B15F1）。``config_specs`` 按**上游缺省**
+    返回 ``[]``（2026-12-06 CI 修复 · research D-26 补记：CPython 3.11 的
+    ``runtime_checkable`` isinstance 会触发实例级 property getter，抛异常会炸掉
+    ``compile()``）。
 
     ⚠️ **不补**上游的**异步变体**（``aget`` / ``aput`` / …）—— async 契约签名归
     **B30F1**（v1 · 串行第 29 步 · spec FR-201 / research D-24）；本协议**当前**
     MUST NOT 声明 async 成员（排期裁定 · 非「永不交付」）。
 
-    **返回结构与载荷形状挂起 B14F1**——签名中的 ``Any`` **不是**「随便什么」，
-    而是「返回结构与载荷形状尚未冻结」的显式标记；收紧属**契约修订**流程
-    （宪法 §Governance），不是就地改型。
+    **返回类型已于 2026-12-07 增量收紧**（B14F1 · 裁定 17 · IR-2 已追认）——
+    原签名中的 ``Any`` **不是**「随便什么」，而是「返回结构与载荷形状尚未冻结」
+    的显式标记；收紧走**契约修订**流程（宪法 §Governance），不是就地改型。
+    ⚠️ **实现订正（T090b 沙箱实测 · 2026-12-07）**：``get_tuple`` / ``list`` 的
+    具体返回类型以 **L1 私有形状镜像** :class:`~freegraph.contracts._checkpoint_tuple.CheckpointTupleShape`
+    承载（typing-only · 结构化镜像 L4 ``CheckpointTuple`` 的恰 3 字段 · 不进任何
+    ``__all__``）——原规划的「``TYPE_CHECKING`` 守卫引入 L4 具名载体」与 **G25
+    门禁**（扫描全部 import · FR-018 禁豁免机制）及 **2 处冻结的运行期注解解析
+    测试**不相容（``test_architecture.py::TestPublicSymbolAnnotations`` ·
+    ``test_protocols.py::TestAnnotationStructureFallback``）⇒ 订正为 **L1 → L1
+    运行期导入**；L4 载体零改动、仍是唯一运行期载体。
 
     **已冻结的三条最小约束**：
 
@@ -152,40 +168,40 @@ class Checkpointer(Protocol):
     **对应契约**：C19。
     """
 
-    def get_tuple(self, config: RunConfig) -> Any: ...
+    def get_tuple(self, config: RunConfig) -> CheckpointTupleShape | None: ...
 
-    def list(self, config: RunConfig, *args: Any, **kwargs: Any) -> Any: ...
+    def list(self, config: RunConfig, *args: Any, **kwargs: Any) -> Iterator[CheckpointTupleShape]: ...
 
-    def put(self, config: RunConfig, *args: Any, **kwargs: Any) -> Any: ...
+    def put(self, config: RunConfig, *args: Any, **kwargs: Any) -> RunConfig: ...
 
-    def put_writes(self, config: RunConfig, *args: Any, **kwargs: Any) -> Any: ...
+    def put_writes(self, config: RunConfig, *args: Any, **kwargs: Any) -> None: ...
 
-    def delete_thread(self, thread_id: str) -> Any: ...
+    def delete_thread(self, thread_id: str) -> None: ...
 
-    def delete_for_runs(self, run_ids: Sequence[str]) -> Any: ...
+    def delete_for_runs(self, run_ids: Sequence[str]) -> None: ...
 
-    def copy_thread(self, source_thread_id: str, target_thread_id: str) -> Any: ...
+    def copy_thread(self, source_thread_id: str, target_thread_id: str) -> None: ...
 
-    def get_next_version(self, *args: Any, **kwargs: Any) -> Any: ...
+    def get_next_version(self, *args: Any, **kwargs: Any) -> int: ...
 
     # ── 2026-12-04 v1.0 契约完整性增量五法（spec FR-202 · 上游 langgraph 1.2.11）──
 
     @property
-    def config_specs(self) -> Any: ...
+    def config_specs(self) -> list: ...
 
-    def get(self, config: RunConfig) -> Any: ...
+    def get(self, config: RunConfig) -> StateSnapshot | None: ...
 
     def prune(
         self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
-    ) -> Any: ...
+    ) -> None: ...
 
     def get_delta_channel_history(
         self, *, config: RunConfig, channels: Sequence[str]
-    ) -> Any: ...
+    ) -> Mapping[str, DeltaChannelHistory]: ...
 
     def with_allowlist(
         self, extra_allowlist: Collection[tuple[str, ...]]
-    ) -> Any: ...
+    ) -> Checkpointer: ...
 
 
 @runtime_checkable

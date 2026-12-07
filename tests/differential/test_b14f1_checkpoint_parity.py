@@ -416,3 +416,313 @@ def test_d11_true_error_with_interrupt_leaves_interrupt_pending_write() -> None:
         channel == "__interrupt__"
         for _task, channel, _value in _up_snapshots(up_saver, up_cfg)[0].pending_writes
     )
+
+
+# ══ 2026-12-07 增量 · D-16…D-27（FR-119 · SC-111 · 判词分流 · 假 SAME == 0）══
+#
+# ⚠️ **判词分流是硬判据**（research D-29 · K-10）：
+# * **甲档**（``config_specs`` / ``get`` / ``get_delta_channel_history`` /
+#   ``with_allowlist``）⇒ **SAME**（两侧结果 MUST 相等）；
+# * **乙档三法**（``delete_for_runs`` / ``copy_thread`` / ``prune``）⇒
+#   **``DIFF · 上游无实现``**（上游 ``InMemorySaver`` 未覆写、恒抛
+#   ``NotImplementedError`` · X-09）——给上游不存在的语义记 SAME = 用测试给
+#   自研代码背书（违原则 VIII）⇒ **MUST NOT 记假 SAME**。
+
+
+def _d_scenario(name: str, verdict: str, ops, note: str = ""):
+    from . import parity_probe
+
+    Scenario = parity_probe.Scenario
+
+    return Scenario(
+        name=name,
+        channels={},
+        initial={},
+        nodes={},
+        edges={},
+        verdict=verdict,
+        note=note,
+        saver_ops=list(ops),
+    )
+
+
+def test_d16_config_specs_parity_same() -> None:
+    """**D-16 · 判词 SAME（甲档）**：``config_specs`` 两侧均为 ``[]``。"""
+    from . import parity_probe
+
+    run_saver_ops = parity_probe.run_saver_ops
+
+    scenario = _d_scenario(
+        "d16",
+        "SAME",
+        [("config_specs", lambda s: s.config_specs)],
+        note="上游缺省同款 return []（base:241-248）· 缺省即真实现",
+    )
+    results = run_saver_ops(scenario)
+    assert results == [("config_specs", True, results[0][2])], (
+        f"假 SAME 检测失败（D-16 MUST 两侧一致）：{results}"
+    )
+
+
+def test_d17_get_miss_parity_same() -> None:
+    """**D-17 · 判词 SAME（甲档）**：``get`` 未命中两侧均 ``None``（不抛）。"""
+    from . import parity_probe
+
+    run_saver_ops = parity_probe.run_saver_ops
+
+    def _op(saver):
+        if hasattr(saver, "_threads"):  # freegraph MemorySaver
+            return saver.get(_fg_cfg("d17"))
+        return saver.get({"configurable": {"thread_id": "d17", "checkpoint_ns": ""}})
+
+    scenario = _d_scenario(
+        "d17",
+        "SAME",
+        [("get-miss", _op)],
+        note="上游 get 未命中 ⇒ None（base:250-258）· freegraph 同",
+    )
+    results = run_saver_ops(scenario)
+    assert results[0][1] is True, f"D-17 两侧不一致：{results}"
+
+
+def test_d18_delta_history_empty_channels_parity_same() -> None:
+    """**D-18 · 判词 SAME（甲档）**：``get_delta_channel_history`` 空
+    ``channels`` 两侧均 ``{}``（上游同款早退 · base:648）。"""
+    from . import parity_probe
+
+    run_saver_ops = parity_probe.run_saver_ops
+
+    def _op(saver):
+        if hasattr(saver, "_threads"):
+            return saver.get_delta_channel_history(
+                config=_fg_cfg("d18"), channels=()
+            )
+        return saver.get_delta_channel_history(
+            config={"configurable": {"thread_id": "d18", "checkpoint_ns": ""}},
+            channels=(),
+        )
+
+    scenario = _d_scenario(
+        "d18",
+        "SAME",
+        [("empty-channels", _op)],
+        note="空 channels ⇒ {}（上游早退同款）",
+    )
+    results = run_saver_ops(scenario)
+    assert results[0][1] is True, f"D-18 两侧不一致：{results}"
+
+
+def _fg_cfg(thread_id: str):
+    from freegraph.contracts import RunConfig
+
+    return RunConfig(thread_id=thread_id, configurable={})
+
+
+def test_d19_delta_history_shape_no_seed_key() -> None:
+    """**D-19 · 判词 SAME（形状对拍 · 非值对拍）**：有通道、无祖先值 ⇒
+    ``{'c': {'writes': [...]}}`` 且**无 ``seed`` 键**（不是 ``None``）。
+
+    ⚠️ **当前限制（L-1 · 第二轮 Q4）**：写侧未接线（blob 写入归 B7F1 余量 /
+    B27F1 · I-1）⇒ ``seed`` 恒缺省 ⇒ 本场景只验**形状**；``seed`` 值判据在
+    接线后自动生效（升级为值对拍）。
+    """
+    fg_saver = MemorySaver()
+    cfg = fg_saver.put(_fg_cfg("d19"), values={}, metadata={})
+    result = fg_saver.get_delta_channel_history(config=cfg, channels=["c"])
+    assert set(result) == {"c"}
+    assert "seed" not in result["c"], "seed 缺省时 MUST NOT 出现该键（MUST NOT 写 None）"
+    assert result["c"]["writes"] == []
+
+    up_saver = UpstreamSaver()
+    from langgraph.checkpoint.base import empty_checkpoint
+
+    up_cfg = up_saver.put(
+        {"configurable": {"thread_id": "d19", "checkpoint_ns": ""}},
+        empty_checkpoint(),
+        {},
+        {},
+    )
+    up_result = up_saver.get_delta_channel_history(config=up_cfg, channels=["c"])
+    assert set(up_result) == {"c"}
+    assert "seed" not in up_result["c"]
+    # 形状对拍：两侧的 entry 键集一致（均无 seed）
+    assert set(result["c"]) == set(up_result["c"])
+
+
+def test_d20_with_allowlist_method_surface_only() -> None:
+    """**D-20 · 判词 SAME（形态 · 只验方法面）**：``with_allowlist([])``
+    freegraph 侧 ``is self``（上游同款早退）。
+
+    ⚠️ **当前限制（L-2 · X-12）**：freegraph 无 msgpack serde ⇒ 允许清单的
+    **语义效果**归 B15F1（I-7）⇒ 本场景只验方法面；**MUST NOT 制造假效果**。
+    """
+    fg_saver = MemorySaver()
+    assert fg_saver.with_allowlist(()) is fg_saver
+
+    up_saver = UpstreamSaver()
+    # 上游 serde 未变 ⇒ 同样返回 self（base:742-751 早退同款）
+    assert up_saver.with_allowlist(()) is up_saver
+
+
+def test_d21_delete_for_runs_diff_upstream_unimplemented() -> None:
+    """**D-21 · 判词 ``DIFF · 上游无实现``（乙档 · X-09）**：上游恒抛
+    ``NotImplementedError``；freegraph 成功（自研真实现 · FR-104）。
+
+    ⚠️ **MUST NOT 记 SAME** —— 上游是能力缺位（不是「行为一致」）。
+    """
+    up_saver = UpstreamSaver()
+    with pytest.raises(NotImplementedError):
+        up_saver.delete_for_runs(["r"])
+
+    fg_saver = MemorySaver()
+    assert fg_saver.delete_for_runs(["r"]) is None
+
+
+def test_d22_copy_thread_diff_upstream_unimplemented() -> None:
+    """**D-22 · 判词 ``DIFF · 上游无实现``（乙档 · X-09）**：上游恒抛；
+    freegraph 复制**完整父链**（FR-105）。"""
+    up_saver = UpstreamSaver()
+    with pytest.raises(NotImplementedError):
+        up_saver.copy_thread("a", "b")
+
+    fg_saver = MemorySaver()
+    fg_saver.put(_fg_cfg("d22-src"), values={"x": 1}, metadata={})
+    assert fg_saver.copy_thread("d22-src", "d22-dst") is None
+    assert len(list(fg_saver.list(_fg_cfg("d22-dst")))) == 1
+
+
+def test_d22b_copy_thread_same_thread_diff_upstream_no_counterpart() -> None:
+    """**D-22′ · 判词 ``DIFF · 上游无对位``（X-13 · freegraph 自创语义）**：
+    ``source == target`` ⇒ freegraph **无操作**（快照数不变 · 不抛）；上游
+    恒抛异常、**走不到此分支** ⇒ 无上游对位行为可比。
+
+    ⚠️ **MUST NOT 记 SAME**（原则 VIII 证据纪律）。
+    """
+    up_saver = UpstreamSaver()
+    with pytest.raises(NotImplementedError):
+        up_saver.copy_thread("a", "a")
+
+    fg_saver = MemorySaver()
+    fg_saver.put(_fg_cfg("d22b"), values={"x": 1}, metadata={})
+    before = len(list(fg_saver.list(_fg_cfg("d22b"))))
+    assert fg_saver.copy_thread("d22b", "d22b") is None
+    assert len(list(fg_saver.list(_fg_cfg("d22b")))) == before
+
+
+def test_d23_prune_diff_upstream_unimplemented() -> None:
+    """**D-23 · 判词 ``DIFF · 上游无实现``（乙档 · X-09）**：上游恒抛；
+    freegraph 两策略生效 + DeltaChannel 线程跳过（FR-106 / FR-107）。"""
+    up_saver = UpstreamSaver()
+    with pytest.raises(NotImplementedError):
+        up_saver.prune(["t"])
+
+    fg_saver = MemorySaver()
+    # 键缺席（delta_channels 未接线 · L-3）⇒ 保守缺省：跳过该线程
+    fg_saver.put(_fg_cfg("d23"), values={"x": 1}, metadata={})
+    assert fg_saver.prune(["d23"]) is None
+    assert len(list(fg_saver.list(_fg_cfg("d23")))) == 1, "键缺席 ⇒ 整体跳过（K-11）"
+
+
+def test_d24_finished_payload_roundtrip_self_proved() -> None:
+    """**D-24 · 判词 SAME（自证 · 上游无对位通道）**：``finished`` 载荷
+    ``put`` → ``get_tuple`` 后 ``==`` 原载荷；改写次数 == 0。
+
+    上游无「同款通道载荷」可对拍（freegraph 的 defer 通道族是 B5F1 增量）⇒
+    本场景为**自证**判词（两侧对拍不适用 · 如实标注）。
+    """
+    fg_saver = MemorySaver()
+    payload = (["m1"], True)
+    cfg = fg_saver.put(
+        _fg_cfg("d24"), values={"ch": payload}, metadata={"next": ()}
+    )
+    found = fg_saver.get_tuple(cfg)
+    assert found is not None
+    assert found.snapshot.values["ch"] == payload
+    assert found.snapshot.values["ch"][1] is payload[1]
+
+
+def test_d25_graph_level_regression_with_saver() -> None:
+    """**D-25 · 判词 SAME（图级回归）**：挂 saver 跑完 + 历史对拍——沿用
+    D-01…D-15 口径（回归不破坏；上游 ``__start__`` 快照排除）。"""
+    fg_saver = MemorySaver()
+    fg_app = _fg_linear().compile(checkpointer=fg_saver)
+    result = fg_app.invoke({"x": 0}, _fg_cfg("d25"))
+    assert result["x"] == 2
+    fg_history = list(fg_saver.list(_fg_cfg("d25")))
+    assert len(fg_history) == 3  # 初始 + a 后 + b 后（D-02 口径）
+
+    up_saver = UpstreamSaver()
+    up_cfg = _up_config("d25")
+    up_app = _up_linear().compile(checkpointer=up_saver)
+    up_result = up_app.invoke({"x": 0}, up_cfg)
+    assert up_result["x"] == 2
+    up_history = _up_snapshots(up_saver, up_cfg)
+    assert len(up_history) == len(fg_history)
+
+
+def test_d26_delta_snapshot_carrier_diff_cross_layer() -> None:
+    """**D-26 · 判词 ``DIFF``（跨层缺口 · I-1）**：``_DeltaSnapshot`` 载体
+    可 JSON 序列化 + 回放原语重建值相等；**写侧时机不在本增量**
+    （owner = B7F1 余量 / B27F1 · 通道识别 = B5F1 补做）。
+
+    上游对位：``langgraph.checkpoint.serde.types._DeltaSnapshot``（同名单字段）。
+    """
+    import dataclasses
+    import json
+    import operator
+
+    from langgraph.checkpoint.serde.types import (
+        _DeltaSnapshot as UpDeltaSnapshot,
+    )
+
+    from freegraph.contracts._delta import _DeltaSnapshot
+    from freegraph.persistence._delta_replay import _replay_writes
+
+    # 载体形状对位：单字段 ``value``
+    assert [f.name for f in dataclasses.fields(_DeltaSnapshot)] == ["value"]
+    assert list(UpDeltaSnapshot._fields) == ["value"], (
+        "上游对位为单字段 NamedTuple（serde/types.py）· freegraph 为单字段 dataclass"
+    )
+    # 可 JSON 序列化（纯数据 · C19 ③）
+    snap = _DeltaSnapshot(value={"n": 1})
+    assert json.loads(json.dumps(dataclasses.asdict(snap))) == {"value": {"n": 1}}
+    # 回放原语重建值相等（批式不变性）
+    writes = [("n0", "c", 2), ("n1", "c", 3)]
+    assert _replay_writes(
+        writes, operator.add, base=[1], empty=list
+    ) == [1, 2, 3]
+    # ⚠️ 写侧时机（何时写 blob）不在本增量 ⇒ 跨层缺口 DIFF（I-1 / L-1）
+
+
+def test_d27_zero_dependency_gate_same() -> None:
+    """**D-27 · 判词 SAME（门禁）**：``src/freegraph/persistence/**`` 的
+    第三方 import 数 == 0（零依赖红线 · FR-120）。"""
+    import ast
+    import sys
+    from pathlib import Path
+
+    persistence_dir = (
+        Path(__file__).resolve().parents[2]
+        / "src"
+        / "freegraph"
+        / "persistence"
+    )
+    offenders: list[str] = []
+    for path in sorted(persistence_dir.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                roots = {alias.name.split(".")[0] for alias in node.names}
+            elif isinstance(node, ast.ImportFrom):
+                if node.level:
+                    continue
+                roots = {(node.module or "").split(".")[0]}
+            else:
+                continue
+            for root in roots:
+                if (
+                    root not in sys.stdlib_module_names
+                    and root != "freegraph"
+                ):
+                    offenders.append(f"{path.name}: {root}")
+    assert offenders == [], f"persistence 出现非标准库 / 非 freegraph import：{offenders}"

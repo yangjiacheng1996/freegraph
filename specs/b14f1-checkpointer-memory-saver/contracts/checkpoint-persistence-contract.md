@@ -253,3 +253,98 @@ start_node_span(tracer, node, run_id, thread_id, checkpoint_id)
 | `context` 不持久化 | FR-024 | I-11 |
 | 事件数据源 | FR-023 | I-12 |
 | 执行语义不变 | FR-034 | I-08 / I-09 |
+
+---
+
+# §12 增量契约（2026-12-07 · `finished` 载荷 + 版本位 + DeltaChannel 存取）
+
+> **规范性来源**：`spec.md` 增量节（裁定 15 / 16 · FR-110…FR-116）。
+> 本文件基线 §1–§11 **全部保留**；本节只**新增**。
+
+## 12.1 `finished` 载荷的存取（裁定 15 · I-8-3 的 saver 侧）
+
+**不变量 I-20（新增）**：对任意通道 `ch` 与任意 `put` / `get_tuple` 往返，
+`get_tuple(cfg).snapshot.values[k] == ch.checkpoint()` 恒成立（当 `k` 有值时）
+—— 即 **`MemorySaver` 对通道载荷零解释**（`finished` / `seen` / `_MISSING` 一律不透明）。
+
+| 通道 | 冻结载荷形状（B5F1 契约 §8.1–§8.7） | freegraph 锚点 |
+|---|---|---|
+| `LastValueAfterFinish` | `(value, finished)` · 无值 ⇒ `_MISSING` | `runtime/defer_channels.py:141-145` |
+| `NamedBarrierValueAfterFinish` | `(seen, finished)` | 契约 §8.3 |
+| `NamedBarrierValue` | `seen` | 契约 §8.2 |
+| `DeltaChannel` / `UntrackedValue` | 恒 `_MISSING` | `runtime/optional_channels.py:422` |
+
+**载体事实**：`SchedulerState.to_checkpoint()`（`runtime/superstep.py:315-352`）产出的**调度账本**
+**不含 `channels`**（只 `versions_seen` / `channel_versions` / `node_versions` / `dynamic_edges` /
+`fanout`）⇒ `finished` 位随**稀疏状态 `values`** 走 ⇒ `put` 对 `values` 的深拷贝原样存取
+（裁定 8 / FR-017）⇒ **存取集成天然成立**，本增量交付的是**可判定的往返判据**。
+
+**禁止**：MUST NOT 解释 `finished`；MUST NOT 新增 `finished` 查询面（语义消费归 **B28F1** · I-2）。
+
+## 12.2 版本位的上游形状（核实登记）
+
+**上游形状**：`pregel/_algo.py:335-343` —— 注释 `:335`「If this is (tentatively) the last
+superstep, notify all channels of finish」· 判定 `:338`
+`if channels[chan].finish() and next_version is not None:` · 赋值 `:339`
+`checkpoint["channel_versions"][chan] = next_version`。
+
+**freegraph 现状**：该机制**已由 B7F1 收官增量交付**（`finish()` 全局接线 · 裁定 38–43）。
+⇒ 本增量**只核实 + 断言往返相等**：
+`get_tuple().scheduler["channel_versions"]` 与写入时的 `SchedulerState.channel_versions`
+**逐 key 相等**（沿用 SC-004 / 裁定 4 的双命名空间纪律）；MUST NOT 引入第二套版本口径。
+
+## 12.3 `prune` 的保守缺省（第二轮 Q1 = A）
+
+**判定载体**：`metadata["scheduler"]` 的 **`delta_channels` 键**（加性新键 · 值为该线程用到的
+DeltaChannel 通道名集合）。
+
+**为什么必须加这个键**（research D-24 的取证链）：
+1. `SchedulerState.to_checkpoint()` **不含 `channels`**；
+2. `DeltaChannel.checkpoint()` 恒 `_MISSING`（`optional_channels.py:422`）
+   ⇒ 该通道**永远不进 `snapshot.values`**；
+3. freegraph 无 `channel_values` 字段，`counters_since_delta_snapshot` 也尚未落盘
+   ⇒ **现有存储无从判定**某线程是否用了 DeltaChannel。
+
+**纪律**：写入方 = **L3 调度侧**（指名 v1 owner **B7F1 余量 / B27F1** · **I-10**）；
+`MemorySaver` **只读**、MUST NOT 解释其内容；**键缺席 ⇒ 跳过该线程**（无法判定 ⇒ 不动）。
+上游同位物 = `CheckpointMetadata.counters_since_delta_snapshot`
+（`checkpoint/base/__init__.py:62-81` · **Beta**）⇒ 同层同位、非自创载体。
+
+## 12.4 DeltaChannel 快照面的层边界（裁定 16）
+
+| 件 | 层 | 归属 |
+|---|---|---|
+| ① 读侧 `get_delta_channel_history` | **L4** | **B14F1（本增量）** |
+| ② `_DeltaSnapshot` blob 载体 | **L1**（唯一合规落点 · research D-23） | **B14F1（本增量）** |
+| ③ 回放原语（reducer **参数注入**） | **L4** | **B14F1（本增量）** |
+| ④ 写侧时机（`snapshot_frequency` / `DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT` 双触发） | **L3** | **B7F1 余量 / B27F1**（I-1 · L-1） |
+| ⑤ 通道识别 `_DeltaSnapshot` blob | **L2** | **B5F1 补做**（FR-115 ⑤） |
+
+**架构事实**：上游 `DeltaChannel.checkpoint()` **恒 `MISSING`**（`channels/delta.py:193-202`）
+⇒ `_DeltaSnapshot` blob 的写入方是**写快照的那一层**（上游 `pregel/_checkpoint.py:201` ·
+**不在 saver 内**）。freegraph 的对应位置是 **L3**（`_restore_channels` `superstep.py:2062` ·
+`to_checkpoint` `:315`）；层注册表把 `src/freegraph/persistence/` 定为 **L4**、
+规则「L4 只能向下依赖 L1 + 标准库」⇒ **B14F1（L4）MUST NOT** 自行决定 blob 写入时机。
+
+**禁止**：MUST NOT 为凑 I-8-3 而让 L4 import L2（撞 G25）；MUST NOT 制造假效果。
+
+## 12.5 增量不变量（接基线 §5 的 I-nn）
+
+| # | 不变量 |
+|---|---|
+| **I-20** | `MemorySaver` 对通道载荷**零解释** —— `finished` / `seen` / `_MISSING` 一律不透明；往返 `==` 相等 |
+| **I-21** | `MemorySaver` 中 `raise NotImplementedError` 的出现次数 == **0**（十三法全真实现） |
+| **I-22** | `prune` 后 MUST NOT 存在「有快照无父链」的悬挂写入；`delta_channels` 键缺席的线程**永不被裁剪** |
+| **I-23** | `copy_thread` 后 target 的父链与 source **逐环相等**；`source == target` 时快照数变化 == 0 |
+| **I-24** | `_DeltaSnapshot` 出现在任何 `__all__` 的次数 == **0**；其字段数 == 1；可 JSON 序列化 |
+| **I-25** | `src/freegraph/persistence/**` 的第三方 import 数 == 0；L4 → L2 / L3 的 import 边数 == 0 |
+
+## 12.6 与 spec 的对应（增量）
+
+| 本节 | spec 增量条目 |
+|---|---|
+| §12.1 | 裁定 15 · FR-110 / FR-112 · SC-107 · I-2 |
+| §12.2 | FR-111 · SC-108 |
+| §12.3 | 裁定 14 第 5 条 · FR-107 · SC-104 · I-10 · L-3 |
+| §12.4 | 裁定 16 · FR-113 / FR-114 / FR-115 · SC-109 · I-1 / I-8 |
+| §12.5 | I-20…I-25（新增不变量） |

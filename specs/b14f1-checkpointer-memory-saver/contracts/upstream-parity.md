@@ -145,3 +145,97 @@
 | D-01…D-15 | §差分场景组 |
 | X-01…X-08 | §偏离登记 |
 | A-01…A-15 | §依据 / P 表的行号 |
+
+---
+
+# §7 增量对照（2026-12-07 · P-22…P-30 / D-16…D-27 / X-09…X-13）
+
+> **上游取证**：`langgraph 1.2.11` · **2026-12-07 重新实测**（本仓库 `.venv`）。
+> ⚠️ **`COMPAT.md:279` 的「2026-12-04 实测订正」经本轮复核为错误订正** ⇒ 见 §7.5。
+
+## 7.1 语义点对照（P-22…P-30）
+
+| # | 语义点 | 上游实现（`路径:行号`） | freegraph 口径 | 关系 |
+|---|---|---|---|---|
+| **P-22** | `config_specs` 缺省 | `checkpoint/base/__init__.py:241-248`（`return []`） | 维持 `return []`（`persistence/memory.py:397-400`） | **SAME** |
+| **P-23** | `get` 委托 `get_tuple` | `base/__init__.py:250-258`（`if value := self.get_tuple(config): return value.checkpoint`） | 委托 + 未命中 `None`；返回 `StateSnapshot`（`Checkpoint` 的逐字段对位物） | **SAME** |
+| **P-24** | `delete_for_runs` | `base/__init__.py:355-372`（docstring + `raise NotImplementedError`）· `memory/__init__.py` **未覆写**（实测抛） | **自研真实现**（按 `metadata["run_id"]` 删除） | **DIFF（X-09 · 含 X-10 STRICTER）** |
+| **P-25** | `copy_thread` | `base/__init__.py:374-396`（**完整父链**硬要求） | **自研真实现**（复制完整父链 + 同线程无操作） | **DIFF（X-09 / X-13 · 含 X-10 STRICTER）** |
+| **P-26** | `prune` | `base/__init__.py:398-439`（`keep_latest` / `delete` 两策略 + **三条 DeltaChannel 安全策略**） | **自研真实现**（两策略 + 取第三条安全策略 + 保守缺省） | **DIFF（X-09 · 含 X-10 STRICTER）** |
+| **P-27** | `get_delta_channel_history` 返回契约 | `base/__init__.py:607-676`（Beta `:611-618`）· `DeltaChannelHistory` `:150-182` | 逐字同构 + freegraph 载体差异（读 `values` 而非 `channel_values`） | **SAME**（载体差异 → **X-11**） |
+| **P-28** | `with_allowlist` 浅克隆 | `base/__init__.py:742-751` | `self` 早退 + `copy.copy` 浅克隆 | **SAME**（serde 差异 → **X-12**） |
+| **P-29** | `finish()` 驱动版本推进 | `pregel/_algo.py:335-343`（判定 `:338` · 赋值 `:339`） | B7F1 已交付；本增量只核实 + 往返断言 | **SAME** |
+| **P-30** | `_DeltaSnapshot` blob 的写入方 | `pregel/_checkpoint.py:201`（`create_checkpoint` 内 · **不在 saver**）· 触发 `:50-79` · `DeltaChannel.checkpoint()` 恒 `MISSING`（`channels/delta.py:193-202`） | B14F1 交付 ①读侧 ②blob 载体 ③回放原语；④写侧时机 ⑤通道识别指名 v1 owner | **DIFF（跨层缺口 · I-1）** |
+
+> **判词修正说明**：基线 **P-08** 记「`delete_for_runs` / `copy_thread` 上游同样未实现 ⇒ **SAME**」
+> —— **事实正确但结论作废**（spec 增量裁定 14 / P-08′）：「与上游一致地抛 `NotImplementedError`」
+> 不满足 v1.0 圆满定义第 3 条「数据可导出、可被调用」⇒ 改为**自研 + 登记 DIFF**。
+
+## 7.2 差分场景（D-16…D-27 · 接 §3 的 D-01…D-15）
+
+> **判词分流纪律（硬）**：甲档（P-22 / P-23 / P-27 / P-28）⇒ **SAME**；
+> 乙档（P-24 / P-25 / P-26）⇒ **`DIFF · 上游无实现`**。
+> **给上游不存在的语义记 SAME = 用测试给自研代码背书**（违原则 VIII 证据纪律）
+> ⇒ **假 SAME 数 MUST == 0**（SC-111）。
+
+| # | 层 | 场景 | 断言要点 | 判词 |
+|---|---|---|---|---|
+| D-16 | saver | `config_specs` 两侧取值 | 均 `[]` | SAME |
+| D-17 | saver | `get` 命中 / 未命中 | 未命中均 `None`；命中侧形状各自对位 | SAME |
+| D-18 | saver | `get_delta_channel_history` 空 `channels` | 均 `{}` | SAME |
+| D-19 | saver | 有通道 · 无祖先值 | `{'c': {'writes': [...]}}` · **无 `seed` 键**（非 `None`）· **形状对拍、非值对拍**（写侧未接线 · L-1） | SAME（形状） |
+| D-20 | saver | `with_allowlist([])` 同一性 | freegraph `is self`；上游按 serde 判定 · **只验方法面**（语义效果归 B15F1 · L-2） | SAME（形态） |
+| D-21 | saver | `delete_for_runs` 双侧 | 上游 **`NotImplementedError`**；freegraph 成功删除 | **DIFF（X-09）** |
+| D-22 | saver | `copy_thread` 双侧 | 上游 **`NotImplementedError`**；freegraph 复制**完整父链** | **DIFF（X-09）** |
+| **D-22′** | saver | `copy_thread(source, source)` **同线程分支** | 上游 **走不到此分支**（恒抛）；freegraph **无操作**（快照数不变） | **DIFF · 上游无对位（X-13）** |
+| D-23 | saver | `prune` 双侧 | 上游 **`NotImplementedError`**；freegraph 两策略生效 + DeltaChannel 线程跳过 + **键缺席整体跳过** | **DIFF（X-09）** |
+| D-24 | saver | `finished` 载荷往返 | `put` → `get_tuple` 后 `==` 原载荷；`finished` 改写次数 == 0 | SAME（自证 · 上游无对位通道） |
+| D-25 | 图 | 挂 saver 跑完 + `get_state` / 历史 / 恢复 | 沿用 D-01…D-15 口径（**回归不破坏**） | SAME |
+| D-26 | 图 | `_DeltaSnapshot` 往返（①②③ 可交付面） | blob 可 JSON 序列化 + 回放原语重建值相等；**写侧时机不在本增量** | DIFF（跨层缺口 · I-1） |
+| D-27 | saver | 零依赖门禁 | `src/freegraph/persistence/**` 的第三方 import 数 == 0 | SAME（门禁） |
+
+## 7.3 偏离登记（X-09…X-13 · 接 §4 的 X-01…X-08）
+
+| # | 类别 | 内容 | 追认 |
+|---|---|---|---|
+| **X-09** | 破「上游同构」判据（自研） | 上游 `InMemorySaver` **未覆写** `delete_for_runs` / `copy_thread` / `prune`，freegraph 给**真实现** | spec 增量裁定 14（Q1 = A）+ 宪法 v1.8.0 追认 |
+| **X-10** | 更明确的失败信号 | `delete_for_runs` / `copy_thread` 非 `str` ⇒ `TypeError`；`prune` 非法 `strategy` ⇒ `ValueError` | 本 feature（与 X-03 / X-07 同源） |
+| **X-11** | 自研区（载体差异） | `get_delta_channel_history` 读稀疏状态 `values`，非上游 `checkpoint["channel_values"]` | 本 feature · B15F1 / B5F1 知情 |
+| **X-12** | 自研区（零依赖约束） | `with_allowlist` 无 msgpack 允许清单可派生 ⇒ 取「浅克隆 + 携带清单」等价形态 | 本 feature · **B15F1** 承接（I-7） |
+| **X-13** | **freegraph 自创语义（上游无对位）** | `copy_thread(source, source)` 取**无操作** —— 上游恒抛异常、**走不到此分支** | spec 增量 Q3 = A；判词 **`DIFF · 上游无对位`**（**禁止**记 SAME） |
+
+## 7.4 当前限制与判据生效条件（L-1…L-4 · **每条都有 v1 owner**）
+
+| # | 当前限制 | 生效条件（v1 owner） | 接线后自动生效 |
+|---|---|---|---|
+| **L-1** | `get_delta_channel_history` 的 **`seed` 恒缺省** | **B7F1 余量 / B27F1**（写侧时机 · I-1）+ **B5F1 补做**（通道识别 · FR-115 ⑤） | SC-105 的 `seed` **值**判据 · D-19 升级为值对拍 |
+| **L-2** | `with_allowlist` **无可观察语义效果** | **B15F1**（序列化职责 · I-7 · X-12） | SC-106 的语义判据 |
+| **L-3** | `prune` 跳过依赖 `scheduler["delta_channels"]`（**键缺席 ⇒ 整体跳过**） | **B7F1 余量 / B27F1**（写入方 · I-10） | SC-104 的逐线程精确跳过 |
+| **L-4** | `delete_for_runs` 依赖 `metadata["run_id"]`（**运行期当前不写**） | **B16F1**（`run_id` 填充 · I-6） | SC-102 的真实运行数据删除（当前用手工构造 `metadata` 验证能力面） |
+
+## 7.5 ⚠️ COMPAT 行号订正错误（2026-12-07 复核）
+
+`COMPAT.md:279`「**2026-12-04 实测订正**」给出的
+`config_specs :219` / `get :227` / `prune :374` / `get_delta_channel_history :582` /
+`with_allowlist :713` / `delete_thread :320` / `delete_for_runs :331` / `copy_thread :350` /
+`get_next_version :692` —— **与实装 1.2.11 不符**。
+
+2026-12-07 重测真值见 **§7.1 与 plan 增量 IR-1**：
+`config_specs :241` · `get :250` · `get_tuple :262` · `list :277` · `put :301` ·
+`put_writes :324` · `delete_thread :344` · `delete_for_runs :355` · `copy_thread :374` ·
+`prune :398` · `get_delta_channel_history :607` · `get_next_version :721` · `with_allowlist :742`。
+
+⇒ **被它「订正」掉的 `COMPAT.md:46` 行 B14F1 锚点 `:355,374,398,607,742` 反而是正确的**；
+`get_next_version :692` 恰为真值属巧合。⇒ 同批回改 `COMPAT.md:279` 的订正段 +
+`Checkpointer` 机读行 `:175` + `src/freegraph/contracts/protocols.py` docstring 的内联行号
+（⚠️ `Store` 机读行**有逐字 baseline 断言** `tests/contracts/test_b24f1_compat.py:139-173` ⇒ **MUST NOT 动**）。
+
+## 7.6 与 spec 的对应（增量）
+
+| 本文件 | spec 增量节 |
+|---|---|
+| P-22…P-30 | §增量 Upstream Parity 补充 |
+| D-16…D-27（含 D-22′） | §增量差分场景 |
+| X-09…X-13 | §增量偏离登记 |
+| L-1…L-4 | §增量当前限制与判据生效条件 |
+| §7.5 | §增量 §0.1 的上游锚点表 + 订正说明 |

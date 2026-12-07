@@ -110,8 +110,39 @@ def test_runtime_and_persistence_have_no_env_or_egress() -> None:
 
 
 def test_update_state_boundary_symbols_remain_unimplemented() -> None:
-    saver = importlib.import_module("freegraph.persistence").MemorySaver()
-    with pytest.raises(NotImplementedError):
-        saver.delete_for_runs([])
-    with pytest.raises(NotImplementedError):
-        saver.copy_thread("a", "b")
+    """B14F1 增量（2026-12-07 · RED-14 拆分而不删）：``delete_for_runs`` /
+    ``copy_thread`` 的**真实现**已交付（裁定 14 · X-09 · 判词
+    ``DIFF · 上游无实现``）⇒ 原判据「抛 ``NotImplementedError``」**作废**，
+    改为断言「两方法**成功返回 ``None``** 且**幂等**」+「``delete_for_runs``
+    只删 ``metadata["run_id"]`` 命中的快照、其它 run / 线程不变」
+    （SC-102 / SC-103 · 完整行为套件见 ``tests/persistence/test_memory_saver.py``
+    的 T106 用例）；「方法存在」断言保留。
+    ``update_state`` 的 ``task_id`` 行为边界**仍归 B16F1**（不由本增量销账）。
+    """
+    persistence = importlib.import_module("freegraph.persistence")
+    saver = persistence.MemorySaver()
+    # 「方法存在」断言保留
+    assert callable(saver.delete_for_runs)
+    assert callable(saver.copy_thread)
+    # 成功返回 None（不再抛 NotImplementedError）
+    assert saver.delete_for_runs([]) is None
+    assert saver.copy_thread("a", "b") is None
+    # 幂等（重复调用不抛 · SC-102 / SC-103）
+    assert saver.delete_for_runs(["r-1", "r-2"]) is None
+    assert saver.copy_thread("nonexistent-source", "target") is None
+    # 只删命中 run 的快照、其它 run / 线程不变（SC-102）
+    saver.put(
+        RunConfig(thread_id="t-hit"),
+        values={"x": 1},
+        metadata={"run_id": "r-hit"},
+    )
+    saver.put(
+        RunConfig(thread_id="t-other"),
+        values={"x": 2},
+        metadata={"run_id": "r-other"},
+    )
+    saver.delete_for_runs(["r-hit"])
+    assert list(saver.list(RunConfig(thread_id="t-hit"))) == []
+    assert len(list(saver.list(RunConfig(thread_id="t-other")))) == 1
+
+

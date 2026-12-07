@@ -28,6 +28,12 @@
 | **EM-11** | `CheckpointId` | L4 私有 | **本 feature** | ✅ 新增（值对象） | 32 位零填充十进制字符串 |
 | **EM-12** | **调度账本** | L2（既有） | B7F1 / B10F1 / B13F1 | ❌ 只存取 | `metadata["scheduler"]` / `.scheduler` |
 | **EM-13** | **pending write 三元组** | L1 / 协议载荷 | B10F1（形状） | ❌ 只存取 | `(task_id, channel, value)` |
+| **EM-14** | `_DeltaSnapshot` | **L1** | **本增量（2026-12-07）** | ✅ 新增 | DeltaChannel 快照 blob 载体（**单字段** · 下划线 · **不进 `__all__`**） |
+| **EM-15** | `DeltaChannelHistory` | 契约文档类型 | **本增量** | ✅ 新增 | `get_delta_channel_history` 的每通道返回条目（Beta · DR-7） |
+| **EM-16** | **`scheduler["delta_channels"]`** | L2 账本加性键 | **本增量**（写入方 = L3） | ✅ 新增键 | `prune` 的 DeltaChannel 跳过判定依据 |
+
+> ⚠️ **EM-01 的方法集**：表中「8 方法协议」是 **2026-11-22 基线**口径；自 B2F1 增量
+> （2026-12-04）起为 **13 方法** ⇒ 见本文件末尾「§8 增量实体（2026-12-07）」。
 
 ---
 
@@ -305,3 +311,90 @@ stored[(T, -3)] = 第二条                        ← 最后一次生效（同�
 | span `checkpoint_id` | FR-022 · SC-019 | checkpoint-persistence-contract §8 |
 | 事件数据源 | FR-023 · SC-020 | memory-saver-contract §7 |
 | `context` 不持久化 | FR-024 · SC-021 | checkpoint-persistence-contract §9 |
+
+---
+
+# §8 增量实体（2026-12-07 · 十三法真实现）
+
+> **规范性来源**：`spec.md` 增量节（裁定 14…18 · FR-101…FR-120）。
+> 基线 §1–§7 **全部保留**；本节只**新增**。上游取证：`langgraph 1.2.11` · **2026-12-07 重测**。
+
+## 8.1 EM-14 · `_DeltaSnapshot`（L1 · 新增）
+
+| 项 | 值 |
+|---|---|
+| **层** | **L1** `freegraph.contracts`（**唯一合规落点** —— L3 / L4 均只依赖 L1 · research **D-23**） |
+| **形态** | **单字段冻结数据类**（`@dataclass(frozen=True)`） |
+| **字段** | 恰 **1** 个：`value: Any` |
+| **命名** | **下划线前缀** ⇒ **不进任何 `__all__`**（`contracts.__all__` 符号数 **27 不变**） |
+| **纯数据** | MUST 可 JSON 序列化（C19 ③ · 判据 **I-24**） |
+| **上游对位** | `langgraph/checkpoint/serde/types.py` 的 `_DeltaSnapshot`（`channels/delta.py:9` / `pregel/_checkpoint.py:14` 硬 import）⇒ **同层同位**；freegraph **不抄**该模块（零依赖红线 · 原则 XI「不抄依赖」）⇒ 自写单字段类 |
+| **写入方** | **L3**（上游对应 `pregel/_checkpoint.py:201` 的 `values[k] = _DeltaSnapshot(ch.get())`）⇒ **不在 saver 内** ⇒ 归 **B7F1 余量 / B27F1**（**I-1** / **L-1**） |
+| **读取方** | `DeltaChannel.from_checkpoint`（上游 `channels/delta.py:133-134` 识别 `_DeltaSnapshot(v)` ⇒ 取 `.value`）⇒ 归 **B5F1 补做** |
+| 判据 | FR-113 · SC-109 · **I-24** |
+
+## 8.2 EM-15 · `DeltaChannelHistory`（契约文档类型 · 新增）
+
+| 项 | 值 |
+|---|---|
+| **形态** | `TypedDict` 语义（上游同名 · `checkpoint/base/__init__.py:150-182`） |
+| **字段** | `writes: list[PendingWrite]`（**必有** · **旧→新**）+ `seed: NotRequired[Any]`（**仅命中时出现** · MUST NOT 写 `None`） |
+| **Beta** | 上游标注 **Beta**（`:152-156` · DR-7）⇒ 换版本 MUST 重核实（FR-116） |
+| **落点** | **不进公开面**（协议返回类型用 `Mapping[str, ...]` 表达；具体形状由契约文档冻结） |
+| 判据 | FR-108 · SC-105 |
+
+## 8.3 EM-16 · `scheduler["delta_channels"]`（L2 账本加性键 · 新增）
+
+| 项 | 值 |
+|---|---|
+| **载体** | `metadata["scheduler"]`（既有纯数据账本 · 裁定 9 / FR-019 已规定**原样存取**） |
+| **键** | **`delta_channels`**（**加性新键** · MUST NOT 改既有键） |
+| **值** | 该线程用到的 **DeltaChannel 通道名集合** |
+| **写入方** | **L3 调度侧**（指名 v1 owner **B7F1 余量 / B27F1** · **I-10**） |
+| **读取方** | `MemorySaver.prune`（**只读** · MUST NOT 解释内容） |
+| **保守缺省** | **键缺席 ⇒ `prune` 跳过该线程**（无法判定 ⇒ 不动 · MUST NOT 静默裁剪） |
+| **为什么需要** | `SchedulerState.to_checkpoint()`（`superstep.py:315-352`）**不含 `channels`** + `DeltaChannel.checkpoint()` 恒 `_MISSING`（`optional_channels.py:422`）⇒ 该通道**永不进 `snapshot.values`** ⇒ 现有存储**无从判定**（research **D-24** 取证链） |
+| **上游对位** | `CheckpointMetadata.counters_since_delta_snapshot`（`base/__init__.py:62-81` · `(updates, supersteps)` · **Beta**）⇒ **同层同位、非自创载体**（合裁定 8） |
+| 判据 | FR-107 · SC-104 · **I-22** |
+
+## 8.4 `MemorySaver` 六法的行为契约（增量 · 接 §2.5）
+
+| 方法 | 返回 | 幂等 | 失败信号 | 当前限制 |
+|---|---|---|---|---|
+| `get` | `StateSnapshot \| None` | 只读 | 未命中 ⇒ `None`（**不抛**） | —— |
+| `config_specs` | `[]`（property） | 只读 | **MUST NOT 抛**（property getter 抛会炸 `isinstance`） | —— |
+| `delete_for_runs` | `None` | ✅ | 非序列 / 非 `str` ⇒ `TypeError` | **L-4**：`metadata["run_id"]` 运行期不写（B16F1） |
+| `copy_thread` | `None` | ✅（含 `source == target` ⇒ 无操作 · **X-13**） | 非 `str` ⇒ `TypeError` | 硬要求：**完整父链** |
+| `prune` | `None` | ✅ | 非法 `strategy` ⇒ `ValueError` | **L-3**：键缺席 ⇒ 整体跳过 |
+| `get_delta_channel_history` | `Mapping[str, DeltaChannelHistory]` | 只读 | 空 `channels` ⇒ `{}` | **L-1**：`seed` 恒缺省 |
+| `with_allowlist` | `Checkpointer`（`self` 或浅克隆） | —— | —— | **L-2**：无可观察语义效果（B15F1） |
+
+## 8.5 增量不变量（接 §5 的 I-nn · 详见 checkpoint-persistence-contract §12.5）
+
+| # | 不变量 |
+|---|---|
+| **I-20** | `MemorySaver` 对通道载荷**零解释**（`finished` / `seen` / `_MISSING` 一律不透明）；往返 `==` 相等 |
+| **I-21** | `raise NotImplementedError` 在 `MemorySaver` 中出现次数 == **0** |
+| **I-22** | `prune` 后无「有快照无父链」的悬挂写入；`delta_channels` 键缺席的线程**永不被裁剪** |
+| **I-23** | `copy_thread` 后 target 父链与 source **逐环相等**；`source == target` 时快照数变化 == 0 |
+| **I-24** | `_DeltaSnapshot` 出现在任何 `__all__` 的次数 == 0；字段数 == 1；可 JSON 序列化 |
+| **I-25** | `persistence/**` 的第三方 import 数 == 0；L4 → L2 / L3 的 import 边数 == 0 |
+
+## 8.6 生命周期影响（增量 · 接 §6）
+
+**§6.1 线程生命周期**新增两条终态：
+- `delete_for_runs(run_ids)` ⇒ 命中 `metadata["run_id"]` 的快照进入「已删除」终态（其 pending writes 一并清除）；
+- `prune(thread_ids, strategy)` ⇒ 未命中 `delta_channels` 保护且非保守缺省跳过的线程，按策略进入「已裁剪」终态。
+
+**§6.3 pending writes 的去重状态**新增一条：`copy_thread` 复制的是**去重后**的 writes
+（按 `WRITES_IDX_MAP` 去重键 `(task_id, idx)`）⇒ target 侧的去重状态与 source **逐项相等**。
+
+## 8.7 与 spec / contracts 的对应（增量）
+
+| 本文件 | spec 增量条目 | contracts |
+|---|---|---|
+| EM-14 `_DeltaSnapshot` | FR-113 · SC-109 | memory-saver-contract §13.9 ② |
+| EM-15 `DeltaChannelHistory` | FR-108 · SC-105 | memory-saver-contract §13.6 |
+| EM-16 `delta_channels` 键 | FR-107 · SC-104 | checkpoint-persistence-contract §12.3 |
+| §8.4 六法行为契约 | FR-101…FR-109 | memory-saver-contract §13.1–§13.7 |
+| §8.5 不变量 I-20…I-25 | SC-101…SC-112 | checkpoint-persistence-contract §12.5 |

@@ -253,3 +253,15 @@
 > I-17…I-20）⇒ 本 feature 立项时核对：checkpoint 载荷的 **`finished` 位持久化**
 > （Sqlite 侧 · 与 B14F1 同批语义）归本 feature + B14F1（步 9 · COMPAT :60 四件套）；
 > 载荷形状已冻结于 `specs/b5f1-channels/contracts/channel-contract.md` §8.1–§8.7。
+
+## 承接注记（2026-12-07 · B14F1 十三法真实现增量 · 只接线不改判据）
+
+- **I-3**：`SqliteSaver` 侧**同款十三法真实现**归本 feature（B14F1 增量对
+  `src/freegraph/persistence/sqlite.py` **零改动**）——照 B14F1 增量的裁定 14
+  （六法实现来源分档 · 甲档上游同构 / 乙档自研 + X-09 登记）/ 裁定 15（`finished`
+  透明存取）/ 裁定 16（DeltaChannel ①②③）实现。
+- **I-7 / L-2 生效**：`with_allowlist` 的**实际作用面**（序列化允许清单）属本
+  feature 的序列化职责——落地后 B14F1 SC-106 的**语义判据自动生效**（当前只交付
+  方法面 · 浅克隆 + `self` 早退）。
+- 全量 owner 与判据生效条件核对表：`specs/b14f1-checkpointer-memory-saver/spec.md`
+  增量节「当前限制与判据生效条件」（L-1…L-4）。

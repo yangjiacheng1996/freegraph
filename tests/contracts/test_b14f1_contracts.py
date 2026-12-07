@@ -95,3 +95,76 @@ def test_facade_does_not_export_sqlite_saver() -> None:
     facade = importlib.import_module("freegraph.graph")
     assert not hasattr(facade, "SqliteSaver")
     assert "SqliteSaver" not in getattr(facade, "__all__", ())
+
+
+# ── 2026-12-07 增量 · 零 import 门禁扩展（T115 · FR-120 · SC-112）──────────
+
+
+def test_increment_persistence_has_no_l2_l3_import_edges() -> None:
+    """``src/freegraph/persistence/**`` 的 **L4 → L2 / L3 import 边数 == 0**
+    （AST 扫描 · 新增真实现路径 ``_delta_replay.py`` / ``memory.py`` 同受检 ·
+    G25 · K-13）。只允许 L1 ``freegraph.contracts.*`` 与标准库。"""
+    import ast
+
+    offenders: list[str] = []
+    for path in sorted(_PERSISTENCE.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                if node.level == 0 and (node.module or "").startswith(
+                    ("freegraph.runtime", "freegraph.graph", "freegraph.observability", "freegraph._stategraph")
+                ):
+                    offenders.append(f"{path.name}:{node.lineno}: {node.module}")
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name.split(".")[0] in (
+                        "freegraph.runtime",
+                        "freegraph.graph",
+                        "freegraph.observability",
+                    ):
+                        offenders.append(f"{path.name}:{node.lineno}: {alias.name}")
+    assert offenders == [], f"L4 → L2/L3/L5 import 边：{offenders}"
+
+
+def test_increment_delta_snapshot_not_exported_and_all_frozen() -> None:
+    """``_DeltaSnapshot`` / ``CheckpointTupleShape`` / ``DeltaChannelHistory``
+    不进任何 ``__all__``（``contracts`` **27** 不变 · ``persistence`` 不变 ·
+    顶层门面不变 · SC-109 / SC-112）。
+
+    ⚠️ ``freegraph`` / ``freegraph.persistence`` 经 ``importlib`` **动态**导入
+    （G2 内部 import 档扫 ``tests/contracts/**`` 的 AST import ⇒ 直接 import
+    会被判违规；既有测试同口径）。
+    """
+    import importlib
+
+    contracts = importlib.import_module("freegraph.contracts")
+    persistence = importlib.import_module("freegraph.persistence")
+    freegraph = importlib.import_module("freegraph")
+
+    assert len(contracts.__all__) == 27
+    for name in ("_DeltaSnapshot", "DeltaChannelHistory", "CheckpointTupleShape"):
+        assert name not in contracts.__all__, name
+        assert name not in persistence.__all__, name
+        assert name not in getattr(freegraph, "__all__", ()), name
+
+
+def test_increment_memory_saver_constructor_signature_frozen() -> None:
+    """``MemorySaver`` **构造签名零变更**（FR-118 · SC-112 · 裁定 1 冻结面）。"""
+    import importlib
+    import inspect
+
+    MemorySaver = importlib.import_module("freegraph.persistence").MemorySaver
+
+    params = list(inspect.signature(MemorySaver.__init__).parameters.values())
+    assert [p.name for p in params] == ["self", "on_checkpoint"]
+    assert params[1].kind is inspect.Parameter.KEYWORD_ONLY
+    assert params[1].default is None
+
+
+def test_increment_persistence_module_docstrings_have_no_upstream_package_literal() -> None:
+    """``persistence/**`` 全文不得出现上游包名字面量（既有冻结门禁的**同口径**
+    延伸 · 2026-12-07 增量的 docstring 上游锚点一律写「上游 + 仓内相对路径」）。"""
+    source = "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(_PERSISTENCE.glob("*.py"))
+    )
+    assert "langgraph" not in source
