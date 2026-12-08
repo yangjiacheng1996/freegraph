@@ -205,3 +205,12 @@ D-17 对齐上游 `if tid not in next_tasks: continue`：仅合并 `snapshot.nex
 |---|---|---|---|
 | **IR-1**：移除 `SqliteSaver` 六 stub（`delete_for_runs` / `copy_thread` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist`）⇒ 真实现；取代旧 spec 的「v1 抛 `NotImplementedError`」判据（FR-010 后两句 / 裁定 11 / P-14 判词 —— 拆分而不删） | 同意（判词 `DIFF · 上游无实现` · 沿 B14F1 X-09 · **MUST NOT** 记假 SAME） | 杨家成（发起者）· **2026-12-08 会话**（clarify Q1…Q5 = A · 已写入 spec `Clarifications > Session 2026-12-08`） | 2026-12-08 |
 | **IR-3 / X-09（本 spec）**：`with_allowlist` 作用面 = JSON 序列化门禁 + `_DeltaSnapshot` 判别键编码（自研等价 · 非上游 msgpack serde 派生） | 同意（裁定 16 / 17 · SC-106 假效果 == 0） | 同上（Q2 = A / Q3 = A） | 2026-12-08 |
+
+### CI 结果入记录（证据链闭合 · 2026-12-08）
+
+- **GitHub Actions ci #81**（run `48070251995` · commit `d830295`）⇒ **全绿 success**：
+  7 个 job 全过 —— gates（windows-2025 · 3.11）/（windows-2025 · 3.14）/
+  （macos-15 · 3.11）/（macos-15 · 3.14）/（ubuntu-24.04 · 3.11）/
+  （ubuntu-24.04 · 3.14）/（ubuntu-24.04-arm · 3.11）。
+- **Windows 并发写用例**（立项书 §3.5 既有义务）随 windows-2025 两档**真跑通过**。
+- 无失败 job ⇒ 无修理项；无 pytest Artifact 下载需求（如有需要须认证下载）。
