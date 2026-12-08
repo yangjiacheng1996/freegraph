@@ -202,3 +202,11 @@
   D 行「缺 `task_id`」**不由 B14F1 增量销账**）。
 - 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
   生效条件」（L-1…L-4）。
+
+> **承接注记（2026-12-08 · B15F1 SqliteSaver 增量 · 只接线不改判据）**：
+> `SqliteSaver` 侧的 `delete_for_runs` **能力面已交付**（按 `metadata["run_id"]` 删行 ·
+> 幂等 · 隔离 · `TypeError` · 与 `MemorySaver` 逐法同款 · 两后端对跑 D-22 同构）——
+> 本 feature 填充 `run_id` 运行期后，**Sqlite 侧真实运行数据删除**判据自动生效
+> （B15F1 spec L-2 · 对应 B14F1 spec L-4）。
+> 核对表：`specs/b15f1-sqlite-saver-state-history/spec.md` 增量节「增量当前限制与
+> 判据生效条件」（L-1…L-4）。

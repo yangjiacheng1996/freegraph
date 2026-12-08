@@ -82,3 +82,111 @@ def test_no_new_contract_exceptions() -> None:
         "GraphRecursionError",
         "GraphInterrupt",
     }
+
+
+# ── 2026-12-08 B15F1 增量 · 十三法真实现 + 序列化面（T089 · SC-111 / SC-112）──
+
+_THIRTEEN = (
+    "config_specs",
+    "get",
+    "get_tuple",
+    "list",
+    "put",
+    "put_writes",
+    "delete_thread",
+    "delete_for_runs",
+    "copy_thread",
+    "get_next_version",
+    "prune",
+    "get_delta_channel_history",
+    "with_allowlist",
+)
+
+
+def test_no_third_party_imports_in_implementation_paths() -> None:
+    """① 真实现路径零第三方 import（AST 门禁 · FR-115 · 宪法 v1.7.0 / v1.17.0）。
+
+    允许根 = 标准库（``sys.stdlib_module_names``）+ ``freegraph`` + 相对 import
+    （同层内部模块 · 层注册表允许 · G25 不产生跨层边）。
+    """
+    import ast
+    import sys
+
+    allowed_roots = set(sys.stdlib_module_names) | {"freegraph"}
+    for name in ("sqlite.py", "_json.py"):
+        tree = ast.parse((PERSISTENCE / name).read_text(encoding="utf-8"), filename=name)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    root = alias.name.split(".")[0]
+                    assert root in allowed_roots, (name, alias.name)
+            elif isinstance(node, ast.ImportFrom):
+                if node.level > 0:
+                    continue  # 相对 import（同层内部模块）
+                root = (node.module or "").split(".")[0]
+                assert root in allowed_roots, (name, node.module)
+
+
+def test_thirteen_methods_present_and_source_has_no_stub() -> None:
+    """② 十三方法存在 + 源码文本零 ``NotImplementedError``（SC-101 · 承接义务
+    ③ 现行口径：L1 协议**十三法**）。
+
+    ⚠️ ``freegraph.persistence`` 经 ``importlib`` 动态导入（G2 内部 import 档：
+    ``tests/contracts/**`` MUST NOT 直接 import 包外 ``freegraph.*``）。
+    """
+    import sqlite3
+
+    from freegraph.contracts import Checkpointer
+
+    persistence = importlib.import_module("freegraph.persistence")
+    saver = persistence.SqliteSaver(
+        sqlite3.connect(":memory:", check_same_thread=False)
+    )
+    assert isinstance(saver, Checkpointer)
+    for name in _THIRTEEN:
+        assert hasattr(type(saver), name), f"SqliteSaver MUST 有方法：{name}"
+    for name in ("sqlite.py", "_json.py"):
+        source = (PERSISTENCE / name).read_text(encoding="utf-8")
+        assert "NotImplementedError" not in source, name
+
+
+def test_persistence_all_unchanged() -> None:
+    """③ ``freegraph.persistence.__all__`` 零变更（FR-116 · 基线四符号逐字保留）。"""
+    persistence = importlib.import_module("freegraph.persistence")
+    assert persistence.__all__ == [
+        "MemorySaver",
+        "InMemorySaver",
+        "CheckpointTuple",
+        "SqliteSaver",
+    ]
+
+
+def test_memory_saver_untouched() -> None:
+    """④ ``MemorySaver`` 零改动守卫（H-8 · SC-112）：源码文本零
+    ``NotImplementedError`` + 六法真实现锚点存在（2026-12-07 B14F1 增量交付）。
+    """
+    source = (PERSISTENCE / "memory.py").read_text(encoding="utf-8")
+    assert "NotImplementedError" not in source
+    for anchor in (
+        "def delete_for_runs",
+        "def copy_thread",
+        "def prune",
+        "def get(self",
+        "def get_delta_channel_history",
+        "def with_allowlist",
+        "def config_specs",
+    ):
+        assert anchor in source, anchor
+
+
+def test_upstream_sqlite_saver_not_installed() -> None:
+    """⑤ 上游 ``langgraph-checkpoint-sqlite`` 保持**未安装**（FR-115 · uv 缓存
+    只读参照 · 「缺组件不 pip」· 宪法 v1.7.0 / v1.17.0）。"""
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        version("langgraph-checkpoint-sqlite")
+        installed = True
+    except PackageNotFoundError:
+        installed = False
+    assert not installed, "上游 sqlite saver MUST NOT 安装（只读源码参照）"

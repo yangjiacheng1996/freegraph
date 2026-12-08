@@ -44,7 +44,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **B11F1** Send | **补** | 随 B1F1 的 `Send` 载体对齐（可变 / 可哈希 / `timeout`）；**fan-out 导出描述符**（`producer_task_id` / `target` / `send_index` / `timeout` / `arg`）与 `Send.timeout` **携带**（执行归 B29F1） | 同 B1F1 |
 | **B12F1** 并发 | **补** | 失败 / 取消语义对齐（X-1…X-6）；async 并发（依赖 B30F1） | `pregel/_algo.py` · `_retry.py` |
 | **B14F1** MemorySaver | **补** | ✅ **2026-12-07 增量已交付**：`delete_for_runs` / `copy_thread` / `prune` **自研真实现**（X-09 · `DIFF · 上游无实现`）+ `get` / `with_allowlist` / `get_delta_channel_history` 上游同构 + `config_specs` 缺省即真实现（十三法**无一 stub**）；`finished` 载荷透明存取（消费归 B28F1）；DeltaChannel 快照面 ①②③ 交付（写侧 owner = B7F1 余量 / B27F1 · 识别 = B5F1 补做）。**余量（v1）**：async 变体 → **B30F1**（不销）；`ns` 载体 → **B27F1**（不销） | `checkpoint/base/__init__.py:355,374,398,607,742` |
-| **B15F1** SqliteSaver | **补** | 同上（8 + 5 方法 + async）；serde 差异保留（`json` vs msgpack · 登记 DIFF） | 同上 · `langgraph-checkpoint-sqlite` |
+| **B15F1** SqliteSaver | **补** | ✅ **2026-12-08 增量已交付**：`delete_for_runs` / `copy_thread` / `prune` **自研真实现**（沿 B14F1 X-09 · `DIFF · 上游无实现` · 上游 sqlite saver 3.1.1 未覆写实证）+ `get` / `get_delta_channel_history` 上游同构 + `config_specs` 缺省即真实现（十三法**无一 stub** · 语义母版 = `MemorySaver` 逐法同款）；`with_allowlist` **作用面落地**（JSON 序列化门禁 · B14F1 SC-106 语义判据生效）；`_DeltaSnapshot` 判别键编码（不加 blobs 表 · 上游 sqlite 亦两表实证）；`finished` / 调度账本 JSON 往返 + serde 差异边界表收口（X-05）。**余量（v1）**：async 变体 → **B30F1**（不销）；`ns` 载体 → **B27F1**（不销）；`run_id` 运行期填充 → **B16F1**（不销）；DeltaChannel 写侧时机 → **B7F1 余量 / B27F1**（不销） | 同上 · `langgraph-checkpoint-sqlite`（uv 缓存只读 · **未安装**） |
 | **B16F1** 时间旅行 | **补** | `update_state(task_id=)`；`bulk_update_state` / `StateUpdate`；分叉 / 回放全对齐 | `pregel/main.py:2515,1590` |
 | **B18F1–B21F1** 可观测 | **补** | **OTLP 真部署验证** + 第三方后端（Langfuse / Phoenix / OpenLIT）对接；`Runtime.execution_info`；trace 字段对齐 OTel GenAI semconv | 见 **B35F1** |
 | **B22F1** mermaid | **补** | `xray` 子图穿透（依赖 B27F1）；样式参数（可选） | `graph/state.py:845-870` · `use-graph-api.md:2316+` |
@@ -92,7 +92,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **7** | U2 | **B5F1** 通道 | **补** | 4 | `LastValueAfterFinish` / `NamedBarrierValueAfterFinish` —— ✅ **2026-12-06 增量已交付**（完整通道面：7 类 + `Overwrite` + `InvalidUpdateValueError` · 见 v1 清单 B5F1 行） |
 | **8** | U2 | **B7F1** superstep | **补** | 7 | ~~`finish()` 收官~~（✅ **2026-12-06 已交付** —— 收官机制全局接线 · 契约 §5.5 + I-17…I-20 · V13/V14 · 裁定 38–43）；`checkpoint_ns` 维度（**余量** · 依赖 B27F1 · 步 22）；`defer` 门（**余量** · 归 B28F1 · 步 16 —— 本步交付其调度层地基） |
 | **9** | U2 | **B14F1** MemorySaver | **补** | 4,8 | ✅ **2026-12-07 增量已交付**：`delete_for_runs` / `copy_thread` 自研真实现 + `prune` 等五新法（十三法无一 stub）；载荷加 `finished`（✅ 透明存取已交付 · 语义消费归 B28F1）；`ns` **不销账**（owner = B27F1 · 步 22） |
-| **10** | U2 | **B15F1** SqliteSaver | **补** | 9 | 同上（Sqlite） |
+| **10** | U2 | **B15F1** SqliteSaver | **补** | 9 | ✅ **2026-12-08 增量已交付**：Sqlite 侧六法真实现（与 `MemorySaver` 逐法同款 · 沿 B14F1 X-09）+ `with_allowlist` 序列化门禁作用面 + `_DeltaSnapshot` 判别键编码 + serde 差异边界表；`ns` **不销账**（owner = B27F1 · 步 22）；async **不销账**（owner = B30F1 · 步 29） |
 | **11** | U2 | **B7F3** invoke | **补** | 9 | 节点注入 **`Runtime`** |
 | **12** | U2 | **B8F3** context | **补** | 11 | `Runtime` 对象；`context_schema` 校验 |
 | **13** | U2 | **B8F2** stream | **补** | 11 | v2 信封；`subgraphs=`；`stream_events` |
@@ -229,7 +229,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | `MemorySaver` | 行为等价 | B14F1 D-07 |
 | `InMemorySaver` | 行为等价（与 `MemorySaver` **同一对象 / 别名**） | B14F1 D-07 |
 | `CheckpointTuple` | 行为等价（**恰三公开字段**） | B14F1 D-07 |
-| `SqliteSaver` | 部分等价（MIT 改编；**`json` 序列化差异 · B15F1 X-05**）· `context` **不持久化 = 上游同款**（2026-11-26 实证 · 原 `X-07` 系误登记、**已撤销**） | B15F1 D-04 |
+| `SqliteSaver` | 部分等价（MIT 改编；**`json` 序列化差异 · B15F1 X-05** —— 2026-12-08 增量已收口**差异边界表**：纯 JSON 集两侧可互读（导出基座）/ `Interrupt` · `_DeltaSnapshot` 不可互读（freegraph 判别键编码等价物）/ 清单外不可表达形态显式失败 · 详见 `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节）· `context` **不持久化 = 上游同款**（2026-11-26 实证 · 原 `X-07` 系误登记、**已撤销**） | B15F1 D-04 |
 | `CompiledGraph.get_state` | **部分等价**（**Y-02**：无快照返回 `None` vs 上游空 `StateSnapshot` · B15F1 P-02 / X-01） | B15F1 D-04 |
 | `CompiledGraph.get_state_history` | **行为等价**（排序 / `filter` / `before` / `limit` 对齐上游 · P-04 / P-05，注明 B14F1 冻结差异） | B15F1 D-04 |
 | `CompiledGraph.update_state` | 部分等价（返回 `RunConfig` · `as_node` · **无 `task_id`**） | B16F1 D-01 |
@@ -246,7 +246,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **A 图构建与 schema** | 完整 | 构建器主体 / 三元糖 / `validate` **已对齐**；缺 `add_sequence` / `set_node_defaults` / `add_node` 6 关键字；~~**仅 `TypedDict`**~~（**缺口已销账 · 2026-12-05 B4F1 增量**：pydantic / dataclass 已接受 · `__root__` 按 Q6 不实现）；~~无 `MessagesState`~~（**缺口已销账 · 2026-12-06 B2F2 增量**：`MessagesState` / `add_messages` / 载体族已导出 · 门面 10 · 契约层 27 · R2 裁决） | `B6F1` 补 · `B29F1` 新 · ~~`B32F1`~~（撤销）· ~~`B2F2` 改~~（✅ 已交付） |
 | **B 状态·通道·执行内核** | 完整 | 触发模型 / 同轮与写入顺序 / 递归上限 / 多会话隔离 / 三类通道 / 多源屏障 / 整轮原子 / 显式失败 **已对齐**；缺 ~~`LastValueAfterFinish`~~（**已销账 · 2026-12-06 B5F1 增量**：通道面扩至 **10 类** + `Overwrite` · `NamedBarrierValue`（+AfterFinish）已交付）· ~~`finish()`~~（**已销账 · 2026-12-06 B7F1 收官增量**：全局接线已交付 · 契约 §5.5 + I-17…I-20 · defer 端到端余量归 **B28F1**）· `checkpoint_ns`（**仍缺** · owner = **B7F1** · 依赖 **B27F1** · 步 22 · 销账措辞不得越界） | `B5F1` / `B7F1` 补 · `B27F1` / `B28F1` 新 |
 | **C 控制流与高级原语** | 完整 | 条件边 / 汇合 / `Send` fan-out / `Command` 主体 **已对齐**；缺 `Command.PARENT` · 子图 · `defer`；`Send` 载体**已对齐**（B1F1）；fan-out 导出描述符**契约已登记**（B11F1；实现待 T097/T098） | `B1F1` / `B9F1` / `B11F1` 改补 · `B27F1` / `B28F1` 新 |
-| **D 中断·持久化·时间旅行** | 完整 | 静态中断 / `interrupt` / `get_state(_history)` / `update_state` 主体 **已对齐**；~~缺 `delete_for_runs` / `copy_thread` 真实现 + `prune` 等 5 方法~~（**已销账 · 2026-12-07 B14F1 增量**：MemorySaver 十三法真实现 · X-09 自研登记）；仍缺 async（owner = **B30F1** · 不销）；缺 `task_id`（owner = **B16F1** · 不销）；无 Store / Postgres（不销） | `B2F1` / `B14F1` / `B15F1` / `B16F1` 补 · `B30F1` / `B31F1` 新 |
+| **D 中断·持久化·时间旅行** | 完整 | 静态中断 / `interrupt` / `get_state(_history)` / `update_state` 主体 **已对齐**；~~缺 `delete_for_runs` / `copy_thread` 真实现 + `prune` 等 5 方法~~（**已销账 · 2026-12-07 B14F1 增量**：MemorySaver 十三法真实现 · X-09 自研登记）；~~SqliteSaver 六 stub~~（**已销账 · 2026-12-08 B15F1 增量**：SqliteSaver 十三法真实现 · 无一 stub · 沿 B14F1 X-09 · 语义母版 = MemorySaver）；仍缺 async（owner = **B30F1** · 不销）；缺 `task_id`（owner = **B16F1** · 不销）；无 Store / Postgres（不销） | `B2F1` / `B14F1` / `B15F1` / `B16F1` 补 · `B30F1` / `B31F1` 新 |
 | **E 流式与可观测** | 完整（LangSmith） | 7 mode / trace·span·本地存储·OTLP 基础 **已有**；**信封形态不同**；**OTLP 未真部署验证** | `B8F2` 补 · `B35F1` 新 |
 | **F 可视化·部署·交付** | 完整（含 Studio） | **mermaid 文本已对齐（零出站 + metadata）**；**B33F1 渲染内核已交付**；`draw_mermaid_png` 仍占位；无样式 / 无 `xray`；IDE 不做 | `B22F1` / `B23F1` 补 · `B33F1` 已交付 · `B34F1` 新 · 平台化 **不做** |
 

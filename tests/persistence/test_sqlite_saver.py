@@ -44,10 +44,14 @@ def test_is_checkpointer_and_has_eight_methods() -> None:
         "get_next_version",
     ):
         assert callable(getattr(saver, name))
-    with pytest.raises(NotImplementedError):
-        saver.delete_for_runs(["r"])
-    with pytest.raises(NotImplementedError):
-        saver.copy_thread("a", "b")
+    # ⚠️ 拆分而不删（B15F1 增量 2026-12-08 · RED-19）：原判据
+    # 「``delete_for_runs`` / ``copy_thread`` 抛 ``NotImplementedError``」
+    # **作废** ⇒ 改为断言「两方法**各有真实现**」（spec 裁定 15 · 沿 B14F1
+    # X-09 判词）。空库上的幂等无操作语义：``delete_for_runs`` 无命中 ⇒
+    # 无操作；``copy_thread`` source 不存在 ⇒ 无操作（均不抛 · 返回 ``None``）。
+    # 完整六法行为套件见 ``tests/persistence/test_sqlite_saver_thirteen.py``。
+    assert saver.delete_for_runs(["r"]) is None
+    assert saver.copy_thread("a", "b") is None
 
 
 def test_put_get_tuple_parent_chain_and_ids() -> None:

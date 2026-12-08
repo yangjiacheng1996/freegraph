@@ -61,6 +61,14 @@
 > 「本轮完成态」`snapshot.tasks`。仍保留的少数差异由**零第三方**（JSON 而非 serde）
 > 与 B14F1 冻结契约（`put` 关键字 / 三字段 `CheckpointTuple` / int 版本号 / `task_path` 排序）造成。
 
+### Session 2026-12-08
+
+- Q: 步 10 的范围边界——本增量是否只交付「Sqlite 侧六法真实现 + `finished`/调度账本 JSON 往返判据 + `with_allowlist` 作用面 + `_DeltaSnapshot` 序列化能力 + serde 差异边界表」，`ns` / async / `run_id` 运行期填充 / DeltaChannel 写侧时机登记为余量 + owner？ → A: **选 A**。本增量交付六法真实现（语义与 `MemorySaver` 逐法同款）+ serde 往返判据 + allowlist 作用面 + `_DeltaSnapshot` 编码能力 + 差异边界表（可独立验收）；`ns` 载体（owner **B27F1** · 步 22）/ async（owner **B30F1** · 步 29）/ `run_id` 运行期填充（owner **B16F1** · L-4）/ DeltaChannel 写侧时机（owner **B7F1 余量 / B27F1** · I-1）**均登记为余量 + owner**，不在本增量销账。**MUST NOT 回改 `MemorySaver`**（H-8 后半句）；两后端一致性由 Sqlite vs Memory 对跑判据保证。
+- Q: `with_allowlist` 在 freegraph（标准库 JSON · 无 msgpack）中的实际作用面如何定义？ → A: **选 A · JSON serde 的「序列化门禁」等价语义**。附加清单登记「额外允许序列化的载荷形态」；`put` / `put_writes` 序列化时，**清单外且 JSON 不可原生表达的形态**（如任意 dataclass 实例）⇒ **显式失败**（确定性失败信号 · STRICTER 登记）；纯 JSON 可表达集**恒可序列化**（不因清单收窄——收窄已落盘数据的可读性违背「数据可导出」）。`self` 早退 / 浅克隆语义不变（已交付）。SC-106 语义判据 = 「清单外不可表达形态在 `put` 时显式失败 + 清单内往返相等」。落地后 B14F1 的 **SC-106 语义判据自动生效**（L-2 生效注记回填义务登记）。**MUST NOT 制造假效果**。
+- Q: `_DeltaSnapshot` blob 的 Sqlite 序列化形态应如何交付（读侧已交付 · 写侧未接线 · 写侧时机归 B7F1 余量/B27F1）？ → A: **选 A · channel-aware JSON 编码能力同批交付**。沿用既有 `__interrupt__` 的 channel-aware 先例（2026-11-23 裁定）：`_DeltaSnapshot` 值编码为带判别键的 JSON 形态（`{"__delta_snapshot__": <value>}`），读回重建为 `_DeltaSnapshot` 实例；**判据 = 编码往返相等**（构造级单测即可验收 · 不依赖写侧接线）；**不加 blobs 表**（两表 + JSON 列已承载 · schema 冻结面不动）；写侧时机仍归 B7F1 余量 / B27F1（I-1 接线后 Sqlite 侧能力自动可用 · 不返工）。
+- Q: 差分与一致性测试的深度——只做单测、三层对拍，还是把上游 sqlite saver 装进 dev 依赖组？ → A: **选 A · 三层**。① **Sqlite vs Memory 同契约对跑**（同一操作序列两后端各跑一遍 ⇒ 十三法可观察行为逐项同构 · 纯本地无外部依赖 · 两后端一致性的**主判据** · 服务 H-8 / D-10）；② **图级回归**（挂 Sqlite 的既有夹具 · 快照/历史/恢复不破坏）；③ **上游语义参照**（uv 缓存源码逐条对照 `delete_for_runs` / `copy_thread` / `prune` / `with_allowlist` 的是否覆写事实 · **缺席即 skip · MUST NOT pip** · 判词三态 · 假 SAME == 0 · 乙档三法对上游 = `DIFF · 上游无实现`，clarify 轮实证）。
+- Q: 六法写操作的事务原子性与并发口径——每方法一个事务，还是逐语句自动提交？ → A: **选 A · 每方法一个事务**。`BEGIN`…`COMMIT` · 失败 `ROLLBACK` · 无半成品（B14F1 FR-031「一次 put 原子提交」同款口径落到行存）；既有**单连接 + `check_same_thread=False` + `threading.Lock` + WAL 冻结面零改动**；**不新承诺跨进程串行**（既有裁定原样）；Windows 并发写用例为既有义务（立项书 §3.5）——增量为六法补**同进程并发**用例（两线程同时 `copy_thread` / `prune` 不串扰）。
+
 ---
 
 ## 形态锁定裁定（`/speckit.plan` 不得再翻）
@@ -1246,3 +1254,573 @@ freegraph 口径。
   `get_state(subgraphs=True)` 返回子图状态（无子图时语义与 B27F1 对齐）；
   serde 差异保留口径不变（`json` vs msgpack · 登记 DIFF）。
 - **async 变体不在本 feature**：归 **B30F1**（spec FR-201）。
+
+---
+
+## 2026-12-08 B15F1 SqliteSaver 十三法真实现 + 序列化面（增量）
+
+> **增量目标**：让磁盘持久化后端对齐上游 LangGraph 的**十三方法完整实现面 + 序列化集成面**
+> —— COMPAT **串行步 10**（:95 · 前置 = 步 9 **B14F1 ✅ 已交付** 2026-12-07）·
+> COMPAT **B15F1 行 :47** / **`SqliteSaver` 机读行 :232**（serde 差异 X-05 收口）/
+> **功能域 D 行 :249** 的 Sqlite 侧销账 · B14F1 增量的指名承接
+> **D-10 / I-3**（照 B14F1 裁定 14 / 15 / 16 实现 Sqlite 侧）· **I-7 / L-2**
+> （允许清单作用面 = 本 feature 序列化职责）· **H-8 后半句**（MUST NOT 回改
+> `MemorySaver`）· **v1.0 圆满定义**（磁盘后端 = 「数据可导出、可被调用」的跨重启地基）。
+>
+> **规范性来源**：本节（**裁定 14…19** · **FR-101…FR-117** · **SC-101…SC-112** ·
+> **X-09**（本 spec 序列 · 接 X-08）· **P-26…P-30** · **D-22…D-30** ·
+> **承接-1…承接-7**（见「增量承接条款」节 · clarify 轮草稿曾用「下游承接 D-07…D-12」拟名 · 未采用）· **回溯义务 R-1…R-10** · **当前限制 L-1…L-4**）。
+>
+> **编号拍板（clarify 轮定一种 · 写死）**：增量 FR **另起 FR-101 段**（按 B14F1 增量惯例 ·
+> FR-038…FR-100 留空未用）；裁定紧接裁定 13；SC 紧接 SC-027；P 紧接 P-25；
+> 差分场景紧接 D-21；下游承接紧接 D-06。⚠️ **X 编号按 spec 独立**：B14F1 spec 已用
+> X-09…X-13（登记在该 spec）；本节引用它们时**一律带前缀「B14F1 X-nn」**，本 spec 自己的
+> 新偏离从 **X-09** 起。
+>
+> **旧内容全部保留**：`## Clarifications`（Session 2026-11-22 / 2026-11-23 /
+> **2026-12-08**）/ 承接条款 **H-1…H-12** / 裁定 **1…13** / FR-001…FR-037 /
+> SC-001…SC-027 / **6 个用户故事** / `## Upstream Parity`（P-01…P-25 · D-01…D-21 ·
+> X-01…X-08）/ `## 下游承接`（D-01…D-06）/ 文末「B1F1 载体对齐」「B2F1 增量承接」
+> 两节**原样保留**；被本增量取代的条目见下方「**增量取代注记（拆分而不删）**」——
+> **不留两套互相矛盾的 MUST**。
+>
+> ⚠️ **文档状态（2026-12-08 · 澄清轮后更新）**：本轮**只改本 spec**；
+> `plan.md` / `tasks.md` / `research.md` / `data-model.md` / `quickstart.md` / `contracts/` /
+> `COMPAT.md` / `src/` / `tests/` **一律未动** ⇒ 全部落点登记在 §「增量回溯修订义务表」
+> （**R-1…R-10**），由 `/speckit.plan` + 实现轮同批落地。**尚未实现。**
+>
+> ✅ **实现轮已完成（2026-12-08 · 同日）**：`plan.md` / `tasks.md` 增量节 →
+> `src/freegraph/persistence/{sqlite,_json}.py` 六法真实现 + 门禁 + 判别键编码 →
+> `tests/`（thirteen 17 + backend_parity 11 + json 6 + contracts 5 + 冻结断言拆分
+> RED-19/20/21）→ `COMPAT.md`（R-1 · async/`ns`/`task_id`/`run_id` 不销）→
+> B14F1 spec L-2 回填（R-2）· B5F1 §8.12 注记（R-3）→ acceptance **92/92 PASS**（R-4）
+> ⇒ 下游登记（R-10 · README + B16F1 / B7F1 提示词）。全量回归 **3046 passed / 12 skipped**
+> （skip 数不变）· R-1…R-10 逐条兑现（证据见
+> `harness/verification/B15F1/manual-verification.md` 增量段）。
+
+### 增量取代注记（2026-12-08 · 拆分而不删）
+
+| 旧位置（历史口径） | 现权威（2026-12-08 增量） | 处置 |
+|---|---|---|
+| 抬头「**不实现** Postgres / async（**v2**）· 子图（C26 · v2）」（:13-14） | **v2 已取消**（COMPAT 设计决定 1 · 2026-11-26）⇒ 一律按 v1 圆满清单重读；async 归 **B30F1**（步 29）· Postgres 触发条件另议（立项书 :338）· 子图 / `ns` 归 **B27F1**（步 22）——**都不是「留给 v2」** | 历史措辞保留 · 按本行重读 |
+| 承接条款 **H-8** 前半「本 feature 重新评估后仍保持 v1 未实现」（:34） | **已被 B14F1 增量取代**：MemorySaver 侧已给真实现（自研 · B14F1 X-09）⇒ 重新评估的答案 =「**Sqlite 侧同款真实现**」（本节裁定 15）；**后半句「MUST NOT 回改 `MemorySaver` 行为」仍有效**（FR-116） | 拆分而不删 · 前半作废 / 后半有效 |
+| **裁定 11**「v1 继续抛 `NotImplementedError`，不实现运行级删除 / 线程复制」（:388-394） | 被本节**裁定 15** 取代（乙档自研真实现 · 同 B14F1 裁定 14 分档）；其中「MUST 走契约修订 · 保持 id 空间与读侧载体不变」的纪律**仍有效**（裁定 15 遵守） | 拆分而不删 |
+| **FR-001**「全部**八个**方法」（:781-783） | 现为**十三**方法（B2F1 FR-202 扩展 · COMPAT :175）；本增量把五新法在 Sqlite 侧全部销账（FR-101） | 历史计数 · 按十三法重读 |
+| **FR-010** 后两句「`delete_for_runs` / `copy_thread` … v1 MUST 抛 `NotImplementedError`」（:819-820） | 被 **FR-104 / FR-105** 取代（真实现）；前两句 `delete_thread` 语义**不变**；「MUST NOT 回改 `MemorySaver`」仍有效 | 拆分而不删 |
+| Edge Cases「`delete_for_runs` / `copy_thread`：v1 抛 `NotImplementedError`」（:648） | 历史（被裁定 15 取代）；对应新 Edge Cases 见本节差分场景 D-22… | 历史保留 |
+| **P-14** 判词「v1 同样抛 `NotImplementedError` ⇒ SAME」（:682） | 被 **P-26** 取代（`DIFF · 上游无实现` · 沿 B14F1 X-09 判词）；行内 base 锚点仍为有效历史引用 | 判词作废 · 锚点保留 |
+| **P-17** / :761「C26 属 v2」 | 历史措辞（v2 取消 · 子图 / `ns` owner = **B27F1**） | 历史保留 |
+| Assumptions「`delete_for_runs` / `copy_thread`：v1 继续抛 `NotImplementedError`；属后续版本」（:1144-1145） | 被裁定 15 取代；**「没有留给 v2 的 runtime 项」由本节 L-1…L-4（每条有 v1 owner）落实** | 拆分而不删 |
+| 「B2F1 增量承接」节 ①②（五新法真实现 + 去 stub） | **由本增量兑现**（裁定 15 · FR-101） | 该节**原样保留** · 状态见本行 |
+| 「B2F1 增量承接」节 ③（`get_state(subgraphs=True)` 以真实行为替换守卫） | **不在本增量落地** —— `ns` 载体 owner = **B27F1**（裁定 14 余量表）⇒ 该守卫（显式 `NotImplementedError` 点名 B15F1 / B27F1）**维持现状** | 该节**原样保留** · 义务不转移 |
+
+### 增量 §0 · 上游实证复核（2026-12-08 实测 · 宪法原则 VIII / XI）
+
+> 本轮**重新核实**全部锚点（不沿用其它补丁版行号）。环境：`langgraph 1.2.11` +
+> `langgraph-checkpoint 4.3.2`（本仓库 `.venv` 实装 · `importlib.metadata` 实测）·
+> **`langgraph-checkpoint-sqlite 3.1.1` 未安装**（实测 `NOT INSTALLED`）· 其源码只读参照于
+> uv 缓存 `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`
+> （645 行 · **MUST NOT pip 安装** —— 宪法 v1.7.0 / v1.17.0「缺组件不 pip」）。
+
+#### §0.1 十三法上游锚点（`langgraph/checkpoint/base/__init__.py` · 与 2026-12-07 重测真值一致）
+
+| 成员 | 实测行号 | 上游实况 |
+|---|---|---|
+| `config_specs` | `@property` **:241** · `def` **:242** | 缺省 `return []`（有实现） |
+| `get` | **:250** | `if value := self.get_tuple(config): return value.checkpoint`（有实现） |
+| `get_tuple` / `list` / `put` / `put_writes` / `delete_thread` | :262 / :277 / :301 / :324 / :344 | 抽象（`raise NotImplementedError`） |
+| **`delete_for_runs`** | **:355** | docstring（run 关联 + DeltaChannel 警告）+ `raise NotImplementedError` |
+| **`copy_thread`** | **:374** | docstring（**完整父链**硬要求 :388-396）+ `raise NotImplementedError` |
+| **`prune`** | **:398** | docstring（两策略 + **三条 DeltaChannel 安全策略** :413-435）+ `raise NotImplementedError` |
+| `get_delta_channel_history` | **:607** | 有实现（基类走父链 :649-676 · Beta 警告 :611-618） |
+| `get_next_version` | **:721** | `str ⇒ NotImplementedError` · `None ⇒ 1` · 其余 `current + 1` |
+| `with_allowlist` | **:742** | 有实现：`_with_msgpack_allowlist`（**:753-768**）—— `JsonPlusSerializer.with_msgpack_allowlist` 派生；serde 未变 ⇒ 返回 `self`；否则 `copy.copy` 浅克隆换 serde；serde 不支持 ⇒ **warning + 不约束** |
+| async 十法（**只登记不实现** · B30F1） | :441 / :453 / :468 / :493 / :516 / :536 / :547 / :565 / :585 / :680 | —— |
+| `DeltaChannelHistory`（TypedDict） | **:150-182** | `writes: list[PendingWrite]`（必有）+ `seed: NotRequired[Any]`（Beta :152-156） |
+| serde 缺省 | **:232**（类属性） | `serde: SerializerProtocol = JsonPlusSerializer()`（**msgpack 基** · `langgraph.checkpoint.serde.jsonplus` · langgraph-checkpoint 4.3.2） |
+
+#### §0.2 上游 `SqliteSaver`（3.1.1 · uv 缓存 645 行）覆写事实（本轮逐条实证）
+
+| 方法 | 上游 `SqliteSaver` | 锚点 |
+|---|---|---|
+| `get_tuple` / `list` / `put` / `put_writes` / `delete_thread` | ✅ 覆写 | :191 / :295 / :387 / :445 / :484 |
+| `get_delta_channel_history` | ✅ **覆写**（:503-583 · 注释 :513-521 明写「sqlite **inline** 存 `channel_values` 于 checkpoint blob ⇒ seed 随第一段返回 · 无单独 blob 拉取」） | :503 |
+| `get_next_version` | ✅ 覆写（**字符串版本**） | :626 |
+| async `aget_tuple` / `alist` / `aput` | ✅ 覆写 | :585 / :594 / :611 |
+| `config_specs` / `get`（sync） | ❌ 未覆写（走基类缺省 / 基类 `:250` 实现） | —— |
+| **`delete_for_runs` / `copy_thread` / `prune`** | ❌ **未覆写**（基类恒抛） | —— |
+| **`with_allowlist`** | ❌ **未覆写**（走基类 `:742` serde 派生） | —— |
+
+⇒ **乙档三法对上游 `SqliteSaver` = `DIFF · 上游无实现`**（与 `InMemorySaver` 同款判词 ·
+B14F1 §0.2 同结论 · 本轮对 sqlite 后端重新实证）。
+
+**两条关键事实订正 / 确认**：
+
+1. **上游 `SqliteSaver` 的 schema 亦为两表**：`setup()`（:129-166）只建
+   `checkpoints` + `writes`（`checkpoints` 含 `checkpoint_ns TEXT NOT NULL DEFAULT ''` ·
+   **无 `checkpoint_blobs` 表**）。⇒ 提示词中「上游有 blobs 表」的说法**对 sqlite 后端不成立**
+   （blobs 表是协议侧 / Postgres 侧概念）⇒ 本增量 Q3 的「不加表」**同时符合 freegraph 事实
+   与上游 sqlite 实况**（P-29）。
+2. **serde 实况**：上游 sqlite saver 的缺省 serde = 基类属性 `JsonPlusSerializer()`
+   （msgpack 基 · §0.1 :232）；:24 import · :92 另持 `jsonplus_serde`。freegraph 的
+   `json`（X-05）差异边界见本节「serde 差异边界表」。
+
+#### §0.3 freegraph 现状（本轮实测）
+
+| 项 | 现状 | 锚点 |
+|---|---|---|
+| 六 stub | `delete_for_runs` / `copy_thread` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist` 均 `raise NotImplementedError("... owner: B15F1")` | `src/freegraph/persistence/sqlite.py`:**556 / 559 / 588 / 591 / 596 / 603** |
+| `config_specs` | `return []`（上游缺省同构 · D-26 补记） | `sqlite.py`:**584**（property） |
+| 冻结面 | 单连接 + `check_same_thread=False` + `threading.Lock` + WAL；schema = `checkpoints` / `writes` 两表（`checkpoint_ns` 列 DEFAULT `""`）；`delete_thread` 已有「事务 + rollback + finally close」形态（:540-554 · 本增量六法事务的同款母版） | `sqlite.py` |
+| 语义母版（`MemorySaver` 真实现 · 2026-12-07 已交付） | `delete_for_runs` :373 · `copy_thread` :412 · `get` :493 · `prune` :506 · `get_delta_channel_history` :578 · `with_allowlist` :637 · `config_specs` :484 | `src/freegraph/persistence/memory.py`（**逐法同款参照 · MUST NOT 回改**） |
+| channel-aware 编码先例 | `_INTERRUPT_CHANNEL = "__interrupt__"` :33 · `encode_interrupt` :49 · `decode_interrupt` :58 · `encode_write_value` :179 · `decode_write_value` :187 | `src/freegraph/persistence/_json.py` |
+| `_DeltaSnapshot` / 回放原语 | 已交付（L1 `freegraph.contracts._delta` · `persistence/_delta_replay.py`）；**写侧未接线**（B14F1 裁定 16 ④⑤） | —— |
+
+#### §0.4 既有冻结断言扫描（承接义务 ① · 沙箱实测 2026-12-08 · MUST NOT 只凭推理）
+
+**基线实测**：`.venv/bin/python -m pytest tests/persistence/test_sqlite_saver.py
+tests/runtime/test_compiled_graph_increment.py -q` ⇒ **23 passed**（现状 stub 态全绿）。
+
+**stub 移除后会变红 / 需处置的既有断言（实现轮同批 · 拆分而不删）**：
+
+| # | 位置 | 现断言（实测） | 处置 |
+|---|---|---|---|
+| F-1 | `tests/persistence/test_sqlite_saver.py`:**47-49**（`test_is_checkpointer_and_has_eight_methods`） | `delete_for_runs(["r"])` / `copy_thread("a","b")` 抛 `NotImplementedError` | **会变红** ⇒ 拆分为正面断言（真实现行为 · 两后端对跑 D-22） |
+| F-2 | `tests/runtime/test_compiled_graph_increment.py`:**196**（`test_sqlite_saver_new_methods_fail_explicitly`） | `get(None)` / `prune(("t",))` / `get_delta_channel_history(...)` / `with_allowlist(())` 抛 `NotImplementedError` | **会变红** ⇒ 拆分为「各有真实现」（同文件 :160 的 MemorySaver 版同款改写） |
+| F-3 | `tests/runtime/test_compiled_graph_increment.py`:**151-158**（`test_sqlite_saver_still_satisfies_checkpointer_protocol`） | `hasattr` 五新方法 + 消息「MUST 有过渡 stub」 | 断言**仍绿**（方法仍存在）⇒ 只改 docstring / 失败消息的「过渡 stub」措辞 |
+
+**核对过、确认不受影响的相邻面**（本轮实测）：`tests/runtime/test_conditional_edge_surface.py`
+⑥（对象是 `CompiledGraph` 方法面 · 非 saver）；`tests/facade/_compiled_support.py` 与
+`tests/facade/_invoke_support.py`（测试本地 fake saver 桩 · 非 `SqliteSaver`）；
+`tests/contracts/fixtures/external_impl.py`（契约 fixture 占位）；
+`tests/contracts/test_architecture.py` G10（协议**纯抽象**扫描 · 不涉 `src` 实现体）；
+`tests/contracts/test_b15f1_contracts.py`（无 stub / `NotImplementedError` 断言 · 实测 0 命中）。
+
+> **编号映射（F-n ↔ RED-n）**：本节 F 编号与 plan / tasks 增量节的 RED 编号指**同一组断言**——
+> **F-1 ↔ RED-19** · **F-2 ↔ RED-20** · **F-3 ↔ RED-21**；acceptance 腐烂（只查 8 方法名 ⇒
+> 漏检五新方法）= **RED-22′**（无 F 编号 · 属承接义务 ② 而非冻结断言变红）。跨文档追溯时
+> MUST 按本映射对齐。
+
+**承接义务 ③（现行口径重读）**：门面 **10** / 契约层 **27** / runtime **32** /
+COMPAT 机读段 **33** 行 · L1 协议**十三法**（返回类型已于 B14F1 增量收紧 ·
+`CheckpointTupleShape` 形状镜像）；`freegraph.persistence.__all__` **零新增**（FR-116）。
+
+---
+
+### 增量裁定 14 · 步 10 的范围边界（增量 Q1 = A）
+
+**本增量交付**（可独立验收）：**Sqlite 侧六法真实现（语义与 `MemorySaver` 逐法同款 ·
+裁定 15）+ `finished` / 调度账本 JSON 往返判据（FR-111 / FR-112）+ `with_allowlist`
+作用面（裁定 16）+ `_DeltaSnapshot` 序列化能力（裁定 17）+ serde 差异边界表 +
+三层差分（裁定 19 引用 Q4）**。
+
+**登记为余量 + owner（每条都有 v1 owner · ⚠️ MUST NOT 写成「留给 v2」）**：
+
+| 余量 | v1 owner | 本增量的处置 |
+|---|---|---|
+| `ns`（`checkpoint_ns`）载体 + `get_state(subgraphs=True)` 行为 | **B27F1**（步 22） | COMPAT 步 10 的「同上」**不含 `ns` 销账**；B2F1 承接节 ③ 的守卫维持现状 |
+| async 十法（Sqlite 侧 async 变体） | **B30F1**（步 29） | COMPAT :47 行内「async」**不销账**；本增量**零 async 实现** |
+| `run_id` 运行期填充（`delete_for_runs` 数据源） | **B16F1**（L-4 生效条件） | 本增量只交付**能力面**（手工构造 `metadata` 验证） |
+| DeltaChannel **写侧时机**（`_DeltaSnapshot` 写入源） | **B7F1 余量 / B27F1**（B14F1 I-1） | 本增量交付**编码能力**（裁定 17）；接线后 Sqlite 侧自动可用 |
+| `finished` 位的**语义消费** | **B28F1**（步 16） | 本增量只交付**往返存取**（FR-111） |
+| Postgres 第三后端 | 立项书 :338（触发条件另议） | 只登记 |
+
+**纪律**：**MUST NOT 回改 `MemorySaver`**（H-8 后半句）——两后端行为一致性由
+裁定 19（Q4 ① 对跑）判据保证，不靠改 MemorySaver 凑齐。
+
+---
+
+### 增量裁定 15 · 六法真实现（语义与 `MemorySaver` 逐法同款 · 存储换成行 + 事务）
+
+**锁定**：`SqliteSaver` 的**六个 stub 全部移除**，十三法**无一 stub**；实现来源分档
+与 B14F1 裁定 14 **同款**（甲档上游同构 / 乙档自研 · Sqlite 侧同样实证上游未覆写 · §0.2）：
+
+| 档 | 方法 | 口径 | 判词 |
+|---|---|---|---|
+| **甲 · 上游同构** | `get` · `get_delta_channel_history`（返回契约）· `with_allowlist`（`self` 早退 + 浅克隆） | 与上游行为面同构（含怪癖） | **SAME** |
+| **乙 · 自研真实现** | `delete_for_runs` · `copy_thread` · `prune` | 按上游 docstring 语义规格自研（上游 `SqliteSaver` **未覆写** · §0.2 实证）· **与 `MemorySaver`（memory.py :373 / :412 / :506）逐法同款** | **DIFF · 上游无实现**（沿 B14F1 X-09 判词 · P-26） |
+| **缺省即真实现** | `config_specs` | 维持 `return []`（sqlite.py:584 · 上游缺省同构）· property 纪律不变（MUST NOT 抛异常 · D-26） | **SAME** |
+
+**逐方法锁定语义**（母版 = `MemorySaver` · 语义 / 怪癖 / 失败信号**逐项同款** ·
+载体差异 = 「内存容器 ⇒ 行 + 事务」）：
+
+1. **`get(config)`**：委托 `get_tuple(config)` ⇒ 命中返回 **`.snapshot`**；未命中 ⇒
+   **`None`**（不抛）。上游对位 = 基类 `:250-258`（`value.checkpoint` 的逐字段对位物 =
+   `StateSnapshot` · B14F1 裁定 14 第 1 条同款口径）。
+2. **`delete_for_runs(run_ids)`**：按快照 **`metadata["run_id"]`** 判定归属（从
+   `checkpoints` 表 JSON `metadata` 列解析）；删除命中 run 的**全部快照行 + 其 writes 行**；
+   **不影响**其它 run / 线程；**幂等**（空序列 / 无命中 ⇒ 无操作 · 不抛）；`run_ids`
+   非序列 / 元素非 `str` ⇒ `TypeError`（B14F1 X-10 STRICTER 口径同款）。
+   ⚠️ 能力面：运行期填充归 **B16F1**（L-2 · 当前测试用手工构造 `metadata` 验证）。
+3. **`copy_thread(source_thread_id, target_thread_id)`**：复制**完整父链** ——
+   source 的**全部快照行**（保留原 `checkpoint_id` 与父链指向）+ **全部 writes 行**
+   （上游 docstring `base/__init__.py:388-396` 硬要求）；目标线程**计数器（顺位 id）独立
+   初始化** ⇒ 复制后 source 仍可继续写入不串扰；**幂等**（source 不存在 ⇒ 无操作 · 不抛）；
+   **`source == target` ⇒ 无操作**（B14F1 X-13 同款自创语义 · MUST NOT 字面自复制 ·
+   MUST NOT 报错）；非 `str` 参数 ⇒ `TypeError`（X-10 口径）。
+4. **`prune(thread_ids, *, strategy="keep_latest")`**：`"keep_latest"` ⇒ 每线程只保留
+   最新快照（含其 writes 行）；`"delete"` ⇒ 删除全部；其它 `strategy` ⇒ `ValueError`
+   （点名支持集 · STRICTER）；**`scheduler["delta_channels"]` 键只读判定**（从 JSON
+   `metadata` 列解析 · 不解释内容 · 不新增载体 · MUST NOT import L2）；**键缺席 ⇒ 整体
+   跳过该线程**（保守缺省 · K-11 安全底线同款 · 静默丢失风险 == 0）；原子性 = 裁定 18。
+5. **`get_delta_channel_history(*, config, channels)`**：与 `MemorySaver`（memory.py:578）
+   同款**父链走查**——`parent_config` **从行重建**；返回契约逐字同构上游
+   `base/__init__.py:649-676`：每通道 `{writes, seed?}` · `writes` **旧→新** ·
+   `seed` **仅命中最近有值祖先时出现**（缺省时**不出现 `seed` 键** · 非 `None`）·
+   seed 祖先自身的 writes 参与收集 · 空 `channels` ⇒ `{}`。
+   ⚠️ **L-1**：写侧未接线前 `seed` 恒缺省（B7F1 余量 / B27F1 · 值判据接线后自动生效）。
+6. **`with_allowlist(extra_allowlist)`**：`self` 早退（空清单）+ 浅克隆（非空清单 ·
+   已交付语义保持）不变；**实际作用面按裁定 16 落地**（本增量的核心增量语义）。
+
+---
+
+### 增量裁定 16 · `with_allowlist` 的作用面 = JSON serde 的「序列化门禁」（增量 Q2 = A · X-12 / I-7 / L-2）
+
+**锁定**：freegraph 无 msgpack serde（X-05 · 标准库 JSON · `persistence/_json.py`）⇒
+上游「serde 允许清单」（`base/__init__.py:742-768` 的 `_with_msgpack_allowlist` 派生）
+在 freegraph 取**等价作用面 = 序列化门禁**：
+
+- **附加清单登记「额外允许序列化的载荷形态」**。本增量唯一有效的可登记形态 =
+  **`_DeltaSnapshot`**（裁定 17 · 判别键编码已就位）；
+- **`put` / `put_writes` 序列化时**：
+  - **纯 JSON 可表达集恒可序列化**（FR-005 既有口径不变 · **不因清单收窄** ——
+    收窄已落盘数据的可读性违背「数据可导出」）；
+  - **清单内且 persistence 层有其判别编码**的形态（`_DeltaSnapshot`）⇒ 按裁定 17
+    编码落盘 · 读回重建；
+  - **清单外且 JSON 不可原生表达**的形态（如任意 dataclass 实例）⇒ **显式失败**
+    （`TypeError` · 确定性失败信号 · 该次调用**零写入** —— FR-005 / FR-012 既有口径）；
+- **MUST NOT 制造假效果**（B14F1 SC-106 明列）；MUST NOT 新增公开符号 / 门禁编号；
+- **判据（= B14F1 SC-106 语义判据的激活形式）**：「清单外不可表达形态在 `put` 时
+  显式失败 + 清单内往返相等」（SC-106）；
+- **落地后回填义务**：B14F1 spec「当前限制与判据生效条件」表的 **L-2 行**加生效注记 +
+  SC-106 语义判据激活声明（**R-2**）——I-7 指名兑现 · **不留死账**。
+
+**偏离登记 X-09（本 spec 序列 · 接 X-08）**：
+
+| # | 类别 | 被偏离的判据 | 理由 | 承接方 |
+|---|---|---|---|---|
+| **X-09** | 自研区（零依赖约束 · 沿 B14F1 X-12） | `with_allowlist` 的**作用面**为自研等价形态（JSON 序列化门禁 + 判别键编码），非上游的 msgpack serde 派生（`base/__init__.py:742-768`） | 零第三方红线（X-05 同源）；`self` 早退 / 浅克隆语义逐字上游；作用面方向与上游同构（「允许清单约束可序列化集」）、载体不同；不制造假效果 | 本 feature · **B14F1 L-2 生效回填**（R-2）· 判词见 P-28 |
+
+---
+
+### 增量裁定 17 · `_DeltaSnapshot` 的 channel-aware JSON 编码（增量 Q3 = A）
+
+**锁定**：沿用既有 `__interrupt__` 的 **channel-aware 先例**（2026-11-23 裁定 ·
+`_json.py`:33 / :49 / :58 / :179 / :187 · 非新发明）：
+
+- `_DeltaSnapshot` 值编码为**带判别键的 JSON 形态** `{"__delta_snapshot__": <value>}`，
+  读回**重建为 `_DeltaSnapshot` 实例**（L1 单字段冻结数据类 · `freegraph.contracts._delta`）；
+- **判据 = 编码往返相等**（构造级单测即可验收 · **不依赖写侧接线**）；
+- **不加 blobs 表**：两表 + JSON 列已承载（§0.2 实证：**上游 sqlite 后端同样只有两表** ·
+  P-29）⇒ schema 冻结面（FR-004）**不动**；
+- **写侧时机不在本 feature**：owner = **B7F1 余量 / B27F1**（B14F1 I-1 / L-1）——
+  接线后 Sqlite 侧能力**自动可用**（不返工）；接线前 Sqlite 侧**无 blob 写入源**（L-4）；
+- 落点：`src/freegraph/persistence/_json.py` 的编码扩展（与裁定 16 门禁**同批** · R-6）；
+  `_DeltaSnapshot` 仍**不进任何 `__all__`**（B14F1 FR-113 纪律不变）。
+
+---
+
+### 增量裁定 18 · 事务原子性与并发口径（增量 Q5 = A）
+
+**锁定**：**每方法一个事务**——六法写操作（`delete_for_runs` / `copy_thread` / `prune`
+及带写入的路径）MUST 在**单个事务**内完成（`BEGIN`…`COMMIT` · 失败 `ROLLBACK` ·
+**无半成品**：不出现「快照行已复制 / 删除、writes 行未跟上」的悬挂态 —— B14F1 FR-031
+「一次 put 原子提交」+ 本 spec 裁定 12 表「零残留」的同款口径落到行存；既有
+`delete_thread`（sqlite.py:540-554）的「事务 + rollback + finally close」为同款母版）。
+
+- 既有**单连接 + `check_same_thread=False` + `threading.Lock` + WAL 冻结面零改动**（FR-011）；
+- **不新承诺跨进程串行**（既有裁定原样 · FR-011 后两句）；
+- Windows 并发写用例为**既有义务**（立项书 §3.5 · SC-004 仍绿）；增量为六法补
+  **同进程并发**用例（两线程同时 `copy_thread` / `prune` 不串扰）。
+
+---
+
+### 增量 serde 差异边界表（`json` vs 上游 msgpack · X-05 收口 · 「数据可导出」对齐）
+
+> 上游缺省 serde = `JsonPlusSerializer()`（msgpack 基 · §0.1 :232）；freegraph = 标准库
+> `json`（X-05）。本表把差异**边界写死** —— 哪些载荷形状两侧可互读 / 不可互读 /
+> freegraph 侧的等价物（= 导出到第三方的数据形态）。
+
+| 载荷形状 | freegraph（json） | 上游（msgpack serde） | 互读性 | freegraph 等价物 |
+|---|---|---|---|---|
+| 纯 JSON 可表达集（标量 / dict / list / `None` / bool） | 原样 JSON | msgpack 原生 | ✅ **可互读**（导出基座） | —— |
+| `finished` 二元组 `(value, finished)` / `(seen, finished)` | JSON 数组（tuple → list） | msgpack 数组 | ✅ 可互读（**归一口径**：tuple/list 归一后比较 · 见 FR-111） | tuple/list 归一判据（写死） |
+| `Interrupt`（pending `__interrupt__`） | channel-aware 判别投影 `{"value":…, "id":…}`（既有裁定 · 2026-11-23） | serde 原生类序列化 | ❌ 不可互读 | 判别键投影（已交付 · 读回重建） |
+| `_DeltaSnapshot` | 判别键 `{"__delta_snapshot__": <value>}`（裁定 17） | msgpack 自定义类型 | ❌ 不可互读 | 裁定 17 编码（本增量交付 · 读回重建实例） |
+| 清单外任意 Python 对象（dataclass 等） | **显式失败**（`TypeError` + 零写入 · 裁定 16 门禁） | 可序列化（受 msgpack allowlist 约束） | ❌（freegraph 侧拒绝落盘） | 允许清单 + 判别编码（**唯一可登记形态 = `_DeltaSnapshot`**） |
+| `context` | **不持久化** | **不持久化**（P-18 · 上游同款） | ——（两侧同） | —— |
+
+**纪律**：本表是「数据可导出」验收（SC-112 / D-26）的判据基线；MUST NOT 在本增量内
+为「可互读」引入 msgpack / 第三方 serde（零依赖红线 · FR-115）。
+
+---
+
+### 增量裁定 19 · 差分与一致性测试的深度 = 三层（增量 Q4 = A）
+
+**锁定**：
+
+1. **层 ① Sqlite vs Memory 同契约对跑**（**主判据** · 纯本地无外部依赖）：同一操作序列
+   在两后端各跑一遍 ⇒ 十三法**可观察行为逐项同构**（含怪癖：幂等 / `source == target`
+   无操作 / 键缺席跳过 / `TypeError` / `ValueError` / `seed` 缺省形态）。直接服务
+   H-8「不得回改 MemorySaver」与 B14F1 I-3「同款实现」——**同款必须有可判定形式**。
+2. **层 ② 图级回归**：挂 Sqlite 的既有夹具（`tests/differential/test_b15f1_state_parity.py`
+   等）——快照 / 历史 / 中断现场 / 恢复**不破坏**（D-01…D-21 既有场景恒绿）。
+3. **层 ③ 上游语义参照**：uv 缓存源码（3.1.1 · 只读）逐条对照**是否覆写**事实
+   （§0.2 已实证：乙档三法 + `with_allowlist` 未覆写）⇒ 判词三态（`SAME` /
+   `STRICTER` / `DIFF`）· **假 SAME == 0** · 乙档三法对上游 = **`DIFF · 上游无实现`**；
+   **运行时缺席即 skip**（`pytest.importorskip` 先例 · `test_b15f1_state_parity.py`:548）·
+   **MUST NOT pip 安装**（行为对拍不做 · 源码参照已满足原则 XI 锚点纪律）。
+
+---
+
+### 增量 FR-101…FR-117
+
+> 编号另起 FR-101 段（FR-038…FR-100 留空未用 · 见本节抬头拍板）。
+
+- **FR-101**：`SqliteSaver` MUST 实现**全部十三**方法且 MUST NOT 保留任何
+  `NotImplementedError` stub（`delete_for_runs` / `copy_thread` / `get` / `prune` /
+  `get_delta_channel_history` / `with_allowlist` **六 stub 全部移除** · sqlite.py
+  :556 / :559 / :588 / :591 / :596 / :603）；`isinstance(SqliteSaver(...), Checkpointer)`
+  MUST 为真；`src/freegraph/persistence/sqlite.py` 的 `raise NotImplementedError`
+  出现次数 MUST == **0**。
+- **FR-102**：`get(config)` MUST 委托 `get_tuple`：命中 ⇒ 返回 `.snapshot`；未命中 ⇒
+  `None`（MUST NOT 抛异常）。上游对位 = `checkpoint/base/__init__.py:250-258`（甲档）。
+- **FR-103**：`config_specs`（property）MUST 维持 `return []`（sqlite.py:584 · 上游缺省
+  同构 `base/__init__.py:241-248`）；MUST NOT 改为抛异常（D-26 · `runtime_checkable`
+  结构判定依赖）。
+- **FR-104**：`delete_for_runs(run_ids)` MUST 按快照 `metadata["run_id"]`（JSON
+  `metadata` 列解析）删除归属该 run 的**全部快照行及其 writes 行**；MUST 幂等（空序列 /
+  无命中 ⇒ 无操作 · 不抛）；MUST NOT 影响其它 run / 线程；`run_ids` 非序列 / 元素非
+  `str` ⇒ `TypeError`。**语义母版 = `memory.py`:373（逐法同款）**。能力面判据（真实
+  运行数据）生效条件 = **B16F1** 填充 `run_id`（L-2 · 不留 v2）。
+- **FR-105**：`copy_thread(source_thread_id, target_thread_id)` MUST 复制**完整父链**
+  ——全部快照行（保留原 `checkpoint_id` 与父链指向）**及其 writes 行**（上游 docstring
+  硬要求 `base/__init__.py:388-396`）；目标线程顺位 id 计数器 MUST 独立初始化；MUST
+  幂等（source 不存在 ⇒ 无操作 · 不抛）；**`source == target` ⇒ 无操作**（B14F1 X-13
+  同款 · MUST NOT 字面自复制 · MUST NOT 报错）；非 `str` 参数 ⇒ `TypeError`。
+  **语义母版 = `memory.py`:412**。
+- **FR-106**：`prune(thread_ids, *, strategy)` MUST 支持 `"keep_latest"`（每线程只保留
+  最新快照 + 其 writes 行）与 `"delete"`（删除全部）；其它 `strategy` ⇒ `ValueError`
+  （点名支持集）；MUST 原子（裁剪后 MUST NOT 留下悬挂 writes 行 · 裁定 18）。
+  **语义母版 = `memory.py`:506**。
+- **FR-107**：`prune` MUST 遵守 DeltaChannel 安全策略（`base/__init__.py:413-435` 三条
+  取第三条）——判定依据 MUST 是快照 **`metadata["scheduler"]` 的 `delta_channels` 键**
+  （从 JSON 列解析 · **只读** · MUST NOT 解释内容 · MUST NOT 新增持久化载体 ·
+  MUST NOT import L2 · G25）；**键缺席 ⇒ 整体跳过该线程**（无法判定 ⇒ 不动 ·
+  静默丢失风险 == 0）；写入方 owner = **B7F1 余量 / B27F1**（B14F1 I-10 · Sqlite 侧同款）。
+- **FR-108**：`get_delta_channel_history(*, config, channels)` MUST 与 `MemorySaver`
+  （`memory.py`:578）同款父链走查（`parent_config` **从行重建**）；返回契约逐字同构
+  `base/__init__.py:649-676`：每通道 `{writes, seed?}` · `writes` 旧→新 · `seed` 仅命中
+  时出现（缺省时 MUST NOT 出现 `seed` 键）· seed 祖先自身的 writes 参与收集 ·
+  空 `channels` ⇒ `{}`。**L-1**：写侧未接线前 `seed` 恒缺省（值判据接线后自动生效）。
+- **FR-109**：`with_allowlist` 的作用面 MUST 按裁定 16 落地（JSON 序列化门禁）：
+  `put` / `put_writes` 序列化时 —— 纯 JSON 可表达集恒可序列化（FR-005 不变 · 不因清单
+  收窄）；**清单内**且 persistence 层有判别编码的形态（`_DeltaSnapshot`）⇒ 编码落盘；
+  **清单外且 JSON 不可原生表达**的形态 ⇒ `TypeError` 显式失败 + 该次调用**零写入**；
+  `self` 早退（空清单）/ 浅克隆（非空清单）语义 MUST 保持（B14F1 FR-109 已交付面）；
+  MUST NOT 制造假效果；MUST NOT 新增公开符号。落地后 B14F1 **SC-106 语义判据自动生效**
+  （回填 = R-2 · **I-7 / L-2 兑现**）。
+- **FR-110**：`_DeltaSnapshot` 的 Sqlite 序列化 MUST 为 channel-aware 判别键编码
+  `{"__delta_snapshot__": <value>}`（裁定 17 · `__interrupt__` 先例同款）；读回 MUST
+  重建为 `_DeltaSnapshot` 实例；**判据 = 编码往返相等**（构造级可验收）；MUST NOT 加
+  blobs 表（schema 冻结 · FR-004 不动）；写侧时机归 **B7F1 余量 / B27F1**（本 feature
+  MUST NOT 自行决定写入时机 · 层边界 = B14F1 裁定 16）。
+- **FR-111**：`finished` 载荷（`(value, finished)` / `(seen, finished)` 二元组 ·
+  B5F1 契约 §8.1–§8.7 冻结形状）经 JSON 列存取后 MUST **往返相等**，相等判据 =
+  **tuple/list 归一后逐层相等**（写侧 tuple → JSON 数组 · 读回为 list —— **归一口径
+  写死** · MUST NOT 要求读回为 tuple 实例）；往返相等率 MUST == **100%**；`SqliteSaver`
+  MUST NOT 解释 `finished` 语义（B14F1 裁定 15 同款）；语义消费归 **B28F1**。
+- **FR-112**：调度账本（`metadata["scheduler"]` 各键 · 含 `delta_channels`）与
+  `metadata["run_id"]` 键的 JSON 往返 MUST 判据化：账本逐 key 相等（沿用 SC-004 口径 ·
+  MUST NOT 引入第二套版本口径）；`delta_channels` 键**只读判定**（FR-107）与
+  `run_id` 键判定（FR-104）在 Sqlite 侧同款生效。
+- **FR-113**：六法写操作 MUST 每方法一个事务（裁定 18）：失败 ⇒ `ROLLBACK` ·
+  **无半成品 / 无悬挂行**（注入失败后行数与调用前逐表相等）；既有单连接 + Lock + WAL
+  冻结面 MUST 零改动；MUST NOT 新承诺跨进程串行；MUST 补六法**同进程并发**用例。
+- **FR-114**：差分测试 MUST 三层（裁定 19）：① Sqlite vs Memory 同契约对跑（十三法
+  可观察行为逐项同构 · 落 `tests/differential/`）；② 图级挂 Sqlite 回归（既有夹具恒绿）；
+  ③ 上游源码语义参照（是否覆写事实 · 判词三态 · **假 SAME == 0** · 乙档三法 =
+  `DIFF · 上游无实现` · 缺席即 skip · **MUST NOT pip**）。
+- **FR-115**：零依赖红线 MUST 不破 —— 真实现路径零第三方 import（AST / `sys.modules`
+  门禁 · 与 B14F1 FR-120 同口径）；`dependencies = []` 不变；`src/freegraph/persistence/**`
+  MUST 只 import L1 + 标准库（G25）；上游 `langgraph-checkpoint-sqlite` **MUST NOT 安装**
+  （uv 缓存只读参照 · 宪法 v1.7.0 / v1.17.0「缺组件不 pip」）。
+- **FR-116**：既有冻结面 MUST 零改动 —— `MemorySaver`（H-8 · 改动行数 == 0）；
+  `get_state` / `get_state_history` / next-tasks 读取权威（FR-013…FR-018 / FR-037 /
+  裁定 8 / 13）；L1 `Checkpointer` 协议面（返回类型已于 B14F1 收紧 · `SqliteSaver`
+  **结构化满足**即可 · 不改协议）；schema 两表（FR-004 · 不加表）；async **零实现**
+  （B30F1）；`freegraph.persistence.__all__` 零变更；`get_state(subgraphs=True)` 守卫
+  维持现状（B27F1）。
+- **FR-117**：serde 差异边界表（本节）MUST 作为「数据可导出」的验收基线：可互读集 =
+  导出到第三方的数据形态；不可互读集（`Interrupt` / `_DeltaSnapshot` / 清单外对象）
+  MUST 有 freegraph 侧等价物或显式失败信号；MUST NOT 为互读引入第三方 serde。
+
+---
+
+### 增量 SC-101…SC-112
+
+- **SC-101**：`SqliteSaver` 中 `raise NotImplementedError` 出现次数 == **0**；十三方法
+  逐个可调用；`isinstance(SqliteSaver(...), Checkpointer) is True`；
+  `freegraph.persistence.__all__` 差异 == 0。
+- **SC-102**：`delete_for_runs` 后：归属被删 run 的快照行数 == 0、其 writes 行数 == 0；
+  其它 run / 线程的行**逐行不变**；重复调用抛异常次数 == 0；非 `str` 元素 ⇒ `TypeError`
+  比率 == 100%。（两后端对跑同判据 · B14F1 SC-102 同款。）
+- **SC-103**：`copy_thread` 后：目标线程快照行数 == 源线程快照行数、writes 行数 ==
+  源线程 writes 行数、**父链逐环相等**；顺位 id 计数器独立（源线程复制后继续 `put`
+  不串扰）；`source == target` 时行数变化 == 0、异常次数 == 0（X-13 口径）。
+- **SC-104**：`prune(strategy="keep_latest")` 后每线程快照数 == 1；`"delete"` 后 == 0；
+  悬挂 writes 行数 == 0；非法 `strategy` 抛 `ValueError` 比率 == 100%；
+  `scheduler["delta_channels"]` **非空**或**键缺席**的线程被跳过（行数不变）比率 ==
+  100%；静默裁剪导致的 delta 数据丢失事件数 == 0。
+- **SC-105**：`get_delta_channel_history` 返回形状与 `MemorySaver` 版**逐字段一致**：
+  `writes` 顺序一致；`seed` 缺省的通道**不出现 `seed` 键**（非 `None`）；空 `channels`
+  ⇒ `{}`；分叉线程只走在路径上的祖先。⚠️ L-1：写侧未接线前只验**形状**、不验 `seed`
+  的值（值判据在 I-1 接线后自动生效）。
+- **SC-106**（= B14F1 SC-106 语义判据的激活形式）：`with_allowlist([])` 返回 `self`
+  （`is` 同一）；`with_allowlist` 携带 `_DeltaSnapshot` 形态后 `put` 编码落盘 +
+  读回重建 **往返相等率 == 100%**；**清单外** JSON 不可原生表达形态在 `put` 时
+  `TypeError` 显式失败率 == 100% 且该次调用**零写入**（行数不变）；纯 JSON 可表达集
+  序列化成功率 == 100%（不因清单收窄）；**制造假效果的数量 == 0**。
+- **SC-107**：`_DeltaSnapshot` 编码往返相等率 == **100%**（构造级）；判别键为唯一编码
+  入口；`_DeltaSnapshot` 出现在任何 `__all__` 中的次数 == 0；blobs 表新增数 == 0。
+- **SC-108**：`finished` 二元组（`(value, finished)` / `(seen, finished)`）经
+  `put` → `get_tuple` 往返相等率 == **100%**（tuple/list 归一投影）；`finished` 位在
+  往返中被改写的次数 == 0；`SqliteSaver` 对载荷的解释分支数 == 0。
+- **SC-109**：事务原子性：失败注入次数 == 注入场景数 ⇒ 半成品 / 悬挂行残留 == 0
+  （每表行数与调用前逐表相等）；同进程并发（两线程同时 `copy_thread` / `prune`）
+  串扰事件 == 0；SC-004 的 Windows 并发写用例恒绿。
+- **SC-110**：三层差分全部落 `tests/differential/`；层 ① 十三法同构判据通过率 == 100%；
+  层 ③ 假 SAME 数 == 0、乙档三法判词 == `DIFF · 上游无实现` 的场景数 >= 3；
+  上游缺席时 skip 率 == 100%（不是 fail）；层 ② 既有 D-01…D-21 恒绿。
+- **SC-111**：依赖树新增第三方包数 == 0；`dependencies == []` 恒真；零 import 门禁
+  （AST / `sys.modules`）对新增真实现路径判绿；`.venv` 中
+  `langgraph-checkpoint-sqlite` 安装状态 == **未安装**（实测口径）。
+- **SC-112**：`MemorySaver` 改动行数 == 0；`get_state` / `get_state_history` /
+  next-tasks 读取面改动行数 == 0；L1 协议文件改动行数 == 0；schema 表数 == 2（不变）；
+  async 符号新增数 == 0；serde 差异边界表的「不可互读集」每行都有 freegraph 等价物
+  或显式失败信号（覆盖率 == 100%）。
+
+---
+
+### 增量 Upstream Parity 补充（P-26…P-30 · 接 P-25）
+
+| # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 |
+|---|---|---|---|---|
+| P-26 | `delete_for_runs` / `copy_thread` / `prune`（Sqlite 后端） | `langgraph-checkpoint-sqlite 3.1.1`（uv 缓存）**未覆写**（§0.2 实证）；基类 `langgraph/checkpoint/base/__init__.py:355/374/398` 恒抛 | **自研真实现**（FR-104…FR-107 · 与 MemorySaver 逐法同款） | **DIFF · 上游无实现**（沿 B14F1 X-09 · 含 B14F1 X-10 STRICTER） |
+| P-27 | `get_delta_channel_history`（Sqlite 后端） | 上游 sqlite saver **覆写** `__init__.py:503-583`（inline `channel_values` ⇒ seed 第一段返回 · :513-521 注释） | 行级父链走查（FR-108 · 返回契约逐字 `base/__init__.py:649-676`） | **SAME**（返回契约）· 载体同构（inline · 沿 B14F1 X-11 思路） |
+| P-28 | `with_allowlist` 作用面 | 上游 = msgpack serde 派生（`base/__init__.py:742-768` · `_with_msgpack_allowlist`）；sqlite saver 未覆写 | JSON 序列化门禁等价面（裁定 16 · X-09 本 spec） | **DIFF**（自研等价 · 沿 B14F1 X-12 · 方向同构） |
+| P-29 | schema（表集合） | 上游 sqlite `setup()` `__init__.py:129-166`：**两表**（`checkpoints` / `writes` · **无 blobs 表** · 本轮实证订正） | 两表（FR-004 · 不加表 · 裁定 17） | **SAME** |
+| P-30 | `get`（sync · Sqlite 后端） | 上游 sqlite saver **未覆写** ⇒ 走基类 `base/__init__.py:250-258`（委托 `get_tuple`） | 委托 `get_tuple` ⇒ `.snapshot` / `None`（FR-102） | **SAME** |
+
+---
+
+### 增量差分场景（D-22…D-30 · 接 D-21 · 层 ① 两后端对跑为主轴 · 落 `tests/differential/`）
+
+> 层 ③ 参照：上游 sqlite saver **缺席即 skip**（`importorskip` 先例 · `test_b15f1_state_parity.py`:548）·
+> **MUST NOT pip**。判词三态 · 假 SAME == 0。
+
+| # | 层 | 场景 | 断言 | 判词 |
+|---|---|---|---|---|
+| D-22 | ① 对跑 | 乙档三法（`delete_for_runs` / `copy_thread` / `prune`）同一操作序列两后端各跑 | 可观察行为逐项同构（删除集合 / 复制行数 / 保留集合 / 异常类型）；上游 Sqlite 侧 = `NotImplementedError`（未覆写 · §0.2） | DIFF · 上游无实现（P-26）· 两后端 SAME |
+| D-22′ | ① 对跑 | `copy_thread(source, source)` 同线程分支 | 两后端均无操作（行数不变 · 不抛） | 两后端 SAME（上游无对位 · B14F1 X-13 口径沿用） |
+| D-23 | ① 对跑 | `get` 命中 / 未命中 | 未命中均 `None`；命中均 `.snapshot` 等价 | SAME |
+| D-24 | ① 对跑 | `get_delta_channel_history` 形状对跑 | `{writes, seed?}` 逐字段一致；`seed` 缺省不出现键；空 `channels` ⇒ `{}`（⚠️ 形状对拍 · L-1） | SAME（形状） |
+| D-25 | ① 对跑 | `with_allowlist([])` / 携带 `_DeltaSnapshot` 形态 | 空清单均 `self`；**方法面**（`self` 早退 / 浅克隆）两侧一致；**门禁仅 Sqlite 侧**（research D-26：Memory 无序列化面 · H-8 零改动 · 登记为已知跨后端差异）：Sqlite 侧清单内往返相等 · 清单外显式失败 + 零写入 | DIFF（作用面 · P-28 · X-09 本 spec） |
+| D-26 | ① 对跑 | `finished` 二元组 / 调度账本 JSON 往返 | tuple/list 归一投影后往返相等率 100%；账本逐 key 相等 | SAME（自证 · 上游无对位通道） |
+| D-27 | ① 对跑 | `_DeltaSnapshot` 判别键编码往返 | 编码 → 解码重建实例相等；不进 `__all__`；无 blobs 表 | DIFF（自研编码 · 裁定 17 · 上游 msgpack 专有形态不可互读） |
+| D-28 | ② 图级 | 挂 Sqlite 的既有夹具回归（D-01…D-21） | 快照 / 历史 / 中断现场 / 恢复恒绿 | SAME |
+| D-29 | ③ 参照 | 上游源码「是否覆写」事实对拍（乙档三法 + `with_allowlist` + `get_delta_channel_history` + schema） | §0.2 表逐项相符；缺席即 skip | 参照实证（原则 XI） |
+| D-30 | 门禁 | 零依赖 + 冻结面 | `src/freegraph/persistence/**` 第三方 import == 0；`MemorySaver` 零改动；async 零实现 | SAME（门禁） |
+
+---
+
+### 增量当前限制与判据生效条件（**每条都有 v1 owner · 不留 v2**）
+
+> 根因同一：DeltaChannel / `run_id` 的**写侧数据源尚未接线**。本增量交付的是
+> **能力面 + 编码面 + 读侧**；下列判据在接线后**自动生效**，MUST NOT 读作「永久能力缺口」。
+
+| # | 当前限制（本增量的可验边界） | 生效条件（v1 owner） | 接线后自动生效的判据 |
+|---|---|---|---|
+| **L-1** | `get_delta_channel_history` 的 **`seed` 恒缺省**（写侧未接线 · B14F1 L-1 同款） | **B7F1 余量 / B27F1**（写侧时机 · B14F1 I-1）+ **B5F1 补做**（通道识别） | SC-105 / D-24 从「形状对拍」升级为「**值对拍**」 |
+| **L-2** | `delete_for_runs` 依赖 `metadata["run_id"]` —— 运行期**当前不写该键** ⇒ 能力面可用但无真实数据可删（B14F1 L-4 同款） | **B16F1**（`run_id` 运行期填充） | SC-102 的**真实运行数据删除**判据（当前用手工构造 `metadata` 验证） |
+| **L-3** | `prune` 的 DeltaChannel 跳过依赖 `scheduler["delta_channels"]` 键 —— **键缺席 ⇒ 整体跳过**（保守缺省） | **B7F1 余量 / B27F1**（写入方 · B14F1 I-10） | SC-104 从「整体跳过」退化为**逐线程精确跳过**判据 |
+| **L-4** | `_DeltaSnapshot` 在 Sqlite 侧**无写入源**（编码能力已就位 · 判别键编码可独立验收） | **B7F1 余量 / B27F1**（写侧时机 · 同 L-1） | SC-107 / D-27 从「构造级往返」升级为「**图级端到端**」（写侧接线后 Sqlite 能力自动可用 · 不返工） |
+
+**纪律**：① 上表每行都有 v1 owner ⇒ **没有「留给 v2」的 runtime 项**；② 本增量
+MUST NOT 为凑判据越界实现写侧（层边界 = B14F1 裁定 16）；③ MUST NOT 制造假效果
+（SC-106 明列 == 0）；④ 接线方落地时 MUST 核对**本表 + B14F1 的同名表**（两侧 L 编号
+含义对应：本 L-1 ↔ B14F1 L-1 · 本 L-2 ↔ B14F1 L-4 · 本 L-3 ↔ B14F1 L-3）。
+
+---
+
+### 增量承接条款（本 feature ⇄ 外部 · 只接线 · 不新增门禁编号 · 不放宽判据）
+
+| # | 方向 | 对方 | 动作 | 落点 |
+|---|---|---|---|---|
+| **承接-1** | 本 feature → **B14F1** | B14F1 spec「当前限制与判据生效条件」表的 **L-2 行生效注记回填** + **SC-106 语义判据激活声明**（I-7 指名兑现 · B14F1 R-12 已把生效登记给本 feature） | 实现轮同批（R-2） | 裁定 16 · SC-106 |
+| **承接-2** | 本 feature → **B5F1** | `specs/b5f1-channels/contracts/channel-contract.md` **§8.12 消费侧核对**——I-8-3 的 Sqlite 侧对位注记（④⑤ owner 不变 · Sqlite 编码能力就位） | 实现轮同批（R-3） | 裁定 17 · FR-110 |
+| **承接-3** | 本 feature → **B28F1** | `finished` 语义消费（defer 兑现的门）——Sqlite 侧往返已交付（FR-111）⇒ 消费面落地时两侧后端同款生效 | 「立项 / 补做时核对承接 + 核对 L 表」注记（R-10） | FR-111 · L 表 |
+| **承接-4** | 本 feature → **B27F1** | `ns` 载体 + DeltaChannel 写侧（步 22）——本增量交付编码能力（FR-110）⇒ 接线后自动可用；`get_state(subgraphs=True)` 守卫维持 | 同上（R-10） | 裁定 14 · L-1 / L-3 / L-4 |
+| **承接-5** | 本 feature → **B30F1** | async 十法的 Sqlite 侧 async 变体（步 29 · 上游真值 :441/:453/:468/:493/:516/:536/:547/:565/:585/:680）——本增量**零 async 实现** | 同上（R-10） | 裁定 14 · FR-116 |
+| **承接-6** | 本 feature → **B16F1** | `run_id` 运行期填充 ⇒ `delete_for_runs` 真实数据（L-2 生效） | 同上（R-10） | FR-104 · L-2 |
+| **承接-7** | 本 feature → **B7F1 余量** | DeltaChannel 写侧时机（B14F1 I-1 / I-10 · Sqlite 侧同款） | 同上（R-10） | L-1 / L-3 / L-4 |
+
+---
+
+### 增量回溯修订义务表（下一棒要更新的文件 · ⚠️ 本轮一律未动）
+
+> **承接义务三条**（现行）：① 破冻结面的 feature MUST **同批扫描既有冻结断言**
+> （§0.4 已沙箱实测 · F-1…F-3）；② MUST **同批同步** `harness/verification/B15F1/acceptance.py`；
+> ③ 引用公开面按**现行口径**重读（§0.4 末行）。
+
+| # | 文件 | 义务 | 时点 |
+|---|---|---|---|
+| **R-1** | `COMPAT.md` | **B15F1 行 :47 状态**（销账「六法真实现 + serde 差异边界收口」；**async 不销** · owner B30F1）· **串行步 10 :95**（状态更新）· **`SqliteSaver` 机读行 :232**（X-05 差异边界表落地注记）· **功能域 D 行 :249**（Sqlite 侧销账；**async / `ns` / `task_id` / `run_id` 填充不销**） | 实现轮同批 |
+| **R-2** | `specs/b14f1-checkpointer-memory-saver/spec.md` | **L-2 行生效注记回填** + SC-106 语义判据激活声明（承接-1） | 实现轮同批 |
+| **R-3** | `specs/b5f1-channels/contracts/channel-contract.md` §8.12 | **消费侧核对注记**（I-8-3 的 Sqlite 侧对位 · 承接-2） | 实现轮同批 |
+| **R-4** | `harness/verification/B15F1/acceptance.py` + `manual-verification.md` | **同批同步**（承接义务 ②）：SC-101…SC-112 新断言 + 覆盖率基线处置 + §0.4 扫描清单（F-1…F-3）处置登记 | 实现轮同批 |
+| **R-5** | `src/freegraph/persistence/sqlite.py` | 实现落点（六 stub 移除 · 裁定 15 逐方法语义 · 裁定 18 事务） | 实现轮 |
+| **R-6** | `src/freegraph/persistence/_json.py` | 编码扩展（裁定 16 门禁 + 裁定 17 `_DeltaSnapshot` 判别键 · **同批**） | 实现轮 |
+| **R-7** | `tests/` | 单测 + 两后端对跑（D-22…D-27）+ 零 import 门禁 + **§0.4 冻结断言清单（F-1 / F-2 / F-3）同批处置**（沙箱实测补全 · 宪法 v1.11.0 · MUST NOT 只凭推理） | 实现轮同批 |
+| **R-8** | `specs/b15f1-sqlite-saver-state-history/contracts/` + `data-model.md` | 契约修订（十三法 Sqlite 侧语义 · serde 边界表 · 事务口径） | 实现轮同批 |
+| **R-9** | `specs/b15f1-sqlite-saver-state-history/plan.md` + `tasks.md` | 增量任务化（裁定 14…19 / FR-101…FR-117 / SC-101…SC-112 / R-1…R-10） | `/speckit.plan` |
+| **R-10** | 下游 feature 登记 | `harness/features/README.md` 状态块 + **B28F1 / B27F1 / B30F1 / B16F1 / B7F1 余量**的提示词初稿「立项 / 补做时核对承接 + 核对「当前限制与判据生效条件」表（本 spec L 表 + B14F1 L 表）」注记（承接-3…承接-7） | 实现轮同批 |
+
+---
+
+### 增量 plan 决策点（clarify 轮残留 · 低影响 · 不阻塞 · 登记给 R-9）
+
+> 以下 3 点为 clarify 轮复核后的**残留低影响项**（不影响架构方向与验收判据朝向 ·
+> 语义母版 = `MemorySaver` + B14F1 裁定 14/15/16 已兜底）⇒ **无需再跑 clarify**；
+> 由 `/speckit.plan` 在任务化时拍板并回写本节：
+>
+> - **PD-1**：允许清单**条目的匹配规则** —— 上游 `extra_allowlist` 为
+>   `Collection[tuple[str, ...]]`（类型路径前缀 · `base/__init__.py:742`）；freegraph
+>   门禁中条目如何匹配到唯一可登记形态 `_DeltaSnapshot`（字符串常量 / 前缀规则）
+>   未写死 ⇒ 影响 FR-109 / SC-106 的单测写法，判据方向不变。
+> - **PD-2**：**清单内未知条目**的行为（ignore vs `ValueError`）—— 上游对不支持的
+>   serde 取 warning + 不约束（`base/__init__.py:763-768`）；freegraph 门禁整体已取
+>   STRICTER 方向（裁定 16），但「未知条目」子分支未单独锁定 ⇒ plan 拍板后回写
+>   FR-109（MUST 与「不制造假效果」纪律一致）。
+> - **PD-3**：层 ① 两后端对跑的**比较投影函数**（tuple/list 深归一的层级规则）——
+>   归一口径本身已写死（FR-111）；投影的具体实现留给 `tests/differential/` 落盘时定
+>   （MUST 与 MemorySaver 侧既有对跑投影兼容 · 不改既有 D-01…D-21 判词）。
+
+### 增量完成判据（本增量的 Done）
+
+1. `SqliteSaver` 十三法**无一 stub**，逐方法有上游锚点（`langgraph 1.2.11` /
+   `langgraph-checkpoint-sqlite 3.1.1` + `路径:行号` · §0 重核实值）+ `MemorySaver`
+   同款母版引用（SC-101）；
+2. 两后端一致性有可判定判据（层 ① 对跑 · D-22…D-27 · SC-110）；**`MemorySaver` 零改动**
+   （H-8 · SC-112）；
+3. `with_allowlist` 作用面落地且 **B14F1 SC-106 语义判据激活**（SC-106 · 承接-1 回填 ·
+   假效果数 == 0）；
+4. `_DeltaSnapshot` 编码往返相等（SC-107 · 构造级可验收 · 写侧 owner 不变）；
+   `finished` / 调度账本 JSON 往返 100%（SC-108 · tuple/list 归一口径写死）；
+5. 事务原子性：失败注入零残留（SC-109）；冻结面（单连接 + Lock + WAL + 两表）零改动；
+6. 零依赖红线不破：上游 sqlite saver **未安装**（SC-111 · 实测口径）；
+7. serde 差异边界表收口（FR-117 · 不可互读集每行有等价物或显式失败）；
+8. 「当前限制与判据生效条件」L-1…L-4 全部登记且各有 v1 owner；**没有「留给 v2」的
+   runtime 项**；async / `ns` / `task_id` / `run_id` 填充 / 写侧时机的归属全部写死
+   （裁定 14 余量表）；
+9. 回溯义务 R-1…R-10 全部登记（§0.4 冻结断言扫描清单沙箱实测 · 承接义务三条齐）。

@@ -3,8 +3,10 @@
 """L4 持久化层 · **SQLite checkpointer** —— 属 **B15F1**。
 
 ``SqliteSaver`` 用标准库 ``sqlite3`` 把 checkpoint（快照 + pending writes）落到
-本地文件或 ``:memory:``，满足 L1 ``Checkpointer`` 的 8 个方法；定位是
-freegraph **面向真实使用的默认后端**（零第三方依赖、零配置、可跨重启）。
+本地文件或 ``:memory:``，满足 L1 ``Checkpointer`` 的 **十三**个方法（2026-12-08
+B15F1 增量 · spec 裁定 15 —— **六 stub 全部移除、无一显式「未实现」失败 stub**；
+乙档三法自研 · 沿 B14F1 X-09 判词 · 语义母版 = ``MemorySaver`` 逐法同款）；
+定位是 freegraph **面向真实使用的默认后端**（零第三方依赖、零配置、可跨重启）。
 
 **核心口径**（详见 ``specs/b15f1-sqlite-saver-state-history/spec.md``）：
 
@@ -26,6 +28,7 @@ L2 / L3 / L5；零第三方依赖、零环境变量、零出站。
 from __future__ import annotations
 
 import copy
+import json
 import re
 import sqlite3
 import threading
@@ -34,6 +37,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
+from freegraph.contracts._delta import DeltaChannelHistory
 from freegraph.contracts.types import RunConfig, StateSnapshot
 
 from . import _json
@@ -44,6 +48,32 @@ __all__ = ["SqliteSaver"]
 
 
 _FILTER_KEY_RE = re.compile(r"^[a-zA-Z0-9_.-]+$")
+
+
+def _delta_channels_verdict(rows: Sequence[Sequence[Any]]) -> bool | None:
+    """``prune`` 的 DeltaChannel 判定（spec FR-107 · **只读** ``delta_channels`` 键）。
+
+    语义母版 = ``MemorySaver._thread_delta_channels_verdict``（``memory.py:561``）。
+    返回 ``True``（线程在用 DeltaChannel · 有非空 ``delta_channels``）/
+    ``False``（明确未用 · 所有含键快照的该键均为空）/
+    ``None``（**键缺席** ⇒ 无法判定 ⇒ 调用方按保守缺省跳过 · K-14）。
+
+    ``rows`` = ``(checkpoint_id, state_metadata)`` 行序列（调用方已按线程取好）。
+    """
+    seen = False
+    for row in rows:
+        try:
+            metadata = json.loads(row[1])
+        except ValueError:
+            metadata = None  # 损坏行 ⇒ 视为无键（不静默裁剪的保守方向由 None 兜底）
+        scheduler = (
+            metadata.get("scheduler") if isinstance(metadata, Mapping) else None
+        )
+        if isinstance(scheduler, Mapping) and "delta_channels" in scheduler:
+            seen = True
+            if scheduler["delta_channels"]:
+                return True
+    return False if seen else None
 
 
 def _resolved_thread_id(config: Any) -> str | None:
@@ -150,6 +180,10 @@ class SqliteSaver:
         self._on_checkpoint = on_checkpoint
         self._lock = threading.Lock()
         self._setup_done = False
+        # 2026-12-08 增量：序列化门禁的附加允许清单（spec 裁定 16 · FR-109）。
+        # ``with_allowlist`` 浅克隆时替换；缺省空 ⇒ 门禁按「清单外不可表达形态
+        # 显式失败」运行（纯 JSON 集恒可序列化 · 不因空清单收窄）。
+        self._extra_allowlist: tuple[tuple[str, ...], ...] = ()
 
     # ── 构造入口（上游同款）─────────────────────────────────────────
 
@@ -383,7 +417,9 @@ class SqliteSaver:
         if not isinstance(metadata, Mapping):
             raise TypeError("metadata must be a Mapping")
 
-        values_json = _json.encode_values(values)
+        values_json = _json.encode_values(
+            values, extra_allowlist=self._extra_allowlist
+        )
         metadata_json = _json.encode_metadata(metadata)
         explicit = _checkpoint_id(config)
         explicit_id = explicit if isinstance(explicit, str) and explicit else None
@@ -496,7 +532,15 @@ class SqliteSaver:
             if not isinstance(channel, str):
                 raise TypeError("write channel must be a str")
             inner_index = _WRITES_IDX_MAP.get(channel, index)
-            encoded.append((inner_index, channel, _json.encode_write_value(channel, value)))
+            encoded.append(
+                (
+                    inner_index,
+                    channel,
+                    _json.encode_write_value(
+                        channel, value, extra_allowlist=self._extra_allowlist
+                    ),
+                )
+            )
 
         with self._lock:
             self._ensure_setup()
@@ -554,10 +598,128 @@ class SqliteSaver:
                 cursor.close()
 
     def delete_for_runs(self, run_ids: Sequence[str]) -> None:
-        raise NotImplementedError("delete_for_runs is not implemented in v1")
+        """按快照 ``metadata["run_id"]`` 删除归属这些 run 的全部快照行及 writes 行。
+
+        **乙档 · 自研真实现**（spec 裁定 15 第 2 条 · FR-104 · 沿 B14F1 X-09）：
+        上游 ``SqliteSaver`` 3.1.1 **未覆写**（基类只抛 · 2026-12-08 uv 缓存实证）
+        ⇒ 按上游 docstring 语义规格自研；**语义母版 = ``MemorySaver``
+        （``memory.py:373``）逐法同款**，载体 = 行 + 事务。
+
+        * 载体 = 快照 ``metadata`` 的 ``run_id`` 键（从 JSON ``state_metadata``
+          列解析）；freegraph 运行期**不写**该键 ⇒ 本方法是**能力面**（L-2 ·
+          运行期填充归 **B16F1**）；
+        * **幂等**：空 ``run_ids`` / 无命中 ⇒ 无操作 · 不抛；
+        * **隔离**：MUST NOT 影响其它 run / 其它线程；
+        * 失败信号（沿 B14F1 X-10 · STRICTER）：``run_ids`` 非序列 / 元素非
+          ``str`` ⇒ ``TypeError``；
+        * **事务**（裁定 18 · FR-113）：每方法一个事务 · 失败 ``ROLLBACK`` ·
+          无半成品。
+        """
+        if isinstance(run_ids, (str, bytes)) or not isinstance(run_ids, Sequence):
+            raise TypeError("run_ids must be a sequence of str")
+        for item in run_ids:
+            if not isinstance(item, str):
+                raise TypeError("run_ids elements must be str")
+        targets = set(run_ids)
+        if not targets:
+            return  # 幂等 · 无操作
+        with self._lock:
+            self._ensure_setup()
+            cursor = self.conn.cursor()
+            try:
+                rows = cursor.execute(
+                    "SELECT thread_id, checkpoint_id, state_metadata FROM checkpoints"
+                ).fetchall()
+                hits: list[tuple[str, str]] = []
+                for thread_id, checkpoint_id, metadata_raw in rows:
+                    try:
+                        metadata = json.loads(metadata_raw)
+                    except ValueError:
+                        metadata = None  # 损坏行 ⇒ 不命中（不静默删）
+                    run_id = (
+                        metadata.get("run_id")
+                        if isinstance(metadata, Mapping)
+                        else None
+                    )
+                    if run_id in targets:
+                        hits.append((thread_id, checkpoint_id))
+                for thread_id, checkpoint_id in hits:
+                    cursor.execute(
+                        "DELETE FROM writes"
+                        " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
+                        (thread_id, checkpoint_id),
+                    )
+                    cursor.execute(
+                        "DELETE FROM checkpoints"
+                        " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
+                        (thread_id, checkpoint_id),
+                    )
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+            finally:
+                cursor.close()
 
     def copy_thread(self, source_thread_id: str, target_thread_id: str) -> None:
-        raise NotImplementedError("copy_thread is not implemented in v1")
+        """把 ``source`` 的**完整父链**（全部快照行 + 全部 writes 行）复制到 ``target``。
+
+        **乙档 · 自研真实现**（spec 裁定 15 第 3 条 · FR-105 · 沿 B14F1 X-09）：
+        上游 ``SqliteSaver`` 3.1.1 **未覆写**（2026-12-08 实证）⇒ 按上游 docstring
+        **硬要求**（``checkpoint/base/__init__.py:388-396``）自研；**语义母版 =
+        ``MemorySaver``（``memory.py:412``）逐法同款**。
+
+        * **完整父链**：全部快照行（保留原 ``checkpoint_id`` 与父链指向）+
+          全部 writes 行（只复制头快照 ⇒ target 的 DeltaChannel 状态不可重建）；
+        * **计数器独立**：``put`` 的顺位 id = 目标线程自身 ``MAX+1`` ⇒ 复制后
+          source / target 都可继续写入而不串扰、不覆盖（无需显式计数器）；
+        * **幂等**：``source`` 不存在 ⇒ 无操作 · 不抛；
+        * **同线程**：``source == target`` ⇒ **无操作**（沿 B14F1 X-13 ·
+          MUST NOT 字面自复制 · MUST NOT 报错）；
+        * 失败信号（沿 B14F1 X-10）：非 ``str`` 参数 ⇒ ``TypeError``；
+        * **事务**（裁定 18 · FR-113）：每方法一个事务 · 失败 ``ROLLBACK``。
+        """
+        if not isinstance(source_thread_id, str):
+            raise TypeError("source_thread_id must be a str")
+        if not isinstance(target_thread_id, str):
+            raise TypeError("target_thread_id must be a str")
+        if source_thread_id == target_thread_id:
+            return  # X-13 · 无操作（MUST NOT 字面自复制 · MUST NOT 报错）
+        with self._lock:
+            self._ensure_setup()
+            cursor = self.conn.cursor()
+            try:
+                exists = cursor.execute(
+                    "SELECT 1 FROM checkpoints"
+                    " WHERE thread_id=? AND checkpoint_ns='' LIMIT 1",
+                    (source_thread_id,),
+                ).fetchone()
+                if exists is None:
+                    return  # 幂等 · 无操作
+                cursor.execute(
+                    "INSERT OR REPLACE INTO checkpoints"
+                    " (thread_id, checkpoint_ns, checkpoint_id, parent_checkpoint_id,"
+                    "  state_values, state_metadata, created_at)"
+                    " SELECT ?, checkpoint_ns, checkpoint_id, parent_checkpoint_id,"
+                    "  state_values, state_metadata, created_at"
+                    " FROM checkpoints WHERE thread_id=? AND checkpoint_ns=''",
+                    (target_thread_id, source_thread_id),
+                )
+                cursor.execute(
+                    "INSERT OR REPLACE INTO writes"
+                    " (thread_id, checkpoint_ns, checkpoint_id, task_id, idx,"
+                    "  task_path, channel, value)"
+                    " SELECT ?, checkpoint_ns, checkpoint_id, task_id, idx,"
+                    "  task_path, channel, value"
+                    " FROM writes WHERE thread_id=? AND checkpoint_ns=''",
+                    (target_thread_id, source_thread_id),
+                )
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+            finally:
+                cursor.close()
 
     def get_next_version(self, current: int | None, channel: None = None) -> int:
         if current is None:
@@ -566,41 +728,184 @@ class SqliteSaver:
             raise TypeError("current must be an int or None")
         return current + 1
 
-    # ── 2026-12-04 v1.0 契约完整性增量 · 过渡 stub（spec FR-202 · research D-26）──
-    # 协议扩为十三法后，本组 stub 保住 ``isinstance(..., Checkpointer)``
-    # （``_stategraph.py`` 的 compile 入参校验）对现有 saver **继续成立**——
-    # **显式失败、非静默**；真实现归 **B15F1**（COMPAT 串行第 10 步）。
-    #
-    # ⚠️ **2026-12-06 CI 修复（research D-26 补记）**：``config_specs`` 是
+    # ── 2026-12-08 B15F1 增量 · 五新法真实现（spec 裁定 15 · FR-101…FR-109）──
+    # ⚠️ **拆分而不删（历史注记）**：下方原为 2026-12-04 B2F1 增量的**过渡 stub**
+    # （显式「未实现」失败 · 消息 owner 点名 B15F1 · research D-26），用于
+    # 保住 ``isinstance(..., Checkpointer)`` 的结构判定。**2026-12-08 已交付真实现**
+    # （本增量 · 六 stub 全部移除 · SC-101「源码文本零出现」）。
+    # ⚠️ ``config_specs`` 的 **property 纪律**保留（research D-26 补记）：它是
     # **property**——CPython **3.11** 的 ``runtime_checkable.__instancecheck__``
-    # 做**实例级 hasattr**（触发 getter）⇒ getter 抛异常会连带炸掉
-    # ``isinstance`` 与 ``compile(checkpointer=...)``（3.12+ 不受影响）。
-    # 故改为**上游缺省同款语义** ``return []``（上游
-    # ``BaseCheckpointSaver.config_specs`` 缺省即 ``[]`` ·
-    # 上游 ``checkpoint/base/__init__.py:219-225`` · 核实版本见 research D-26
-    # 补记）；其余四个普通方法维持显式失败。
+    # 做**实例级 hasattr**（触发 getter）⇒ getter 抛异常会连带炸掉 ``isinstance``
+    # 与 ``compile(checkpointer=...)`` ⇒ MUST 维持上游缺省同款 ``return []``。
 
     @property
-    def config_specs(self) -> Any:
-        # 上游缺省同款（返回空列表）；真实现归 B15F1（含配置字段规格的实际内容）。
+    def config_specs(self) -> list:
+        # 上游缺省同款（返回空列表 · ``checkpoint/base/__init__.py:241-248``）⇒
+        # **缺省即真实现**（spec FR-103 · 与 ``MemorySaver`` 同款）。
         return []
 
-    def get(self, config: RunConfig) -> Any:
-        raise NotImplementedError("get is not implemented; owner: B15F1")
+    def get(self, config: RunConfig) -> StateSnapshot | None:
+        """委托 :meth:`get_tuple`：命中 ⇒ 返回其 ``.snapshot``；未命中 ⇒ ``None``。
+
+        **甲档 · 上游同构**（spec FR-102 · 上游基类 ``checkpoint/base/__init__.py:250-258``
+        · sqlite saver 未覆写 ⇒ 走基类 · 2026-12-08 实证）；语义母版 =
+        ``MemorySaver.get``（``memory.py:493``）。
+        """
+        found = self.get_tuple(config)
+        return found.snapshot if found is not None else None
 
     def prune(
         self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
-    ) -> Any:
-        raise NotImplementedError("prune is not implemented; owner: B15F1")
+    ) -> None:
+        """按策略裁剪指定线程的快照行（含其 writes 行）。
+
+        **乙档 · 自研真实现**（spec 裁定 15 第 4 条 · FR-106 / FR-107 · 沿 B14F1
+        X-09）：上游 ``SqliteSaver`` 3.1.1 **未覆写**（2026-12-08 实证）⇒ 按上游
+        docstring 语义规格自研；**语义母版 = ``MemorySaver.prune``
+        （``memory.py:506``）逐法同款**。
+
+        * ``"keep_latest"`` ⇒ 每线程**只保留最新**快照（含其 writes 行）；
+          ``"delete"`` ⇒ **删除全部**；其它值 ⇒ ``ValueError``（沿 B14F1 X-10）；
+        * **DeltaChannel 安全策略**（上游三条中取第三条 · spec FR-107）：判定依据
+          = 快照 ``metadata["scheduler"]`` 的 **``delta_channels`` 键**（只读 ·
+          MUST NOT 解释内容 · MUST NOT 新增载体 · MUST NOT import L2）；
+        * **保守缺省**（K-14 安全底线 · B14F1 K-11 同款）：该键**缺席 ⇒ 跳过该
+          线程**（无法判定 ⇒ 不动 · 静默丢失事件数 == 0）；
+        * **事务**（裁定 18 · FR-113）：每方法一个事务 · 失败 ``ROLLBACK`` ·
+          MUST NOT 留下悬挂 writes 行。
+        """
+        if strategy not in ("keep_latest", "delete"):
+            raise ValueError(
+                "strategy must be 'keep_latest' or 'delete' "
+                f"(got {strategy!r})"
+            )
+        if isinstance(thread_ids, (str, bytes)) or not isinstance(
+            thread_ids, Sequence
+        ):
+            raise TypeError("thread_ids must be a sequence of str")
+        for item in thread_ids:
+            if not isinstance(item, str):
+                raise TypeError("thread_ids elements must be str")
+        with self._lock:
+            self._ensure_setup()
+            cursor = self.conn.cursor()
+            try:
+                for thread_id in thread_ids:
+                    rows = cursor.execute(
+                        "SELECT checkpoint_id, state_metadata FROM checkpoints"
+                        " WHERE thread_id=? AND checkpoint_ns=''",
+                        (thread_id,),
+                    ).fetchall()
+                    if not rows:
+                        continue  # 未知线程 ⇒ 无操作（幂等）
+                    if _delta_channels_verdict(rows) is not False:
+                        # None（键缺席 ⇒ 无法判定）/ True（在用）⇒ 一律跳过
+                        continue
+                    if strategy == "delete":
+                        cursor.execute(
+                            "DELETE FROM writes"
+                            " WHERE thread_id=? AND checkpoint_ns=''",
+                            (thread_id,),
+                        )
+                        cursor.execute(
+                            "DELETE FROM checkpoints"
+                            " WHERE thread_id=? AND checkpoint_ns=''",
+                            (thread_id,),
+                        )
+                        continue
+                    # keep_latest：只保留最新快照（id 零填充 ⇒ 字典序 == 数值序）
+                    latest_id = max(row[0] for row in rows)
+                    cursor.execute(
+                        "DELETE FROM writes"
+                        " WHERE thread_id=? AND checkpoint_ns=''"
+                        " AND checkpoint_id<>?",
+                        (thread_id, latest_id),
+                    )
+                    cursor.execute(
+                        "DELETE FROM checkpoints"
+                        " WHERE thread_id=? AND checkpoint_ns=''"
+                        " AND checkpoint_id<>?",
+                        (thread_id, latest_id),
+                    )
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+            finally:
+                cursor.close()
 
     def get_delta_channel_history(
         self, *, config: RunConfig, channels: Sequence[str]
-    ) -> Any:
-        raise NotImplementedError(
-            "get_delta_channel_history is not implemented; owner: B15F1"
-        )
+    ) -> Mapping[str, DeltaChannelHistory]:
+        """走父链返回每通道的 ``{writes, seed?}``（**甲档 · 上游同构**）。
+
+        逐字同构上游返回契约（``checkpoint/base/__init__.py:649-676`` · spec
+        FR-108）；**语义母版 = ``MemorySaver.get_delta_channel_history``
+        （``memory.py:578``）逐法同款**（父链走查 · ``parent_config`` 从行重建）：
+
+        * 每通道一条 ``{writes, seed?}``；``writes`` **旧→新**；
+        * ``seed`` **仅在命中最近有值祖先时出现**（MUST NOT 写 ``None``）；
+          读**稀疏状态 ``snapshot.values``** 作上游 ``channel_values`` 等价物
+          （沿 B14F1 X-11）；
+        * 走 **``parent_config``**（非 ``list(before=)``）；每祖先只访问一次；
+        * **seed 祖先自身的 writes 参与收集**；空 ``channels`` ⇒ ``{}``。
+
+        **当前限制**（spec L-1）：写侧未接线前 ``seed`` **恒缺省**（blob 写入归
+        B7F1 余量 / B27F1）⇒ 只验形状、不验值；值判据接线后自动生效。
+        """
+        if not channels:
+            return {}
+        collected: dict[str, list[tuple[str, str, Any]]] = {
+            channel: [] for channel in channels
+        }
+        seed_by_channel: dict[str, Any] = {}
+        remaining = set(channels)
+        target = self.get_tuple(config)
+        cursor = target.snapshot.parent_config if target is not None else None
+        while cursor is not None and remaining:
+            ancestor = self.get_tuple(cursor)
+            if ancestor is None:
+                break
+            if ancestor.pending_writes:
+                for write in reversed(ancestor.pending_writes):
+                    channel = write[1]
+                    if channel in remaining:
+                        collected[channel].append((write[0], write[1], write[2]))
+            for channel in list(remaining):
+                values = ancestor.snapshot.values
+                if isinstance(values, Mapping) and channel in values:
+                    seed_by_channel[channel] = values[channel]
+                    remaining.discard(channel)
+            cursor = ancestor.snapshot.parent_config
+        result: dict[str, DeltaChannelHistory] = {}
+        for channel in channels:
+            entry: DeltaChannelHistory = {
+                "writes": list(reversed(collected[channel]))
+            }
+            if channel in seed_by_channel:
+                entry["seed"] = seed_by_channel[channel]
+            result[channel] = entry
+        return result
 
     def with_allowlist(
         self, extra_allowlist: Collection[tuple[str, ...]]
-    ) -> Any:
-        raise NotImplementedError("with_allowlist is not implemented; owner: B15F1")
+    ) -> SqliteSaver:
+        """返回**浅克隆**并携带附加允许清单（**甲档方法面 · 作用面按裁定 16**）。
+
+        同构上游 ``checkpoint/base/__init__.py:742-751``（spec FR-109）：
+
+        * ``extra_allowlist`` 为空 ⇒ **返回 ``self``**（上游同款早退）；
+        * 非空 ⇒ ``copy.copy`` **浅克隆**（``conn`` / 锁 / 存储句柄**共享** ·
+          照抄上游）+ 携带 ``_extra_allowlist``。
+
+        **实际作用面**（spec 裁定 16 · X-09 本 spec · I-7 / L-2 兑现）：JSON
+        serde 的「**序列化门禁**」——``put`` / ``put_writes`` 序列化时，清单外且
+        JSON 不可原生表达的形态（``_DeltaSnapshot``）⇒ ``TypeError`` 显式失败 +
+        **零写入**；纯 JSON 可表达集**恒可序列化**（不因清单收窄）。落地后
+        B14F1 的 SC-106 语义判据**自动生效**。**MUST NOT 制造假效果**。
+        """
+        if not extra_allowlist:
+            return self
+        clone = copy.copy(self)
+        clone._extra_allowlist = tuple(extra_allowlist)
+        return clone

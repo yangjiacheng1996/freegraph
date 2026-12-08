@@ -432,3 +432,266 @@ harness/
   运行级删除 / 线程复制。
 - **文档纪律**：`README.md` 只做事实订正；`SqliteSaver` / `get_state` / `get_state_history` 的
   兼容矩阵行按 spec D-04 由 **B24F1** 纳入，本 feature 不新增矩阵行。
+
+---
+
+## 增量 Summary（2026-12-08 · SqliteSaver 十三法真实现 + 序列化面）
+
+把 `SqliteSaver` 的**六个过渡 stub 全部移除**（`delete_for_runs` / `copy_thread` /
+`get` / `prune` / `get_delta_channel_history` / `with_allowlist` · `sqlite.py`
+:556/:559/:588/:591/:596/:603），**语义与已交付的 `MemorySaver` 逐法同款**
+（存储换成行 + 事务）；实现来源分档与 B14F1 裁定 14 同款：
+
+| 档 | 方法 | 口径 | 判词 |
+|---|---|---|---|
+| **甲 · 上游同构** | `get`（委托 `get_tuple`）· `get_delta_channel_history`（返回契约）· `with_allowlist`（`self` 早退 + 浅克隆）· `config_specs`（维持 `[]`） | 与上游行为面同构（含怪癖） | **SAME** |
+| **乙 · 自研真实现** | `delete_for_runs` · `copy_thread` · `prune` | 按上游 docstring 语义规格自研（上游 `SqliteSaver` 3.1.1 **未覆写** · 2026-12-08 uv 缓存源码实证）· 母版 = `memory.py`:373/:412/:506 | **DIFF · 上游无实现**（沿 B14F1 X-09） |
+
+另交付：① **`with_allowlist` 作用面** = JSON serde 的「序列化门禁」等价语义
+（裁定 16 · X-09 本 spec · 落地后 **B14F1 SC-106 语义判据自动生效** · L-2 回填）；
+② **`_DeltaSnapshot` channel-aware 判别键编码**（裁定 17 · `{"__delta_snapshot__":
+<value>}` · 不加 blobs 表 · 写侧时机归 B7F1 余量 / B27F1）；③ **`finished` / 调度账本
+JSON 往返判据**（tuple/list 归一口径写死）；④ **serde 差异边界表**（X-05 收口）；
+⑤ **三层差分**（Sqlite vs Memory 对跑主判据 / 图级回归 / 上游源码参照 · 假 SAME == 0）。
+
+**不交付**（各有 v1 owner · ⚠️ **没有「留给 v2」的 runtime 项**）：`ns` 载体 +
+`get_state(subgraphs=True)` 行为（**B27F1** · B2F1 承接节 ③ 的守卫**维持现状**）·
+async 十法（**B30F1**）· `run_id` 运行期填充（**B16F1** · L-2 生效）· DeltaChannel
+写侧时机（**B7F1 余量 / B27F1** · L-1 / L-3 / L-4）· `finished` 语义消费（**B28F1**）。
+**MUST NOT 回改 `MemorySaver`**（H-8 · SC-112）。
+
+> 规范性来源 = **spec 增量节**（`## 2026-12-08 B15F1 SqliteSaver 十三法真实现 +
+> 序列化面（增量）` · 裁定 14…19 · FR-101…FR-117 · SC-101…SC-112 · R-1…R-10）；
+> 本节只落设计决策与实现顺序。基线部分（2026-11-22/23）**保留**，被增量取代的条目
+> 见 spec「增量取代注记」+ 本节「增量 Notes」。
+
+---
+
+## 增量 Technical Context（与基线的差异）
+
+| 项 | 基线（2026-11-22 · 已交付） | **增量（2026-12-08）** |
+|---|---|---|
+| 协议方法集 | 8 方法真实现 + **5 新法过渡 stub**（D-26） | **13 方法无一 stub**（六 stub 移除 · FR-101） |
+| `with_allowlist` | 无（stub） | **方法面 + 序列化门禁作用面**（裁定 16 · 仅 Sqlite 侧 · D-26） |
+| `_json.py` | 纯 JSON + `__interrupt__` channel-aware | + **`_DeltaSnapshot` 判别键编码** + **门禁参数挂钩**（D-25 · R-6） |
+| schema | `checkpoints` / `writes` 两表 | **不变**（上游 sqlite 后端实证同为两表 · 无 blobs 表 · P-29） |
+| 连接 / 并发 / WAL | 单连接 + Lock + WAL（冻结） | **零改动**（裁定 18 · 六法事务照 `delete_thread`:540-554 母版 · D-24） |
+| 测试侧 | D-01…D-21 差分 | 同（判词逐字不变）+ **两后端对跑 D-22…D-30**（新文件 · D-27） |
+| 零依赖红线 | `dependencies = []` | **不变**；上游 sqlite saver **保持未安装**（SC-111 实测口径） |
+
+**新增技术约束**（spec 条目）：
+
+| 约束 | spec 条目 |
+|---|---|
+| `MemorySaver` 零改动（H-8 · 改动行数 == 0） | FR-116 · SC-112 |
+| `get_state` / `get_state_history` / next-tasks 读取权威零改动 | FR-116 |
+| L1 `Checkpointer` 协议面零改动（`SqliteSaver` 结构化满足） | FR-116 |
+| schema 两表不加表；async 零实现；`persistence.__all__` 零变更 | FR-116 · 裁定 17 |
+| 六法写操作每方法一个事务（失败 ROLLBACK · 无悬挂行） | FR-113 · 裁定 18 |
+| `prune` 的 `delta_channels` 键**只读**；**键缺席 ⇒ 整体跳过**（K-11 安全底线同款） | FR-107 · SC-104 |
+| 门禁不得收窄纯 JSON 可表达集；清单外不可表达形态显式失败 + 零写入 | FR-109 · SC-106 |
+| `_DeltaSnapshot` 不进任何 `__all__`；写侧时机不自决（层边界） | FR-110 |
+| 上游 sqlite saver **MUST NOT pip 安装**（uv 缓存只读参照） | FR-115 · 宪法 v1.7.0 / v1.17.0 |
+
+---
+
+## 增量 Constitution Check
+
+*GATE: 破冻结面的增量 MUST 先过本节。*
+
+| 宪法条款 | 增量落点 | 状态 |
+|---|---|---|
+| **原则 I · 零 LangSmith / 零出站** + **v1.7.0 / v1.17.0 零依赖发行元数据** | 真实现路径零第三方 import；`dependencies = []` 不变；上游 sqlite saver 不安装（缺组件不 pip） | ✅ 通过 |
+| **原则 II · 内核纯净** | `persistence/**` 仍只 import L1 + stdlib（G25）；`_json.py` 扩展不引入新依赖边 | ✅ 通过 |
+| **原则 V · 人工验收** | `manual-verification.md` 追加增量段（实现轮 · R-4）；SC-004 Windows 并发用例恒绿 | ✅ 计划交付 |
+| **原则 VII · 职责边界 / v1.8.0 接线通则** | 承接-1…承接-7 逐条接线；写侧 / `ns` / async / `run_id` / `finished` 消费全部指名 v1 owner；**零新增门禁编号**；**零放宽判据** | ✅ 通过 |
+| **原则 VIII · 证据与术语** | 全部锚点 **2026-12-08 重测**（spec §0）；冻结断言扫描**沙箱实测**（基线 23 passed · F-1…F-3 源码定位）；判词三态 · **假 SAME == 0** | ✅ 通过 |
+| **原则 IX / X · 许可证 / 署名** | 六法为**自研**（母版 = 本仓库 `MemorySaver`）⇒ `THIRD_PARTY_NOTICES` **零新增**（uv 缓存只读参照 · 不抄代码）；无新增 src 文件 ⇒ 无新署名头 | ✅ 通过 |
+| **原则 XI · 上游优先（逐字 · 含怪癖 · 不抄依赖 · 版本重核实）** | 甲档同构（含怪癖：幂等 / `seed` 缺省形态 / `self` 早退）；乙档**如实登记** `DIFF · 上游无实现`（上游 SqliteSaver 未覆写 · 本轮实证）；关键事实订正：**上游 sqlite 亦无 blobs 表**（P-29） | ✅ 通过（含已登记偏离 X-09 本 spec） |
+| **原则 XII · 最优设计优先** | 不加表（两表已承载 + 上游同款）；判别键编码沿用已裁定先例（非新发明）；`scheduler` 账本只读（不自创载体） | ✅ 通过 |
+| **v1.0 圆满定义**（发起者 · v2 取消） | 六法真实现 ⇒ 库文件**可治理**（删 / 拷 / 裁剪）；门禁 + 判别键编码 ⇒ 落盘载荷**行为可预期**；serde 边界表 ⇒ **数据可导出**的形态写死；无「留给 v2」项 | ✅ 通过 |
+
+### 增量登记项（**IR** · 与基线 R-1…R-14 不同源）
+
+| # | 类别 | 内容 | 处置 | 追认 |
+|---|---|---|---|---|
+| **IR-1** | **破本 spec 冻结面（stub 行为已规格化交付）** | FR-010 后两句 / 裁定 11 / Edge :648 / P-14 把「`delete_for_runs` / `copy_thread` / 四新法抛 `NotImplementedError`」规格化且**已交付** ⇒ 移除 stub = 破冻结面 | 走 v1.8.0 全程序：spec 增量节裁定 15 锁定 + 「增量取代注记」拆分而不删 + F-1 / F-2 冻结断言拆分（RED-19 / RED-20）+ 契约修订（R-8）+ 承接义务 ① 扫描（spec §0.4） | **已获**：发起者 **2026-12-08 会话**（clarify Q1…Q5 = A · 已写入 spec `Clarifications > Session 2026-12-08`）；追认文字落 `manual-verification.md` 增量段（实现轮 · R-4） |
+| **IR-2** | **破「上游同构」判据（乙档三法 · Sqlite 侧）** | 上游 `SqliteSaver` 3.1.1 对 `delete_for_runs` / `copy_thread` / `prune` **未覆写**（2026-12-08 uv 缓存源码实证）⇒ freegraph 给真实现 = 与上游分叉 | 判词 `DIFF · 上游无实现`（沿 B14F1 X-09 · P-26）；**MUST NOT** 记假 SAME；与 MemorySaver 同款 ⇒ 两后端对跑（层 ①）保证一致性 | **已获**（IR-1 同一会话 · Q1 = A / Q4 = A） |
+| **IR-3** | **自研等价作用面（允许清单门禁 + 判别键编码）** | 上游作用面 = msgpack serde 派生（`base/__init__.py:742-768`）；freegraph 无 msgpack（X-05）⇒ JSON 序列化门禁 + `_DeltaSnapshot` 判别键编码 | 登记 **X-09（本 spec 序列）**（沿 B14F1 X-12）；PD-1 / PD-2 已闭合（research D-21 / D-22）；**MUST NOT 制造假效果**（SC-106 == 0） | **已获**（Q2 = A / Q3 = A · 2026-12-08 会话） |
+| **IR-4** | **跨 spec 回填（B14F1 L-2 生效）** | 门禁落地后 B14F1「当前限制」表 **L-2 行** + SC-106 语义判据**自动生效** | 实现轮同批回填 `specs/b14f1-checkpointer-memory-saver/spec.md`（R-2 · 只加注记 · 不改其既有判据） | **不需要**（B14F1 R-12 已把生效登记给本 feature · 接线义务兑现） |
+| **IR-5** | **acceptance.py 同批同步（承接义务 ②）** | `harness/verification/B15F1/acceptance.py::v1_protocol_and_exports`（:85-104）只查 **8** 个方法名 + isinstance ⇒ 不会红但**漏检**五新方法（B14F1 RED-16 同款腐烂模式） | 同批扩到 **13** 方法 + SC-101…SC-112 抽样断言；`manual-verification.md` 追加增量段（R-4） | **不需要**（承接义务 ②） |
+| **IR-6** | **第三方归属核对** | 六法自研（母版 = 本仓库 `MemorySaver` · MIT 本项目）；uv 缓存源码**只读参照不抄** | `THIRD_PARTY_NOTICES` **零新增**（基线 R-11 的登记不变） | **不需要**（事实核对） |
+
+### 增量设计后复核（Phase 1 后）
+
+- **L4 依赖方向**：`sqlite.py` / `_json.py` 扩展仍只 import L1（`freegraph.contracts`
+  的 `_DeltaSnapshot` / `Interrupt`）+ stdlib ⇒ **G25 预期绿**；零 import 门禁扩到
+  新增路径（FR-115）。
+- **L1 / L2 / L3 零改动**：协议面（FR-116）· 读取面（`_state_read.py`）· `_stategraph.py`
+  均不触碰 ⇒ 既有读取断言恒绿。
+- **冻结面清单**：`MemorySaver`（0 行）· `persistence.__all__`（0 变更）· schema（2 表）·
+  连接参数 / 锁 / WAL（0 改动）· `get_state(subgraphs=True)` 守卫（维持现状 · B27F1）。
+- **PD-1…PD-3 已闭合**（research §5 D-21 / D-22 / D-23）⇒ 无未决澄清。
+- **测试基线**：见「增量 Green Baseline & Red List」。
+
+---
+
+## 增量 Project Structure（新增 / 修改 / 核对）
+
+```text
+src/freegraph/
+├── contracts/                       # L1 · 零改动（_delta.py 已交付 · 只读依赖）
+├── persistence/                     # L4 · 修改
+│   ├── sqlite.py                    # 修改：六 stub → 真实现（裁定 15 逐方法 · 裁定 18 事务）
+│   ├── _json.py                     # 修改：_DeltaSnapshot 判别键编解码 + 门禁挂钩（D-25 · R-6）
+│   ├── memory.py                    # 核对：零改动（H-8 · SC-112）
+│   └── __init__.py                  # 核对：__all__ 零变更
+└── runtime/                         # L2 / L3 · 零改动
+
+tests/
+├── persistence/
+│   ├── test_sqlite_saver.py               # 修改：F-1 / RED-19（拆分而不删 · :47-49）
+│   └── test_sqlite_saver_thirteen.py      # 新增：六法行为 + 门禁 + 事务失败注入 + 同进程并发
+├── runtime/
+│   └── test_compiled_graph_increment.py   # 修改：F-2 / RED-20（:196 拆分而不删）+ F-3 / RED-21（:151-158 措辞）
+├── differential/
+│   ├── test_b15f1_state_parity.py         # 核对：D-01…D-21 判词逐字不变
+│   └── test_b15f1_backend_parity.py       # 新增：层 ① 两后端对跑 D-22…D-27 + 归一投影 helper（D-23）
+└── （零 import 门禁）AST / sys.modules 扩到新增路径（FR-115）
+
+COMPAT.md                                          # 修改：R-1（:47 / :95 / :232 / :249 · async/ns/task_id/run_id 不销）
+specs/b14f1-checkpointer-memory-saver/spec.md      # 修改：R-2（L-2 行生效注记 + SC-106 激活声明）
+specs/b5f1-channels/contracts/channel-contract.md  # 修改：R-3（§8.12 消费侧核对 · I-8-3 Sqlite 对位）
+harness/verification/B15F1/                        # 修改：R-4（acceptance.py 13 方法扩检 + manual-verification 增量段 + 追认文字）
+harness/features/README.md + 下游提示词             # 修改：R-10（B28F1 / B27F1 / B30F1 / B16F1 / B7F1 余量承接注记）
+specs/b15f1-sqlite-saver-state-history/            # 本目录：contracts/ + data-model.md 增量节（实现轮同批 · R-8）
+```
+
+---
+
+## 增量 Phase 0: Research（D-21…D-27 · 详见 [research.md](./research.md) §5）
+
+| # | 决策 | 结论（= spec PD 闭合） |
+|---|---|---|
+| **D-21** | 允许清单条目匹配规则（**PD-1**） | 上游同款**点分类型路径前缀**语义；注册路径常量 `"freegraph.contracts._delta._DeltaSnapshot"`（`_json.py` 私有）；条目任一字符串前缀 / 全等 ⇒ 命中 |
+| **D-22** | 清单内未知条目（**PD-2**） | **忽略**（additive 允许面非校验面；上游无对位硬失败；未知条目 ⇒ 行为与空清单一致） |
+| **D-23** | 对跑比较投影（**PD-3**） | `_normalize_for_parity`：递归 tuple→list 归一 + `==` · 两侧同投影 · 只用于 D-22…D-30 · 落 `tests/differential/`（不进 src）· 既有 D-01…D-21 逐字不变 |
+| **D-24** | 六法事务形态 | 照 `delete_thread`:540-554 母版（锁内多语句 + 末尾一次 `commit()` + `except: rollback(); raise`）；**不改连接参数**；不引入显式 `BEGIN` |
+| **D-25** | 编解码 / 门禁挂钩 | `_json.py` 同批扩展（判别键通道 + 门禁参数由 saver 传入 `_extra_allowlist` 私有属性）；解码在 values / writes 读侧生效 |
+| **D-26** | 门禁作用域 | **仅 Sqlite 侧** JSON 路径；`MemorySaver` 无序列化面 ⇒ 零改动（H-8）；Sqlite `with_allowlist` 浅克隆 `copy.copy`（conn / lock 共享 · 上游 :750 同款） |
+| **D-27** | 测试组织 / 行数预算 | 新 `test_sqlite_saver_thirteen.py` + `test_b15f1_backend_parity.py`；F-1…F-3 拆分 / 措辞；预算 **实现 ≈ 380 行 / 测试 ≈ 560 行 ≈ 940 行**（实施期实测登记 · 不削减判据） |
+
+---
+
+## 增量 Phase 1: Design（摘要）
+
+- **Data model**：[data-model.md](./data-model.md) §9 增量节 —— 六法的**行级操作语义**
+  （删 / 拷 / 裁剪的行集合规则）· `_DeltaSnapshot` 判别键实体 · 允许清单载体
+ （`_extra_allowlist`）· tuple/list 归一投影 · 新不变量 **I-14…I-19**。
+- **Contracts**：
+  - [sqlite-saver-contract.md](./contracts/sqlite-saver-contract.md) §10 增量节 —— 六法
+    逐个的**前置 / 后置 / 失败信号 / 幂等性 / 事务**；§6.3 被取代注记；门禁契约。
+  - [upstream-parity.md](./contracts/upstream-parity.md) §6 增量节 —— **P-26…P-30** /
+    **D-22…D-30** / **X-09（本 spec）** 的 evidence 索引（2026-12-08 重测行号）。
+- **Quickstart**：[quickstart.md](./quickstart.md) §13 增量节 —— 可执行验证场景
+  （六法行为 / 门禁 / 编码往返 / 事务失败注入 / 两后端对跑 / 零依赖门禁）。
+
+---
+
+## 增量 Green Baseline & Red List（宪法 v1.11.0）
+
+### 基线（**2026-12-08 · 实施前实跑**）
+
+```text
+# 直接受影响面（stub 现状）
+.venv/bin/python -m pytest -q --tb=no tests/persistence/test_sqlite_saver.py \
+    tests/runtime/test_compiled_graph_increment.py
+⇒ 23 passed（现状 stub 态全绿 · 实测）
+
+# 全量最近记录（2026-12-07 · B14F1 交付后）
+⇒ 3007 passed / 12 skipped（B14F1 spec 增量节记录 · 实施前 MUST 重跑确认漂移）
+```
+
+### 增量变红清单（**RED-19…RED-21** · 源码定位 + 基线绿实测 · 变红实测待 P10 补全）
+
+> ⚠️ **方法声明（宪法 v1.11.0）**：下表由 **2026-12-08 源码定位**（grep + 逐条读断言）
+> 得出，且**基线绿已实跑**（23 passed）；「改源码 → 跑全量 → 实际变红」的沙箱实测
+> MUST 由实现轮 **P10** 补全（B14F1 P14a 同款模式）：新增项追加为 **RED-23+**（RED-22′ 已被 acceptance 腐烂占用）·
+> 未变红项说明原因 · **MUST NOT** 以「实现期再说」放过。
+
+| # | 测试 / 工件 | 实测位置 | 变红原因 | 处置 |
+|---|---|---|---|---|
+| **RED-19** | `tests/persistence/test_sqlite_saver.py::test_is_checkpointer_and_has_eight_methods` | `:47-49` | 断言 `delete_for_runs(["r"])` / `copy_thread("a","b")` **抛 `NotImplementedError`** ⇒ 真实现后必红 | **拆分而不删**：改为「成功返回 `None` + 幂等 + 隔离」正面断言（SC-102 / SC-103 · 两后端对跑 D-22）；保留方法存在断言 |
+| **RED-20** | `tests/runtime/test_compiled_graph_increment.py::test_sqlite_saver_new_methods_fail_explicitly` | `:196-206` | 断言 `get(None)` / `prune` / `get_delta_channel_history` / `with_allowlist` 抛 ⇒ 必红（`config_specs == []` 行**保持绿**） | **拆分而不删**：改为「各有真实现」（同文件 :160 的 MemorySaver 版同款改写）；docstring「真实现归 B15F1」改过去式 |
+| **RED-21** | `tests/runtime/test_compiled_graph_increment.py::test_sqlite_saver_still_satisfies_checkpointer_protocol` | `:151-158` | `hasattr` 断言**仍绿**（方法仍在）⇒ 属**措辞腐烂**而非变红 | 只改 docstring / 失败消息的「过渡 stub」措辞 ⇒「真实现」 |
+| **RED-22′** | `harness/verification/B15F1/acceptance.py::v1_protocol_and_exports` | `:85-104` | **不会红**（只查 8 方法名）但**漏检**五新方法 ⇒ 腐烂（IR-5 · B14F1 RED-16 同款） | 同批扩检 13 方法 + SC-101…SC-112 抽样（R-4 · 承接义务 ②） |
+
+### 实测**保持绿**（MUST NOT 误改 · 2026-12-08 核对）
+
+| 工件 | 为什么绿 |
+|---|---|
+| `tests/runtime/test_conditional_edge_surface.py` ⑥ | 对象是 `CompiledGraph` 方法面（非 saver）⇒ 不受影响 |
+| `tests/facade/_compiled_support.py` / `_invoke_support.py` 的桩 | 测试本地 fake saver（非 `SqliteSaver`）⇒ 桩合法 |
+| `tests/contracts/fixtures/external_impl.py` | 「模拟外部实现」夹具 ⇒ 不动 |
+| `tests/contracts/test_architecture.py` G10 | 协议**纯抽象**扫描 · 不涉 src 实现体 |
+| `tests/contracts/test_b15f1_contracts.py` | 实测无 stub / `NotImplementedError` 断言（0 命中） |
+| `tests/differential/test_b15f1_state_parity.py` D-01…D-21 | 读取面零改动 ⇒ 判词逐字不变（D-23 投影只用于新场景） |
+| `tests/persistence/test_sqlite_saver_concurrency.py` / `test_b15f1_cross_process.py` | 连接 / 锁 / WAL 冻结面零改动 |
+
+---
+
+## 增量 Risks & Registrations（K-13…K-17 · 续基线 K-1…K-12）
+
+| # | 风险 | 影响 | 缓解 |
+|---|---|---|---|
+| **K-13** | 两后端对跑暴露差异时**回改 `MemorySaver` 凑齐** | 破 H-8 硬约束 | 差异一律**修 Sqlite 侧**；`MemorySaver` 改动行数 == 0 作 SC-112 硬判据；对跑文件独立（不动 memory 侧既有断言） |
+| **K-14** | `prune` 的键缺席路径被实现成「不跳过」 | **静默数据丢失**（B14F1 K-11 同款最差结果） | FR-107 / SC-104 写死「**键缺席 ⇒ 整体跳过**」+「静默丢失事件数 == 0」；单测必须覆盖「键缺席」分支 |
+| **K-15** | 六法事务与 `sqlite3` 默认 `isolation_level` 语义冲突 | 半成品 / 悬挂行 | 照 `delete_thread`:540-554 母版（D-24）；**失败注入测试**断言「每表行数与调用前逐表相等」（SC-109） |
+| **K-16** | 门禁误收窄纯 JSON 可表达集 | 已落盘数据不可读（违背「数据可导出」） | SC-106 明列「纯 JSON 集序列化成功率 == 100%（不因清单收窄）」；既有 `test_sqlite_saver_json.py` 全量回归恒绿 |
+| **K-17** | 判别键与用户数据撞名（dict 恰含 `__delta_snapshot__` 键） | 误重建 | 解码只在 values / writes 通道路径生效（`__interrupt__` 先例 :33 同款已知边界 · 不新增机制）；登记进 quickstart「已知边界」增量行 |
+
+---
+
+## 增量 Implementation Sequencing（P10…P16 · 续基线 P0…P9 · 供 `/speckit.tasks` 展开）
+
+| 阶段 | 内容 | 产出 | 判据 |
+|---|---|---|---|
+| **P10 · 沙箱实测补全红点** | 沙箱副本移除 stub → 跑全量 → 实际变红项入清单（RED-23+ 若有 · 宪法 v1.11.0 · **MUST NOT 只凭推理**） | 红点表补全 | 宪法 v1.11.0 |
+| **P11 · 冻结断言预修** | RED-19 / RED-20 拆分（拆分而不删）+ RED-21 措辞（**逻辑前置**：先明确红线） | 两处测试改动 | SC-102 / SC-103 判据就位 |
+| **P12 · `_json.py` 编码扩展** | `_DeltaSnapshot` 判别键编解码 + 门禁挂钩 + 路径常量（D-21 / D-22 / D-25 · R-6） | `_json.py` + 构造级单测 | SC-107（往返相等 100%） |
+| **P13 · SqliteSaver 六法真实现** | 裁定 15 逐方法（母版 = `memory.py`）+ 裁定 18 事务（D-24）+ `with_allowlist` 门禁作用面（裁定 16 · D-26） | `sqlite.py` | FR-101…FR-113 |
+| **P14 · 单测 + 并发** | `test_sqlite_saver_thirteen.py`：六法行为 / 怪癖 / 失败信号 / 事务失败注入 / 同进程并发（两线程 `copy_thread` / `prune`） | 测试文件 | SC-101…SC-109 |
+| **P15 · 三层差分 + 门禁** | `test_b15f1_backend_parity.py`（D-22…D-27 · 归一投影 D-23）+ 图级回归核对（D-28）+ 上游参照事实核对（D-29 · 缺席即 skip）+ 零 import 门禁扩展（D-30） | 差分文件 + 门禁 | SC-110 / SC-111 · **假 SAME == 0** |
+| **P16 · 文档同批 + 回归收口** | `COMPAT.md`（R-1 · async/`ns`/`task_id`/`run_id` **不销**）· B14F1 spec L-2 回填（R-2）· B5F1 §8.12（R-3）· acceptance + manual-verification（R-4 · 含 IR-1 追认文字）· contracts/ + data-model 实现轮修订（R-8）· 下游登记（R-10）· 全量回归 + 行数实测（D-27 预算核对） | 见「增量 Project Structure」 | SC-112 · 全绿 · 承接义务 ①②③ 闭合 |
+
+---
+
+## 增量 Complexity Tracking
+
+| 项 | 说明 | 处置 |
+|---|---|---|
+| 破本 spec 冻结面（stub → 真实现） | FR-010 / 裁定 11 / P-14 被取代 | v1.8.0 全程序（IR-1）；发起者 2026-12-08 会话追认已获；拆分而不删 |
+| 乙档三法与上游分叉 | 上游 SqliteSaver 未覆写（实证） | `DIFF · 上游无实现` 判词 + X-09 沿登（IR-2）；假 SAME == 0 硬判据 |
+| 自研等价作用面（门禁 + 判别键） | 无 msgpack 载体 | X-09（本 spec）+ PD-1…PD-3 闭合；SC-106 假效果 == 0 |
+| 跨 spec / 跨 feature 接线 7 条 | 承接-1…承接-7 | L-1…L-4（各有 v1 owner）；**MUST NOT** 越界做写侧 / async / `ns` |
+| 行数 | ≈ 940 行（D-27 预算） | 实施期实测登记；不削减判据 |
+| 门禁编号 | **零新增** | 复用 G3 / G7 / G21 / G23…G27 / G30 等既有 |
+
+---
+
+## 增量 Notes（覆盖基线 Notes 的对应条）
+
+- **唯一权威**：冲突时以 **spec 增量节**为准；本 plan 基线部分（2026-11-22/23）**保留**，
+  但其中「`delete_for_runs` / `copy_thread` 继续 `NotImplementedError`」（Summary 边界
+  :53 / Notes :431-432）「`Checkpointer` **8 方法**」（:16 / :28）「v2」措辞（:13-14）
+  **已被增量取代** ⇒ 按本节与 spec「增量取代注记」重读。
+- **上游锚点**：`langgraph 1.2.11` + `langgraph-checkpoint 4.3.2`（**.venv** 实装）·
+  `langgraph-checkpoint-sqlite 3.1.1`（uv 缓存**只读** · **未安装** · 2026-12-08 重测）；
+  换版本 MUST 重新核实全部行号（Beta 面同纪律 · B14F1 FR-116）。
+- **不越界**：不做 `ns` / `get_state(subgraphs=True)` 行为（B27F1 · 守卫维持）· 不做
+  async（B30F1）· 不填充 `run_id`（B16F1）· 不做 DeltaChannel 写侧（B7F1 余量 / B27F1）·
+  不做 `finished` 语义消费（B28F1）· **不动 `MemorySaver`**（H-8）· **不动 L1 / 读取面**。
+- **不造假**：门禁的「假效果数 == 0」（SC-106）；`seed` 恒缺省（L-1）只验形状不验值；
+  乙档三法判词 MUST 是 `DIFF · 上游无实现`（**MUST NOT** 假 SAME）。
+- **PD-1…PD-3 已闭合**（research §5 D-21 / D-22 / D-23）⇒ 无残留澄清。
+- **下一步**：`/speckit.tasks` 展开 P10…P16；**MUST NOT** 跳过 tasks 直接 implement。

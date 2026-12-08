@@ -1596,7 +1596,7 @@ MUST NOT** 自行决定 blob 写入时机。
 | # | 当前限制（本增量的可验边界） | 生效条件（v1 owner） | 接线后自动生效的判据 |
 |---|---|---|---|
 | **L-1** | `get_delta_channel_history` 的 **`seed` 恒缺省** —— `DeltaChannel.checkpoint()` 恒 `_MISSING`（值不进 `snapshot.values`）且 `_DeltaSnapshot` blob 的写入不在 saver 内 | **B7F1 余量 / B27F1**（写侧时机 · I-1）+ **B5F1 补做**（通道识别 blob · FR-115 ⑤） | SC-105 的 **`seed` 值判据** · D-19 升级为**值对拍** |
-| **L-2** | `with_allowlist` **无可观察语义效果**（freegraph 无 msgpack serde · 允许清单不影响 `MemorySaver` 可观察面） | **B15F1**（序列化职责 · I-7 · X-12） | SC-106 的**语义判据**（允许清单真的约束可序列化载荷集） |
+| **L-2** | `with_allowlist` **无可观察语义效果**（freegraph 无 msgpack serde · 允许清单不影响 `MemorySaver` 可观察面）· ⚠️ **生效注记（2026-12-08 · B15F1 增量回填）**：作用面**已由 B15F1 兑现**——`SqliteSaver` 侧 JSON serde「序列化门禁」等价语义（清单内 `_DeltaSnapshot` 判别键编码落盘 · 清单外不可表达形态 `put` 时显式失败 + 零写入 · 纯 JSON 集恒可序列化）⇒ **SC-106 语义判据自动生效**（判据形式见 `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节 SC-106 / 裁定 16）；`MemorySaver` 侧无序列化面（H-8 零改动 · 门禁仅 Sqlite 侧 · B15F1 research D-26） | **B15F1**（序列化职责 · I-7 · X-12）· ✅ **已生效（2026-12-08）** | SC-106 的**语义判据**（允许清单真的约束可序列化载荷集）· ✅ **已激活** |
 | **L-3** | `prune` 的 DeltaChannel 跳过依赖 `scheduler["delta_channels"]` 键 —— **该键缺席时按保守缺省跳过整个线程** | **B7F1 余量 / B27F1**（写入方 · I-10 · 第二轮 Q1） | SC-104 的**逐线程精确跳过**判据（缺席时的「整体跳过」退化为精确判定） |
 | **L-4** | `delete_for_runs` 依赖 `metadata["run_id"]` —— **freegraph 运行期当前不写该键** ⇒ 能力面可用但无真实数据可删 | **B16F1**（`run_id` 运行期填充 · I-6） | SC-102 的**真实运行数据删除**判据（当前测试用**手工构造** `metadata` 验证能力面） |
 

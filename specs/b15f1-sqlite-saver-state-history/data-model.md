@@ -371,3 +371,43 @@ thread_id 非 str ⇒ TypeError
 | **I-11** | `freegraph.graph` 不转出 `SqliteSaver`。 |
 | **I-12** | `stream(checkpoints)` 只对真实 `put` 发事件；无 saver / 无 `thread_id` ⇒ 0 条；payload 的 `tasks` / `interrupts` 与 `get_state()` 一致。 |
 | **I-13** | pending `__interrupt__` 值 channel-aware 编码，读回为 `Interrupt`；其它通道按纯 JSON。 |
+---
+
+## 9. 2026-12-08 增量（SqliteSaver 十三法真实现 + 序列化面）
+
+> 规范性来源 = spec 增量节（裁定 14…19 · FR-101…FR-117）；本节只落**数据形态**。
+> 基线 §1…§8 **保留**；被取代条目见 spec「增量取代注记」。
+
+### 9.1 六法的行级操作语义（存储 = `checkpoints` / `writes` 两表）
+
+| 方法 | 行集合规则 | 失败信号 | 幂等 |
+|---|---|---|---|
+| `delete_for_runs(run_ids)` | 删 `metadata`（JSON 列）中 `run_id ∈ run_ids` 的**全部快照行 + 其 writes 行**；其它 run / 线程行不动 | `run_ids` 非序列 / 元素非 `str` ⇒ `TypeError` | ✅（空 / 无命中 ⇒ 无操作） |
+| `copy_thread(source, target)` | 复制 source 的**全部快照行**（保留原 `checkpoint_id` 与父链指向）+ **全部 writes 行**；target 顺位 id 计数器独立初始化 | 非 `str` 参数 ⇒ `TypeError`；**`source == target` ⇒ 无操作**（B14F1 X-13） | ✅（source 不存在 ⇒ 无操作） |
+| `prune(thread_ids, *, strategy)` | `"keep_latest"` ⇒ 每线程只留最新快照 + 其 writes 行；`"delete"` ⇒ 全删；**`scheduler["delta_channels"]` 键非空或缺席 ⇒ 该线程整体跳过**（键从 JSON `metadata` 列解析 · 只读） | 非法 `strategy` ⇒ `ValueError`（点名支持集） | ✅（未知线程 ⇒ 无操作） |
+| `get(config)` | 委托 `get_tuple` ⇒ `.snapshot` / 未命中 `None`（无行级操作） | —— | ✅ |
+| `get_delta_channel_history(*, config, channels)` | 父链走查（`parent_config` 从行重建）；每通道 `{writes, seed?}`；`writes` 旧→新；`seed` 仅命中时出现（**缺省时不出现键**）；空 `channels` ⇒ `{}` | —— | ✅ |
+| `with_allowlist(extra)` | 无行级操作；`self` 早退（空清单）/ `copy.copy` 浅克隆（conn / lock 共享 · 携带 `_extra_allowlist`） | —— | ✅ |
+
+**事务**：六法写路径每方法一个事务（锁内多语句 + 末尾一次 `commit()` +
+`except: rollback(); raise` · `delete_thread`:540-554 母版）⇒ 失败零残留（无悬挂行）。
+
+### 9.2 新实体 / 载体
+
+| 实体 | 形态 | 落点 |
+|---|---|---|
+| `_DeltaSnapshot` 判别键编码 | `{"__delta_snapshot__": <value>}`（JSON 判别键形态 · 读回重建 L1 `_DeltaSnapshot` 实例） | `persistence/_json.py`（`__interrupt__` 先例 :33/:49/:58/:179/:187 同构） |
+| 允许清单载体 | `SqliteSaver._extra_allowlist: tuple[tuple[str, ...], ...]`（**私有属性** · 浅克隆携带 · 不进任何 `__all__`） | `sqlite.py` |
+| 形态路径常量 | `"freegraph.contracts._delta._DeltaSnapshot"`（条目匹配 = 前缀 / 全等 · research D-21） | `_json.py` 私有常量 |
+| 归一投影 | `_normalize_for_parity(value)`：递归 tuple→list + `==`（**仅测试侧** · research D-23 · MUST NOT 进 src） | `tests/differential/` helper |
+
+### 9.3 新不变量（续 §8 的 I-01…I-13）
+
+| # | 不变量 |
+|---|---|
+| **I-14** | `SqliteSaver` 源码中 `raise NotImplementedError` 出现次数 == 0；十三法无一 stub。 |
+| **I-15** | 六法写路径失败注入后：每表行数与调用前逐表相等（无半成品 / 无悬挂行）。 |
+| **I-16** | `prune` 对 `scheduler["delta_channels"]` 键**非空或缺席**的线程一律跳过（行数不变）；静默裁剪丢失事件 == 0。 |
+| **I-17** | 门禁不收窄纯 JSON 可表达集：纯 JSON 载荷序列化成功率恒 100%；清单外不可表达形态 `put` 时 `TypeError` + 零写入。 |
+| **I-18** | `_DeltaSnapshot` 编码往返 == 原实例（`==`）；不出现在任何 `__all__`；schema 表数恒 2。 |
+| **I-19** | `MemorySaver` / L1 协议 / 读取面（`get_state` / 历史 / next-tasks）/ 连接参数 / 锁 / WAL / `persistence.__all__` 改动量 == 0。 |

@@ -9,7 +9,8 @@
 
 覆盖：协议 / 导出面 / CRUD / 列表 / 删除 / 版本 / 生命周期 / 跨实例与跨进程持久化 /
 ``get_state`` 8 字段 / pending 合并口径 / next-tasks / 动态与静态挂起 / 历史倒序与
-按 id 相等 / ``checkpoints`` 流式事件 / 并发 / 零 env 零出站。
+按 id 相等 / ``checkpoints`` 流式事件 / 并发 / 零 env 零出站 /
+**2026-12-08 增量：十三法真实现抽样（SC-101…SC-112 · V13 组）**。
 
 **只依赖标准库 + ``freegraph`` 本身**；退出码 ``0`` = PASS · ``1`` = FAIL ·
 ``2`` = 环境未就绪。
@@ -89,6 +90,8 @@ def v1_protocol_and_exports() -> None:
 
     saver = SqliteSaver(__import__("sqlite3").connect(":memory:", check_same_thread=False))
     check(isinstance(saver, Checkpointer), "V1 SqliteSaver 满足 Checkpointer 协议")
+    # ⚠️ 2026-12-08 增量（T093 · RED-22′ 同批扩检 · 承接义务 ②）：8 → **13** 方法
+    # （``config_specs`` 是 property ⇒ 类级存在性 + 值检查，不进 callable 循环）
     for name in (
         "get_tuple",
         "list",
@@ -98,9 +101,20 @@ def v1_protocol_and_exports() -> None:
         "delete_for_runs",
         "copy_thread",
         "get_next_version",
+        "get",
+        "prune",
+        "get_delta_channel_history",
+        "with_allowlist",
     ):
         check(callable(getattr(saver, name)), f"V1 方法存在：{name}")
+    check(hasattr(type(saver), "config_specs"), "V1 方法存在：config_specs（property）")
+    check(saver.config_specs == [], "V1 config_specs == []（上游缺省同构）")
     check("SqliteSaver" in persistence.__all__, "V1 persistence.__all__ 含 SqliteSaver")
+    check(
+        persistence.__all__
+        == ["MemorySaver", "InMemorySaver", "CheckpointTuple", "SqliteSaver"],
+        "V1 persistence.__all__ 零变更（四符号）",
+    )
     check(not hasattr(facade, "SqliteSaver"), "V1 门面不转出 SqliteSaver（G18）")
 
 
@@ -321,6 +335,142 @@ def v12_zero_env_zero_egress() -> None:
             check(token not in source, f"V12 {name} 不含 {token}")
 
 
+def v13_increment_thirteen_methods() -> None:
+    """2026-12-08 增量（T093 · SC-101…SC-112 抽样断言）。"""
+    import dataclasses
+    import sqlite3
+
+    from freegraph.contracts._delta import _DeltaSnapshot
+
+    persistence_dir = REPO_ROOT / "src" / "freegraph" / "persistence"
+
+    # SC-101：源码文本零 stub + MemorySaver 零改动守卫（H-8）
+    for name in ("sqlite.py", "_json.py", "memory.py"):
+        source = (persistence_dir / name).read_text(encoding="utf-8")
+        check("NotImplementedError" not in source, f"V13 {name} 源码零 NotImplementedError")
+
+    def _mk() -> SqliteSaver:
+        return SqliteSaver(sqlite3.connect(":memory:", check_same_thread=False))
+
+    saver = _mk()
+    cfg = RunConfig(thread_id="v13")
+
+    # SC-102：get 委托 + delete_for_runs 能力面（手工 metadata · L-2）
+    check(saver.get(RunConfig(thread_id="nope")) is None, "V13 get 未命中 ⇒ None")
+    c1 = saver.put(cfg, values={"n": 1}, metadata={"run_id": "r1"})
+    c2 = saver.put(cfg, values={"n": 2}, metadata={"run_id": "r2"})
+    snap = saver.get(c1)
+    check(snap is not None and snap.values == {"n": 1}, "V13 get 命中 ⇒ snapshot")
+    check(saver.delete_for_runs(["r1"]) is None, "V13 delete_for_runs 幂等不抛")
+    left = [t.snapshot.metadata.get("run_id") for t in saver.list(cfg)]
+    check(left == ["r2"], "V13 delete_for_runs 只删命中 run")
+
+    # SC-103：copy_thread 完整链 + 同线程无操作 + 计数器独立
+    saver.copy_thread("v13", "v13-dst")
+    check(len(list(saver.list(RunConfig(thread_id="v13-dst")))) == 1, "V13 copy_thread 复制快照")
+    before = len(list(saver.list(cfg)))
+    check(saver.copy_thread("v13", "v13") is None, "V13 copy_thread 同线程无操作")
+    check(len(list(saver.list(cfg))) == before, "V13 同线程行数不变")
+    new_cfg = saver.put(RunConfig(thread_id="v13-dst"), values={"n": 9}, metadata={})
+    check(saver.get(new_cfg).values == {"n": 9}, "V13 目标线程可续写（计数器独立）")
+
+    # SC-104：prune 两策略 + 键缺席跳过 + 非法 strategy
+    s2 = _mk()
+    for i in (1, 2, 3):
+        s2.put(
+            RunConfig(thread_id="p"),
+            values={"n": i},
+            metadata={"scheduler": {"delta_channels": []}},
+        )
+    s2.prune(["p"], strategy="keep_latest")
+    check(len(list(s2.list(RunConfig(thread_id="p")))) == 1, "V13 prune keep_latest 只留最新")
+    s2.put(RunConfig(thread_id="q"), values={"n": 1}, metadata={})
+    s2.put(RunConfig(thread_id="q"), values={"n": 2}, metadata={})
+    s2.prune(["q"], strategy="delete")
+    check(len(list(s2.list(RunConfig(thread_id="q")))) == 2, "V13 prune 键缺席 ⇒ 整体跳过")
+    try:
+        s2.prune(["p"], strategy="bogus")
+        check(False, "V13 非法 strategy ⇒ ValueError")
+    except ValueError:
+        check(True, "V13 非法 strategy ⇒ ValueError")
+
+    # SC-105：get_delta_channel_history 形状（L-1 · seed 恒缺省）
+    history = s2.get_delta_channel_history(
+        config=RunConfig(thread_id="p", configurable={"checkpoint_id": "0" * 32}), channels=()
+    )
+    check(history == {}, "V13 delta history 空 channels ⇒ {}")
+    tup = next(iter(s2.list(RunConfig(thread_id="p"))))
+    h = s2.get_delta_channel_history(config=tup.snapshot.config, channels=("ch",))
+    check("seed" not in h.get("ch", {"writes": []}), "V13 seed 缺省不出现键（L-1）")
+
+    # SC-106 / SC-107：门禁 + _DeltaSnapshot 判别键往返
+    check(saver.with_allowlist(()) is saver, "V13 with_allowlist([]) ⇒ self")
+    clone = saver.with_allowlist([("freegraph.contracts._delta._DeltaSnapshot",)])
+    check(clone is not saver and clone.conn is saver.conn, "V13 浅克隆（conn 共享）")
+    payload = _DeltaSnapshot(value={"k": [1, 2]})
+    gc = clone.put(cfg, values={"d": payload}, metadata={})
+    back = clone.get_tuple(gc).snapshot.values["d"]
+    check(back == payload and isinstance(back, _DeltaSnapshot), "V13 清单内往返相等")
+    rows_before = _row_count(saver)
+    try:
+        saver.put(cfg, values={"d": _DeltaSnapshot(value=1)}, metadata={})
+        check(False, "V13 清单外 ⇒ TypeError")
+    except TypeError:
+        check(_row_count(saver) == rows_before, "V13 清单外显式失败 + 零写入")
+
+    # SC-108：finished 二元组 JSON 往返（tuple/list 归一口径）
+    pair_cfg = saver.put(cfg, values={"pair": ("v", True)}, metadata={})
+    pair_back = saver.get(pair_cfg).values["pair"]
+    check(pair_back == ["v", True], "V13 finished 二元组往返（tuple ⇒ list 归一）")
+
+    # SC-109：事务失败注入零残留（commit 失败 ⇒ rollback）
+    s3 = _mk()
+    s3.put(RunConfig(thread_id="src"), values={"n": 1}, metadata={})
+    failing = SqliteSaver(_FailingCommit(s3.conn))
+    try:
+        failing.copy_thread("src", "dst")
+        check(False, "V13 事务失败应抛")
+    except Exception:
+        cursor = s3.conn.cursor()
+        try:
+            count = cursor.execute(
+                "SELECT COUNT(*) FROM checkpoints WHERE thread_id='dst'"
+            ).fetchone()[0]
+        finally:
+            cursor.close()
+        check(count == 0, "V13 事务失败回滚零残留")
+
+    # SC-111：上游 sqlite saver 保持未安装（缺组件不 pip）
+    try:
+        from importlib.metadata import version
+
+        version("langgraph-checkpoint-sqlite")
+        check(False, "V13 上游 sqlite saver 未安装")
+    except Exception:
+        check(True, "V13 上游 sqlite saver 未安装")
+
+
+class _FailingCommit:
+    """commit() 抛 ⇒ 验证事务回滚（SC-109 抽样）。"""
+
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+    def commit(self) -> None:
+        raise __import__("sqlite3").OperationalError("injected commit failure")
+
+
+def _row_count(saver: SqliteSaver) -> int:
+    cursor = saver.conn.cursor()
+    try:
+        return int(cursor.execute("SELECT COUNT(*) FROM checkpoints").fetchone()[0])
+    finally:
+        cursor.close()
+
+
 def main() -> int:
     print("══ B15F1 · SqliteSaver + get_state / get_state_history · 一键验收 ══")
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -335,6 +485,7 @@ def main() -> int:
             v10_stream_checkpoints,
             v11_concurrency,
             v12_zero_env_zero_egress,
+            v13_increment_thirteen_methods,
         ):
             try:
                 case()

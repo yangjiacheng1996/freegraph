@@ -151,10 +151,13 @@ def test_memory_saver_still_satisfies_checkpointer_protocol() -> None:
 def test_sqlite_saver_still_satisfies_checkpointer_protocol() -> None:
     saver = SqliteSaver(sqlite3.connect(":memory:", check_same_thread=False))
     assert isinstance(saver, Checkpointer), (
-        "协议扩为十三后 SqliteSaver MUST 仍满足协议（过渡 stub · D-26）"
+        "协议扩为十三后 SqliteSaver MUST 仍满足协议"
+        "（真实现已交付 · 2026-12-08 B15F1 增量 · spec 裁定 15）"
     )
     for name in _NEW_FIVE:
-        assert hasattr(type(saver), name), f"SqliteSaver MUST 有过渡 stub：{name}"
+        # ⚠️ 措辞订正（B15F1 增量 2026-12-08 · RED-21）：原「过渡 stub」措辞
+        # 已过期 ⇒ 五新法真实现已交付（拆分而不删 · 断言本身不变）。
+        assert hasattr(type(saver), name), f"SqliteSaver MUST 有方法：{name}"
 
 
 def test_memory_saver_new_methods_fail_explicitly() -> None:
@@ -194,14 +197,36 @@ def test_memory_saver_new_methods_fail_explicitly() -> None:
 
 
 def test_sqlite_saver_new_methods_fail_explicitly() -> None:
-    """同上（真实现归 B15F1 · ``config_specs`` 例外见上一 docstring）。"""
+    """B15F1 增量（2026-12-08 · RED-20 拆分而不删）：五新法的**真实现已兑现**
+    （spec 裁定 15 · 甲档上游同构 / 乙档自研 · 沿 B14F1 X-09 判词 · 语义母版 =
+    ``MemorySaver``）⇒ 原判据「显式 ``NotImplementedError``」**作废**，改为
+    断言「各有真实现」：
+
+    * ``config_specs == []``（**保持原断言不动** · 上游缺省同构 · D-26 补记：
+      property getter 抛异常会炸 ``runtime_checkable`` 的 isinstance）；
+    * ``get`` ⇒ 委托 ``get_tuple``：未命中 ⇒ ``None``（不抛 · FR-102）；
+    * ``prune`` ⇒ 两策略生效 + **保守缺省**（``delta_channels`` 键缺席 ⇒
+      跳过该线程 · FR-106 / FR-107）；
+    * ``get_delta_channel_history`` ⇒ ``{writes, seed?}`` 形状（空 ``channels``
+      ⇒ ``{}`` · FR-108）；
+    * ``with_allowlist`` ⇒ 空清单 ⇒ ``self``（FR-109）。
+
+    完整六法行为套件见 ``tests/persistence/test_sqlite_saver_thirteen.py``。
+    """
     saver = SqliteSaver(sqlite3.connect(":memory:", check_same_thread=False))
-    assert saver.config_specs == []
-    with pytest.raises(NotImplementedError):
-        saver.get(None)
-    with pytest.raises(NotImplementedError):
-        saver.prune(("t",))
-    with pytest.raises(NotImplementedError):
-        saver.get_delta_channel_history(config=None, channels=())
-    with pytest.raises(NotImplementedError):
-        saver.with_allowlist(())
+    assert saver.config_specs == [], (
+        "config_specs MUST 返回上游缺省同款 []（3.11 兼容 · D-26 补记 · 真实现=缺省）"
+    )
+    # get：未命中 ⇒ None（不抛）· 命中 ⇒ StateSnapshot
+    cfg = RunConfig(thread_id="t-sqlite-increment")
+    assert saver.get(cfg) is None
+    returned = saver.put(cfg, values={"x": 1}, metadata={})
+    snapshot = saver.get(returned)
+    assert snapshot is not None and snapshot.values == {"x": 1}
+    # prune：空 thread_ids ⇒ 无操作；未知线程 ⇒ 无操作（不抛）
+    assert saver.prune(()) is None
+    assert saver.prune(("no-such-thread",)) is None
+    # get_delta_channel_history：空 channels ⇒ {}（上游同款早退）
+    assert saver.get_delta_channel_history(config=cfg, channels=()) == {}
+    # with_allowlist：空清单 ⇒ self（上游同款早退）
+    assert saver.with_allowlist(()) is saver

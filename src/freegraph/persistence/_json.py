@@ -25,12 +25,95 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
+from freegraph.contracts._delta import _DeltaSnapshot
 from freegraph.contracts.types import Interrupt, PregelTask
 
 __all__: list[str] = []
 
 #: 需要 channel-aware 编码的保留通道名（与 B14F1 冻结口径逐字一致）。
 _INTERRUPT_CHANNEL = "__interrupt__"
+
+# ── 2026-12-08 B15F1 增量 · `_DeltaSnapshot` 判别键编码 + 序列化门禁 ──
+# （spec 裁定 16 / 17 · research D-21 / D-22 / D-25 · FR-109 / FR-110）
+#
+# * **判别键形态**：`_DeltaSnapshot` 值编码为 `{"__delta_snapshot__": <value>}`，
+#   读回重建为 `_DeltaSnapshot` 实例（`__interrupt__` 先例 :33/:49/:58 同款）；
+# * **门禁**（裁定 16 · X-09 本 spec）：附加允许清单登记「额外允许序列化的载荷
+#   形态」；**清单外且 JSON 不可原生表达**的形态（`_DeltaSnapshot` 是 dataclass ·
+#   非 JSON 原生）⇒ `TypeError` 显式失败（该次调用零写入 —— 编码先于任何 SQL）；
+#   **纯 JSON 可表达集恒可序列化**（MUST NOT 因清单收窄 · K-16）；
+# * **条目匹配**（research D-21 · PD-1）：上游 `extra_allowlist` 为点分类型路径
+#   前缀语义；条目（字符串元组）中**任一字符串**是注册路径的**前缀或全等** ⇒ 命中；
+# * **未知条目忽略**（research D-22 · PD-2 · additive 允许面非校验面）。
+
+#: `_DeltaSnapshot` 的注册类型路径（research D-21 · 条目匹配的唯一注册形态）。
+_DELTA_SNAPSHOT_PATH = "freegraph.contracts._delta._DeltaSnapshot"
+
+#: `_DeltaSnapshot` 的判别键（编码形态 `{"__delta_snapshot__": <value>}`）。
+_DELTA_SNAPSHOT_KEY = "__delta_snapshot__"
+
+
+def _allowlist_permits_delta_snapshot(extra_allowlist: Any) -> bool:
+    """附加允许清单是否命中唯一可登记形态 ``_DeltaSnapshot``（research D-21）。
+
+    匹配规则 = 上游点分类型路径**前缀 / 全等**语义：条目元组中任一字符串是
+    :data:`_DELTA_SNAPSHOT_PATH` 的前缀或全等 ⇒ 命中。**未知条目忽略**
+    （PD-2 · 不报错不告警 · 行为与空清单一致）。
+    """
+    if not extra_allowlist:
+        return False
+    for entry in extra_allowlist:
+        if isinstance(entry, (str, bytes)):
+            entry = (entry,)
+        if not isinstance(entry, (tuple, list)):
+            continue  # PD-2 · 未知条目忽略
+        for item in entry:
+            if isinstance(item, str) and (
+                _DELTA_SNAPSHOT_PATH == item
+                or _DELTA_SNAPSHOT_PATH.startswith(item)
+            ):
+                return True
+    return False
+
+
+def _project_delta(value: Any, extra_allowlist: Any) -> Any:
+    """递归把 ``_DeltaSnapshot`` 投影为判别键形态（门禁 · 裁定 16）。
+
+    * 命中清单 ⇒ ``{"__delta_snapshot__": <value 投影>}``；
+    * **清单外** ⇒ ``TypeError``（显式失败 · 确定性 · 该次调用零写入）；
+    * 纯 JSON 可表达集**原样通过**（MUST NOT 因清单收窄 · K-16）。
+    """
+    if isinstance(value, _DeltaSnapshot):
+        if not _allowlist_permits_delta_snapshot(extra_allowlist):
+            raise TypeError(
+                "_DeltaSnapshot is not JSON serializable: it is not in the "
+                "serialization allowlist; use with_allowlist(...) to permit it"
+            )
+        return {
+            _DELTA_SNAPSHOT_KEY: _project_delta(value.value, extra_allowlist)
+        }
+    if isinstance(value, Mapping):
+        return {key: _project_delta(item, extra_allowlist) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_project_delta(item, extra_allowlist) for item in value]
+    return value
+
+
+def _rebuild_delta(value: Any) -> Any:
+    """判别键形态 ⇒ ``_DeltaSnapshot`` 实例（解码侧 · 无需清单 · 与
+    ``__interrupt__`` 解码同款对称）。
+
+    ⚠️ **已知边界**（K-17 · ``__interrupt__`` 先例同款）：用户数据恰含单键
+    ``__delta_snapshot__`` 的 dict 会被误重建 —— 判别键解码只在 values / writes
+    的通道路径生效，不新增机制。
+    """
+    if isinstance(value, Mapping):
+        if len(value) == 1 and _DELTA_SNAPSHOT_KEY in value:
+            return _DeltaSnapshot(value=_rebuild_delta(value[_DELTA_SNAPSHOT_KEY]))
+        return {key: _rebuild_delta(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_rebuild_delta(item) for item in value]
+    return value
 
 
 def _reject_default(obj: Any) -> Any:
@@ -161,32 +244,42 @@ def decode_metadata(raw: str) -> dict[str, Any]:
     return result
 
 
-def encode_values(values: Mapping[str, Any]) -> str:
-    """把 ``values`` 编码为 JSON（标准 JSON 语义 · tuple → list）。"""
+def encode_values(
+    values: Mapping[str, Any], *, extra_allowlist: Any = ()
+) -> str:
+    """把 ``values`` 编码为 JSON（标准 JSON 语义 · tuple → list）。
+
+    2026-12-08 增量：``_DeltaSnapshot`` 走判别键投影（门禁 · 裁定 16）——
+    清单内 ⇒ 编码；清单外 ⇒ ``TypeError``（零写入）；纯 JSON 集不受影响。
+    """
     if not isinstance(values, Mapping):
         raise TypeError("values must be a Mapping")
-    return dumps(dict(values))
+    return dumps(_project_delta(dict(values), extra_allowlist))
 
 
 def decode_values(raw: str) -> dict[str, Any]:
-    """JSON 字符串 ⇒ ``values`` 字典。"""
+    """JSON 字符串 ⇒ ``values`` 字典（判别键 ⇒ ``_DeltaSnapshot`` 重建）。"""
     data = json.loads(raw)
     if not isinstance(data, Mapping):
         raise TypeError("decoded values must be a JSON object")
-    return dict(data)
+    return dict(_rebuild_delta(dict(data)))
 
 
-def encode_write_value(channel: str, value: Any) -> str:
-    """编码一条 pending write 的 ``value``（``__interrupt__`` 走 channel-aware）。"""
+def encode_write_value(
+    channel: str, value: Any, *, extra_allowlist: Any = ()
+) -> str:
+    """编码一条 pending write 的 ``value``（``__interrupt__`` 走 channel-aware；
+    其余通道含 ``_DeltaSnapshot`` 判别键投影 · 门禁同 :func:`encode_values`）。"""
     if channel == _INTERRUPT_CHANNEL:
         items = _normalize_interrupts(value)
         return dumps([encode_interrupt(item) for item in items])
-    return dumps(value)
+    return dumps(_project_delta(value, extra_allowlist))
 
 
 def decode_write_value(channel: str, raw: str) -> Any:
-    """解码一条 pending write 的 ``value``（``__interrupt__`` 重建为 tuple）。"""
+    """解码一条 pending write 的 ``value``（``__interrupt__`` 重建为 tuple；
+    其余通道含判别键 ⇒ ``_DeltaSnapshot`` 重建）。"""
     data = json.loads(raw)
     if channel == _INTERRUPT_CHANNEL:
         return tuple(decode_interrupt(item) for item in (data or []))
-    return data
+    return _rebuild_delta(data)

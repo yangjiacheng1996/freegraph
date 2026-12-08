@@ -130,3 +130,78 @@ D-17 对齐上游 `if tid not in next_tasks: continue`：仅合并 `snapshot.nex
   `snapshot.config.configurable` 无；**不传 `context` 的后续 invoke ⇒ 节点见 `None`**。
 - **根因**：原判依据「上游 `RunnableConfig.configurable` **可携带**任意值」——**「可携带」≠「持久化」**。
 - **新增可判定断言**：`tests/differential/test_b15f1_state_parity.py::test_d08b_upstream_also_does_not_persist_context`。
+
+---
+
+## 2026-12-08 增量（SqliteSaver 十三法真实现 + 序列化面）· 人工验证记录
+
+### 1. 环境
+
+- CPython 3.11.16（`.venv`）· `langgraph 1.2.11` + `langgraph-checkpoint 4.3.2`（差分对照）
+- **`langgraph-checkpoint-sqlite 3.1.1` 未安装**（uv 缓存只读参照 · 「缺组件不 pip」·
+  验收断言 V13 实测 `PackageNotFoundError` ⇒ PASS）
+- 规范性来源：`specs/b15f1-sqlite-saver-state-history/spec.md` 增量节
+  （裁定 14…19 · FR-101…FR-117 · SC-101…SC-112）
+
+### 2. 步骤
+
+1. `T077` 沙箱实测（`/tmp/opencode/b15f1_sandbox` · 只改 `src/` · 原始测试）⇒ 全量跑；
+2. `T078`–`T079` 冻结断言拆分（RED-19 / RED-20 / RED-21）；
+3. `T080`–`T084` `_json.py` 门禁 + 判别键编码 / `sqlite.py` 六法真实现 + 事务；
+4. `T085`–`T089` 行为套件 / 两后端对跑 / 契约门禁扩展；
+5. `T093` acceptance 扩检（13 方法 + V13 组）；`T097` 全量回归。
+
+### 3. 实际输出（本机实测 · 非空）
+
+- **T077 沙箱红点实测**：真实变红 == **RED-19**（`test_sqlite_saver.py:47-49`）+
+  **RED-20**（`test_compiled_graph_increment.py:196`）——与预登记完全一致；
+  **无意外新增红点**（RED-23+ 无需追加）；RED-21 / RED-22′ 保持绿（措辞腐烂 / 漏检，
+  符合预期）；沙箱绿基线 **2997 passed**。另有 4 项**沙箱环境伪影**（`git show` 依赖 /
+  隔离子进程环境 / 权威清单扫描 —— 主工作树全绿，非代码问题）。
+- **定向回归**：`test_sqlite_saver.py` + `test_compiled_graph_increment.py` ⇒ **23 passed**；
+  `test_sqlite_saver_thirteen.py` ⇒ **17 passed**；`test_sqlite_saver_json.py` ⇒ **11 passed**；
+  `test_b15f1_backend_parity.py`（D-22…D-27）⇒ **11 passed**；
+  `test_b15f1_state_parity.py`（D-01…D-21 判词逐字不变）⇒ **21 passed / 2 skipped**
+  （上游 sqlite 缺席即 skip · 纪律）；`tests/contracts/` ⇒ **581 passed / 2 skipped**。
+- **acceptance**：`.venv/bin/python harness/verification/B15F1/acceptance.py` ⇒
+  **共 92 条断言 · 失败 0 条 · PASS**（V1 扩检 13 方法 + V13 增量组 SC-101…SC-112 抽样）。
+- **全量回归（T097 · 2026-12-08 实跑）**：`.venv/bin/python -m pytest -q --tb=line` ⇒
+  **3046 passed / 12 skipped**（基线 3007 / 12 · **skip 数不变** · +39 = thirteen 17 +
+  backend_parity 11 + json 6 + contracts 5 · 全绿）。
+- **quickstart §13 抽验（T098）**：§13.6「未安装」断言实测输出 **`OK: not installed`**；
+  §13.1–§13.5 / §13.7 的 pytest / acceptance 入口均已在上方对应行实跑通过。
+
+### 4. 结论
+
+- `SqliteSaver` 十三法**无一 stub**（源码文本零 `NotImplementedError` · SC-101）；
+  六法语义与 `MemorySaver` 逐法同款（怪癖：幂等 / `source == target` 无操作 /
+  键缺席整体跳过 / `TypeError` / `ValueError` / `seed` 缺省不出现键）。
+- `with_allowlist` 作用面落地（JSON 序列化门禁 · SC-106 语义判据生效）：清单内
+  `_DeltaSnapshot` 判别键编码往返相等；清单外不可表达形态 `put` 显式失败 + 零写入；
+  纯 JSON 集恒可序列化（不因清单收窄）。
+- 事务原子性：`copy_thread` / `prune` / `delete_for_runs` 失败注入 ⇒ 每表行数与
+  调用前逐表相等（零残留 · SC-109）；同进程并发（两线程 copy + prune）不串扰。
+- `MemorySaver` / L1 / 读取面 / schema（两表）/ 连接面 / `persistence.__all__` **零改动**
+  （SC-112 · H-8）；async 零实现（B30F1）。
+- 零依赖红线：上游 sqlite saver **未安装**（实测断言）；`src/freegraph/persistence/**`
+  零第三方 import（AST 门禁）。
+
+### 5. 遗留问题（增量）
+
+> **发起者确认（人工验收）**：杨家成（**2026-12-08** · 依据发起者「人工验收通过」的指示
+> · acceptance **92/92 PASS** + 全量回归 **3046 passed / 12 skipped** 为验收证据）。
+
+| # | 项 | owner / 生效条件 |
+|---|---|---|
+| 1 | `get_delta_channel_history` 的 `seed` 恒缺省（L-1）—— 只验形状、不验值 | B7F1 余量 / B27F1（写侧时机）+ B5F1 补做（通道识别）· 接线后值判据自动生效 |
+| 2 | `delete_for_runs` 无真实运行数据（L-2）—— 能力面用手工 `metadata` 验证 | B16F1（`run_id` 运行期填充） |
+| 3 | `prune` 的 `delta_channels` 键缺席 ⇒ 整体跳过（L-3 · 保守缺省） | B7F1 余量 / B27F1（写入方）· 接线后退化为逐线程精确判定 |
+| 4 | `_DeltaSnapshot` 在 Sqlite 侧无写入源（L-4）—— 编码能力构造级验收 | B7F1 余量 / B27F1（写侧时机）· 接线后图级端到端自动生效 |
+| 5 | 门禁作用域**仅 Sqlite 侧**（`MemorySaver` 无序列化面 · 已知跨后端差异 · 登记于对跑文件 docstring 与 spec D-25 行） | 设计裁定（research D-26 · H-8）· 非缺陷 |
+
+### 追加追认（2026-12-08 · B15F1 增量 · IR-1 破本 spec 冻结面）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| **IR-1**：移除 `SqliteSaver` 六 stub（`delete_for_runs` / `copy_thread` / `get` / `prune` / `get_delta_channel_history` / `with_allowlist`）⇒ 真实现；取代旧 spec 的「v1 抛 `NotImplementedError`」判据（FR-010 后两句 / 裁定 11 / P-14 判词 —— 拆分而不删） | 同意（判词 `DIFF · 上游无实现` · 沿 B14F1 X-09 · **MUST NOT** 记假 SAME） | 杨家成（发起者）· **2026-12-08 会话**（clarify Q1…Q5 = A · 已写入 spec `Clarifications > Session 2026-12-08`） | 2026-12-08 |
+| **IR-3 / X-09（本 spec）**：`with_allowlist` 作用面 = JSON 序列化门禁 + `_DeltaSnapshot` 判别键编码（自研等价 · 非上游 msgpack serde 派生） | 同意（裁定 16 / 17 · SC-106 假效果 == 0） | 同上（Q2 = A / Q3 = A） | 2026-12-08 |

@@ -232,3 +232,14 @@ super-step，从而**独立验收**调度内核。
   （SC-104）自动生效。
 - 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
   生效条件」（L-1…L-4）。
+
+> **承接注记（2026-12-08 · B15F1 SqliteSaver 增量 · 只接线不改判据）**：
+> `SqliteSaver` 侧的 `_DeltaSnapshot` **判别键编码能力已就位**
+> （`{"__delta_snapshot__": <value>}` · channel-aware 先例同款 · 构造级往返相等已验证
+> · **不加 blobs 表**——上游 sqlite 后端实证亦两表）⇒ 写侧时机（`snapshot_frequency` /
+> `DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT` 双触发）接线后 **Sqlite 侧能力自动可用
+> （不返工）**；`scheduler["delta_channels"]` 键写入接线后，Sqlite 侧 `prune` 从
+> 「键缺席整体跳过」退化为**逐线程精确判定**（B15F1 spec L-1 / L-3 / L-4）。
+> 核对表：`specs/b15f1-sqlite-saver-state-history/spec.md` 增量节「增量当前限制与
+> 判据生效条件」（L-1…L-4 · 与 B14F1 spec L 表对应：本 L-1 ↔ B14F1 L-1 ·
+> 本 L-2 ↔ B14F1 L-4 · 本 L-3 ↔ B14F1 L-3）。

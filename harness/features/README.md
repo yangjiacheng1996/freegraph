@@ -57,7 +57,7 @@
 | 25 | **B20F1** | [B20F1_本地Trace存储JSONL.md](B20F1_本地Trace存储JSONL.md) | L5 | M3 | B19F1 | 820 | trace 落盘，零出站 | ✅ **已交付（2026-11-21）** |
 | 26 | **B20F2** | [B20F2_Trace查询API与SQLite后端.md](B20F2_Trace查询API与SQLite后端.md) | L5 | M3 | B20F1 | 1,020 | 可按 thread / 时间 / 节点名检索 | ✅ **已交付（2026-11-22）** |
 | 27 | **B14F1** | [B14F1_Checkpointer协议与MemorySaver.md](B14F1_Checkpointer协议与MemorySaver.md) | L4 | M3 | B7F3 | 1,200 | 快照 + pending writes 双层持久化 | ✅ **已交付（2026-11-22 基线 · 2026-12-07 十三法真实现增量 · acceptance 67/67 PASS）** |
-| 28 | **B15F1** | [B15F1_SqliteSaver与状态历史.md](B15F1_SqliteSaver与状态历史.md) | L4 | M3 | B14F1 | 1,240 | 历史快照可枚举 | |
+| 28 | **B15F1** | [B15F1_SqliteSaver与状态历史.md](B15F1_SqliteSaver与状态历史.md) | L4 | M3 | B14F1 | 1,240 | 历史快照可枚举 | ✅ **已交付（2026-11-22 基线 · 2026-12-08 十三法真实现 + 序列化面增量 · acceptance 92/92 PASS）** |
 | 29 | **B16F1** | [B16F1_update_state与时间旅行.md](B16F1_update_state与时间旅行.md) | L4 | M3 | B15F1 | 1,040 | 可从历史 checkpoint 重放 | |
 | 30 | **B21F1** | [B21F1_OTLP导出插件与后端对接.md](B21F1_OTLP导出插件与后端对接.md) | L5 | M4 | B20F2 | 700 | OTLP exporter（可选 extra）+ 三个后端最小对接示例 + 失效风险说明；默认关闭 | |
 | 31 | **B24F1** | [B24F1_打包分发与兼容矩阵.md](B24F1_打包分发与兼容矩阵.md) | — | M4 | B23F1,B16F1 | 900 | 发行包就绪；兼容矩阵与归属清单齐备；**发行产物纯度门禁通过** | ✅ **已交付（2026-11-24）** |
@@ -139,6 +139,27 @@
 > **B14F1 + B15F1**（checkpoint `finished` 位持久化 · 版本位上游形状登记）· **B6F1**
 > （`defer=True` 去告警 · 构建器侧接线消费面）· **B27F1**（`checkpoint_ns` 载体 · 步 22 ·
 > owner 仍挂 B7F1）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
+>
+> **状态更新（2026-12-08 · B15F1 SqliteSaver 十三法真实现 + 序列化面增量已交付）**：
+> `SqliteSaver` 的**六 stub 全部移除**（十三法无一 `NotImplementedError` · 乙档三法自研
+> 沿 B14F1 X-09 判词 `DIFF · 上游无实现` · 语义母版 = `MemorySaver` 逐法同款）+
+> `with_allowlist` **作用面落地**（JSON 序列化门禁 · B14F1 **SC-106 语义判据生效** ·
+> B14F1 spec L-2 行已回填）+ `_DeltaSnapshot` **判别键编码**（`{"__delta_snapshot__": …}`
+> · 不加 blobs 表 · 上游 sqlite 后端实证亦两表）+ `finished` / 调度账本 **JSON 往返**
+> （tuple/list 归一口径）+ **serde 差异边界表**收口（X-05）+ 事务原子性（每方法一事务）
+> · 判据 = `specs/b15f1-sqlite-saver-state-history/` spec 增量节（裁定 14…19 ·
+> FR-101…FR-117 · SC-101…SC-112）· COMPAT B15F1 行 / 串行步 10 / `SqliteSaver` 机读行 /
+> 功能域 D 行已销账（**async / `ns` / `task_id` / `run_id` 填充 / Store / Postgres 不销**）。
+> ⇒ **下游立项 / 补做时核对承接**（宪法 v1.8.0 · 只接线 · **并核对两份「当前限制与判据
+> 生效条件」表**：本 spec L-1…L-4 + B14F1 spec L-1…L-4 · 对应关系 本 L-1 ↔ B14F1 L-1 ·
+> 本 L-2 ↔ B14F1 L-4 · 本 L-3 ↔ B14F1 L-3）：
+> **B28F1**（`finished` 语义消费 · Sqlite 侧往返已交付 ⇒ 消费面落地时两侧同款生效）·
+> **B27F1**（`ns` 载体 + DeltaChannel 写侧 · 步 22 ⇒ **L-1 / L-3 / L-4 生效**）·
+> **B30F1**（async 十法的 Sqlite 侧变体 · 步 29 · 本增量零 async 实现）·
+> **B16F1**（`run_id` 运行期填充 ⇒ `delete_for_runs` 真实数据 · **L-2 生效**）·
+> **B7F1 余量**（DeltaChannel 写侧时机 · ⇒ **L-1 / L-3 / L-4 生效**）·
+> **B5F1 补做**（`DeltaChannel.from_checkpoint` 识别 `_DeltaSnapshot` · Sqlite 侧编码
+> 能力已就位 ⇒ 识别落地后自动可用）。
 >
 > **状态更新（2026-12-07 · B14F1 十三法真实现增量已交付）**：`MemorySaver` 的
 > **十三法真实现全部落地**（六 stub 移除 · 无一 `NotImplementedError` · X-09 自研登记

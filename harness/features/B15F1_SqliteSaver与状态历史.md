@@ -265,3 +265,19 @@
   方法面 · 浅克隆 + `self` 早退）。
 - 全量 owner 与判据生效条件核对表：`specs/b14f1-checkpointer-memory-saver/spec.md`
   增量节「当前限制与判据生效条件」（L-1…L-4）。
+
+## 交付注记（2026-12-08 · B15F1 增量已交付 · I-3 / I-7 已兑现）
+
+- **I-3 已兑现**：`SqliteSaver` 侧**同款十三法真实现**已交付（六 stub 全部移除 ·
+  乙档三法自研沿 B14F1 X-09 判词 · 语义母版 = `MemorySaver` 逐法同款 · 每方法一事务）。
+- **I-7 / L-2 已兑现**：`with_allowlist` 的**实际作用面**（JSON 序列化门禁）已落地 ⇒
+  B14F1 **SC-106 语义判据已生效**（B14F1 spec L-2 行已回填 · 2026-12-08）。
+- **另交付**：`_DeltaSnapshot` 判别键编码（不加 blobs 表 · 上游 sqlite 亦两表实证）·
+  `finished` / 调度账本 JSON 往返（tuple/list 归一口径）· serde 差异边界表收口（X-05）。
+- **余量（v1 · 各有 owner · 不留 v2）**：`ns` / `get_state(subgraphs=True)` 行为 →
+  **B27F1**（守卫维持现状）· async → **B30F1** · `run_id` 运行期填充 → **B16F1** ·
+  DeltaChannel 写侧时机 → **B7F1 余量 / B27F1** · `finished` 语义消费 → **B28F1**。
+- 判据与证据：`specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（裁定 14…19 ·
+  FR-101…FR-117 · SC-101…SC-112）· `harness/verification/B15F1/`（acceptance
+  **92/92 PASS** + manual-verification 增量段 · 发起者 2026-12-08 签署）·
+  全量回归 **3046 passed / 12 skipped**。

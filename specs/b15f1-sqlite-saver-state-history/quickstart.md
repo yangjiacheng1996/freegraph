@@ -271,3 +271,94 @@ test -s harness/verification/B15F1/manual-verification.md && echo OK
 | `filter` dotted key | `SqliteSaver` 按上游 `json_extract`；`MemorySaver` 保持 B14F1 |
 | `values` 中 tuple | JSON 往返变 list（X-05）；冻结字段仍重建 tuple |
 | `delete_for_runs` / `copy_thread` | v1 `NotImplementedError` |
+---
+
+## 13. 2026-12-08 增量验证场景（SqliteSaver 十三法真实现 + 序列化面）
+
+> 规范性来源 = spec 增量节（SC-101…SC-112）与 plan 增量节（P10…P16）。
+> 基线 §0…§12 与附录 A/B **保留**；附录 B 的「`delete_for_runs` / `copy_thread`
+> v1 `NotImplementedError`」一行**已被本节取代**（真实现交付 · 拆分而不删）。
+
+### 13.1 六法行为（SC-101…SC-105）
+
+```bash
+.venv/bin/python -m pytest tests/persistence/test_sqlite_saver_thirteen.py -q
+```
+
+预期：十三法无一 stub（`raise NotImplementedError` 计数 == 0）；
+`delete_for_runs` / `copy_thread` / `prune` / `get` / `get_delta_channel_history` /
+`with_allowlist` 逐方法的**正面行为断言**（幂等 / 隔离 / 完整父链 / 同线程无操作 /
+键缺席整体跳过 / `seed` 缺省不出现键）全绿。
+
+### 13.2 序列化门禁 + `_DeltaSnapshot` 编码（SC-106 / SC-107）
+
+```bash
+.venv/bin/python -m pytest tests/persistence/test_sqlite_saver_thirteen.py \
+    tests/persistence/test_sqlite_saver_json.py -q
+```
+
+预期：清单内 `_DeltaSnapshot` 往返相等 100%；清单外不可表达形态 `put` 时
+`TypeError` + **零写入**；纯 JSON 集序列化成功率 100%（不因清单收窄）；
+既有 `test_sqlite_saver_json.py` **恒绿**（门禁不收窄的回归证据）。
+
+### 13.3 事务失败注入 + 同进程并发（SC-109）
+
+```bash
+.venv/bin/python -m pytest tests/persistence/test_sqlite_saver_thirteen.py \
+    tests/persistence/test_sqlite_saver_concurrency.py -q
+```
+
+预期：失败注入后**每表行数与调用前逐表相等**（无悬挂行）；两线程同时
+`copy_thread` / `prune` 不串扰；Windows 并发写用例（SC-004）恒绿。
+
+### 13.4 两后端对跑（层 ① · SC-110 · 主判据）
+
+```bash
+.venv/bin/python -m pytest tests/differential/test_b15f1_backend_parity.py -q
+```
+
+预期：同一操作序列在 `SqliteSaver` / `MemorySaver` 两侧逐项同构（含怪癖）；
+比较投影 = `_normalize_for_parity`（递归 tuple→list · 两侧同投影）；
+乙档三法判词 == `DIFF · 上游无实现`；**假 SAME == 0**。
+
+### 13.5 图级回归 + 上游参照（层 ② / ③）
+
+```bash
+.venv/bin/python -m pytest tests/differential/test_b15f1_state_parity.py -q
+```
+
+预期：既有 D-01…D-21 **判词逐字不变**恒绿；上游 sqlite saver 缺席 ⇒ 相关对照
+`SKIP (source-aligned)`（**不是 fail** · MUST NOT pip）。
+
+### 13.6 零依赖门禁 + 冻结面（SC-111 / SC-112）
+
+```bash
+.venv/bin/python -m pytest tests/contracts/ -q   # G25 层门禁 + 零 import 门禁（扩展后）
+# 上游 sqlite saver 保持未安装（预期输出 OK: not installed）
+.venv/bin/python -c "from importlib.metadata import version, PackageNotFoundError
+try:
+    version('langgraph-checkpoint-sqlite'); print('FAIL: installed')
+except PackageNotFoundError:
+    print('OK: not installed')"
+```
+
+预期：`src/freegraph/persistence/**` 第三方 import == 0；`dependencies == []`；
+上游 sqlite saver **未安装**；`MemorySaver` / L1 / 读取面 / schema / `__all__` 改动量 == 0。
+
+### 13.7 验收脚本 + 全量回归（收口）
+
+```bash
+.venv/bin/python harness/verification/B15F1/acceptance.py   # 13 方法扩检后全过
+.venv/bin/python -m pytest -q --tb=no                        # 全量回到全绿（除既有 skip）
+```
+
+### 13.8 增量已知边界（续附录 B · 拆分而不删）
+
+| 边界 | 说明 |
+|---|---|
+| `seed` 恒缺省 | 写侧未接线（L-1 · B7F1 余量 / B27F1）⇒ 只验形状不验值；接线后自动升级 |
+| `delete_for_runs` 无真实数据 | 运行期不写 `metadata["run_id"]`（L-2 · B16F1）⇒ 能力面用手工构造验证 |
+| `delta_channels` 键缺席 | 写侧未接线（L-3）⇒ `prune` 整体跳过（保守缺省 · 非精确判定） |
+| `_DeltaSnapshot` 无写入源 | 写侧时机归 B7F1 余量 / B27F1（L-4）⇒ 编码能力构造级验收 |
+| 判别键撞名 | 用户 dict 恰含 `__delta_snapshot__` 键 ⇒ 误重建（`__interrupt__` 先例同款已知边界 · K-17 · 不新增机制） |
+| `get_state(subgraphs=True)` | 守卫维持现状（显式 `NotImplementedError` · owner = B27F1 · 本增量不落地） |

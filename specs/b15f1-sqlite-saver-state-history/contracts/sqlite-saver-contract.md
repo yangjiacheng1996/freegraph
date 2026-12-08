@@ -209,3 +209,47 @@ class CheckpointTuple:
 - **不**持久化 `context`。
 - **不**暴露 schema / SQL / 连接对象 / 额外 `close()`。
 - **不**与 B20F2 的 `SqliteTraceStore` 共用表 / 文件 / 连接。
+---
+
+## 10. 2026-12-08 增量（六法真实现 + 门禁 + 事务）
+
+> 规范性来源 = spec 增量节（裁定 15…18 · FR-101…FR-113）。
+> ⚠️ **取代注记（拆分而不删）**：§6.3「`delete_for_runs` / `copy_thread`：v1 抛
+> `NotImplementedError`」与 §9「不实现运行级删除 / 线程复制（v1）」**已被本节取代**
+> （真实现交付）；其余章节零改动。`MemorySaver` 零改动（H-8）。
+
+### 10.1 六法契约（母版 = `memory.py` · 逐法同款 · 存储换成行 + 事务）
+
+| 方法 | 前置 | 后置 | 失败信号 |
+|---|---|---|---|
+| `get(config)` | —— | 委托 `get_tuple` ⇒ `.snapshot`；未命中 `None`（不抛） | —— |
+| `config_specs`（property） | —— | 维持 `return []`（上游缺省同构 · D-26 纪律） | MUST NOT 抛 |
+| `delete_for_runs(run_ids)` | `run_ids: Sequence[str]` | 删 `metadata["run_id"]` 命中的全部快照行 + writes 行；其它行不动；**一个事务** | 非序列 / 元素非 `str` ⇒ `TypeError`；空 / 无命中 ⇒ 无操作 |
+| `copy_thread(source, target)` | 两参数均 `str` | 完整父链（全部快照行 + writes 行 · 保留原 id 与父链指向）；target 计数器独立；**一个事务** | 非 `str` ⇒ `TypeError`；source 不存在 ⇒ 无操作；**`source == target` ⇒ 无操作**（X-13 口径） |
+| `prune(thread_ids, *, strategy)` | `strategy ∈ {"keep_latest","delete"}` | 两策略生效；`delta_channels` 键**非空或缺席 ⇒ 该线程整体跳过**；**一个事务** | 非法 `strategy` ⇒ `ValueError`（点名支持集） |
+| `get_delta_channel_history(*, config, channels)` | —— | 父链走查（`parent_config` 从行重建）；`{writes, seed?}` · `writes` 旧→新 · `seed` 缺省不出现键 · seed 祖先自身 writes 参与收集；空 `channels` ⇒ `{}`；**L-1：写侧未接线前 `seed` 恒缺省** | —— |
+| `with_allowlist(extra)` | `Collection[tuple[str, ...]]` | 空 ⇒ `self`；非空 ⇒ `copy.copy` 浅克隆（conn / lock 共享 · 携带 `_extra_allowlist`） | —— |
+
+### 10.2 序列化门禁（裁定 16 · X-09 本 spec · 仅 Sqlite 侧）
+
+- `put` / `put_writes` 序列化时：**纯 JSON 可表达集恒可序列化**（FR-005 不变 ·
+  不因清单收窄）；**清单内**且 `_json.py` 有判别编码的形态（当前唯一 =
+  `_DeltaSnapshot` · 条目匹配 = 点分路径前缀 / 全等 · research D-21）⇒ 判别键编码落盘；
+  **清单外且 JSON 不可原生表达** ⇒ `TypeError` + 该次调用**零写入**。
+- **未知清单条目 ⇒ 忽略**（research D-22 · additive 允许面非校验面）。
+- 作用域**仅 `SqliteSaver`**（`MemorySaver` 无序列化面 ⇒ 零改动 · research D-26）。
+- 落地后 **B14F1 SC-106 语义判据自动生效**（L-2 回填 = spec R-2）。
+
+### 10.3 `_DeltaSnapshot` 判别键编码（裁定 17）
+
+- 编码：`{"__delta_snapshot__": <value>}`；解码：values / writes 读侧路径重建
+  `_DeltaSnapshot` 实例（L1 · `freegraph.contracts._delta`）。
+- **不加 blobs 表**（schema 冻结 · 上游 sqlite 后端实证同为两表 · P-29）。
+- **写侧时机不在本契约**（owner = B7F1 余量 / B27F1 · spec L-4）；接线后本能力自动可用。
+
+### 10.4 事务（裁定 18）
+
+- 六法写路径**每方法一个事务**：锁内多语句 + 末尾一次 `commit()` +
+  `except BaseException: rollback(); raise`（`delete_thread`:540-554 母版 · research D-24）。
+- 连接参数 / 锁 / WAL / 单连接形态**零改动**；**不新承诺跨进程串行**；
+  同进程并发用例（两线程 `copy_thread` / `prune`）为交付判据（SC-109）。

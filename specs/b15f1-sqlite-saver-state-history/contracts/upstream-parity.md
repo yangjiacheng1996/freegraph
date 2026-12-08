@@ -121,3 +121,44 @@
 - [ ] 上游 SQLite 同步 saver 的**改编代码**已在 `THIRD_PARTY_NOTICES` §1 登记（MIT · 原始版权保留）；
       其 `aiosqlite` / `sqlite-vec` / `langchain_core` 依赖**不**引入；运行时依赖仍为零。
 - [ ] 换上游版本 ⇒ 重新核实全部行号与本表。
+---
+
+## 6. 2026-12-08 增量（P-26…P-30 · D-22…D-30 · X-09）
+
+> 取证环境（**2026-12-08 重测**）：`langgraph 1.2.11` + `langgraph-checkpoint 4.3.2`
+> （`.venv` 实装）· `langgraph-checkpoint-sqlite 3.1.1`（uv 缓存
+> `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`
+> · 645 行 · **未安装 · MUST NOT pip**）。基线 §1…§5 保留。
+
+### 6.1 语义点索引增量（P-26…P-30 · 详表见 spec 增量节）
+
+| # | 语义点 | 上游锚点（版本 + 路径:行号） | 关系 |
+|---|---|---|---|
+| P-26 | 乙档三法（Sqlite 后端） | sqlite saver **未覆写**（§覆写事实表）；基类 `checkpoint/base/__init__.py:355/374/398` 恒抛 | **DIFF · 上游无实现**（沿 B14F1 X-09 · 含 B14F1 X-10 STRICTER） |
+| P-27 | `get_delta_channel_history`（Sqlite） | 上游 sqlite saver **覆写** `sqlite/__init__.py:503-583`（inline `channel_values` ⇒ seed 第一段 · :513-521 注释） | **SAME**（返回契约 `base:649-676` · 载体同构） |
+| P-28 | `with_allowlist` 作用面 | 上游 = msgpack serde 派生 `base:742-768`（sqlite saver 未覆写） | **DIFF**（自研等价 · **X-09 本 spec** · 沿 B14F1 X-12） |
+| P-29 | schema 表集合 | 上游 sqlite `setup()` `sqlite/__init__.py:129-166`：**两表 · 无 blobs 表**（本轮实证订正） | **SAME** |
+| P-30 | `get`（sync · Sqlite） | 上游未覆写 ⇒ 走基类 `base:250-258` | **SAME** |
+
+**上游 sqlite saver 覆写事实（2026-12-08 逐条实证）**：覆写 = `get_tuple`:191 ·
+`list`:295 · `put`:387 · `put_writes`:445 · `delete_thread`:484 ·
+`get_delta_channel_history`:503 · `get_next_version`:626 · `aget_tuple`:585 ·
+`alist`:594 · `aput`:611；**未覆写** = `config_specs` · `get` · `delete_for_runs` ·
+`copy_thread` · `prune` · `with_allowlist`。serde 缺省 = 基类属性
+`JsonPlusSerializer()`（`base:232` · msgpack 基）。
+
+### 6.2 差分场景增量（D-22…D-30 · 落 `tests/differential/test_b15f1_backend_parity.py`）
+
+层 ① Sqlite vs Memory 对跑（主判据）· 层 ② 图级回归（既有 D-01…D-21 恒绿）·
+层 ③ 上游源码参照（缺席即 skip · 判词三态 · **假 SAME == 0**）。逐场景断言见
+spec 增量节「增量差分场景」表；比较投影 = `_normalize_for_parity`（research D-23 ·
+既有 D-01…D-21 投影与判词**逐字不变**）。
+
+### 6.3 偏离登记增量（X-09 · 本 spec 序列 · 接 X-08）
+
+| # | 类别 | 内容 | 承接 |
+|---|---|---|---|
+| **X-09** | 自研区（零依赖约束 · 沿 B14F1 X-12） | `with_allowlist` 作用面 = JSON 序列化门禁 + `_DeltaSnapshot` 判别键编码（非上游 msgpack serde 派生） | spec 裁定 16 · SC-106 · B14F1 L-2 回填（R-2） |
+
+⚠️ **X 编号按 spec 独立**：B14F1 spec 的 X-09…X-13 登记在该 spec；本 spec 引用时
+一律带前缀「B14F1 X-nn」。

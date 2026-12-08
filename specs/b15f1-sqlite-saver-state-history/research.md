@@ -350,3 +350,92 @@
 - **必须自研 / 冻结差异已登记**：JSON（X-05）、`put` / id / `CheckpointTuple` / `task_path`
   （B14F1 冻结）、`config` 双形态（X-03）、`checkpoints` 事件（X-04）、`context`（X-07）。
 - **实现顺序**见 plan 的 P0–P9；**差分 / 人工 / 全量回归**为收口门。
+
+---
+
+## §5 2026-12-08 增量（SqliteSaver 十三法真实现 + 序列化面 · D-21…D-27）
+
+> ⚠️ **编号说明**：本节 D-nn 为 **research 决策编号**（续 §2 的 D-01…D-20）；与
+> spec 的**差分场景** D 编号（D-01…D-21 · 增量 D-22…D-30）是**两条独立序列**
+> （基线即如此 · 按文件上下文区分）。规范性来源 = spec 增量节（裁定 14…19 ·
+> FR-101…FR-117）；本节闭合 spec「增量 plan 决策点」的 **PD-1…PD-3**。
+
+### D-21 · 允许清单条目的匹配规则（= spec PD-1）
+
+- **决策**：沿用上游 `extra_allowlist: Collection[tuple[str, ...]]` 的**点分类型路径
+  前缀**语义（`checkpoint/base/__init__.py:742`）：本增量唯一有效可登记形态
+  `_DeltaSnapshot` 的注册路径常量 = **`"freegraph.contracts._delta._DeltaSnapshot"`**
+ （住 `persistence/_json.py` 私有常量 · 不进公开面）；**条目（字符串元组）中任一字符串
+  是该路径的前缀或全等 ⇒ 命中**（additive 允许）。
+- **理由**：与上游前缀语义同构（载体不同 · 方向相同）；常量集中一处 ⇒ FR-109 /
+  SC-106 的单测可判定。
+- **备选**：「形态标识符精确匹配集合」—— 否决：与上游前缀语义分叉、且给未来第二个
+  可登记形态（若有）设了非上游形态的门槛。
+
+### D-22 · 清单内未知条目的行为（= spec PD-2）
+
+- **决策**：**忽略**（不报错 · 不告警副作用）。可观察后果：未知条目不命中任何形态 ⇒
+  清单外不可表达形态仍在 `put` 时**显式失败**（行为与空清单一致）。
+- **理由**：允许清单是 **additive 允许面、不是校验面**（上游对未命中条目就是静默不
+  放宽 · `base/__init__.py:753-768` 的 warning 只针对「serde 不支持 allowlist」整体、
+  不针对条目）；对未知条目硬失败 = 引入上游无对位的新失败模式 · 与幂等 / 不报错纪律
+  冲突 · 且「校验」本身接近 SC-106 明令禁止的**假效果**。
+- **备选**：`ValueError`—— 否决（同上三条）。
+
+### D-23 · 层 ① 两后端对跑的比较投影（= spec PD-3）
+
+- **决策**：投影函数 `_normalize_for_parity(value)` = **递归 tuple→list 归一**（所有
+  层级：dict 值 / list 元素 / 嵌套 tuple）后 `==` 比较；**两侧同投影**（MemorySaver 侧
+  的 tuple 也归一 ⇒ 对称）；**只用于增量 D-22…D-30 场景**；落
+  `tests/differential/` 共享 helper（**MUST NOT 进 src**）；既有 D-01…D-21 的比较投影
+  与判词**逐字不变**。
+- **理由**：FR-111 已写死「tuple/list 归一后相等」口径；对称投影避免「Memory 侧胜出」
+  的单边口径；不改既有场景 = 零回归。
+- **备选**：读回时把已知形状还原为 tuple—— 否决：JSON 读回还原需要第二套形状注册表，
+  与「归一口径写死」相比引入额外冻结面。
+
+### D-24 · 六法事务的实现形态
+
+- **决策**：**不改连接参数**（`isolation_level` 保持默认）；每方法在 `threading.Lock`
+  内执行多条语句、末尾**一次 `commit()`**、`except BaseException: rollback(); raise`
+  —— **照抄既有 `delete_thread`（`sqlite.py:540-554`）的「事务 + rollback + finally
+  close」母版**；不引入显式 `BEGIN` 文本（`sqlite3` 隐式事务语义已满足「每方法一个
+  事务」· 上游 `cursor(transaction=True)` 也是退出即 commit 同款）。
+- **理由**：冻结面（单连接 + Lock + WAL + 连接参数）零改动；母版已在库内验证；
+  失败注入判据（SC-109「每表行数与调用前逐表相等」）可判定。
+- **备选**：显式 `BEGIN IMMEDIATE`—— 否决：改变锁行为语义（跨进程忙等形态变化），
+  超出「冻结面零改动」边界。
+
+### D-25 · 编解码与门禁的挂钩位置
+
+- **决策**：`persistence/_json.py` **同批扩展**（R-6）：`encode_values` /
+  `decode_values` 与 `encode_write_value` / `decode_write_value` 增加
+  `_DeltaSnapshot` 判别键通道（`{"__delta_snapshot__": <value>}` · `__interrupt__`
+  先例 :33/:49/:58/:179/:187 同构）；**门禁参数由 `SqliteSaver` 调用时传入**
+  （冻结实例的 `_extra_allowlist` 私有属性 · 浅克隆时携带）；解码在 values / writes
+  的读侧路径生效（读回重建 `_DeltaSnapshot` 实例）。
+- **理由**：channel-aware 先例就在 `_json.py`；saver 不自行序列化（编解码单点）；
+  G25 不受影响（`_json.py` 只 import L1 + stdlib）。
+
+### D-26 · 门禁作用域 = 仅 Sqlite 侧（MemorySaver 零改动）
+
+- **决策**：门禁只作用于 **`SqliteSaver` 的 JSON 序列化路径**；`MemorySaver` 不走
+  JSON 序列化（B14F1 裁定 8 深拷贝原样存取）⇒ 门禁在其上**无作用面**；其
+  `with_allowlist` **方法面**（`self` 早退 + 浅克隆 + 携带清单）已由 B14F1 交付、
+  **零改动**（H-8）。Sqlite 侧 `with_allowlist` 的浅克隆用 `copy.copy`（conn / lock /
+  存储句柄共享 —— 上游 `base/__init__.py:750` 同款）。
+- **理由**：I-7 把作用面指名给 B15F1 的**序列化职责**正是这个原因；「不得回改
+  MemorySaver」是硬约束；SC-106 的语义判据在持久化层（Sqlite 侧）判定。
+- **备选**：给 MemorySaver 也加内存门禁—— 否决：H-8 禁止 + 内存字典无「可序列化集」
+  概念（加 = 假效果）。
+
+### D-27 · 测试组织与行数预算
+
+- **决策**：新增 `tests/persistence/test_sqlite_saver_thirteen.py`（六法逐方法行为 +
+  门禁 + 事务失败注入 + 同进程并发）· `tests/differential/test_b15f1_backend_parity.py`
+  （层 ① 两后端对跑 D-22…D-27 + 归一投影 helper）· 既有文件**拆分而不删**（F-1 / F-2）
+  与措辞订正（F-3）· 零依赖门禁扩到新增路径。预算：**实现 ≈ 380 行**（六法 + `_json.py`
+  扩展）/ **测试 ≈ 560 行** ⇒ 合计 ≈ **940 行**；实施期实测后如实登记（**MUST NOT**
+  削减判据）。
+- **理由**：与 B14F1 增量（≈840 行）同量级；对跑独立成文件 ⇒ 不污染既有
+  `test_b15f1_state_parity.py` 的 D-01…D-21（其判词逐字不变）。
