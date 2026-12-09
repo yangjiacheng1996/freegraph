@@ -5,12 +5,12 @@
 （取证于 2026-11-16 · `.venv/lib/python3.11/site-packages/`）
 
 > **纪律**（宪法 v1.12.0 原则 XI + 原则 VIII）：**行为**断言 MUST 有**实测**支撑（只读源码不足）；
-> 每条上游行为断言 MUST 带 **版本 + `路径:行号`**；本底稿的实测编号 **E-1…E-10** 与 spec 的
+> 每条上游行为断言 MUST 带 **版本 + `路径:行号`**；本底稿的实测编号 **E-1…E-11** 与 spec 的
 > **P-xx / D-xx / X-xx** 逐条对齐。
 
 ---
 
-## 1. 上游实测（E-1…E-10）
+## 1. 上游实测（E-1…E-11）
 
 > **取证方式**：在 `.venv` 里用**真实**的 `langgraph`（1.2.11）跑最小 `StateGraph`，
 > schema = `{"messages": Annotated[list, operator.add], "llm_calls": int}`（与
@@ -25,13 +25,15 @@
 | **E-5** | **把返回值原样回喂** | `invoke(out1)` | 节点看到 `{'messages': ['x'], 'llm_calls': 1}` ⇒ **安全**（上游省略无值 key ⇒ 回喂**不注入** `None`）⇒ ⇒ 对照：freegraph 补 `None` ⇒ 回喂会写入 `None` ⇒ **节点里 `state.get(k, 0) + 1` 会 `TypeError`** | spec **P-03** 的「代价」列 · 裁定 3 · **FR-009** |
 | **E-6** | **上游的 `config` 未知键** | `invoke({...}, {"bogus_key": 1, "recursion_limit": 5})` | **不抛错** ⇒ 未知键被**忽略**（只挑认识的键）⇒ 与 freegraph 的 `RunConfig.from_dict(..., ignore_unknown=True)`（`runtime/_recursion.py:44`）**同款** | spec **FR-021** 的「未知键宽容忽略」 |
 | **E-7** | **上游 `invoke(None)`（无 checkpointer 的新会话）** | `invoke(None)` | 抛 **`langgraph.errors.EmptyInputError`「Received no input for __start__」** ⇒ ⇒ ⚠️ **freegraph 更宽松**（B10F1 FR-013 末行：新会话 + `input=None` ⇒ 照常跑、不写任何通道） | spec **P-14**（新增）· 偏离 **X-6**（只透传 · 源自 B10F1） |
-| **E-8** | **上游的通道初值** | 源码 + 构造 | `LastValue.__init__` ⇒ `self.value = MISSING`（**无初值**）；`BinaryOperatorAggregate.__init__` ⇒ `self.value = typ()`（**类型空值**：`list` → `[]`、`int` → `0`）⇒ ⇒ **上游的「类型空值」只作内部初始值，从不出现在返回字典里** | spec **P-03** · **裁定 3** 的填充值论证 |
+| **E-8** | **上游的通道初值** | 源码 + 构造 | `LastValue.__init__` ⇒ `self.value = MISSING`（**无初值**）；`BinaryOperatorAggregate.__init__` ⇒ `self.value = typ()`（**类型空值**：`list` → `[]`、`int` → `0`）⇒ ⇒ ~~**上游的「类型空值」只作内部初始值，从不出现在返回字典里**~~（⚠️ 2026-12-09 修复轮**部分订正** · 见 **E-11** 实跑实测：「从不出现在返回字典里」**仅对 `LastValue` 成立**——未写**归约型** key 的类型空值**会**出现在上游返回字典里（实测 `counter: 0`）） | spec **P-03** · **裁定 3** 的填充值论证 · **E-11 订正** |
+| **E-11** | **未写归约型 key 是否出现在返回字典**（2026-12-09 修复轮补测 · `.venv` 的 `langgraph 1.2.11` 沙箱） | schema = `{messages: Annotated[list, operator.add], counter: Annotated[int, operator.add], plain: int}` · 节点只写 `messages` · `invoke({"messages": ["seed"]})`；对照：显式写 `{"messages": []}` 且节点不写 | 返回键集 = `['messages', 'counter']` · **`counter: 0`（未写归约型 ⇒ 类型空值出现在返回字典）** · `plain` 被省略（未写 LastValue/覆盖型）；对照实测：显式写入的 `messages: []` **仍在** ⇒ 上游键集口径 = 「**稀疏在位 ⇒ 保留（类型空值算有值）· 缺席 ⇒ 省略**」⇒ freegraph 翻转后实现 = 「稀疏视图按 schema key 投影（保序）」即逐字同款 | **FR-111 归约型消歧条款** · 差分 **D-152**（SAME）· **E-8 订正** · iR-2 / T064 的归约型例外（既有「未写归约型保留类型空值」用例翻转后**恒绿不改写**） |
 | **E-9** | **上游 `invoke` 的返回来源** | 源码 | `langgraph/pregel/main.py:3913-3957`：`stream_mode="values"` ⇒ 取**最后一个** `values` chunk ⇒ `return latest`；该 chunk 由 `map_output_values`（`langgraph/pregel/_io.py:100-115`）⇒ `read_channels(channels, output_channels)` ⇒ ⇒ **上游返回的是「最终状态」而非增量** | spec **P-02** |
 | **E-10** | **上游的返回键序 + 多源汇合（屏障）** | ① `invoke({"messages": ["seed"], "llm_calls": 0})`（schema 里 `messages` 在前）② 把 schema 顺序**反转**后再 invoke ③ `add_edge(["a", "b"], "c")` + `START→a` / `START→b` | ① 返回键序 = **`['messages','llm_calls']`** ⇒ **上游按「schema 声明顺序」返回**（**不是** `['llm_calls','messages']`）② 反转 schema ⇒ `['llm_calls','messages']` ⇒ **顺序随 schema 声明顺序走** ③ 返回 `{'messages': ['seed','a','b','c'], 'llm_calls': 0}` ⇒ **屏障目标 `c` 的写入出现在所有源之后**（**上游同款** · **静态多源边** · **非**条件边路由）⇒ freegraph 的 L2 实测**逐字一致**（`executed == ('a','b','c')`） | 差分 **D-93**（键序）· **D-102**（屏障） |
 
-> **差分探针的固化**：E-1…E-10 中 E-1 / E-2 / E-3 / E-4 / E-5 / E-6 / E-7 落 **D-92…D-102**
+> **差分探针的固化**：E-1…E-11 中 E-1 / E-2 / E-3 / E-4 / E-5 / E-6 / E-7 落 **D-92…D-102**
 > （spec §差分场景组 · **11 条**）⇒ plan **DD-11** ⇒ tasks 落 `tests/differential/parity_probe.py`。
 > E-8 / E-9 属**结构面**断言（源码锚点 + 差分的可观察结果）；**E-10** 落 **D-93**（键序）与 **D-102**（屏障）。
+> **E-11**（2026-12-09 修复轮补测）落 **D-152**（未写归约型键集对拍 · SAME）并**订正 E-8 结论**（仅 LastValue 成立）。
 
 ---
 
@@ -77,7 +79,7 @@
 > ⚠️ **编号域**（2026-11-16 analyse 轮 · **M4**）：本节的 **`EX-01…EX-12`**（既有能力盘点）
 > **刻意区别于** 契约 §2 的 **`ES-01…ES-11`**（执行语义条款）· 契约 §3 的 **`R-01…R-11`**（返回值契约）
 > 与 plan 的 **`R-1…R-17`**（风险）⇒ ⇒ ⇒ **四者不再同形**。
-> ⇒ ⇒ ⇒ ⚠️ **另**：本底稿 §1 的 **`E-1…E-10`** = **上游实测证据**（与契约 §2 的 `ES-` 刻意区别）
+> ⇒ ⇒ ⇒ ⚠️ **另**：本底稿 §1 的 **`E-1…E-11`** = **上游实测证据**（与契约 §2 的 `ES-` 刻意区别）
 > ⇒ ⇒ ⇒ ⇒ **凡「实测 E-n」皆指本底稿 §1 的那一条**（如「实测 E-6」= 上游忽略未知 config 键）。
 >
 > ⚠️ **EX-12 的跨 feature 授权**：`specs/b7f2-compile/contracts/compile-contract.md:219`
@@ -183,7 +185,7 @@
 | `L#` | **层** L1 契约层 / L2 执行内核 / L3 图定义层 | 层注册表 | ⚠️ **不是**发现编号 ⇒ 一律**不加** `FND-` |
 | `M#` | **里程碑** M1 / M2 / M3 / M4 | 立项书 §6 | ⚠️ spec 承接条款的「里程碑」列 ⇒ **不是**发现编号 |
 | `ES-#` / `R-#` / `CF-#` / `I-#` / `F-#` | **契约**的条款编号（执行语义 / 返回值 / 跨 feature 接口 / 自检 / 失败信号） | `contracts/invoke-contract.md` §2 / §3 / §5 / §6 / §4 | ⚠️ 契约的 `F-#`（失败信号）≠ 发现编号 ⇒ 发现编号一律带 `FND-` |
-| `E-#` | **上游实测台账** E-1…E-10 | research.md §1 · `contracts/upstream-parity.md` §1 | 契约的执行语义条款**已改名** `ES-#`（S-15）⇒ **不再同形** |
+| `E-#` | **上游实测台账** E-1…E-11 | research.md §1 · `contracts/upstream-parity.md` §1 | 契约的执行语义条款**已改名** `ES-#`（S-15）⇒ **不再同形** · E-11 为 2026-12-09 修复轮补测 |
 | `P-#` / `X-#` | **上游对照** P-01…P-14 / **偏离登记** X-1…X-6 | spec.md「Upstream Parity」· `contracts/upstream-parity.md` §2 / §4 | **双份维护**（发现漂移 MUST 双侧同改） |
 | `DD-#` | **设计决策** DD-1…DD-12 | research.md §4 · plan「Design Decisions」 | — |
 | `EV-#` | **门禁分阶段登记** | plan「质量门禁的分阶段登记」 | **EV-3 已撤销** ⇒ 不在编号集内 |
@@ -245,3 +247,76 @@
 | `T-#`（破冻结面回溯修订项 · T-1/T-2/T-3）vs `T0##`（任务号 · T001…T052） | 破冻结面项恒为**一位数**（`T-3`）；任务号恒为**三位数**（`T052`）⇒ **位数即消歧** |
 | `C#`（契约条目 C1–C27）vs `CF-#` / `F-#`（契约自身的条款） | 契约条目**无连字符**且**不带 `FND-`**；契约自身的失败信号条款恒为 `F-0#` |
 | **跨 feature 的 `T-#`**（破冻结面回溯修订项）vs **本 feature 的 `T-1…T-4`** | 破冻结面项是**每个 feature 各自的编号空间**（例：**B12F1** 的 `T-2` / `T-7`）⇒ ⇒ **跨 feature 引用 MUST 带来源 feature 前缀**（「**B12F1 的** T-7」）⇒ ⇒ **MUST NOT** 裸写 `T-n` ⇒ ⇒ 裸写时**默认**指本 feature 自己的 `T-1…T-4` |
+
+---
+
+## 8. 2026-12-09 增量研究决策（DD-13…DD-18 · 续基线 DD-1…DD-12 · 规范来源 = spec 增量节 裁定 17–21）
+
+> **编号防撞名**：本节决策 = `DD-13…DD-18`（与基线 §4 同域续接）；增量风险 = `KR-#`（基线用 `R-#`）；
+> 增量变红候选 = `iR-#`（基线冻结断言 = `T-#` / 冻结断言①–④）；增量阶段 = `IP-#`（基线 = Phase 0…4 / T0##）。
+
+### DD-13 · 落点与导出面（钉死 spec 裁定 20 ① 的留白）
+
+- **决策**：`Runtime` / `ExecutionInfo` 双符号**都**进 `freegraph.contracts.__all__` ⇒ 契约层计数
+  **27 → 29**（spec §1 裁定 20 ① 的「28 或 29 以实现轮为准」**在本 plan 钉死为 29**）。
+- **理由**：① 上游两者均可从 `langgraph.runtime` import（U-9 邻证 · 2026-12-08 实测）——节点侧
+  类型注解 `execution_info: ExecutionInfo` 需要可 import；② 只增不改（无删除 / 无改名）；
+  ③ 门面 `freegraph.graph` **不转出**（门面 10 不变 · `test_conditional_edge_surface.py:50` /
+  `test_superstep_concurrency.py:597` 的 `== 10` 断言**预期绿**）。
+- **备选**：仅 `Runtime` 入 `__all__`（28）——被否：`ExecutionInfo` 注解无处 import · 与上游分叉。
+
+### DD-14 · 注入落点（复用既有先例 · MUST NOT 另立机制）
+
+- **决策**：注入接线 = **扩展 `src/freegraph/_stategraph.py:609` 的 `_wrap_node_action`**（⚠️ 2026-12-09 修复轮行号订正：原写 `:608` · 实测 `def` 行在 `:609`）
+  （B8F2 的 `writer` 注入 · FR-036 / T072 · **已是上游同款签名检测**：参数名 + `VALID_KINDS`
+  同款 + 注解集匹配 · 实测在位）——同一函数内**加性**增加 `runtime` 参数检测分支；
+  运行期数据经**新增 L2 contextvar `_EXECUTION_INFO`**（与 `runtime/_context.py` 的
+  `bind_context` / `_stream_context.py` 的 `bind_stream` **同款模式**：绑定 / finally 复原）
+  在 superstep **任务执行现场**绑定 ⇒ wrapper 在**调用时**惰性构造 `Runtime`。
+- **理由**：① 上游注入是**函数级签名检测 + 运行期取值**（U-6/U-7）⇒ 同款分层；② `writer`
+  先例证明该形态在本仓已过 C4 / 纯度 / 并发全部门禁；③ 惰性构造 ⇒ **未声明 `runtime` 的节点
+  零开销 · 零路径改动**（回归恒绿的结构性保证）。
+- **备选**：在 superstep `_execute_node_pure`（`superstep.py:1058`）内做参数检测——被否：
+  每任务重复 `inspect.signature`（无缓存）且触碰 C4 入参构造点（FR-110 红线）。
+
+### DD-15 · stream 路径自动生效（无第二接线）
+
+- **决策**：`_wrap_node_action` 是**编译期**包装 ⇒ `invoke` 与 `stream`（同一编译产物 · 同一条
+  L2 执行路径）的节点**自动**获得 `runtime` 注入 ⇒ **MUST NOT** 为 stream 另立接线
+  （与 D-1「单一实现点」同款纪律）。差分 D-148 的对跑覆盖 invoke 路径（⚠️ 2026-12-09 修复轮重编号：原写 D-103 · 与 B8F1 既有占用碰撞）；stream 路径由
+  「同一 wrapper」结构性保证 + 一条 smoke 断言（注入在 stream 下同样发生）。
+
+### DD-16 · `ExecutionInfo` 字段载体映射（FR-102 盘点表的实现锚）
+
+| 字段 | freegraph 载体（实测在位） | 处置 |
+|---|---|---|
+| `checkpoint_id` | superstep 执行现场 `current_checkpoint_id`（`superstep.py:2242` · `checkpoint_id_of` `:77`） | 真实填充（经 `_EXECUTION_INFO` contextvar 透出） |
+| `checkpoint_ns` | 无载体 | 常量 `""`（L-1 → B27F1） |
+| `task_id` | `_stream_context.py:89` 的 `_CURRENT_TASK`（int） | 真实填充 |
+| `thread_id` | `current_stream_ids()[1]`（`_stream_context.py:124`）或 `RunConfig.resolved_thread_id` | 真实填充（无会话 `None` · 上游同款语义） |
+| `run_id` | 运行期忽略（`types.py` 现行注记） | 恒 `None`（L-2 → B16F1） |
+| `node_attempt` | 无重试载体 | 常量 `1`（L-3） |
+| `node_first_attempt_time` | 无重试载体 | 恒 `None`（L-3） |
+
+### DD-17 · 键集翻转的实现落点（单一实现点 · D-1 同款）
+
+- **决策**：翻转只改 **`_stategraph.py:372` 的 `_full_state`**（唯一归一点 · 调用方
+  `:737/:738/:809/:856/:907` 含 invoke 两路径 / values 档 / 重放路径**零改动**）：
+  「稀疏视图 + 补齐无值 key」⇒「**稀疏视图投影（在位即保留 · 缺席即省略 · 归约型类型空值
+  原样保留 · E-11 实测定口径**）」；
+  同步改写用户可见文档 = `_stategraph.py` 的 `invoke` docstring（`:695-703` 禁回喂段）
+  + **`_full_state` 自身 docstring（`:373-397` · 含「键集 == schema 全集」/「`sparse.get(key,
+  None)`」/ 禁回喂段 `:391-394` · 翻转后过期 · ⚠️ 2026-12-09 修复轮补入清单）**
+  + `README.md` 对应段（禁令 ⇒ 「可安全回喂」注记）。
+- **理由**：`stream(values)` 与 `invoke` 共用 `_full_state` ⇒ 一处翻转两侧同款（上游 values
+  档同为省略语义 · 实测 E-1 同源）⇒ 连锁面**恰好**等于 spec 裁定 19 登记的影响面。
+
+### DD-18 · 实跑对照探针（D-148…D-152 · ⚠️ 2026-12-09 修复轮重编号：原拟 D-103…D-107 与既有占用碰撞——B8F1 = D-103…D-120 · B8F2 = D-121…D-136 · B8F3 = D-137…D-144 · B11F1 增量 = D-145…D-147 · `parity_probe.py` 实测）
+
+- **决策**：扩展 `tests/differential/parity_probe.py`（**B14F1 R-8 先例**：可选字段模式 ·
+  既有场景行为与判词**逐字不变**（⚠️ **除 iR-8 · D-94 原地改写**：STRICTER ⇒ SAME · 用户拍板
+  2026-12-09 · 翻转后 STRICTER 分支必红））；新场景落 **D-148…D-152**（D-152 = 未写归约型
+  键集对拍 · 原 D-104「键集对拍」与改写后 D-94 重复 ⇒ 取消）；上游在位（venv
+  `langgraph 1.2.11` 实测）⇒ 真跑档执行 · 缺席即 skip 纪律保留；`previous` /
+  `execution_info` 字段语义按**实跑 + 源码双证**写死（U-3 / U-5 · 原则 XI 行为断言须实测）；
+  键集口径由 **E-11 实测**写死（稀疏在位 ⇒ 保留 · 缺席 ⇒ 省略 · 归约型类型空值原样保留）。

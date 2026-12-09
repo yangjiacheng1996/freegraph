@@ -145,7 +145,7 @@ typecheck 步骤）⇒ 验证手段 = **pytest + 门禁脚本**（**不臆造 li
 | **V 人工验收** | 通过 | `harness/verification/B7F3/manual-verification.md`（五段式 + **EV-1 / EV-2** 承接 + **追认文字**） |
 | **VI 规格驱动 / 判据级追溯** | 通过 | spec **28 FR / 20 SC**；spec 的追溯表**双向无空缺**（本 plan 已复核）；tasks 每条 SC MUST 挂**可执行判据** |
 | **VII 契约 C1–C27** | 通过 | **零新增** L1 符号 / 契约条目；复用 **C4 / C5 / C6 / C11**；L1 协议的两处**注解放宽**走「登记 + 回溯修订 + 追认」（**不**新增条目） |
-| **VIII 证据与术语纪律** | 通过 | 上游 `langgraph 1.2.11` + `路径:行号` + 本 plan 的**实测 E-1…E-10**（`research.md` §1）；术语与 spec 一致（「完整状态」/「稀疏视图」/「只读快照」） |
+| **VIII 证据与术语纪律** | 通过 | 上游 `langgraph 1.2.11` + `路径:行号` + 本 plan 的**实测 E-1…E-11**（`research.md` §1 · E-11 为 2026-12-09 修复轮补测）；术语与 spec 一致（「完整状态」/「稀疏视图」/「只读快照」） |
 | **IX 许可证 / 商标** | 通过 | 零新增依赖、零新增第三方代码 |
 | **X 署名头 / 文档合规** | 通过 | 新测试 / 验收脚本带署名头（G5 / G19 / **G30** 全仓扫描）；README 与 demo README 只做**事实性**更新；**兼容矩阵**的两行改法 = **分两种**：⚠️ **2026-11-16 analyse 轮第五轮 · D1 回修**：初版写「`StateGraph` / `CompiledGraph` 两行**在 G19 的白名单内** ⇒ 可改」⇒ ⇒ **事实错误**（两行**都不在**任何白名单里）⇒ ⇒ ⇒ `StateGraph` 属**门面层 7 符号** ⇒ **不**参与 G19 的逐字节比对（契约层清单 = `public-api.md` §0 的 **21** 个符号 · 不含 `StateGraph`）⇒ ⇒ ⇒ ⇒ ⇒ **可改**；`CompiledGraph` **属契约层** ⇒ ⇒ **受**该比对保护且**原不在任何白名单** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **必须**落在本 feature 新增的 `MATRIX_ROWS_UPDATABLE_BY_B7F3` 白名单内（**只放行这一行** · 破冻结面 **T-4** · 落地任务 = **T053**）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ **等价程度（第三列）MUST NOT 变差**（`CompiledGraph` 保持 **部分等价**）⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ |
 | **XI 上游优先 / 三态一致** | 通过 | spec P-01…**P-14**；差分 **D-92…D-102**；偏离 **X-1…X-6**（STRICTER 3 / DIFF 3）⇒ **每条偏离有对照表的对应行**（X-1↔P-03 · X-2↔P-04 · X-3↔P-05 · X-4↔P-07 · X-5↔P-09 · **X-6↔P-14**）⇒ ⇒ 三态标注**逐字一致** |
@@ -187,7 +187,7 @@ typecheck 步骤）⇒ 验证手段 = **pytest + 门禁脚本**（**不臆造 li
 ```text
 specs/b7f3-invoke-full-state/
 ├── plan.md                     # 本文件
-├── research.md                 # Phase 0（上游实测 E-1…E-10 + 设计决策 DD-1…DD-12 + spec 回修 S-1…S-45）
+├── research.md                 # Phase 0（上游实测 E-1…E-11 + 设计决策 DD-1…DD-12 + spec 回修 S-1…S-45）
 ├── data-model.md               # Phase 1（实体 / 键集推导链 / 归一算法 / 失败信号 / 生命周期）
 ├── quickstart.md               # Phase 1（可运行的五段验证指南）
 ├── contracts/
@@ -195,7 +195,7 @@ specs/b7f3-invoke-full-state/
 │   └── upstream-parity.md      # 上游对照底稿（P-01…P-14 + D-92…D-102 + X-1…X-6）
 ├── spec.md                     # 需求与判据的唯一权威（含 2026-11-16 clarify 轮）
 ├── checklists/
-│   └── requirements.md         # 规格质量清单（38/38）
+│   └── requirements.md         # 规格质量清单（当前 36/38 已勾 · 2 条回归项待 T073 刷新 · ⚠️ 2026-12-09 修复轮注：原写 38/38 与 S-35③「36/36」记录均与实态不符）
 └── tasks.md                    # Phase 2（/speckit.tasks 产出）
 ```
 
@@ -510,9 +510,9 @@ harness/
 
 | 复核项 | 结果 |
 |---|---|
-| **原则 XI 判定顺序** | P-01…**P-14** 全部带版本 + `路径:行号`；行为断言有**实测 E-1…E-10** 支撑；失败信号分叉仅 X-2 / X-3；X-4 / X-5 / X-6 属已登记的形态 / 缺省来源 / 阶段性差异 |
-| **三态标注一致性** | DIFF → P-07 / P-08 / P-09 / P-12 / P-14 ⇒ X-4 / X-5 / X-6（+ **P-08** = `config` 载体面 · **非更严** ⇒ 原则 XI 末条只要求「标 **STRICTER** 的分叉 MUST 落在偏离登记里」⇒ **P-08 不必登记** · + P-12 的未就绪信号 · B7F2 已冻结）；STRICTER → P-03 / P-04 / P-05 ⇒ X-1 / X-2 / X-3；SAME → 其余；**「无孤行 / 漏行」指「偏离登记的每一条都有对照表的对应行」这一方向**（⚠️ **S-12 已回修**：X-1/X-2/X-3 的「类别」列**原**写「更严（…）」⇒ 分类词与 `STRICTER` 不同 ⇒ **已加 `STRICTER` 令牌** · 与 **B10F1** 先例同款） |
-| **判词分布** | ⚠️ **S-13 已回修**：**差分场景组**（D-92…D-102）= **SAME 7 / STRICTER 3 / DIFF 1**；**上游对照表**（P-01…P-14）= **SAME 6 / STRICTER 3 / DIFF 5** ⇒ ⇒ ⇒ **两个对象 · 两套分布** ⇒ SC-017 的括注**已改**挂「差分场景组」 |
+| **原则 XI 判定顺序** | P-01…**P-14** 全部带版本 + `路径:行号`；行为断言有**实测 E-1…E-11** 支撑（E-11 · 2026-12-09 修复轮补测 · 订正 E-8）；失败信号分叉仅 X-2 / X-3；X-4 / X-5 / X-6 属已登记的形态 / 缺省来源 / 阶段性差异 |
+| **三态标注一致性** | DIFF → P-07 / P-08 / P-09 / P-12 / P-14 ⇒ X-4 / X-5 / X-6（+ **P-08** = `config` 载体面 · **非更严** ⇒ 原则 XI 末条只要求「标 **STRICTER** 的分叉 MUST 落在偏离登记里」⇒ **P-08 不必登记** · + P-12 的未就绪信号 · B7F2 已冻结）；STRICTER → P-03 / P-04 / P-05 ⇒ X-1 / X-2 / X-3；SAME → 其余；**「无孤行 / 漏行」指「偏离登记的每一条都有对照表的对应行」这一方向**（⚠️ **S-12 已回修**：X-1/X-2/X-3 的「类别」列**原**写「更严（…）」⇒ 分类词与 `STRICTER` 不同 ⇒ **已加 `STRICTER` 令牌** · 与 **B10F1** 先例同款）· ⚠️ **2026-12-09 analyse 轮订正**：P-03 ⇒ SAME 翻转后 STRICTER 现行 = P-04 / P-05（X-2 / X-3）· P-03 对应的 X-1 偏离已退役（翻转 · 见增量节与 contracts/upstream-parity.md §5.2） |
+| **判词分布** | ⚠️ **S-13 已回修**：**差分场景组**（D-92…D-102）= **SAME 7 / STRICTER 3 / DIFF 1**；**上游对照表**（P-01…P-14）= **SAME 6 / STRICTER 3 / DIFF 5** ⇒ ⇒ ⇒ **两个对象 · 两套分布** ⇒ SC-017 的括注**已改**挂「差分场景组」· ⚠️ **2026-12-09 analyse 轮订正**：P-03 翻转后对照表现行分布 = **SAME 7 / STRICTER 2 / DIFF 5**（原 6/3/5 为基线时点历史值 · spec SC-017 增量注记已同步） |
 | **层纪律** | L3 单文件；L3 → L1 / L2 合法；**零新增源文件** ⇒ **无 L3 → L3**；**零新增 L2 导出** |
 | **导出面** | `freegraph.graph` 仍 **7** 个；`freegraph.runtime.__all__` 仍 **23** 个；`public-api-snapshot.txt` **逐字节不变** |
 | **冻结面** | **5 类破面**（**唯一事实源 = spec.md「Assumptions」的「破面全集 5 类」**）：L1 `invoke` 的 `input` 注解放宽 ＋ L1 `invoke` 的 `config` 注解放宽 ＋ L2 `run_graph` 的 `max_concurrency` **读取点**（**兼容扩展**）＋ ⚠️ **G19 的 `CompiledGraph` 矩阵行白名单**（**C1 回修** · **破冻结面 T-4**）＋ **四处**「invoke 未就绪」冻结断言的拆分替换 ⇒ **同属一次**追认（**追认项 = 5 类** · 见 tasks T045）；B7F2 的编译产物持有面**不破**；L2 **签名零改动** |
@@ -547,3 +547,179 @@ harness/
 | `max_concurrency` 的**读取点下沉到 L2**（`run_graph` 关键字优先 · config 兜底） | 上游的旋钮本就住在 **config** 里 ⇒ L2 读取 = 与上游**更同款**；且避免门面再写一份搬运逻辑 | 门面定点搬运（**次优** · 绕过根因 · 门面多一份搬运语义）；翻译整个映射 ⇒ 违反 FR-021 |
 | L1 协议的**两处**注解放宽（破冻结面） | `input` 收 `Command` / `None`、**`config`** 收普通映射 ⇒ 都是**已锁定**的对外形态 ⇒ 契约必须写准 | 不放宽 ⇒ 契约说谎、下游照错口径写；只放宽 `input` ⇒ FR-002 无法落地 |
 | 验收脚本的**用例组重新分级**（A5 / A6 / A9 / A10 ⇒ 软断言） | `invoke` 就绪后，这些组**首次可达** ⇒ 它们的依赖（B8F1 / B8F3）尚未交付 ⇒ 硬断言 ⇒ rc=1 ⇒ **G29 判 FAIL** | 保持硬断言 ⇒ CI 红；改就绪探针（「6 方法齐备即就绪」）⇒ 会**假装就绪**（B7F2 的同一教训） |
+
+---
+
+# 2026-12-09 增量：节点签名注入 `Runtime` + `invoke` 键集口径收口
+
+> **性质**：**增量修订**（拆分而不删）—— 上文 2026-11-15/16 基线**全部保留**，本节只
+> **新增 / 订正**增量部分。**冲突时以 spec 的增量节为准**
+> （`spec.md` §`## 2026-12-09 B7F3 节点签名注入 Runtime + 键集口径收口（增量）` · 裁定 17–21）。
+> **编号防撞名**：增量研究决策 = **DD-13…DD-18**（research §8）· 增量风险 = **KR-#**（基线用
+> R-#）· 增量变红候选 = **iR-#** · 增量阶段 = **IP-#**（基线 = Phase 0…4 / T001…T053）。
+
+## 增量 Summary
+
+串行步 11（COMPAT :96）销账：① **`Runtime` / `ExecutionInfo`** 落 L1 `freegraph.contracts`
+（`__all__` 只增不改 **27 → 29** · DD-13 · 门面不转出）；② **节点签名注入** = 扩展
+`_stategraph.py:609` `_wrap_node_action`（⚠️ 2026-12-09 修复轮行号订正：原写 :608 · B8F2 `writer` 注入先例 · 上游同款签名检测 ·
+**注解不参与匹配** · 既有节点零改动）+ 新增 `_EXECUTION_INFO` contextvar 承载运行现场
+（DD-14/DD-16）；③ **`invoke` 键集翻转**（裁定 19 · 对齐上游「省略无值 key」· X-1 翻转 ·
+增量轮新追认）= `_stategraph.py:372` `_full_state` 单点改「补齐」为「省略」（DD-17）⇒
+回喂禁令解除 · `stream(values)` 连锁同款；④ **三层验证**（实跑对照 D-148…D-152 + D-94 原地改写
+（iR-8）+ 回归 + 冻结面审计 · 裁定 21 · ⚠️ 2026-12-09 修复轮重编号：原拟 D-103…D-107 与既有占用碰撞）。**不做**：`context_schema` / `context=` 关键字（B8F3 · L-7/L-8）·
+`consume()`（L-6 · 生效条件 = B28F1）· `store` / 平台向三字段（X-7 / L-1 / L-5）。
+
+## 增量 Technical Context（与基线的差异）
+
+| 项 | 基线（2026-11-15/16） | **增量（2026-12-09）** |
+|---|---|---|
+| 返回键集 | schema 全 key 集（无值填 `None` · X-1 STRICTER） | **有值 key 集**（省略无值 · SAME · X-1 翻转 · 新追认） |
+| 回喂语义 | 禁回喂（文档禁令 · SC-020） | **可安全回喂**（FR-112 · 禁令解除 · SC-025 守卫反转） |
+| 节点签名能力 | 仅 `writer` kwarg 注入（B8F2 T072） | + **`runtime` kwarg 整对象注入**（5 字段 · FR-101…110） |
+| 契约层符号面 | 27 | **29**（`Runtime` + `ExecutionInfo` · 只增不改 · DD-13） |
+| 门面符号面 | 10 | **10（不变** · 不转出） |
+| 上游锚点 | `pregel/main.py:3836` 等 | + `runtime.py:125/198-233/27-52` · `_runnable.py:168/214-218/248/338-364/394-417`（2026-12-08/09 venv 重核 · U-1…U-11） |
+| 追认 | 1 次（已用 · 裁定 1 包） | **+1 次（增量轮 · X-1 翻转包** · 发起者留痕 `manual-verification.md`） |
+
+## 增量 Constitution Check
+
+| 原则 | 判定 | 依据 |
+|---|---|---|
+| I 零 LangSmith / 零出站 | ✅ | Runtime 路径零第三方 import（FR-106 / SC-026 · AST + `sys.modules` 门禁） |
+| II 内核纯净 | ✅ | `Runtime`/`ExecutionInfo` 住 L1（数据类）· 接线住 L2/L3 既有落点（DD-14）· 无新层 |
+| V 人工验收 | ✅ | SC-025 文档守卫 + `manual-verification.md` 增补（增量轮追认留痕 · quickstart §6.3） |
+| VII 契约冻结 + 破冻结三条 | ✅ | 键集翻转 = **已走全程序**（登记 + 回溯义务表 R-1…R-11 + 增量轮新追认）；`__all__` 只增不改；C4 / 持有面 **12** 键（⚠️ analyse 轮订正：含 B19F1 `_tracer` · 原「11」已过期）/ 门面 10 不破（SC-027）。⚠️ **追认额度口径（2026-12-09 · analyse 轮 · 发起者拍板 = 方案 A）**：宪法「每 feature ≤ 1 次」按宪法自身 feature 定义（`:612-615`「一次闭环 = 一个 feature」）读 ⇒ **增量轮 = 独立交付闭环 = 独立额度**（先例：B14F1 增量裁定 14 / B15F1 IR-1）· 已列入下次宪法修订复核清单 ⇒ 详见 **spec 裁定 19 的口径注记** |
+| VIII 证据与术语纪律 | ✅ | U-1…U-11 全部 `路径:行号` + 2026-12-08/09 重核（订正三处初值行号） |
+| X 兼容矩阵 + 署名头 | ✅ | R-2（COMPAT :38/:96/:178 + 计数 29 回填）；新文件带署名头 |
+| XI 上游优先（逐字 · 含怪癖 · 不抄依赖 · 版本重核实） | ✅ | 签名检测含怪癖照抄（注解不参与 · `VALID_KINDS`）；**不 import** `BaseStore`；键集翻转 = 向上游看齐；行号本轮重核 |
+| XII 最优设计 | ✅ | Q3 = B 的对比裁定（同态性 / 零偏离 / 假效果 == 0）；付费专用字段不交付（全免费宗旨） |
+| v1.11.0 冻结断言实测化 | ✅ | 绿基线**实测**（3046/12 · 见下）+ iR 候选清单**带 file:line 实证**（grep 定位）· 实现轮以实测红为准 |
+| III / IV / VI / IX / ARCH / G1–G30 | ✅（沿用基线判定 · 2026-12-09 analyse 轮补行） | `target.py` 零改动（III）· 诊断面零新承诺（IV）· SC-021…SC-028 全部挂判定任务（VI · 见增量追溯表）· 零新增依赖（IX）· contracts 为**目录级**注册 ⇒ 新模块不破层注册表 · G25 同层横向 import 由既有 G2 承担（layer-registry §0.3 L-2）· 零新增门禁编号（G1–G30） |
+
+## 增量 Project Structure（新增 / 修改 / 核对）
+
+| 落点 | 动作 |
+|---|---|
+| `src/freegraph/contracts/`（新模块 `runtime_types.py` 或并入 `types.py` · 实现轮定 · **不进** `__all__` 计数之外的面） | **新增** `Runtime` / `ExecutionInfo` 冻结数据类 + `__all__` +2 |
+| `src/freegraph/_stategraph.py` | **修改**：`_wrap_node_action`（:609 · ⚠️ 2026-12-09 修复轮行号订正）加性扩展 `runtime` 检测分支；`_full_state`（:372）补齐 ⇒ 省略 + **其自身 docstring（:373-397 · 含「键集 == schema 全集」/「`sparse.get(key, None)`」/ 禁回喂段 :391-394 · 翻转后过期）同步改写**；`invoke` docstring（:695-703）改写 |
+| `src/freegraph/runtime/`（新 `_execution_info.py` 或并入 `_context.py` 同层 · 实现轮定） | **新增** `_EXECUTION_INFO` contextvar（`bind_*` / finally 复原 · `bind_context` 同款模式） |
+| `src/freegraph/runtime/superstep.py` | **修改**：任务执行现场绑定 execution-info（`current_checkpoint_id` :2242 / `_CURRENT_TASK` / `current_stream_ids` 透出）· **C4 入参构造点零改动** |
+| `README.md` | **修改**：禁回喂段 ⇒ 可安全回喂注记（FR-112） |
+| `tests/` | 新增注入单测 / 门禁 / parity 扩展（iR 清单改写 · 见下） |
+| 冻结不动 | `with_context`（C4 · `superstep.py:864`）· 编译产物持有面 · 门面导出面 · L1 协议十三法 |
+
+## 增量 Phase 0: Research（摘要 · 详见 [research.md](./research.md) §8）
+
+DD-13（落点 29 钉死）· DD-14（注入落点 = `_wrap_node_action` 扩展 + contextvar）·
+DD-15（stream 自动生效 · 无第二接线）· DD-16（ExecutionInfo 载体映射）·
+DD-17（键集翻转 = `_full_state` 单点）· DD-18（parity_probe 扩展 · B14F1 R-8 先例）。
+**零 NEEDS CLARIFICATION**（5 决策点已由 Session 2026-12-09 全部拍板）。
+
+## 增量 Phase 1: Design（摘要）
+
+[data-model.md](./data-model.md) §8（Runtime / ExecutionInfo 实体 + 键集模型）·
+[contracts/invoke-contract.md](./contracts/invoke-contract.md) §7（增量契约）·
+[contracts/upstream-parity.md](./contracts/upstream-parity.md) §5（P-15…P-20 / X-1 翻转 / X-7 /
+D-148…D-152 · 与 spec 双侧同步完成 · ⚠️ 2026-12-09 修复轮重编号 + §2/§3/§4 双侧历史注记同批落齐）· [quickstart.md](./quickstart.md) §6（增量验证）。
+
+## 增量 Green Baseline & Red List（宪法 v1.11.0 · **实测**）
+
+**绿基线（2026-12-09 · 本机实测）**：`pytest -q` ⇒ **3046 passed, 12 skipped**（156s ·
+`.venv/bin/python`）⇒ 增量后全量 MUST 不回退（iR 清单登记的合法变红→改写除外）。
+
+**变红候选清单（grep 实证定位 · 实现轮以实测红为准 · MUST NOT 只凭推理）**：
+
+| # | 位置（file:line） | 现断言 | 变红原因 → 处置 |
+|---|---|---|---|
+| iR-1 | `tests/facade/test_invoke_full_state.py:40-41` | 键集 == schema **全** key 集（FR-008） | 裁定 19 翻转 ⇒ **改写**为「== 有值 key 集」（SC-024） |
+| iR-2 | `tests/facade/test_invoke_full_state.py:125-129` | 未写覆盖型 key 在键集且 `is None` | 同上 ⇒ 改写为「该 key **省略**」；同文件其余 `None` 补齐断言逐条扫描（⚠️ **归约型类型空值断言不在改写范围**——`:132` 起「未写归约型保留类型空值」用例按 **E-11** 口径翻转后**恒绿** · 见 spec FR-111 消歧条款） |
+| iR-3 | `tests/facade/test_invoke_purity.py:121-131` · `:179-187` | docstring / README 含「不要原样回喂」（SC-020 守卫） | 禁令解除 ⇒ **反转**为「可安全回喂」守卫（SC-025 · 判据不放宽） |
+| iR-4 | `tests/runtime/test_command_purity.py:289` · `test_parse_contract.py:448` · `test_read_contract.py`:**63**（`CONTRACT_SYMBOL_COUNT = 27` 常量定义 · :566 为使用点随动 · ⚠️ 2026-12-09 修复轮订正：原写 :566）· `test_conditional_edge_surface.py:75` | 契约层 `__all__` == **27** | 27 → **29**（DD-13）⇒ 计数更新（只增不改语义断言保留） |
+| iR-5（预期绿） | `tests/runtime/test_conditional_edge_surface.py:50` · `test_superstep_concurrency.py:597` | 门面 == 10 | 门面不转出 ⇒ **必须仍绿**（红了 = 违反裁定 20 ①） |
+| iR-6（预期绿） | `tests/runtime/test_read_c4_sparse_state.py` 等 C4 用例 | 节点入参稀疏 | 注入是加性 kwarg ⇒ **必须仍绿** |
+| iR-7 | `tests/facade/test_invoke_full_state.py:169`（节点入参 `.get("llm_calls") is None`） | C4 入参侧 | **不**受键集翻转影响（只改返回值）⇒ 预期绿 |
+| **iR-8**（2026-12-09 修复轮新增） | `tests/differential/parity_probe.py`:5027-5041（`_fg_d94`/`_up_d94`）+ :5260-5267（注册条目） | D-94 判词 STRICTER · note「freegraph 保留 · 上游省略」 | 裁定 19 翻转 ⇒ freegraph 亦省略 ⇒ STRICTER 比较分支（`parity_probe.py:5346-5358` 要求 `fg["stricter"]` 为真）**必红** ⇒ 处置 = **原地改写为 SAME**（判词 / note / 场景名 · 载荷结构不变——SAME 判词比较 `fg["same"] == up["same"]` · 用户拍板 2026-12-09 · 判据不放宽：新判据为翻转后等价口径）⇒ 登记见 tasks **T068①** |
+| **iR-9**（2026-12-09 analyse 轮补全） | `tests/facade/test_invoke_config.py`:40 · :45 · :52 · :59 · :64 | `list(out) == ["messages", "llm_calls"]`（夹具 `build_two_node_graph()` 的节点**从不写 `llm_calls`**） | 裁定 19 翻转 ⇒ 键集变 `["messages"]` ⇒ **5 条必红** ⇒ 处置 = 按「有值键集」口径改写（判据不放宽 · 全仓 grep 兜底扫描发现 · 初版清单漏登记） |
+| **iR-10**（2026-12-09 analyse 轮补全） | `tests/facade/test_invoke_interrupt.py`:57-62 | `test_suspended_key_set_is_schema_keys_plus_interrupt`：`list(out) == ["messages", "llm_calls", "__interrupt__"]` | 翻转 ⇒ `llm_calls` 省略 ⇒ **必红** ⇒ 处置 = 改写为 `["messages", "__interrupt__"]` + docstring 同步契约 **I-05** 现行口径（有值键集 + `__interrupt__` · §7.2） |
+| **iR-11**（2026-12-09 analyse 轮补全） | `tests/facade/test_invoke_full_state.py`:110 · :231 | `test_route_channels_are_excluded_from_the_key_set` 与 `test_invoke_never_raises_not_implemented` 各含 `assert list(out) == SCHEMA_KEYS` | 翻转 ⇒ `llm_calls` 省略 ⇒ **必红** ⇒ 处置 = 改有值键集口径（:110 ⇒ `["messages"]`；:231 两种 payload 均 ⇒ `["messages"]`——归约型 `messages` 的类型空值**稀疏在位**按 E-11 口径保留 · **不是** `[]`）· 与 iR-1/iR-2 同行号段不重叠（同文件补全） |
+
+⚠️ **2026-12-09 analyse 轮兜底扫描说明**（模式类：`list(out) ==` / `SCHEMA_KEYS` / `"llm_calls" in` / `is None` · 全仓 grep 实测）：iR-9…iR-11 为本清单的**补全**（初版声称「grep 实证定位」但漏登记上述 8 条必红断言 ⇒ 本轮按实测补齐）。经实测确认**不受翻转影响**的项登记于此备查（MUST NOT 顺手改）：`test_invoke_isolation.py:36` · `test_facade.py:308/:321` · `test_context_channel.py:222` · `test_b14f1_step_snapshots.py:168`（夹具均写满键）· `test_read_semantics.py`（L2 层 · 不过 `_full_state`）· `harness/demo/graph_core.py` 与 `agent_loop.py`（全部 invoke 输入含 `llm_calls`）· parity D-92/93/99/100/101/102（载荷为 `messages` 比较或全键输入）。
+
+### T054 / T055 实现轮实测回写（2026-12-09 · 拆分而不删）
+
+**绿基线复核（T054）**：`.venv/bin/python -m pytest tests/ -q` ⇒ **3046 passed / 12 skipped（155.45s）** —— 与本节登记**零漂移** ✓；iR-1…iR-11 涉及文件全部包含于全量套件且**当前实测绿**（归因基线成立 ⇒ 实现后的红点可归因到本增量）。
+
+**T055 上游锚点重核（U-1…U-11 · `langgraph 1.2.11` · `.venv` 实测）**：`runtime.py:125`（类）/ `:126-131`（docstring 5 访问器）/ `:198/:203/:206/:209/:219/:225/:230/:233`（8 字段）/ `:26-27`（`ExecutionInfo` frozen+slots）/ `_internal/_runnable.py:168`（`KWARGS_CONFIG_KEYS`）/ `:214-218`（`runtime` 条目 `ANY_TYPE` + 「we never hit this block」注）/ `:248`（`VALID_KINDS`）/ `:338-342`（检测循环）/ `:394-400`（注入执行）—— **全部命中 · 零漂移** ✓。⚠️ **附带发现**：当前环境 `langchain-core` = **1.9.1**（spec 取证日 2026-11-16 为 **1.7.6** · 环境已漂移）—— 本增量锚点全在 langgraph 侧 ⇒ **零影响**；基线 P-08 / P-10 的 langchain-core 锚点（`config.py:103-108` 等）**若未来触及 MUST 重核**。
+
+**⚠️ iR-12 新登记（T054 收敛发现 · 契约层 `__all__` 27 → 29 的变红点全集）**：iR-4 初版只登记 4 个测试文件 —— 全仓 grep（模式类：`== 27` / 「恰好 27」/ manifest 驱动链）实测补充如下（**全部属裁定 20 ① · DD-13 的伴随实现 · 非新增破冻结面**；追认并入增量轮新追认包 · T071 一次签署）：
+
+| # | 位置（file:line） | 现断言 / 现文本 | 处置 |
+|---|---|---|---|
+| iR-12a | `specs/b2f1-contracts-protocols/contracts/public-api.md`:63 · :292 · §0 清单代码块 | 「恰好 27 个」文本 + G7 行「当前为 27」+ 清单 27 符号 | 清单 +2（`Runtime` / `ExecutionInfo` · 分组注释「B7F3 增量」）+ 文本改 29（拆分而不删 · B2F2 先例同款） |
+| iR-12b | `tests/contracts/test_architecture.py`:465-466 · :524 · :529-541 · :1637 | 解析守卫 `== 27` + `expected_new` 集合 + 规则⑤/⑥文本 + `== 27` | 各处 27 → 29 + 集合 += 2 符号 + 桶注释分支补「B7F3 增量」（manifest 驱动断言自动跟随） |
+| iR-12c | `tests/facade/test_facade_gates.py`:782 | `len(contract_manifest) == 27` | → 29（:779 集合相等断言 manifest 驱动 · 自动跟随） |
+| iR-12d | `tests/runtime/test_b11f1_delta_guard.py`:73 | `assert "恰好 27 个" in b2f1`（文档文本） | → 「恰好 29 个」（与 iR-12a 同批） |
+| iR-12e | `tests/runtime/test_channel_contract.py`:359 · `test_conditional_edge_contract.py`:426（+:423 docstring）· `test_b14f1_contracts.py`:144 · `test_protocols.py`:616 | `len(contracts.__all__) == 27` ×4 | → 29（B2F2 先例同款一句注记） |
+| iR-12f | `COMPAT.md`「API 兼容矩阵」段 | 矩阵符号集合 MUST == 契约层清单 ∪ 门面层清单（G19 :488 集合相等 + G8 逐符号覆盖 · `test_architecture.py`:1357 起） | **+2 行**（`Runtime` / `ExecutionInfo` · 4 列 · 等价程度 = 部分等价 · 上游来源 `langgraph/runtime.py:125` / `:27-52`）——新增行不触 G19「既有行逐字未改」（比对只覆盖 HEAD 已有行 · 新行天然放行）与等价程度降级白名单 |
+
+⇒ **结论**：符号扩面 = **manifest + `__init__` + COMPAT 矩阵 + 12 处测试/文档断言**的**同批**联动（缺一即红）；iR-4（4 文件）+ iR-12a…f 合为本增量的**符号面变红全集**。
+
+**二次收敛补记（全仓实测后 · 2026-12-09 实现轮）**：iR-12 初版基于 11 个文件的定向 grep；把扫描面扩到全仓后实测**另见 3 处**变红点（均已在实现轮修复 · 此处补登）：
+
+| # | 位置（file:line） | 现断言 | 处置 |
+|---|---|---|---|
+| iR-13 | `tests/facade/test_stream_modes.py::TestValuesStream::test_full_key_set_and_missing_keys_are_none` | values 档初始 payload == 全键集 + `None` 补齐（**D-1 连锁** · T054 扫描清单已列该文件） | 改名 `test_valued_key_set_and_omitted_missing_keys` 并改写：初始 payload = `{"messages": []}`（归约型类型空值稀疏在位 ⇒ 保留 · E-11 · 实测取证） |
+| iR-14a | `tests/contracts/test_b19f1_contracts.py::test_public_symbol_surfaces_are_unchanged` | 子进程 payload `contracts == 27` | → 29（iR-12 同批注记） |
+| iR-14b | `tests/contracts/test_b24f1_compat.py::test_machine_section_is_exactly_two_layers` | COMPAT 机读段行数 == 33（契约层 27 ∪ 门面层 10 · 去重交集 4） | → **35**（契约层 29 ∪ 门面层 10 · 去重交集 4 · 注记同批） |
+| iR-15a | `harness/verification/B8F1/acceptance.py` A8（`_check_a8` 计数 + 门标签） | `counts == (27, 10, 32)` | → `(29, 10, 32)`（B2F2/B5F1 先例同款基线注记 · 门标签同步 29/10/32） |
+| iR-15b | `harness/verification/B8F2/acceptance.py` V13（`_public_surface`） | `len(contracts.__all__) == 27` | → 29（同上先例 · V13 标签由过期的「8/23/23」订正为「10/29/32」） |
+| iR-15c | `harness/verification/B24F1/acceptance.py` A2 | 机读段行数 == 33 | → **35**（与 iR-14b 同源 · COMPAT +2 行） |
+| iR-15d | `tests/runtime/test_interrupt_contract.py:102`（`expected_l1` 集合断言） | L1 符号集合 == 27 名硬编码清单 | +`Runtime` / `ExecutionInfo`（29 · 注记同批） |
+| iR-15e | `harness/verification/B2F2/acceptance.py`:550（SC015）+ :774（标签） | `eq(len(contracts.__all__), 27, ...)` | → 29（注记同批 · ⚠️ 无 pytest 包装 · 人工验证脚本的连锁面 · 先例 = B8F1/B8F2/B24F1 验收脚本历次基线更新） |
+| iR-12g | `tests/persistence/test_delta_replay.py::test_delta_snapshot_not_in_any_all`（:137） | `len(contracts.__all__) == 27` | → 29（注记同批 · ⚠️ tests/persistence/ 此前不在扫描面内 · 全量套件实测发现） |
+
+⇒ iR-15 族 = **验收脚本/自检的符号计数连锁**（先例：B2F2 与 B5F1 增量均同批更新过 B8F1/B8F2 验收脚本的基线注记）；四脚本实测 **rc=0**（2026-12-09 实现轮）。
+
+⚠️ **观察项（不属本增量 · MUST NOT 顺手改 ⇒ 只登记）**：`harness/verification/B7F4/acceptance.py` A6 期望 `runtime/contracts == 20/20` —— **先于本增量就已过期**（基线时 contracts=27 亦失败 · 且无任何 pytest 包装 / CI 覆盖 ⇒ 孤儿脚本）⇒ 归 B7F4 / CI 卫生议题登记观察。
+
+⚠️ 另有**非测试**同步位：`src/freegraph/_stategraph.py` 的 `invoke` docstring（:695-703）与
+`README.md` 的禁回喂段（FR-112）——与 iR-3 守卫**同批**改写。
+
+## 增量 Risks & Registrations（KR-1…KR-5 · 续基线）
+
+| # | 风险 | 缓解 |
+|---|---|---|
+| KR-1 | 键集翻转的连锁面超预期（`_full_state` 调用方 :737/:738/:809/:856/:907 覆盖 values 档 / 重放路径） | DD-17 单点翻转 + 调用方零改动；重放路径（`invoke(None, snapshot.config)`）不喂状态字典 ⇒ 语义不受影响；实现轮全量扫描 values 档断言 |
+| KR-2 | `_wrap_node_action` 与 `with_context`（C4 入参视图）的包装次序 | 两者正交（一个改**调用 kwargs** · 一个改**位置入参视图**）⇒ 次序无关；iR-6 恒绿断言兜底 |
+| KR-3 | 并发路径每任务构造 `Runtime` 的开销 | 惰性构造（仅声明 `runtime` 的节点）· 冻结数据类字段全为既有引用 ⇒ 可忽略；不达标再优化（MUST NOT 预造） |
+| KR-4 | 增量轮新追认未执行 ⇒ 合入即破冻结纪律 | SC-025 + quickstart §6.3 留痕义务入 tasks（发起者追认 MUST 由发起者本人作出 · T045 同款纪律） |
+| KR-5 | parity 实跑对照的假 SAME | D-148 判词复合（形状 SAME + 能力边界 DIFF 注记）· 假 SAME == 0 判据（SC-028）· 缺席即 skip 不得静默 |
+
+## 增量 Implementation Sequencing（IP-0…IP-6 · 供 `/speckit.tasks` 展开）
+
+1. **IP-0** 绿基线登记（✅ 本节 3046/12 · 2026-12-09 实测）+ iR 候选清单终确认；
+2. **IP-1** L1 contracts：`Runtime` / `ExecutionInfo` 冻结数据类 + `__all__` +2（DD-13）；
+3. **IP-2** L2 `_EXECUTION_INFO` contextvar + superstep 任务现场绑定（DD-16 · C4 零改动）；
+4. **IP-3** `_wrap_node_action` 加性扩展（`runtime` 检测 · `ANY_TYPE` 注解不敏感 · DD-14/15）；
+5. **IP-4** `_full_state` 翻转（省略 · **归约型类目按 E-11 口径：稀疏在位即保留**）+ docstring
+   （`invoke` :695-703 + **`_full_state` :373-397**）/ README 改写（DD-17 · iR-3 同批）；
+6. **IP-5** 测试：注入单测（SC-021…023）+ 文档守卫反转（SC-025）+ 计数更新（iR-4）+
+   零依赖门禁（SC-026）+ parity D-148…D-152 + **D-94 原地改写**（DD-18 · iR-8）+ iR 清单实测收敛；
+7. **IP-6** 同批回溯义务（spec R-1…R-11）：COMPAT（R-2）· B8F3 / B14F1 spec 注记（R-3/R-4）·
+   acceptance.py（R-5）· B8F2 values 判据（R-6）· features/README + 下游注记（R-11）·
+   **增量轮新追认留痕**（KR-4）。
+
+## 增量 Complexity Tracking
+
+无新增复杂度豁免：注入 = 既有 `writer` 注入先例的**加性同型扩展**；键集翻转 = 单点语义收窄
+（复杂度**下降**：删「补齐」分支与禁令文档面）；新符号 2 个（冻结数据类 · 无行为）。
+
+## 增量 Notes（覆盖基线 Notes 的对应条）
+
+1. 基线 Summary / Technical Context / Project Structure / **Design Decisions（DD-6）· Risks（R-10）· Complexity Tracking（「两段归一」行）· Downstream Wiring（D-1）** 中与「全键集 / **补齐** / 禁回喂 / X-1 STRICTER」
+   相关的表述**自本增量起按增量节重读**（历史保留 · 拆分而不删 · ⚠️ 2026-12-09 analyse 轮扩围：原清单漏列 DD-6 / R-10 / Complexity Tracking / Downstream Wiring——FR-014 的「补齐」半边取代关系以 spec 增量节 FR-111 与其就地注记为准）。
+2. tasks.md 的增量任务化 = 下一步 `/speckit.tasks`（本轮 plan 不展开 T 编号）。
+3. `contracts/upstream-parity.md` §2 / §3 / §4 / §5 与 spec 的 P-03 / D-94 / X-1 翻转**已双侧同改**
+   （双份维护义务履行 · ⚠️ 2026-12-09 修复轮同批落齐双侧历史注记 · 原「已双侧同改」声明当时仅落 §5 一侧）。
+4. 本增量**不改** `src/` / `tests/` / `COMPAT.md`（实现轮义务 · R 表已登记）。

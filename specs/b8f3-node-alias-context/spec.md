@@ -43,6 +43,16 @@
 > 宪法「跨 feature 承接的接线通则」（v1.8.0；现行 1.16.0）：上游 feature 指名本 feature 的跨 feature 义务
 > MUST 在本 spec 落成 **FR + 裁定**；**只接线 · MUST NOT 新增门禁编号 · MUST NOT 放宽判据**。
 
+> ⚠️ **边界注记（2026-12-09 · B7F3 增量实现轮回填 · B7F3 spec §9 R-3）**：`Runtime` 类本体
+> （L1 `freegraph.contracts` · 5 访问器 + `ExecutionInfo` 七字段 · 上游同款签名检测注入）**已由
+> B7F3 增量交付**（裁定 17–21）⇒ ⇒ 本 feature（B8F3 · 串行步 12）的**剩余范围**收窄为
+> **`context_schema` 校验 / coerce + `invoke(..., context=)` 关键字接线**（B7F3 增量 §6 **L-7 / L-8**
+> · additive 签名扩展）· **不重开**已交付的注入机制。本 spec 的 **E-02 / E-05 / P-03 / X-1 /
+> D-138 条目按「`Runtime` 已存在」重读**（X-1 的访问形态分叉**收窄**：freegraph 现有
+> `Runtime.context` 透传载体（裁定 20 ③）与已冻结的 `state.context` 属性形态**并存**；
+> `context=` 关键字仍归本 feature）。另：**H-1** 行的「schema 键集」措辞按 B7F3 增量
+> **FR-111** 读作「**有值** key 集」（键集口径收口 · 省略无值 key）。
+
 | # | 承接方 | 里程碑 | 动作 | 来源 | 本 spec 落点 |
 |---|---|---|---|---|---|
 | **H-1** | **B7F3 → B8F3** | **M2** | **`invoke` 终态与 `RunConfig` 的接线面**：`invoke` 已返回**完整状态**（schema 键集、无 `context` 键的位置）；`RunConfig` 已含 `context` 字段但运行期尚未读取。B8F3 MUST 在不改变 `invoke` 签名与终态形状的前提下完成 `context` 接线。 | `specs/b7f3-invoke-full-state/spec.md` · `src/freegraph/contracts/types.py:180-260` | FR-001 / FR-002 / FR-004 |

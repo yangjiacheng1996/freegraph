@@ -1015,7 +1015,7 @@ put_writes(config, *, writes, task_id, task_path="") -> None
 | **D-07** | **B24F1 / B25F1** | **M4** | API 兼容矩阵 MUST 增加 `freegraph.persistence.MemorySaver` / `InMemorySaver` / `CheckpointTuple` 三行；`manual-verification.md` MUST 纳入发布前人工验收 | FR-009 / FR-026 |
 | **D-08** | **B15F1 / B16F1** | **M3** | 本 feature 的 `delete_for_runs` / `copy_thread` 的 `NotImplementedError` 边界 MUST 在后端实现时重新评估（若 B15F1 实现，则不得回改本 feature 的 `MemorySaver` 行为） | FR-029 · 裁定 6 |
 | **D-10** | **B15F1** | **M3** | **Sqlite 侧同款十三法真实现**（增量 I-3）：`SqliteSaver` MUST 照本增量的裁定 14（六法实现来源分档）/ 裁定 15（`finished` 透明存取）/ 裁定 16（DeltaChannel ①②③）实现，并承接 **X-12** 的允许清单作用面；本增量对 `src/freegraph/persistence/sqlite.py` **零改动** | 增量裁定 14…16 · FR-101…FR-116 · SC-112 |
-| **D-11** | **B28F1 / B27F1 / B30F1 / B16F1 / B7F3** | **M3/M4** | 增量余量的 v1 owner 接线（增量 I-2 / I-4 / I-5 / I-6 / I-9）：`finished` 语义消费（B28F1）· `checkpoint_ns` 载体（B27F1）· async 十法（B30F1）· `run_id` 填充与 `update_state(task_id=)` 行为（B16F1）· `consume()` 运行期消费（B7F3）⇒ 立项 / 补做时**核对承接** | 裁定 18 · FR-112 / FR-115 |
+| **D-11** | **B28F1 / B27F1 / B30F1 / B16F1 / B7F3** | **M3/M4** | 增量余量的 v1 owner 接线（增量 I-2 / I-4 / I-5 / I-6 / I-9）：`finished` 语义消费（B28F1）· `checkpoint_ns` 载体（B27F1）· async 十法（B30F1）· `run_id` 填充与 `update_state(task_id=)` 行为（B16F1）· `consume()` 运行期消费（B7F3）⇒ 立项 / 补做时**核对承接**（⚠️ 2026-12-09 · B7F3 增量侧状态：`Runtime` 注入 + 键集收口**已交付**（裁定 17–21）；I-9 的 `consume()` **未被本增量消费** —— 生效条件 = B28F1 口径 · 见 I-9 行注记） | 裁定 18 · FR-112 / FR-115 |
 | **D-09** | **B15F1** | **M3** | **`tasks` 权威语义移交**：自 B15F1 起，`CompiledGraph.get_state` / `get_state_history` / `stream(checkpoints)` 的 `StateSnapshot.tasks` MUST 由 B15F1 读取层按上游 **next-tasks** 语义重建（`snapshot.next` + `.scheduler["fanout"]` + pending `__interrupt__`）；本 feature 存储的「本轮完成态」`tasks` 保留为历史 / 流数据源，**MUST NOT** 作为这些 API 的权威来源；B8F2 的 `stream(tasks)` 仍为完成态 | 裁定 5 后注记 · FR-019 · FR-020 |
 
 ---
@@ -1397,7 +1397,7 @@ MUST NOT** 自行决定 blob 写入时机。
 | `run_id` 的运行期填充（`delete_for_runs` 的数据源） | **B16F1** | `RunConfig.run_id` 运行期被忽略（`contracts/types.py:358`） | 本增量只交付**能力面**（I-6） |
 | `finished` 位的**语义消费**（defer 兑现的门） | **B28F1**（步 16） | B5F1 契约 §8.12 I-8-2 | 本增量只交付**存取**（裁定 15） |
 | DeltaChannel **写侧时机** + **通道识别 blob** | **B7F1 余量 / B27F1** + **B5F1 补做** | 层边界（裁定 16 ④⑤） | 本增量交付 ①②③（I-1） |
-| `consume()` 运行期消费 | **B7F3** | DR-3 余量 | 只登记 |
+| `consume()` 运行期消费 | **B7F3** | DR-3 余量 | 只登记（⚠️ 2026-12-09 · B7F3 增量确认：owner 不变 · **生效条件 = B28F1（步 16）给出 `finished` 语义消费口径后接线并核对关系** · B7F3 增量 §6 **L-6**「不留死账」） |
 | `SqliteSaver` 同款十三法真实现 | **B15F1**（步 10） | `src/freegraph/persistence/sqlite.py` 同款 stub | 本增量 **`SqliteSaver` 零改动** |
 | Postgres 后端 | 立项书 :338（第三种后端 · 触发条件另议） | —— | 只登记 |
 
@@ -1619,7 +1619,7 @@ MUST NOT** 自行决定 blob 写入时机。
 | **I-6** | 本 feature → **B16F1** | `run_id` 的**运行期填充** + `update_state(task_id=)` 行为 | 本增量只交付 `delete_for_runs` **能力面**（数据源 `metadata["run_id"]`）；COMPAT 功能域 D 行「缺 `task_id`」**不由本增量销账** | FR-104 · 裁定 18 |
 | **I-7** | 本 feature → **B15F1** | `with_allowlist` 的**实际作用面**（序列化允许清单） | 本增量交付方法面 + 浅克隆语义；作用面属 B15F1 序列化职责 | FR-109 · X-12 |
 | **I-8** | 本 feature ⇄ **B5F1** | B5F1 契约 §8.12 **I-8-3** 的**消费侧回填** | 「saver 存取集成 → B14F1」⇒ 改为「①②③ 已兑现 · ④⑤ 指名 v1 owner」 | FR-113…FR-115 · 回溯义务 R-3 |
-| **I-9** | 本 feature → **B7F3** | `consume()` 运行期消费 | DR-3 余量 · 只登记 owner | 裁定 18 |
+| **I-9** | 本 feature → **B7F3** | `consume()` 运行期消费 | DR-3 余量 · 只登记 owner（⚠️ **2026-12-09 · B7F3 增量裁定 17 / L-6 回填**：`consume()` 运行期消费**仍为余量**——owner 保持 **B7F3 后续增量**（不改跨 feature 所有权 · 治理风险最小）· **生效条件 = B28F1（步 16 · `finished` 语义消费）给出消费口径后接线**，接线时与 B28F1 核对 `finished` / `consume()` 关系 · B7F3 增量 §6 L-6「不留死账」） | 裁定 18 |
 | **I-10** | 本 feature → **B7F1 余量 / B27F1** | **`scheduler["delta_channels"]` 键的写入**（第二轮 Q1 = A） | L3 调度侧 MUST 把「本线程用到的 DeltaChannel 通道名集合」**加性写入** `metadata["scheduler"]`（**不改既有键**）；`MemorySaver` 只读；**写入方未接线时 `prune` 按保守缺省跳过该线程** ⇒ 不阻塞本增量验收 | FR-107 · SC-104 · 裁定 14 第 5 条 |
 
 ---
@@ -1647,7 +1647,7 @@ MUST NOT** 自行决定 blob 写入时机。
 | **R-9** | `tests/` 零 import 门禁 | AST / `sys.modules` 门禁覆盖新增真实现路径（FR-120 · 与 B5F1 FR-107 / B7F1 FR-040 ② 同口径） | 实现轮同批 |
 | **R-10** | `specs/b14f1-checkpointer-memory-saver/contracts/` | `checkpoint-persistence-contract.md` / `memory-saver-contract.md` / `upstream-parity.md` 的契约修订（P-22…P-30 · X-09…X-12 · 十三法载荷形状） | 实现轮同批 |
 | **R-11** | `specs/b14f1-checkpointer-memory-saver/plan.md` + `tasks.md` | 增量任务化（本节的裁定 14…18 / FR-101…FR-120 / SC-101…SC-112 / R-1…R-11） | ✅ **已完成（2026-12-07 · plan 增量节 P14…P22 · tasks 增量 T090b…T128）** |
-| **R-12** | 下游 feature 登记 | **B15F1**（I-3 / I-7 · Sqlite 侧边界 + 允许清单作用面 · **L-2 生效**）· **B28F1**（I-2 · `finished` 语义消费）· **B27F1**（I-5 · `ns` 载体 · **L-1 / L-3 生效**）· **B30F1**（I-4 · async）· **B16F1**（I-6 · `run_id` / `task_id` · **L-4 生效**）· **B7F1 余量**（I-1 / I-10 · DeltaChannel 写侧 + `delta_channels` 键 · **L-1 / L-3 生效**）· **B7F3**（I-9 · `consume()`）⇒「立项 / 补做时核对承接 + **核对「当前限制与判据生效条件」表**」注记 + `harness/features/README.md` 登记 + 对应提示词初稿承接注记 | 实现轮同批 |
+| **R-12** | 下游 feature 登记 | **B15F1**（I-3 / I-7 · Sqlite 侧边界 + 允许清单作用面 · **L-2 生效**）· **B28F1**（I-2 · `finished` 语义消费）· **B27F1**（I-5 · `ns` 载体 · **L-1 / L-3 生效**）· **B30F1**（I-4 · async）· **B16F1**（I-6 · `run_id` / `task_id` · **L-4 生效**）· **B7F1 余量**（I-1 / I-10 · DeltaChannel 写侧 + `delta_channels` 键 · **L-1 / L-3 生效**）· **B7F3**（I-9 · `consume()`）⇒「立项 / 补做时核对承接 + **核对「当前限制与判据生效条件」表**」注记 + `harness/features/README.md` 登记 + 对应提示词初稿承接注记（⚠️ 2026-12-09 · B7F3 增量侧状态同步：I-9 仍余量 · owner 保持 B7F3 后续增量 · 生效条件 = B28F1 口径 · B7F3 增量 §6 L-6「不留死账」） | 实现轮同批 |
 | **R-13** | `harness/proposals/立项书.md` | §4.6 defer 行（:341 四方回溯清单）的 `finished` 位**存取侧已交付**注记 | 实现轮同批 |
 
 ### 增量完成判据（本 feature 的 Done）

@@ -54,7 +54,7 @@
 |---|---|---|
 | **2.6** | 路由通道的判定 MUST 以 `isinstance(channel, EphemeralValue)` 为准 | `specs/b7f1-superstep-loop/spec.md:547-551`（FR-014 末条）· 契约 `superstep-contract.md:241` |
 | **2.7** | MUST NOT 依赖「节点订阅集」（`NodeSpec.subscribes`）—— 那是**间接口径**，不承诺 == schema 全集 | B7F1 FR-008 ③ |
-| **2.8** | MUST NOT 新增编译产物的私有字段（持有面「3 私有 + 8 公开」是 B7F2 的冻结面） | `tests/facade/test_compiled_graph.py:111-114`（`vars()` 恰 11 键） |
+| **2.8** | MUST NOT 新增编译产物的私有字段（持有面「3 私有 + 8 公开」是 B7F2 的冻结面 · ⚠️ **2026-12-09 analyse 轮订正**：B19F1 已于 2026-11-21 扩为「4 私有 + 8 公开」= **12** 键（新增 `_tracer`）· 拆分而不删） | `tests/facade/test_compiled_graph.py:138-141`（原 :111-114 · `vars()` 恰 **12** 键） |
 
 ### 2.3 「有值 / 无值 / 值为 `None`」的三态
 
@@ -100,6 +100,12 @@
 ---
 
 ## 5. 归一算法（**逐字**）
+
+> ⚠️ **【历史 · 2026-12-09 裁定 19 · 拆分而不删】**：本节为**基线口径**（全集补齐）。步骤③
+> （`out[k] = base.get(k, None)` 全集补齐）已被 **§8.3** 新口径取代——现行实现 = 「稀疏视图按
+> schema key 投影（**在位即保留 · 缺席即省略**）」（`_full_state` 翻转 · DD-17 · **E-11 实测**
+> 定口径：未写**归约型**通道的类型空值**原样保留**）· 不变量 5.1 / 5.2 的「键集 == schema_keys」
+> 判读随 §8.3 更新。
 
 ```text
 输入：result = run_graph(spec, input, *, checkpointer=..., config=...)   # max_concurrency 由 L2 自行解析（关键字优先 · config 兜底）
@@ -168,3 +174,43 @@
 | **7.2** | 每次调用**新建**调度状态 ⇒ 并发两次**不串扰** | 结果逐字比较 |
 | **7.3** | 编译产物持有的通道**全程零写入** ⇒ 编译产物可反复使用 | 通道模板 `is_available()` 全为假 / 值未变 |
 | **7.4** | 步末清空 ⇒ 路由通道的值**不残留**到下一次调用 | 连续两次调用的键集断言 |
+
+---
+
+## 8. 2026-12-09 增量实体与键集口径（规范来源 = spec 增量节 §2/§4 · 裁定 18/19/20）
+
+### 8.1 `Runtime`（新增 · L1 `freegraph.contracts` · 冻结数据类）
+
+| 字段 | 类型（零依赖形态） | 缺省 / 构造 | 语义锚 |
+|---|---|---|---|
+| `context` | `Any` | `RunConfig.context` 透传（`runtime/_context.py` 的 `get_context()` · C21 既有载体） | 上游 `runtime.py:198` |
+| `store` | `Any`（**恒 `None`**） | 构造即 `None` · **MUST NOT** import `BaseStore` | 上游 `runtime.py:203`（形状兼容） |
+| `stream_writer` | `StreamWriter`（既有类型 · `types.py`） | `get_stream_writer()` 同一载体（`_stream_context.py:116` · 无流 no-op） | 上游 `runtime.py:206` |
+| `previous` | `Any`（**恒 `None`**） | 构造即 `None`（上游 functional API 专用 · U-3） | 上游 `runtime.py:219` |
+| `execution_info` | `ExecutionInfo \| None` | 任务执行现场构造（DD-16 载体映射） | 上游 `runtime.py:225` |
+
+- **不交付**：`heartbeat` / `server_info` / `control`（X-7 · DIFF 能力边界 · 付费专用字段 ·
+  全免费宗旨 · 裁定 18）⇒ 节点访问 `runtime.heartbeat` = `AttributeError`（能力缺口 · 非假效果）。
+- **不变量**：冻结（frozen · 节点侧只读）· 每任务执行构造一份（惰性 · 仅声明 `runtime` 参数的节点）。
+
+### 8.2 `ExecutionInfo`（新增 · L1 `freegraph.contracts` · 冻结数据类 · frozen + slots 对位）
+
+字段 = 上游 `runtime.py:27-52` 同款七字段：`checkpoint_id` / `checkpoint_ns` / `task_id` /
+`thread_id` / `run_id` / `node_attempt` / `node_first_attempt_time` ⇒ 载体映射见 research
+**DD-16**（真实填充 ×4 · 常量 / `None` ×3 + L-1/L-2/L-3 登记）。
+
+### 8.3 `invoke` 返回键集模型（**取代 §2 表行 2.2 / 2.5 · §2.3 三态小节 · §5 归一算法步骤③ · 契约 R-01 / R-03 / R-11 · 自检 I-01 / I-02 / I-05 / I-11 的现行口径** · 拆分而不删 · ⚠️ 取代范围于 2026-12-09 修复轮明确化）
+
+- **旧口径（历史 · 2026-11-15/16 基线）**：键集 == schema 全 key 集 · 覆盖型无值填 `None` ·
+  归约型无值 = 类型空值 · 只读快照禁回喂（X-1 STRICTER）。
+- **新口径（2026-12-09 · 裁定 19）**：键集 == **有值** key 集（按 schema 声明顺序 · **省略**
+  从未写入的 key）⇒ 返回值**可安全回喂**（上游实测 E-5 同款）⇒ 禁令解除（FR-112）。
+  ⚠️ **「有值」口径 = 稀疏视图在位（E-11 实测定案）**：未写**归约型**通道的类型空值（`[]` / `0`）
+  **原样保留**（上游同款：实测返回 `counter: 0` · 见 `contracts/upstream-parity.md` §1 E-11）·
+  只省略**缺席**于稀疏视图的 key（未写覆盖型 / LastValue）⇒ 既有「未写归约型保留类型空值」
+  用例翻转后**恒绿不改写**（§2.3 表「归约型 · 未写」行的**返回值列**在新口径下不变；「覆盖型 ·
+  未写」行的返回值列改为**键省略**）· 详见 spec FR-111 归约型消歧条款 · 差分 **D-152**。
+- **不变的部分**：键序 = schema 声明顺序（上游同款）· 路由通道不泄漏 · 挂起时 `"__interrupt__"`
+  键照旧（FR-014 唯一转成路径）· **节点入参仍稀疏**（C4 · FR-025 不受影响）。
+- **归一实现点**：`_stategraph.py:372` `_full_state` 单点（DD-17）⇒ invoke / stream values /
+  重放路径同时生效（与上游同款）。

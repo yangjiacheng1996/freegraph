@@ -403,3 +403,160 @@ Task: "Add the config tests in tests/facade/test_invoke_config.py"
   ⇒ ⇒ ⇒ ⇒ ⇒ **T052 必查项 ⑨** 会核对 `FND-` 编号集与对照表**逐项相等** ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒ ⇒
 - ⚠️ **No new source file**: `src/freegraph/_stategraph.py` is a **file-level L3** registry entry ⇒ a new L3 module would be an **L3 → L3** violation (G25) ⇒ **zero** new files under `src/`
 - ⚠️ **New test/verification `.py` files MUST carry the verbatim signature header**（G5 / G19 / **G30** scans every tracked `.py`）⇒ ⇒ **MUST NOT** add them to `tests/facade/_gatesupport.py::SIGNED_SOURCE_FILES`（that list is frozen; G30 already covers new files)
+
+---
+
+# 2026-12-09 增量任务（节点签名注入 `Runtime` + `invoke` 键集口径收口）
+
+> **性质**：**增量**（拆分而不删）—— 上方 **T001–T053 全部已交付 · 不得回改**（本增量对其
+> 中少量条目的**改写**由下方 iR 清单显式登记 · 其余逐字不动）。本节从 **T054** 起编号，
+> 按 `plan.md` 增量节的 **IP-0…IP-6** 实施序列展开。
+> **规范性来源**：`spec.md` 增量节（裁定 17–21 · FR-101…FR-112 · SC-021…SC-028 ·
+> X-7 · L-1…L-8 · R-1…R-11）+ `plan.md` 增量节（DD-13…DD-18 · iR-1…iR-11 · KR-1…KR-5 ·
+> 绿基线 **3046 passed / 12 skipped**（2026-12-09 实测））+ `research.md` §8 +
+> `data-model.md` §8 + `contracts/` §7/§5 + `quickstart.md` §6。
+>
+> ⚠️ **为什么本节不带 `[USn]` 故事标签**（B15F1 增量同款先例）：增量**不新增用户故事**
+> （US1–US7 的语义不变）——`Runtime` 注入是 v1.0 圆满定义②③的**跨切面 SDK 钩子层**，
+> 键集翻转是 US1/US2 返回口径的**订正**。故事归属见「增量 FR ⇄ 既有 US 映射」；
+> 任务分组以 **plan IP-0…IP-6 依赖序**为准。
+>
+> ⚠️ **编号防撞名**：本节 `T054+`（基线 T001…T053）；`iR-#`（plan 增量变红候选 · 基线
+> 冻结断言 = 冻结断言①–④ / `T-#`）；`DD-13…18`（research 增量决策 · 基线 DD-1…12）；
+> `KR-#`（plan 增量风险 · 基线 R-#）；`IP-#`（plan 增量阶段）；`L-1…L-8`（**本 spec** 增量
+> 限制表 · 与 B14F1 spec 的同名表不同源 · 引用 MUST 带「B7F3 增量」限定）；
+> `R-1…R-11`（**本 spec** 增量回溯义务 · 与基线破冻结面 `T-#` / research `R-01…` 均不同源）。
+>
+> **硬约束（贯穿全部任务）**：C4 节点入参口径零改动（FR-025 / FR-110 · `with_context`
+> `superstep.py:864` 不动）· 编译产物持有面 **12** 键不破（SC-027 · ⚠️ analyse 轮订正：含 B19F1 `_tracer` · 原「11」已过期）· 门面符号面 10 不变（不转出）·
+> 零第三方 import / MUST NOT import `BaseStore`（FR-106）· `heartbeat` / `server_info` /
+> `control` **MUST NOT 交付**（X-7 · 假效果 == 0）· `context_schema` / `context=` 关键字 /
+> `consume()` / store **MUST NOT 越界**（L-1/L-6/L-7/L-8）· 既有冻结断言**只可更严**
+> （改写 = 拆分而不删 · 判据不放宽）。
+
+### 增量 FR ⇄ 既有 US 映射（追溯用 · 不改故事结构）
+
+| 增量 FR | 服务的既有 US | 说明 |
+|---|---|---|
+| FR-111 / FR-112 | **US1 / US2**（完整状态返回） | 键集口径订正（省略无值 key）+ 回喂安全 ⇒ US1/US2 的验收场景按新口径**改写**（iR-1/iR-2） |
+| FR-101…FR-110 | 跨切面（无单一 US） | `Runtime` 注入 = v1.0 圆满定义②③的 SDK 钩子层（事件流导出 / IDE-RPA 钩子的运行期接口） |
+| SC-026 / SC-027 / SC-028 | **US7**（零副作用）+ 全局 | 零依赖门禁扩展 + 冻结面审计 + 三层验证 |
+
+### 增量基线与红点（实施前先读 · 2026-12-09 实测）
+
+**绿基线**：全量 `pytest -q` ⇒ **3046 passed / 12 skipped**（156s · `.venv/bin/python` ·
+2026-12-09 实测）⇒ 实施前 MUST 重跑确认漂移；实施后全量 MUST 不回退（iR 清单登记的
+合法变红→改写除外）。**变红候选 = iR-1…iR-11**（plan 增量节 · file:line 已 grep/实测实证 · 含 2026-12-09 analyse 轮补全的 iR-9…iR-11 ·
+**MUST NOT 只凭推理** · 实测收敛后回写 plan）。
+
+---
+
+## Phase 11: 增量 Setup · 基线复核与锚点重核（plan **IP-0**）
+
+- [X] T054 重跑全量 `pytest -q` 确认绿基线（对照 3046/12 · 漂移即登记）· 按 iR-1…iR-11 逐条跑受影响文件（`tests/facade/test_invoke_full_state.py` · `tests/facade/test_invoke_purity.py` · `tests/runtime/test_command_purity.py` · `tests/runtime/test_parse_contract.py` · `tests/runtime/test_read_contract.py` · `tests/runtime/test_conditional_edge_surface.py` · ⚠️ **2026-12-09 analyse 轮补（L4）**：`tests/facade/test_stream_modes.py`（values 档键集 · D-1 连锁）· `tests/facade/test_b16f1_time_travel.py`（重放路径消费 `invoke` 输出）· ⚠️ **2026-12-09 修复轮补（iR-8）**：`tests/differential/parity_probe.py` + `tests/differential/test_parity_probe.py`（D-94 场景翻转后 STRICTER 分支必红 · `parity_probe.py:5346-5358`）· ⚠️ **2026-12-09 analyse 轮补（iR-9 / iR-10 / iR-11）**：`tests/facade/test_invoke_config.py`（:40/:45/:52/:59/:64 全键集断言 · 夹具从不写 `llm_calls` ⇒ 翻转后必红）· `tests/facade/test_invoke_interrupt.py`（:57-62 挂起键集断言 ⇒ 必红）——（`test_invoke_full_state.py` 的 :110/:231 = iR-11 · 该文件已在本清单内））· 把「候选」收敛为「实测将红」清单回写 `plan.md` 增量节（拆分而不删）
+- [X] T055 [P] 重核上游锚点 U-1…U-11（`.venv` 的 `langgraph 1.2.11` · `runtime.py:125/198-233/27-52` · `_internal/_runnable.py:168/214-218/248/338-364/394-417`）· 行号漂移即订正 spec §0 / contracts/upstream-parity.md §5（双侧同改）
+
+## Phase 12: L1 契约层 —— `Runtime` / `ExecutionInfo`（plan **IP-1** · DD-13 · FR-101/FR-102）
+
+- [X] T056 [P] 在 `src/freegraph/contracts/` 新增 `Runtime` / `ExecutionInfo` 冻结数据类（frozen · `ExecutionInfo` 对位上游 `slots=True` · 落点模块名实现轮定：新模块或并入 `types.py`）——字段与处置**逐字**按 `data-model.md` §8.1/§8.2 + DD-16 表：`context: Any`（透传）/ `store: Any` **恒 `None`** / `stream_writer: StreamWriter` / `previous: Any` **恒 `None`** / `execution_info`；`ExecutionInfo` 七字段（`checkpoint_id` / `checkpoint_ns` / `task_id` / `thread_id` / `run_id` / `node_attempt` / `node_first_attempt_time`）· **MUST NOT** 有 `heartbeat` / `server_info` / `control`（X-7）· **MUST NOT** import `BaseStore` 或任何上游类型（FR-106）⇒ FR-101 · FR-102 · FR-104 · FR-105
+- [X] T057 `src/freegraph/contracts/__init__.py` 的 `__all__` **只增不改**加入 `Runtime` / `ExecutionInfo`（27 → **29** · DD-13）⇒ FR-101 · SC-027
+
+## Phase 13: L2 运行现场 —— `_EXECUTION_INFO` contextvar（plan **IP-2** · DD-14/DD-16 · FR-102/FR-108）
+
+- [X] T058 新增运行现场载体：`src/freegraph/runtime/` 下 `_EXECUTION_INFO` contextvar（与 `runtime/_context.py` 的 `bind_context` **同款模式**：绑定 / finally token 复原 · ⚠️ 2026-12-09 analyse 轮订正 L2：**私有模块 · 不进 `runtime.__all__`（计数 32 不变）**）· 在 `src/freegraph/runtime/superstep.py` 的**任务执行现场**绑定（`checkpoint_id` ← `current_checkpoint_id`（`:2242`）/ `checkpoint_ns` 常量 `""` / `task_id` ← `_CURRENT_TASK`（`_stream_context.py:89`）/ `thread_id` ← `current_stream_ids()[1]` / `run_id` 恒 `None` / `node_attempt` 常量 `1` / `node_first_attempt_time` 恒 `None`）⇒ **C4 入参构造点（`:864` `with_context` · `read_channels`）零改动**（FR-110 红线）⇒ FR-102 · FR-108 · FR-110
+
+## Phase 14: 注入接线 —— `_wrap_node_action` 加性扩展（plan **IP-3** · DD-14/DD-15 · FR-107…FR-109）
+
+- [X] T059 扩展 `src/freegraph/_stategraph.py:609` 的 `_wrap_node_action`（⚠️ 2026-12-09 修复轮行号订正：原写 `:608` · 实测 `def` 行在 `:609`）：**加性**增加 `runtime` 参数检测分支（与既有 `writer` 分支同款结构）——参数名 `runtime` + 形态 ∈ `(POSITIONAL_OR_KEYWORD, KEYWORD_ONLY)`（**MUST NOT** 查注解 · `ANY_TYPE` 怪癖照抄 · U-8）⇒ wrapper 在**调用时**惰性构造 `Runtime`（`stream_writer` ← `get_stream_writer()` 同一载体 · `context` ← `runtime/_context.py` 的 `get_context()` · `execution_info` ← T058 的 contextvar · `store` / `previous` 恒 `None`）；未声明 `runtime` 的节点 ⇒ 返回原 action（**逐字不变**）；**MUST NOT** 为 `stream` 另立接线（编译期包装 ⇒ 自动生效 · DD-15）⇒ FR-103 · FR-107 · FR-108 · FR-109
+
+## Phase 15: 键集翻转 —— `_full_state` 单点 + 文档（plan **IP-4** · DD-17 · FR-111/FR-112）
+
+- [X] T060 改 `src/freegraph/_stategraph.py:372` 的 `_full_state`：「稀疏视图 + 补齐无值 key」⇒「稀疏视图 + **省略**无值 key」（键序 = schema 声明顺序不变 · 路由通道不泄漏不变 · `"__interrupt__"` 键照旧 · **调用方 `:737/:738/:809/:856/:907` 零改动** · KR-1）⇒ FR-111 · SC-024
+- [X] T061 改写用户可见文档：`src/freegraph/_stategraph.py` 的 `invoke` docstring（`:695-703` 禁回喂段）+ **`_full_state` 自身 docstring（`:373-397` · 含「键集 == schema 全集」/「`sparse.get(key, None)` ⇒ 缺席 ⇒ None」/ 禁回喂段 `:391-394` · 翻转后过期 · ⚠️ 2026-12-09 修复轮补入清单）** + `README.md` 对应段 ⇒「返回值**可安全回喂**」注记（禁令文字删除 · 与 T065 守卫**同批** · 否则 iR-3 守卫红）⇒ FR-112 · SC-025
+
+## Phase 16: 测试 —— 注入 / 键集 / 门禁 / 差分（plan **IP-5** · 测试为 spec 显式要求）
+
+- [X] T062 [P] 新增注入行为单测 `tests/facade/test_runtime_injection.py`：声明 `runtime` 参数的节点收到实例且 5 字段值符合口径 · 未声明节点行为与基线逐字一致 · **注解三形态**（无注解 / `Runtime` 注解 / 错误注解）一律注入 · `POSITIONAL_ONLY` / `*args` 不注入 · 挂起后 `Command(resume=)` 重跑轮正常注入（FR-109）· `stream` 路径注入 smoke（DD-15）⇒ SC-021 · SC-027
+- [X] T063 [P] 新增字段载体断言，**独立文件 `tests/facade/test_runtime_fields.py`**（⚠️ 2026-12-09 修复轮定案：**MUST NOT** 并入 T062 文件——T062/T063 均标 `[P]` 且并行示例声称「不同测试文件」· 并入即重演 FND-B5/B10 的同文件冲突模式）：`runtime.stream_writer` 与 `get_stream_writer()` 同一实例语义（有流同 binder / 无流同 no-op）· `store is None` / `previous is None` 恒真 · `ExecutionInfo` 七字段按 DD-16 处置逐项断言（`checkpoint_ns == ""` · `run_id is None` · `node_attempt == 1` · `node_first_attempt_time is None`）· **假效果 == 0**（AST 断言无 `heartbeat`/`server_info`/`control`）⇒ SC-022 · SC-023
+- [X] T064 [P] 改写键集用例（iR-1 / iR-2 / **iR-9 / iR-10 / iR-11** · **拆分而不删** · ⚠️ 2026-12-09 analyse 轮扩围——原清单漏登记三处）：① `tests/facade/test_invoke_full_state.py:40-41`（全键集 ⇒ **有值键集**）· `:125-129`（未写 key 在键集且 `None` ⇒ **省略**）· 同文件其余 `None` 补齐断言逐条扫描改写（⚠️ **归约型类型空值断言 MUST NOT 改写**——`:132` 起「未写归约型保留类型空值」用例按 **E-11** 口径翻转后**恒绿** · 见 spec FR-111 归约型消歧条款）；`:169`（C4 入参侧）**预期绿 · MUST NOT 改**（iR-7）；**iR-11**：`:110`（路由通道排除测试的全键集断言 ⇒ `["messages"]`）· `:231`（就绪探针测试的全键集断言 ⇒ 两种 payload 均 `["messages"]`——归约型 `messages` 类型空值稀疏在位按 E-11 保留）② **iR-9**：`tests/facade/test_invoke_config.py:40/:45/:52/:59/:64`（`list(out) == ["messages", "llm_calls"]` ⇒ `["messages"]` · 夹具从不写 `llm_calls`）③ **iR-10**：`tests/facade/test_invoke_interrupt.py:57-62`（挂起键集断言 ⇒ `["messages", "__interrupt__"]` + docstring 同步契约 I-05 现行口径）⇒ SC-024
+- [X] T065 [P] 反转文档守卫（iR-3）：`tests/facade/test_invoke_purity.py:121-131`（docstring「不要原样回喂」断言）与 `:179-187`（README 同）⇒ 改为「**禁回喂文字 == 0** AND 「可安全回喂」注记 ≥ 1」（判据不放宽 · 双向断言）⇒ SC-025
+- [X] T066 [P] 更新符号计数（iR-4 · 四处）：`tests/runtime/test_command_purity.py:289` · `tests/runtime/test_parse_contract.py:448` · `tests/runtime/test_read_contract.py`:**63**（`CONTRACT_SYMBOL_COUNT = 27` 常量定义 · `:566` 为使用点随动 · ⚠️ 2026-12-09 修复轮订正：原写 `:566`）· `tests/runtime/test_conditional_edge_surface.py:75`（其测试名 `..._exactly_twenty_seven_symbols` 在 27→29 后语义过期 · 可选加注/改名）⇒ 契约层 27 → **29**；`test_conditional_edge_surface.py:50` 与 `test_superstep_concurrency.py:597` 的门面 `== 10` **MUST NOT 改**（预期绿 · iR-5 · 红了 = 违反裁定 20 ①）⇒ SC-027
+- [X] T067 [P] 零依赖门禁扩展（SC-026）：Runtime 路径的 AST 扫描 + `sys.modules` 快照断言（`BaseStore` / 上游任何类型 import 次数 == 0 · `dependencies = []` 不变 · 与 FR-024 / SC-011 / SC-012 同判法）⇒ FR-106 · SC-026
+- [X] T068 扩展差分探针（DD-18 · ⚠️ 2026-12-09 修复轮重写）：**① iR-8 · D-94 原地改写**（`parity_probe.py`:5027-5041 / :5260-5267）：判词 `STRICTER` ⇒ `SAME` · 场景名改 `"invoke D-94 uncovered key omitted"` · note 改「裁定 19 翻转 · freegraph 同步省略 ⇒ 两侧键集逐字一致（X-1 偏离退役）」· 载荷结构不变（SAME 判词比较 `fg["same"] == up["same"]` · `parity_probe.py`:5340-5345）· **除 D-94 外既有场景行为与判词逐字不变** ⇒ SC-017 / SC-024；**② 增量场景落地**：`tests/differential/parity_probe.py` 增可选字段 + 新测试文件 `tests/differential/test_invoke_runtime_parity.py` 落 **D-148…D-152**（注入字段对照 / 回喂 / 恢复轮注入 / 未声明零侵入 / **未写归约型 key 键集对拍（E-11 · 判词 SAME）** · ⚠️ 原拟 D-103…D-107 与 B8F1/B8F2/B8F3/B11F1 既有占用碰撞 ⇒ 重编号 · 原 D-104「键集对拍」与改写后 D-94 重复 ⇒ 取消）· 上游缺席即 skip · 判词三态 · **假 SAME == 0**（D-148 复合判词按 contracts/upstream-parity.md §5.3）⇒ SC-028
+
+## Phase 17: 回溯义务与收口（plan **IP-6** · spec R-1…R-11 · 承接义务①②③）
+
+- [X] T069 `COMPAT.md`（R-2）：B7F3 行 `:38` 销账（`Runtime` 注入 + 键集收口）· 串行步 11 `:96` 状态 · `CompiledGraph` 机读行 `:178` 的 `invoke` 口径注记（删「STRICTER / 禁回喂」现行表述 ⇒「省略无值 key · 回喂安全」）· 契约层计数 **29** 回填 · 覆盖表 `:142` 的 X-7 参照注记
+- [X] T070 [P] 上下游 spec 注记（R-3 / R-4）：`specs/b8f3-node-alias-context/spec.md` 边界注记（`Runtime` 本体已交付 ⇒ 只剩 `context_schema` + `context=` 关键字 · E-02/E-05/P-03/X-1 按「`Runtime` 已存在」重读）+ `specs/b14f1-checkpointer-memory-saver/spec.md` 的 I-9 承接注记回填（余量 + owner 保持 B7F3 后续增量 + 生效条件 = B28F1 · D-11/R-12 同步）
+- [X] T071 `harness/verification/B7F3/acceptance.py` + `manual-verification.md` 同批同步（R-5 · 承接义务②）：新断言（SC-021…SC-028）+ **acceptance.py A1 段按翻转口径改写**（`:88-95` 节标题「键集 == schema 全集」· `:116-125`「未写 key 补齐为 None」正面断言 ⇒ 改「未写 key 省略」· 拆分而不删 · ⚠️ 该脚本非 pytest · 全量 pytest 扫不到 ⇒ 必须显式列出）+ **acceptance.py 重跑的实测输出转录 manual-verification.md（输出统计不含旧口径断言）** + **增量轮新追认留痕**（X-1 翻转包 · **MUST 由发起者本人作出** · T045 同款纪律 · KR-4 · ⚠️ 追认段同时登记「追认额度解释（增量轮 = 独立闭环 = 独立额度 · 方案 A · 发起者 2026-12-09 拍板）· 待宪法修订收编」一行）+ quickstart §6.3 的实测输出增补
+- [X] T072 [P] 连锁注记与登记（R-6 / R-11）：B8F2 的 `stream` values 档判据 / acceptance 回溯注记（省略口径 · 与上游同款）+ `harness/features/README.md` 登记 + 下游「立项 / 补做时核对承接」注记（**B28F1**（`finished`/`consume()` · L-6）· **B16F1**（`run_id` ⇒ `execution_info.run_id` · L-2）· **B31F1 / B34F1**（平台向字段 · L-5））
+- [X] T073 全量回归收口与审计：`pytest -q` 全绿（基线 3046/12 不回退 · iR 清单实测收敛完毕）+ C4 / C8 / 持有面 **12** 键（含 `_tracer` · B19F1 · ⚠️ analyse 轮订正：原「11 键」已过期）/ 门面 10 / `with_context` 恒绿复核 + ⚠️ **2026-12-09 analyse 轮补（L3）**：**L1 协议十三法返回类型断言复核**（`tests/contracts/test_protocols.py` · SC-027 的「十三法返回类型面不因注入改动」子句的显式载体）+ 跑 `quickstart.md` §6 增量验证 + `checklists/requirements.md` 两处回归项（判词分布括号数字 / 跨工件编号一致性 · ⚠️ 编号一致性含 **D-148…D-152 重编号** 与 **E-1…E-11** 台账）刷新复绿 · ⚠️ **T073 MUST 在 T074 之后**（2026-12-09 修复轮）
+- [X] T074 契约与 data-model 核实/补全（**spec R-9** · 2026-12-09 修复轮新增 · 实现轮同批）：`contracts/invoke-contract.md` §3（R-01 / R-03 / R-11）+ §6（I-01 / I-02 / I-05 / I-11）历史注记核对（§7 取代声明已扩围）· `data-model.md` §5 归一算法历史注记 + §8.3 取代范围核对 · `contracts/upstream-parity.md` §2 / §3 / §4 翻转注记与 **E-8 订正 / E-11 台账**在位核对（修复轮已落 ⇒ 本条只复核）· spec 增量节 §8 / §11 与 contracts §5.3 的 **D-148…D-152** 编号一致性核对 · **`quickstart.md` §1 片段改写**（`:70-93`「再验无值 key 补 None」段 ⇒ 改「省略无值 key」口径 + 增量注记 · `:63` 两键均写 ⇒ 恒绿不动 · 拆分而不删 · spec R-9 已登记）· **spec SC-017 / plan 复核行的对照表分布括注与翻转后现值（SAME 7 / STRICTER 2 / DIFF 5）一致性核对** ⇒ T073 依赖本条
+
+---
+
+## 增量 Dependencies & Execution Order
+
+```
+T054 ────────────────────────────────────────────────┐（软闸：实施改动前定稿红点清单）
+T055 [P] ────────────────────────────────────────────┤
+T056 [P] ──> T057 ──┬──> T058 ──> T059 ──> T060 ──> T061 ──> T064/T065 ──> T073
+                         ├──> T062/T063（T059 之后）──> T073 · T059+T060 定稿 ──> T068 ──> T073
+                         T066 / T067（仅依赖 T057）──> T073
+T069 / T070 / T071 / T072 / T074（依赖 T059…T067 全部完成 · 相互 [P] · T074 依赖 T060/T061 定稿）──> T073
+⚠️ 2026-12-09 analyse 轮修订：① **T059 / T060 / T061 同文件**（src/freegraph/_stategraph.py · :609/:372/docstring）⇒ **MUST 串行**（T059 → T060 → T061）；② T068 前置以正文为准 = **T059 + T060**（原图误画 T062/T063 为前置）；③ T054 软闸语义不变（T056 新建文件可先行）。
+```
+
+- **T054 / T055 / T056**：三者无相互依赖 ⇒ 可并行（T055 / T056 带 `[P]`；T054 是**软闸**——
+  实施改动（T056 起的 `src/` 改动）落地前 MUST 先有其实测红点清单，但 T056 的**新建文件**
+  不与 T054 冲突 ⇒ 允许先行）；
+- **T056 → T057**：契约层两步串行（同文件面 · T057 无 `[P]`）；**T058** 依赖 T056（类型）；**T059** 依赖 T057 + T058；
+- **T060 → T061**：键集翻转与文档**必须同批**（T061 不改 ⇒ T065 守卫红；T060 不改 ⇒ T064 红）；
+  T060/T061 与 T056–T058 **无文件冲突** ⇒ 可并行开发；⚠️ **T059 / T060 / T061 同文件**（`src/freegraph/_stategraph.py` · `:609` / `:372` / docstring）⇒ **MUST 串行**（T059 → T060 → T061 · 2026-12-09 analyse 轮订正：原文误将 T059 列入「无文件冲突」）；
+- **T062–T067**：全部 [P]（不同测试文件）· 依赖对应实现任务；**T066/T067** 仅依赖 T057；
+- **T068** 依赖 T059 + T060（两侧行为都定稿）；
+- **T069–T072**：文档 / 承接同批（相互 [P]）· 依赖实现与测试定稿；
+- **T074**：契约与 data-model 注记核实（spec R-9 · 2026-12-09 修复轮新增）· 依赖实现定稿 · **T073 收口前完成**；
+- **T073**：收口（依赖全部 · **含 T074**）。
+
+### Parallel Example: Phase 16
+
+```bash
+# T062 / T063 / T064 / T065 / T066 / T067 六个任务互不冲突（不同测试文件）· 可全并行：
+Task: "注入行为单测 in tests/facade/test_runtime_injection.py"          # T062
+Task: "字段载体断言 in tests/facade/test_runtime_fields.py"              # T063（⚠️ 独立文件 · MUST NOT 并入 T062）
+Task: "改写 test_invoke_full_state.py + test_invoke_config.py + test_invoke_interrupt.py（iR-1/2/9/10/11）"  # T064
+Task: "反转 tests/facade/test_invoke_purity.py 守卫（iR-3）"            # T065
+Task: "更新四处 __all__ 计数（iR-4）"                                   # T066
+Task: "零依赖门禁扩展（SC-026）"                                        # T067
+```
+
+## 增量追溯表（FR / SC → 任务 · 行尾 `⇒` 机械核对）
+
+| FR | 任务 | | SC | 任务 |
+|---|---|---|---|---|
+| FR-101 | T056 / T057 / T059 | | SC-021 | T062 |
+| FR-102 | T056 / T058 / T063 | | SC-022 | T063 |
+| FR-103 | T056 / T059 / T063 | | SC-023 | T063 |
+| FR-104 | T056 / T063 / T067 | | SC-024 | T060 / T064 / T068 |
+| FR-105 | T056 / T063 | | SC-025 | T061 / T065 / T071 |
+| FR-106 | T056 / T067 | | SC-026 | T067 |
+| FR-107 | T059 / T062 | | SC-027 | T062 / T066 / T073 |
+| FR-108 | T058 / T059 / T063 | | SC-028 | T068 / T073 |
+| FR-109 | T058 / T059 / T062 | | | |
+| FR-110 | T058 / T059 / T064（iR-7 预期绿） | | | |
+| FR-111 | T060 / T064 / T068 | | | |
+| FR-112 | T061 / T065 / T068（D-149） | | | |
+
+> **过程类任务**（不构成 FR/SC 判定覆盖 · 基线表 ※ 同款口径 · ⚠️ 2026-12-09 修复轮补）：
+> T054（增量基线复核 · iR 清单收敛）· T055（上游锚点重核 U-1…U-11）· T069（COMPAT 销账 · R-2）·
+> T070（上下游 spec 注记 · R-3/R-4）· T072（连锁注记与登记 · R-6/R-11）· T074（契约 / data-model 核实 · R-9）。
+
+## 增量 Notes（2026-12-09 · 覆盖基线 Notes 的对应条）
+
+1. 基线任务中涉及「全键集 / `None` 补齐 / 禁回喂」的表述**自本增量起按增量节重读**
+   （历史保留 · 拆分而不删）；被改写的既有断言**只列 iR 清单内**（实测收敛 · MUST NOT 顺手改）。
+2. `tasks.md` 基线 Phase 1–10 的 `[x]` 状态**不动**；本节全部为 `[ ]`。
+3. 增量**不改** `src/freegraph/runtime/superstep.py` 的 C4 入参构造与 `with_context`；
+   不改门面导出面；不装任何依赖。
+4. 合入前置：T071 的**增量轮新追认**（发起者本人）· T073 全绿。

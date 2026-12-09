@@ -174,3 +174,21 @@
 
 - **D-1（B8F2 → B8F3 · M2 · 别名在流式事件中的可见性）**：`stream_mode="updates"` 的装载键 MUST 是**节点名**（与 `invoke` / 图结构同一口径；沿用 B8F1 的 `path_map` 查表口径）⇒ B8F3 落地别名后 MUST NOT 为 `stream()` 另造一套命名映射。
 - **落点**：`stream()` 的载荷键 = `PregelTask.name` / `updates` 的节点名；别名解析归本 feature，`stream()` 只消费节点名。
+
+## 下游承接（B7F3 增量 · 2026-12-09 · 只接线 · 逐条最小改动）
+
+- **边界更新（B7F3 增量 §9 R-3 → 本 feature）**：`Runtime` 类本体（**L1
+  `freegraph.contracts`** · 5 访问器 + `ExecutionInfo` 七字段 · 上游同款签名检测注入 ·
+  **注解不参与匹配** · `VALID_KINDS` 同款）**已由 B7F3 增量交付**（裁定 17–21）⇒ ⇒
+  本 feature 的**剩余范围收窄**为 **`context_schema` 校验 / coerce +
+  `invoke(..., context=)` 关键字接线**（B7F3 增量 §6 **L-7 / L-8** · additive 签名扩展）
+  ⇒ ⇒ **MUST NOT** 重开已交付的注入机制 · **MUST NOT** 另立第二套 `Runtime` 载体；
+  `Runtime.context` 现为 `RunConfig.context` 透传（裁定 20 ③）与已冻结的
+  `state.context` 属性形态**并存**（X-1 分叉**收窄** · 未消除）。
+- **范围提醒（权威来源）**：**节点别名（原 C25）已于 2026-11-20 正式撤回**（见
+  `specs/b8f3-node-alias-context/spec.md` 的 `## 范围变更（2026-11-20 clarify 拍板）`）
+  ⇒ ⇒ 上方 **B6F1 / B7F2 / B8F1 / B8F2 的别名相关承接条款均为历史记录**（原样保留 ·
+  **MUST NOT** 再当作现行义务消费）。
+- **落点**：`specs/b8f3-node-alias-context/spec.md` 承接条款节的**边界注记
+  （2026-12-09）** + `specs/b7f3-invoke-full-state/spec.md` 增量节 §9（R-3）/
+  §6（L-7 / L-8） + `harness/features/README.md`「状态更新（2026-12-09 · B7F3…）」行。

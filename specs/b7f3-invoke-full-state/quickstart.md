@@ -24,7 +24,13 @@ cd /home/ctyun/workspace/github/freegraph
 
 ## 1. 第 1 段 · 最小闭环（**完整状态**）
 
-> 判据：**A1**（键集 == schema 全集）· **A2**（含初始 + 新增）· **SC-001 / SC-002 / SC-003**。
+> ⚠️ **【2026-12-09 增量注记（拆分而不删）】**：本段（含 §1 / §3 中打印或断言键集的语句）的
+> 「**键集 == schema 全集**」「**无值 key 补 `None`**」判据已被增量**裁定 19 取代**——现行口径 =
+> 「**省略**无值 key · 返回值可安全回喂」（FR-111 / FR-112）⇒ ⇒ **实现轮后本段相关断言必红**
+> ⇒ MUST 按 **spec R-9 / tasks T074 登记**改写本节片段自身（`:70-93`「补 None」段 · 拆分而不删；测试侧同口径改写以 plan 增量节 **iR-1 / iR-2 / iR-9…iR-11** 清单为准）；新口径的验证见 **§6**。
+> 键序 = schema 声明顺序、`__interrupt__` 口径、值语义（覆盖 / 归约）**不变**。
+
+> 判据：**A1**（键集 == schema 全集 · ⚠️ 已被裁定 19 取代 ⇒ 有值键集）· **A2**（含初始 + 新增）· **SC-001 / SC-002 / SC-003**。
 
 ```bash
 PYTHONPATH=src .venv/bin/python - <<'PY'
@@ -61,7 +67,9 @@ print("✅ A1 / A2 通过")
 PY
 ```
 
-**再验「无值 key 补 `None`」**（判据 **SC-003** · 偏离 **X-1** 的正面断言）：
+**再验「无值 key 省略」+「回喂安全」**（判据 **SC-024 / SC-025** · 增量 **FR-111 / FR-112** ·
+⚠️ **2026-12-09 改写 · 拆分而不删**：原段为「再验『无值 key 补 `None`』（判据 SC-003 · 偏离
+X-1 的正面断言）」⇒ 裁定 19 翻转后改为**省略**口径 · X-1 退役）：
 
 ```bash
 PYTHONPATH=src .venv/bin/python - <<'PY'
@@ -83,9 +91,12 @@ g.add_edge("n", END)
 
 out = g.compile().invoke({"messages": []})
 print("键集 :", list(out))
-print("llm_calls:", out["llm_calls"])   # 期望 None（补齐）
-assert "llm_calls" in out and out["llm_calls"] is None
-print("✅ 无值 key 补齐通过")
+assert "llm_calls" not in out            # 无值 key ⇒ 省略（上游同款 · FR-111）
+assert list(out) == ["messages"]         # messages 归约型（类型空值稀疏在位 ⇒ 保留 · E-11）
+
+out2 = g.compile().invoke(out)           # 返回值可安全回喂（FR-112 · 回喂不注入 None）
+assert list(out2) == ["messages"]
+print("✅ 无值 key 省略 + 回喂安全通过")
 PY
 ```
 
@@ -414,7 +425,80 @@ git diff --stat HEAD -- harness/demo/target.py     # 期望：空（只读基准
 
 ---
 
-## 6. 本 guide **不**覆盖的范围（明确不做）
+## 6. 2026-12-09 增量验证（Runtime 注入 + 键集收口 · 实现轮后执行）
+
+> 前置：增量实现完成（plan 增量节 IP-1…IP-5）· 全量回归基线 = **3046 passed / 12 skipped**
+> （2026-12-09 实测 · 增量后 MUST 不回退 · 除 iR 清单登记的合法变红→改写）。
+
+### 6.1 最小注入闭环（SC-021 · 手工可跑）
+
+> ⚠️ **2026-12-09 实现轮订正（拆分而不删）**：原版片段用 `class S(dict): ...` 作 schema
+> （**零注解 ⇒ 零通道** ⇒ 实跑必抛 `InvalidUpdateError: unknown key(s) 'x'` · 本片段系
+> spec 轮产物、从未实跑）⇒ 改为**可实跑的 TypedDict** 版（含一个**归约型**从未写入 key
+> 与一个**覆盖型**从未写入 key ⇒ 同时演示 FR-111 的两个分支：稀疏在位 ⇒ 保留 / 缺席 ⇒ 省略）。
+
+```python
+import operator
+from typing import Annotated, TypedDict
+
+from freegraph.graph import StateGraph, START, END
+from freegraph.contracts import Runtime   # DD-13：契约层公开
+
+class S(TypedDict):
+    x: int
+    y: int
+    z: int                                 # 覆盖型 · 从未被写 ⇒ 省略（FR-111）
+    messages: Annotated[list, operator.add]  # 归约型 · 从未被写 ⇒ 类型空值 []（稀疏在位 ⇒ 保留 · E-11）
+
+seen = {}
+def node(state, runtime: Runtime):        # 声明 runtime ⇒ 注入
+    seen["ctx"] = runtime.context
+    seen["store"] = runtime.store          # 恒 None
+    seen["prev"] = runtime.previous        # 恒 None
+    seen["ei"] = runtime.execution_info    # 4 真实字段 + 3 常量/None（DD-16）
+    runtime.stream_writer({"step": 1})     # 与 get_stream_writer() 同载体
+    return {"x": 1}
+
+def legacy(state):                        # 未声明 ⇒ 路径逐字不变（零改动）
+    return {"y": 2}
+
+g = StateGraph(S)
+g.add_node("n", node); g.add_node("m", legacy)
+g.add_edge(START, "n"); g.add_edge("n", "m"); g.add_edge("m", END)
+out = g.compile().invoke({"x": 0}, {"context": {"u": 1}})
+assert seen["ctx"] == {"u": 1} and seen["store"] is None
+assert list(out) == ["x", "y", "messages"]   # z 省略（缺席）· messages 保留（在位 · []）
+out2 = g.compile().invoke(out)               # 回喂安全（FR-112 · 不抛错）
+print("✅ §6.1 最小注入闭环通过 · out keys:", list(out))
+```
+
+**预期**：`out` 键集 == **有值** key 集（`x`/`y` 在 · 从未写入的 key **省略** · FR-111 ·
+口径 = **稀疏在位**（E-11）：未写**归约型**通道的类型空值**保留** · 只省略缺席于稀疏视图的 key）；
+把 `out` **原样回喂**下一次 `invoke` **不抛错**（FR-112 · 旧禁令已解除）。
+
+### 6.2 增量判据速查
+
+| 判据 | 验证方式 |
+|---|---|
+| SC-021 注入行为（含 3 种注解形态一律注入） | `pytest tests/facade/ -k runtime_inject -q`（实现轮新增用例） |
+| SC-022 `stream_writer` 同一载体 | 同上 + `tests/facade/test_stream_writer_injection.py` 恒绿 |
+| SC-024/025 键集省略 + 回喂安全 | `pytest tests/facade/test_invoke_full_state.py tests/facade/test_invoke_config.py tests/facade/test_invoke_interrupt.py tests/facade/test_invoke_purity.py -q`（iR-1/iR-2/iR-3/**iR-9/iR-10/iR-11** 改写后） |
+| SC-026 零依赖门禁 | `sys.modules` 快照 + AST 扫描用例（实现轮新增） |
+| SC-028 实跑对照 D-148…D-152（+ **D-94 原地改写** · iR-8 · ⚠️ 2026-12-09 修复轮重编号：原拟 D-103…D-107 与既有占用碰撞） | `pytest tests/differential/ -q`（上游缺席即 skip） |
+| 全量回归 | `pytest -q` ⇒ 基线 3046/12 不回退（iR 清单除外） |
+
+### 6.3 人工验证增补（SC-025 文档守卫）
+
+`harness/verification/B7F3/manual-verification.md` 增补：**增量轮新追认**留痕（X-1 翻转包 ·
+发起者追认）+ 文档中「禁回喂」文字 == 0 / 「可安全回喂」注记 ≥ 1 的实测输出。
+
+---
+
+## 7. 本 guide **不**覆盖的范围（明确不做）
+
+> ⚠️ 2026-12-09 修复轮改号：原与增量验证节重号（两个「## 6.」）⇒ 本节改为 §7；
+> 全文对「§6 / §6.1 / §6.2 / §6.3」的引用均指**增量验证节**（§6）· 无需改动。
+> ⚠️ 2026-12-09 analyse 轮：物理顺序已复原（§6 移至本节之前 · 编号与全文引用不变）。
 
 | 项 | 归属 |
 |---|---|

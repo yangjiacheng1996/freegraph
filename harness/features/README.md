@@ -140,6 +140,25 @@
 > （`defer=True` 去告警 · 构建器侧接线消费面）· **B27F1**（`checkpoint_ns` 载体 · 步 22 ·
 > owner 仍挂 B7F1）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
 >
+> **状态更新（2026-12-09 · B7F3 Runtime 注入 + 键集收口增量已交付）**：`Runtime` /
+> `ExecutionInfo` 落地 L1 `freegraph.contracts`（契约层 **27 → 29** · 门面**不**转出 ⇒ 10 不变）
+> + `_wrap_node_action` 签名检测注入（**注解不参与** · `VALID_KINDS` 上游同款 · DD-14）+
+> L2 `_EXECUTION_INFO` contextvar（任务执行现场绑定 · DD-16 载体映射 · C4 入参零改动）+
+> `invoke` 键集收口为**对齐上游「省略无值 key」**（裁定 19 · **X-1 退役** ⇒ 返回值**可安全
+> 回喂** · `stream(values)` 档同步同款 · D-1）· 判据 =
+> `specs/b7f3-invoke-full-state/spec.md` 增量节（裁定 17–21 · FR-101…FR-112 ·
+> SC-021…SC-028 · X-7 · L-1…L-8）· COMPAT B7F3 行 / 串行步 11 / `CompiledGraph` 机读行 /
+> 依赖边表 X-7 参照注记已销账 ⇒ **下游立项 / 补做时核对承接**（宪法 v1.8.0 · 只接线 ·
+> **并核对 B7F3 增量节「当前限制与判据生效条件」L-1…L-8 表**）：
+> **B28F1**（`consume()` 运行期消费 · **L-6 生效条件 = B28F1 给出 `finished` 消费口径后
+> 接线**并核对 `finished` / `consume()` 关系 · owner 保持 B7F3 后续增量）·
+> **B16F1**（`execution_info.run_id` 运行期填充 ⇒ 由恒 `None` 升真实值 · **L-2 生效**）·
+> **B31F1 / B34F1**（`Runtime` 平台向三字段 `heartbeat` / `server_info` / `control` ·
+> **X-7** 能力边界 · 平台化立项时核对承接 · 不留 v2 措辞）·
+> **B8F3**（`invoke(..., context=)` 关键字 + `context_schema` 校验 / coerce · **L-7 / L-8** ·
+> `Runtime` 本体已交付 ⇒ 只剩此二件 · 见 `specs/b8f3-node-alias-context/spec.md` 边界注记）·
+> **B27F1**（`checkpoint_ns` 载体 ⇒ **L-1 生效** · 由常量 `""` 升真实值）。
+>
 > **状态更新（2026-12-08 · B15F1 SqliteSaver 十三法真实现 + 序列化面增量已交付）**：
 > `SqliteSaver` 的**六 stub 全部移除**（十三法无一 `NotImplementedError` · 乙档三法自研
 > 沿 B14F1 X-09 判词 `DIFF · 上游无实现` · 语义母版 = `MemorySaver` 逐法同款）+
