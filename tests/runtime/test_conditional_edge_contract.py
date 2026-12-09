@@ -420,10 +420,10 @@ def test_i12_a_duplicated_branch_name_is_rejected() -> None:
 
 
 def test_i13_the_public_faces_are_unchanged() -> None:
-    """**I-13**：B8F2 + 2026-12-03 + **2026-12-06 B2F2 增量**后公开面为 10 / 27 / 23（只增不删 · R2）。"""
+    """**I-13**：B8F2 + 2026-12-03 + 2026-12-06 B2F2 增量 + **2026-12-09 B7F3 增量**后公开面为 10 / 29 / 32（只增不删 · R2 · 裁定 20 ①）。"""
     assert len(graph.__all__) == 10
     assert set(runtime.__all__) == set(RUNTIME_EXPORT_SYMBOLS)
-    assert len(contracts.__all__) == 27
+    assert len(contracts.__all__) == 29
 
     builder = StateGraph(_RouteState)
     builder.add_node("r", lambda state: {})

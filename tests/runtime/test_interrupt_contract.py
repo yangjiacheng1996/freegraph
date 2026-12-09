@@ -68,7 +68,8 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
     # ① L2 的导出面
     assert set(runtime.__all__) == RUNTIME_EXPORT_SYMBOLS
 
-    # ② L1 的 23 符号面（**清单** · **不硬编码数字**）
+    # ② L1 的符号面（**清单** · **不硬编码数字** · ⚠️ 2026-12-09 B7F3 增量：27 → 29 ·
+    #    裁定 20 ① / DD-13 · +Runtime / ExecutionInfo）
     expected_l1 = {
         "Checkpointer",
         "Command",
@@ -98,6 +99,9 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         "MessagesState",
         "RemoveMessage",
         "REMOVE_ALL_MESSAGES",
+        # ── 2026-12-09 B7F3 增量（G7 27 → 29 · 裁定 20 ① · DD-13 · 只增不改）──
+        "Runtime",
+        "ExecutionInfo",
     }
     assert set(contracts.__all__) == expected_l1
 

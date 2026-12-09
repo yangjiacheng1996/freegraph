@@ -56,6 +56,7 @@ from typing import Any
 import uuid
 
 from freegraph.contracts.errors import GraphInterrupt, GraphRecursionError, InvalidUpdateError
+from freegraph.contracts.runtime import ExecutionInfo
 from freegraph.contracts.types import (
     Command,
     Interrupt,
@@ -84,6 +85,7 @@ from ._checkpoint import (
     reset_error_interrupts,
 )
 from ._context import bind_context, with_context, with_context_arg
+from ._execution_info import bind_execution_info
 from ._interrupt import (
     bind_run,
     bind_task,
@@ -1551,6 +1553,15 @@ def _run_round(
     started: list[TaskId] = []
     run_table = current_run_table()
 
+    # ── B7F3 增量（T058 · DD-16 · spec FR-102）：thread_id 载体 —— stream / tracer
+    # 路径已绑定 current_stream_ids()[1]；**无 tracer 的普通 invoke** ⇒ run_graph
+    # 不调 bind_run_ids（:2648 条件不成立）⇒ 未绑定 ⇒ 回落 **resolved_thread_id
+    # 口径**（FR-102「真实填充（resolved_thread_id 口径 · 无会话时 None）」· DD-16
+    # 的「或 RunConfig.resolved_thread_id」分支）。每轮解析一次（非每任务）。
+    _thread_id = current_stream_ids()[1]
+    if _thread_id is None:
+        _thread_id = resolve_config(route_config).resolved_thread_id()
+
     def _bind(
         task_id: TaskId,
         task_key: str,
@@ -1562,9 +1573,23 @@ def _run_round(
     ) -> Callable[[], dict[str, Any]]:
         def _inner() -> dict[str, Any]:
             started.append(task_id)
+            # B7F3 增量（T058 · DD-16）：运行现场信息 —— 任务执行现场绑定；
+            # _stategraph 的 wrapper 在调用时惰性构造 Runtime（重跑轮同一注入点 · FR-109）。
+            # task_id 取本地参数（与 _CURRENT_TASK 同值）；thread_id 取 current_stream_ids()[1]；
+            # run_id 恒 None（L-2 → B16F1）；node_attempt / node_first_attempt_time（L-3）；
+            # checkpoint_ns 常量 ""（L-1 → B27F1）。C4 入参构造点零改动（FR-110）。
+            execution_site = ExecutionInfo(
+                checkpoint_id=checkpoint_id,
+                checkpoint_ns="",
+                task_id=task_id,
+                thread_id=_thread_id,
+                run_id=None,
+                node_attempt=1,
+                node_first_attempt_time=None,
+            )
             with bind_current_task(task_id), bind_task(
                 task_key, run_table, node_name=target
-            ):
+            ), bind_execution_info(execution_site):
                 tracer = current_span_tracer()
                 if tracer is None:
                     return fn_plain()

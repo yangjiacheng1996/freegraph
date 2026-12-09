@@ -53,6 +53,7 @@ from .contracts import (
     CompiledGraph as CompiledGraphProtocol,
     GraphInterrupt,
     RunConfig,
+    Runtime,
     StateDict,
     StateSnapshot,
     Store,
@@ -72,6 +73,8 @@ from .runtime import (
 from .runtime import _state_read
 from .runtime import _time_travel
 from .runtime._checkpoint import bind_error_interrupts, reset_error_interrupts
+from .runtime._context import get_context
+from .runtime._execution_info import get_execution_info
 from .runtime._stream import StreamSession
 from .runtime._stream_checkpoint import StreamCheckpointWriter
 from .runtime._recursion import resolve_config
@@ -370,34 +373,37 @@ def _conditional_mapping(
 
 
 def _full_state(spec: GraphSpec, sparse: Mapping[str, Any]) -> dict[str, Any]:
-    """**「完整状态」的归一** —— 稀疏视图 ⇒ 键集 == schema 全集的普通 ``dict``。
+    """**「完整状态」的归一** —— 稀疏视图 ⇒ 键集 == **有值 key 集**的普通 ``dict``。
 
-    **单一实现点**（契约 **CF-01** / R-10）⇒ ⇒ 下游 **B8F2** 的
-    ``stream(values)`` MUST **复用**它 ⇒ ⇒ **MUST NOT** 另写一份「补齐」逻辑。
+    **单一实现点**（契约 **CF-01** / R-10 · B7F3 增量 **FR-111**）⇒ ⇒ 下游
+    **B8F2** 的 ``stream(values)`` MUST **复用**它 ⇒ ⇒ **MUST NOT** 另写一份
+    补齐 / 省略逻辑（values 档口径同步为「省略无值 key」· 与上游同款）。
 
-    * 键集 = ``spec.channels`` **扣除**路由型通道 ⇒ ⇒ 路由通道的判定 MUST 沿用
-      **B7F1 的冻结口径**（``isinstance(channel, EphemeralValue)``）⇒ ⇒
-      **MUST NOT** 用「``branch:to:`` 前缀」之类**名称启发式** ⇒ ⇒
+    * **「有值」的判定 = 稀疏视图在位**（上游实测 **E-11** 定案）：从未被写的
+      **归约型**通道的类型空值（``[]`` / ``0``）在稀疏视图里**在位** ⇒ **原样保留**
+      （契约 R-06 · **MUST NOT** 省略 · **MUST NOT** 改写成 ``None``）；**缺席**于
+      稀疏视图的 key（未写的覆盖型 / LastValue）⇒ **省略**（与上游同款 · 取代旧
+      口径的「填 ``None`` 补齐」· 裁定 19）；
+    * 键集 = ``spec.channels`` **扣除**路由型通道 ∩ **有值 key 集** ⇒ ⇒ 路由通道的
+      判定 MUST 沿用 **B7F1 的冻结口径**（``isinstance(channel, EphemeralValue)``）
+      ⇒ ⇒ **MUST NOT** 用「``branch:to:`` 前缀」之类**名称启发式** ⇒ ⇒
       **MUST NOT** 依赖「节点订阅集」（间接口径）；
     * 顺序 = 通道表的键顺序（= **schema 声明顺序** + 路由通道）⇒ ⇒ 扣除后
-      **自然**得到 schema 声明顺序（**不重排**）；
-    * 值 = ``sparse.get(key, None)`` ⇒ ⇒ **「缺席」** ⇒ ``None``；
-      **「值为 ``None``」** ⇒ 原样 ``None``（**MUST NOT** 把两者混为一谈）⇒ ⇒
-      归约型通道的**类型空值**（``[]`` / ``0``）**MUST NOT** 被改写成 ``None``
-      （契约 R-06）；
+      **自然**得到 schema 声明顺序（**不重排** · 上游同款）；
+    * **「值为 ``None``」** ≠ 「无值」⇒ 被写成 ``None`` 的通道在稀疏视图里**在位**
+      ⇒ **原样保留**（上游同款：``None`` ≠ ``MISSING``）；
     * ``"__interrupt__"`` 键（挂起时）⇒ ⇒ **保留**（追加在末尾 · **不覆盖** ·
       **不重排**）⇒ ⇒ **无挂起**时**不出现**。
 
-    ⚠️ 返回值是**只读快照**：**MUST NOT** 原样回喂给下一次 ``invoke``
-    （回喂会把补齐的 ``None`` **真的写进**通道 ⇒ 节点里
-    ``state.get("llm_calls", 0) + 1`` 会 ``TypeError``）⇒ ⇒ 上游因省略无值
-    key 而回喂**安全**（实测 E-5）⇒ ⇒ 这是 freegraph 的**已知代价**。
+    ⚠️ **返回值可安全回喂**（B7F3 增量 **FR-112**）：省略无值 key ⇒ 回喂**不注入**
+    ``None`` ⇒ **与上游同款**（实测 E-5）⇒ 可**原样**作为下一次 ``invoke`` 的输入。
     """
     out: dict[str, Any] = {}
     for key, channel in spec.channels.items():
         if isinstance(channel, EphemeralValue):
             continue
-        out[key] = sparse.get(key, None)
+        if key in sparse:
+            out[key] = sparse[key]
     if "__interrupt__" in sparse:
         out["__interrupt__"] = sparse["__interrupt__"]
     return out
@@ -607,25 +613,70 @@ def _debug_event(
 
 
 def _wrap_node_action(action: Callable[..., Any]) -> Callable[..., Any]:
-    """按上游同款规则注入 ``writer`` 关键字（FR-036 · P-20）。"""
+    """按上游同款规则注入 ``writer`` / ``runtime`` 关键字（FR-036 · P-20 ·
+    **B7F3 增量 FR-107** · DD-14 加性扩展）。
+
+    * ``writer``（B8F2）—— 参数名 + 形态 ∈ ``VALID_KINDS`` + **注解集匹配**
+      （既有行为 · **逐字不变**）；
+    * ``runtime``（B7F3 增量）—— 参数名 + 形态 ∈ ``VALID_KINDS``；
+      ⚠️ **类型注解不参与匹配**（上游 ``runtime`` 条目注解集 = ``ANY_TYPE`` 怪癖
+      照抄 · ``langgraph/_internal/_runnable.py:214-218``「we never hit this block,
+      we just inject runtime directly」· U-8）⇒ 有无注解 / 注解为何类型**一律注入**
+      （测试锁住 · SC-021）；``POSITIONAL_ONLY`` / ``*args`` 形态**不注入**
+      （``VALID_KINDS`` 同款 · ``:248``）。
+
+    编译期包装（调用点 = ``NodeSpec.run`` 构造）⇒ ``invoke`` 与 ``stream`` **自动**
+    获得注入（DD-15 · **MUST NOT** 为 stream 另立接线）；未声明 ``runtime`` 的节点
+    ⇒ 返回**原 action**（逐字不变 · 回归恒绿的结构性保证）。
+    """
     try:
         signature = inspect.signature(action)
     except (TypeError, ValueError):
         return action
-    parameter = signature.parameters.get("writer")
-    if parameter is None:
-        return action
-    if parameter.kind not in (
+
+    valid_kinds = (
         inspect.Parameter.POSITIONAL_OR_KEYWORD,
         inspect.Parameter.KEYWORD_ONLY,
-    ):
-        return action
-    annotation = parameter.annotation
-    if annotation not in (inspect.Parameter.empty, StreamWriter, "StreamWriter"):
+    )
+
+    inject_writer = False
+    parameter = signature.parameters.get("writer")
+    if parameter is not None and parameter.kind in valid_kinds:
+        annotation = parameter.annotation
+        inject_writer = annotation in (
+            inspect.Parameter.empty,
+            StreamWriter,
+            "StreamWriter",
+        )
+
+    # ⚠️ B7F3 增量（FR-107 · U-6/U-8）：runtime 检测 = 参数名 + 形态 · **注解不参与**。
+    inject_runtime = False
+    runtime_parameter = signature.parameters.get("runtime")
+    if runtime_parameter is not None and runtime_parameter.kind in valid_kinds:
+        inject_runtime = True
+
+    if not inject_writer and not inject_runtime:
         return action
 
     def wrapped(state: Any) -> Any:
-        return action(state, writer=get_stream_writer())
+        kwargs: dict[str, Any] = {}
+        if inject_writer:
+            kwargs["writer"] = get_stream_writer()
+        if inject_runtime:
+            # 惰性构造（KR-3 · 仅声明 runtime 的节点）—— Runtime 为 L1 冻结数据类
+            # （T056 · 零第三方 import · MUST NOT import BaseStore · FR-106）；
+            # context = RunConfig.context 透传（C21 · 裁定 20 ③）；
+            # stream_writer 复用 get_stream_writer() 同一载体（FR-103 · 无第二流路径）；
+            # execution_info 来自 L2 任务执行现场绑定的 _EXECUTION_INFO（T058 · DD-16）；
+            # store / previous 恒 None（FR-104 / FR-105 · 假效果 == 0）。
+            kwargs["runtime"] = Runtime(
+                context=get_context(),
+                store=None,
+                stream_writer=get_stream_writer(),
+                previous=None,
+                execution_info=get_execution_info(),
+            )
+        return action(state, **kwargs)
 
     return wrapped
 
@@ -691,18 +742,15 @@ class CompiledGraph:
         * ``config`` —— ``RunConfig``（会话面 + ``max_concurrency``）**或**普通
           映射（运行期参数 · 如 ``{"recursion_limit": 3}``）**或** ``None``
           ⇒ ⇒ **原样**交给 L2（**MUST NOT** 在门面层把映射翻译成 ``RunConfig``）；
-        * 返回 —— **普通 ``dict``**（``type(out) is dict``）· 键集 == **schema
-          全部 key**（**按 schema 声明顺序**）⇒ ⇒ 无值键以 ``None`` 补齐
-          （**仅覆盖型（无归约器）**通道）⇒ ⇒ 归约型通道的**类型空值**
-          （``[]`` / ``0``）**原样保留**（契约 R-06）⇒ ⇒ 路由通道**不进**键集
+        * 返回 —— **普通 ``dict``**（``type(out) is dict``）· 键集 == **有值
+          key 集**（**按 schema 声明顺序** · **无值 key 省略** · B7F3 增量
+          **FR-111** · 与上游同款）⇒ ⇒ 归约型通道的**类型空值**（``[]`` /
+          ``0``）在稀疏视图**在位** ⇒ **原样保留**（实测 E-11 · 契约 R-06）
+          ⇒ ⇒ 路由通道**不进**键集
           ⇒ ⇒ **挂起**时额外含 ``"__interrupt__"``（**元组**）。
 
-        ⚠️ **返回值是只读快照 · 不要原样回喂给下一次 `invoke`** —— 回喂会把
-        补齐的 ``None`` **真的写进**通道 ⇒ 节点里
-        ``state.get("llm_calls", 0) + 1`` 会 ``TypeError``（**归约型**通道则
-        会被追加一个 ``None``）⇒ ⇒ 上游因**省略**无值 key 而回喂**安全**
-        （实测 E-5）⇒ ⇒ 这是 freegraph 的**已知代价**（偏离登记 X-1）⇒ ⇒
-        **该禁令 MUST 写进用户可见文档**（本 docstring + ``README.md``）。
+        ⚠️ **返回值可安全回喂**（B7F3 增量 **FR-112**）：省略无值 key ⇒ 回喂**不注入**
+        ``None`` ⇒ **与上游同款**（实测 E-5）⇒ 可**原样**作为下一次 ``invoke`` 的输入。
 
         ⚠️ **零捕获** ⇒ 失败信号（``InvalidUpdateError`` / ``GraphRecursionError``
         / ``InterruptError`` / 节点的真异常）**原类型 + 原消息**直达调用方 ⇒ ⇒

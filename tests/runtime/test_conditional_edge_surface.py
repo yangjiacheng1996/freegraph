@@ -70,9 +70,10 @@ def test_the_runtime_export_face_is_unchanged() -> None:
     assert len(runtime.__all__) == 32
 
 
-def test_the_contract_layer_exports_exactly_twenty_seven_symbols() -> None:
-    """③ 契约层 ``freegraph.contracts.__all__`` == **27** 个符号（⚠️ 2026-12-06 B2F2 增量 +4 · R2；此前 23）。"""
-    assert len(contracts.__all__) == 27
+def test_the_contract_layer_exports_exactly_twenty_nine_symbols() -> None:
+    """③ 契约层 ``freegraph.contracts.__all__`` == **29** 个符号（⚠️ 2026-12-09 B7F3
+    增量 +2 · 裁定 20 ① / DD-13；此前 2026-12-06 B2F2 增量 +4 · R2 · 23）。"""
+    assert len(contracts.__all__) == 29
 
 
 def test_the_compiled_product_still_holds_eleven_keys() -> None:

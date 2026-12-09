@@ -5024,7 +5024,9 @@ def _up_d93() -> dict[str, Any]:
     return _ok({"keys": list(out)})
 
 
-# ── D-94 · 初始输入**缺**一个**覆盖型** key ⇒ 上游省略 · freegraph 保留 ──────
+# ── D-94 · 初始输入**缺**一个**覆盖型** key ⇒ 两侧**均省略**（⚠️ 2026-12-09 裁定 19
+#     翻转 · iR-8 原地改写：原判词 STRICTER「freegraph 保留」⇒ SAME「两侧键集逐字
+#     一致」· X-1 偏离退役 · E-11 口径：归约型稀疏在位 ⇒ 保留见 D-152）──────────
 
 
 def _fg_d94() -> dict[str, Any]:
@@ -5258,10 +5260,13 @@ _INVOKE_SCENARIOS: list[InvokeScenario] = [
     InvokeScenario("invoke D-92 minimal graph", "SAME", "", _fg_d92, _up_d92),
     InvokeScenario("invoke D-93 full key set", "SAME", "", _fg_d93, _up_d93),
     InvokeScenario(
-        "invoke D-94 uncovered key kept",
-        "STRICTER",
-        "freegraph 返回**全部** schema key（无值者填 None）⇒ 上游**省略**无值 channel"
-        "（偏离登记 X-1 · 键集更确定）",
+        # ⚠️ 2026-12-09 原地改写（iR-8 · 裁定 19 翻转 · 拆分而不删）：原判词
+        # STRICTER（freegraph 保留 · 上游省略 · X-1）⇒ SAME（两侧均省略无值 key）·
+        # 载荷结构不变（_fg_d94 / _up_d94 逐字未动 · SAME 判词比较 same 载荷）。
+        "invoke D-94 uncovered key omitted",
+        "SAME",
+        "裁定 19 翻转（2026-12-09）：freegraph 同步**省略**无值 key ⇒ 两侧键集逐字"
+        "一致（X-1 偏离退役 · E-1/E-11 口径 · 判据不放宽：新判据为翻转后等价口径）",
         _fg_d94,
         _up_d94,
     ),

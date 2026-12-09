@@ -11,7 +11,8 @@
 同模块落 **L1**——原「类型 L1 / 行为 L2」两层分置与 SC-201（注解须静态持有函数
 对象）× ARCH-1（L1 零内部 import）**联合不可满足**；``add_messages`` 是**纯函数**
 （零运行时上下文 · ``interrupt`` 须 L2 的理由对其不成立）。**公开出口仍仅门面**：
-``add_messages`` **不进** ``contracts.__all__``（G7 清单 27 不变）。
+``add_messages`` **不进** ``contracts.__all__``（G7 清单当时 27 不变 · ⚠️ 现行为 **29**
+（B7F3 增量 +`Runtime` / `ExecutionInfo`）· `add_messages` 仍**不进**清单）。
 
 **零依赖红线**（宪法 v1.7.0 / v1.17.0 · spec 增量 FR-207）：仅标准库
 （``typing`` / ``dataclasses`` / ``uuid``）· MUST NOT 照抄上游 ``message.py:14-22``

@@ -126,7 +126,11 @@ def test_delta_snapshot_single_frozen_field() -> None:
 
 
 def test_delta_snapshot_not_in_any_all() -> None:
-    """不进任何 ``__all__``（``contracts`` 27 · ``persistence`` · 顶层门面）。"""
+    """不进任何 ``__all__``（``contracts`` 29 · ``persistence`` · 顶层门面）。
+
+    ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+``Runtime`` /
+    ``ExecutionInfo`` · 裁定 20 ① · DD-13 · 只增不改）。
+    """
     import freegraph
     import freegraph.contracts as contracts
     import freegraph.persistence as persistence
@@ -134,7 +138,7 @@ def test_delta_snapshot_not_in_any_all() -> None:
     assert "_DeltaSnapshot" not in getattr(contracts, "__all__", ())
     assert "_DeltaSnapshot" not in getattr(persistence, "__all__", ())
     assert "_DeltaSnapshot" not in getattr(freegraph, "__all__", ())
-    assert len(contracts.__all__) == 27
+    assert len(contracts.__all__) == 29
 
 
 def test_delta_snapshot_json_serializable() -> None:

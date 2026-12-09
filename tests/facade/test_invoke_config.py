@@ -37,31 +37,31 @@ class TestConfigShapes:
         out = build_two_node_graph().compile().invoke(
             {"messages": ["seed"]}, RunConfig(max_concurrency=1)
         )
-        assert list(out) == ["messages", "llm_calls"]
+        assert list(out) == ["messages"]  # ⚠️ iR-9：有值键集（llm_calls 从未被写 ⇒ 省略 · FR-111）
 
     def test_plain_dict_is_accepted(self) -> None:
         """普通 ``dict`` MUST 被接受（FR-021）。"""
         out = build_two_node_graph().compile().invoke({"messages": ["seed"]}, {})
-        assert list(out) == ["messages", "llm_calls"]
+        assert list(out) == ["messages"]  # ⚠️ iR-9：有值键集（llm_calls 从未被写 ⇒ 省略 · FR-111）
 
     def test_another_mapping_type_is_accepted(self) -> None:
         """**别的**映射类型（**非**字面 ``dict``）MUST 也被接受（Edge Cases）。"""
         out = build_two_node_graph().compile().invoke(
             {"messages": ["seed"]}, MappingProxyType({"recursion_limit": 10})
         )
-        assert list(out) == ["messages", "llm_calls"]
+        assert list(out) == ["messages"]  # ⚠️ iR-9：有值键集（llm_calls 从未被写 ⇒ 省略 · FR-111）
 
     def test_unknown_mapping_keys_are_ignored(self) -> None:
         """映射里的**未知键** MUST 被**宽容忽略**（FR-021 · 上游同款）。"""
         out = build_two_node_graph().compile().invoke(
             {"messages": ["seed"]}, {"bogus_key": 1}
         )
-        assert list(out) == ["messages", "llm_calls"]
+        assert list(out) == ["messages"]  # ⚠️ iR-9：有值键集（llm_calls 从未被写 ⇒ 省略 · FR-111）
 
     def test_none_config_is_accepted(self) -> None:
         """``config=None`` MUST 被接受。"""
         out = build_two_node_graph().compile().invoke({"messages": ["seed"]}, None)
-        assert list(out) == ["messages", "llm_calls"]
+        assert list(out) == ["messages"]  # ⚠️ iR-9：有值键集（llm_calls 从未被写 ⇒ 省略 · FR-111）
 
     def test_invalid_config_type_raises_type_error(self) -> None:
         """非 ``RunConfig`` / 非映射 / 非 ``None`` ⇒ MUST 抛 ``TypeError``（契约 F-06）。"""

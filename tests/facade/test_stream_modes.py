@@ -48,12 +48,19 @@ class TestValuesStream:
         assert events[0]["payload"]["x"] == 0
         assert events[-1]["payload"] == compiled.invoke({"x": 0})
 
-    def test_full_key_set_and_missing_keys_are_none(self) -> None:
+    def test_valued_key_set_and_omitted_missing_keys(self) -> None:
+        """values payload 键集 == **有值 key 集**（B7F3 增量 **FR-111** · **D-1 连锁** ·
+        无值 key 省略 · 归约型类型空值原样保留 · E-11）。
+
+        ⚠️ **2026-12-09 改写（iR-13 · 拆分而不删）**：原用例断言「全键集 + 缺 key 为
+        ``None``」（旧口径 · X-1 STRICTER 时代）⇒ 裁定 19 翻转后：初始事件（输入 ``{}``
+        未写任何 key）payload = ``{"messages": []}``（messages 归约型 ⇒ 类型空值稀疏
+        在位 ⇒ 保留；x / llm_calls 缺席 ⇒ 省略）。
+        """
         compiled = _linear()
         payload = list(compiled.stream({}, stream_mode="values"))[0]["payload"]
-        assert set(payload) == {"x", "llm_calls", "messages"}
-        assert payload["x"] is None
-        assert payload["llm_calls"] is None
+        assert set(payload) == {"messages"}
+        assert payload["messages"] == []
 
     def test_envelope_and_shared_run_id(self) -> None:
         compiled = _linear()

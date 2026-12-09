@@ -356,7 +356,8 @@ def test_contract_error_rules_e1_to_e5_hold() -> None:
     assert "EmptyChannelError" not in contracts.__all__
     assert "InvalidChannelUpdateError" not in contracts.__all__
     # ⚠️ 2026-12-06 B2F2 增量基线更新：23 → 27 · 8 → 10（R2）
-    assert len(contracts.__all__) == 27
+    # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ①）
+    assert len(contracts.__all__) == 29
     assert len(facade.__all__) == 10
     # E-2：用户侧 except FreegraphError 均能捕获
     channel = LastValue("k", int)

@@ -37,15 +37,29 @@ class TestFullState:
         out = build_two_node_graph().compile().invoke({"messages": ["seed"]})
         assert type(out) is dict
 
-    def test_key_set_equals_the_full_schema_key_set(self) -> None:
-        """键集 MUST == **schema 全部 key**（**一个都不漏** · FR-008）。"""
+    def test_key_set_equals_the_valued_keys(self) -> None:
+        """键集 MUST == **有值 key 集**（B7F3 增量 **FR-111** · 裁定 19 翻转 ·
+        **省略**无值 key · 与上游同款 E-1 / E-11）。
+
+        ⚠️ **2026-12-09 原地改写（iR-1 · 拆分而不删）**：原断言为「键集 == schema
+        全部 key（无值填 ``None`` · 旧 FR-008）」⇒ 被裁定 19 取代（对齐上游
+        「省略无值 key」· 返回值可安全回喂 FR-112）。
+        """
         out = build_two_node_graph().compile().invoke({"messages": ["seed"]})
-        assert list(out) == SCHEMA_KEYS
+        # 两节点图只写 messages（llm_calls 从未被写）⇒ 键集 = ["messages"]
+        assert list(out) == ["messages"]
 
     def test_key_order_matches_the_schema_declaration_order(self) -> None:
-        """键的**顺序** MUST 与 schema 声明顺序**逐字一致**（FR-008）。"""
-        out = build_two_node_graph().compile().invoke({"messages": ["seed"]})
-        assert list(out) == ["messages", "llm_calls"]
+        """键的**顺序** MUST 与 schema 声明顺序**逐字一致**（键序口径**不变** ·
+        FR-111 只改键**集**不改键序）。
+
+        ⚠️ **2026-12-09 改写（iR-1 同类 · 拆分而不删）**：原夹具从不写 ``llm_calls``
+        ⇒ 翻转后键集不含它 ⇒ 改为**两键均写入**（输入含 ``llm_calls``）再断言全序。
+        """
+        out = build_two_node_graph().compile().invoke(
+            {"messages": ["seed"], "llm_calls": 0}
+        )
+        assert list(out) == SCHEMA_KEYS
 
     def test_messages_contains_initial_plus_every_new_value(self) -> None:
         """``messages`` == **初始 + 全部新增**（**不是**增量 · FR-010 · SC-002）。"""
@@ -107,7 +121,8 @@ class TestFullState:
         否则该断言**恒真**（空洞）。
         """
         out = build_conditional_graph().compile().invoke({"messages": ["seed"]})
-        assert list(out) == SCHEMA_KEYS
+        # ⚠️ 2026-12-09 改写（iR-11 · 拆分而不删）：有值键集（llm_calls 从未被写 ⇒ 省略）
+        assert list(out) == ["messages"]
         assert not any(key.startswith("branch:to:") for key in out)
 
     def test_conditional_graph_actually_has_route_channels(self) -> None:
@@ -121,12 +136,17 @@ class TestFullState:
 
 
 class TestFillAndCoverage:
-    def test_unwritten_overwriting_key_is_present_with_none(self) -> None:
-        """**从未被写**的**覆盖型（无归约器）**key MUST 在键集里 · 值 = ``None``
-        （FR-009 · 契约 I-02）。"""
+    def test_unwritten_overwriting_key_is_omitted(self) -> None:
+        """**从未被写**的**覆盖型（无归约器）**key MUST **省略**出键集
+        （B7F3 增量 **FR-111** · 裁定 19 · 与上游同款 · 取代旧 FR-009「填 ``None``」）。
+
+        ⚠️ **2026-12-09 原地改写（iR-2 · 拆分而不删）**：原断言为「key 在键集里且
+        值 = ``None``」⇒ 翻转后该 key **省略**（返回值可安全回喂 FR-112）。
+        ⚠️ **归约型** key 的「类型空值保留」用例（下一条）**MUST NOT 改写**——
+        稀疏在位 ⇒ 保留（E-11 · 恒绿）。
+        """
         out = build_two_node_graph().compile().invoke({"messages": ["seed"]})
-        assert "llm_calls" in out
-        assert out["llm_calls"] is None
+        assert "llm_calls" not in out
 
     def test_unwritten_reducer_key_keeps_its_type_empty_value(self) -> None:
         """**从未被写**的**归约型**key MUST 保留**类型空值**（``[]``）⇒ ⇒
@@ -228,4 +248,7 @@ def test_invoke_never_raises_not_implemented(payload: dict[str, Any]) -> None:
     （FR-001 · SC-015 · 契约 I-12）。"""
     builder = build_two_node_graph()
     out = builder.compile().invoke(payload)
-    assert list(out) == SCHEMA_KEYS
+    # ⚠️ 2026-12-09 改写（iR-11 · 拆分而不删）：有值键集 —— payload={} /
+    # {"messages": []} 均从不写 llm_calls ⇒ 省略；messages 归约型（类型空值稀疏
+    # 在位 · E-11）⇒ 保留。
+    assert list(out) == ["messages"]

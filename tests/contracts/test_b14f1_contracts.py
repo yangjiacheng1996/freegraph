@@ -141,7 +141,7 @@ def test_increment_delta_snapshot_not_exported_and_all_frozen() -> None:
     persistence = importlib.import_module("freegraph.persistence")
     freegraph = importlib.import_module("freegraph")
 
-    assert len(contracts.__all__) == 27
+    assert len(contracts.__all__) == 29  # ⚠️ 2026-12-09 B7F3 增量：27 → 29（裁定 20 ① · DD-13）
     for name in ("_DeltaSnapshot", "DeltaChannelHistory", "CheckpointTupleShape"):
         assert name not in contracts.__all__, name
         assert name not in persistence.__all__, name

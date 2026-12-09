@@ -779,8 +779,9 @@ class TestMessagesIncrementGates:
         assert set(contracts_mod.__all__) == contract_manifest, (
             "契约层 __all__ 与 B2F1 public-api.md §0 清单不同步（G7）"
         )
-        assert len(contract_manifest) == 27, (
-            f"G7 清单 != 27（实得 {len(contract_manifest)}）——增量冻结预期"
+        assert len(contract_manifest) == 29, (
+            f"G7 清单 != 29（实得 {len(contract_manifest)}）——增量冻结预期"
+            "（⚠️ 2026-12-09 B7F3 增量：27 → 29 · 裁定 20 ① / DD-13）"
         )
         assert {"Message", "MessagesState", "RemoveMessage", "REMOVE_ALL_MESSAGES"} <= contract_manifest
         # ③ COMPAT：5 个新符号各恰一行（G19 取行源 · 缺行即红）

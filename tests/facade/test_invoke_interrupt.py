@@ -55,11 +55,17 @@ class TestSuspension:
         assert first.value == "approve?"
         assert first.id
 
-    def test_suspended_key_set_is_schema_keys_plus_interrupt(self) -> None:
-        """挂起结果的键集 MUST == **schema 全集 +** ``"__interrupt__"``（契约 I-05）。"""
+    def test_suspended_key_set_is_valued_keys_plus_interrupt(self) -> None:
+        """挂起结果的键集 MUST == **有值 key 集 +** ``"__interrupt__"``
+        （契约 I-05 **现行口径** · §7.2 · B7F3 增量 **FR-111**）。
+
+        ⚠️ **2026-12-09 原地改写（iR-10 · 拆分而不删）**：原断言为「schema 全集 +
+        ``__interrupt__``」（旧口径）⇒ ``llm_calls`` 从未被写 ⇒ 翻转后**省略**
+        （``messages`` 经输入写入 ⇒ 在位保留）。
+        """
         builder = _interrupting_graph()
         out = builder.compile().invoke({"messages": []})
-        assert list(out) == ["messages", "llm_calls", "__interrupt__"]
+        assert list(out) == ["messages", "__interrupt__"]
 
     def test_non_suspended_run_has_no_interrupt_key(self) -> None:
         """**未挂起**的运行 MUST **不含** ``"__interrupt__"`` 键（出现次数 == 0）。"""

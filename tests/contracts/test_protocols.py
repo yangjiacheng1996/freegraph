@@ -613,7 +613,7 @@ from freegraph.contracts import Checkpointer
 from typing import get_type_hints
 import inspect
 
-assert len(contracts.__all__) == 27, contracts.__all__
+assert len(contracts.__all__) == 29, contracts.__all__  # ⚠️ 2026-12-09 B7F3 增量：27 → 29（裁定 20 ① · DD-13）
 for name in contracts.__all__:
     getattr(contracts, name)
 for attr_name, attr in vars(Checkpointer).items():

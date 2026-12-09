@@ -4,7 +4,8 @@
 
 **共享夹具**：``tests/facade/_invoke_support.py``。
 
-**判据**：spec FR-024 · SC-011 / SC-012 / SC-020 · 契约 §6 的 **I-11 / I-14**。
+**判据**：spec FR-024 · SC-011 / SC-012 · **SC-025**（⚠️ 2026-12-09 增量：SC-020 的
+禁回喂守卫已按 FR-112 反转 · iR-3）· SC-018 / SC-019 · 契约 §6 的 **I-11 / I-14**。
 """
 
 from __future__ import annotations
@@ -117,18 +118,23 @@ class TestPurity:
 
 
 class TestDocumentationGuard:
-    def test_invoke_docstring_states_the_read_only_snapshot_rule(self) -> None:
-        """``invoke`` 的 docstring MUST 含「**只读快照 · 不要原样回喂**」**及理由**
-        （FR-009 · SC-020 · 契约 I-11）。
+    def test_invoke_docstring_states_the_safe_reinject_rule(self) -> None:
+        """``invoke`` 的 docstring MUST 含「**可安全回喂**」注记 且 旧「禁回喂」
+        文字 == **0**（B7F3 增量 **FR-112** · **SC-025** · 契约 I-11 现行口径）。
 
-        ⚠️ **子串**断言（**不是**逐字相等）。
+        ⚠️ **2026-12-09 反转（iR-3 · 拆分而不删 · 判据不放宽）**：原守卫要求
+        「只读快照 / 不要原样回喂 / TypeError」在场（旧 SC-020 · 裁定 19 前的
+        键集口径）⇒ 禁令整体解除 ⇒ **反转为双向断言**：禁令文字 == 0 **AND**
+        安全注记 ≥ 1。
         """
         from freegraph._stategraph import CompiledGraph
 
         docstring = CompiledGraph.invoke.__doc__ or ""
-        assert "只读快照" in docstring
-        assert "不要原样回喂" in docstring
-        assert "TypeError" in docstring  # 理由（回喂 ⇒ 节点里 `state.get(...) + 1` 会 TypeError）
+        # ① 禁回喂文字 == 0
+        assert "不要原样回喂" not in docstring
+        assert "只读快照" not in docstring
+        # ② 「可安全回喂」注记 ≥ 1
+        assert docstring.count("可安全回喂") >= 1
 
     def test_manual_verification_record_covers_both_model_rounds(self) -> None:
         """**人工验证记录** MUST 含 **fake 模型轮** 与 **真实模型轮** 两轮的
@@ -175,14 +181,17 @@ class TestDocumentationGuard:
         rows = [line for line in section.splitlines() if line.startswith("| **")]
         assert len(rows) == 5, rows
 
-    def test_readme_states_the_read_only_snapshot_rule(self) -> None:
-        """``README.md`` MUST 含「**只读快照 · 不要原样回喂**」**及理由**（SC-020）。
+    def test_readme_states_the_safe_reinject_rule(self) -> None:
+        """``README.md`` MUST 含「**可安全回喂**」注记 且 旧「禁回喂」文字 == **0**
+        （B7F3 增量 **FR-112** · **SC-025**）。
 
-        ⚠️ **本守卫由 T047 追加**（Phase 10）—— README 由 **T047** 写就 ⇒ ⇒ 守卫
-        **紧贴**其产物 ⇒ ⇒ **T034 → T047 之间零红窗口**（宪法「MUST NOT 写永久红
-        CI」）。
+        ⚠️ **2026-12-09 反转（iR-3 · 拆分而不删 · 判据不放宽）**：原守卫要求
+        「只读快照 / 不要原样回喂 / TypeError」在场（旧 SC-020）⇒ 禁令整体解除
+        ⇒ **反转为双向断言**（禁令文字 == 0 AND 安全注记 ≥ 1）。
         """
         readme = (_REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        assert "只读快照" in readme
-        assert "不要原样回喂" in readme
-        assert "TypeError" in readme  # 理由（回喂 ⇒ 节点里 `state.get(...) + 1` 会 TypeError）
+        # ① 禁回喂文字 == 0
+        assert "不要原样回喂" not in readme
+        assert "只读快照" not in readme
+        # ② 「可安全回喂」注记 ≥ 1
+        assert readme.count("可安全回喂") >= 1
