@@ -711,3 +711,19 @@ pytest 包装 / CI 覆盖 ⇒ 孤儿脚本）⇒ 归 B7F4 / CI 卫生议题。
 > 发起者**本人**于本机会再次一键验收：`.venv/bin/python harness/verification/B7F3/acceptance.py`
 > ⇒ **A1–A5 共 24 条断言全绿** · `[B7F3] PASS` · **退出码 0**（输出形态与 §9.3② 一致）。
 > ⇒ ⇒ **人工验收通过** —— 与 §9.5.2 签署合并 ⇒ 本增量轮**合入闸口已打开**。
+
+### 9.7 CI 结果入记录（证据链闭合 · 2026-12-09）
+
+- **run #83**（`990f06d` · [48331255876](https://github.com/yangjiacheng1996/freegraph/actions/runs/48331255876)）：**5/7 job 全绿**
+  （ubuntu-24.04 3.11/3.14 · ubuntu-24.04-arm 3.11 · windows-2025 3.11/3.14 —— 含**全量测试 +
+  全部门禁 + pytest artifact**）· 两个 **macOS job 被 cancelled** —— **诊断为 runner 供给失败**
+  （基础设施抖动 · **非代码问题**）：两 job **零步骤执行** · started 后**整 15 分 01 秒同秒取消** ·
+  workflow `timeout-minutes: 40` 远未触及 · ci.yml **无 concurrency 配置** ⇒ 无任何代码面/配置面
+  成因。
+- **修复动作**：空提交 `b03ca6e` 重触发全矩阵（提交信息载明诊断依据；API 重跑需鉴权 · 本环境
+  无 token ⇒ 采用 push 重触发）。
+- **run #84**（`b03ca6e` · [48334958795](https://github.com/yangjiacheng1996/freegraph/actions/runs/48334958795)）：
+  ✅ **7/7 job 全绿**（macos-15 3.11/3.14 本次正常供给 · 各 28 步骤 · 全程约 5 分钟 ·
+  2026-12-09T15:25Z 完成）⇒ **本增量轮 CI 门禁闭合**。
+- G28（断网等价性）由 CI 的 **ubuntu Linux 档真跑**（沿用基线轮 run 44027833345 的同款分工 ·
+  本地档跳过并注明的口径不变 · §9.3⑥）。
