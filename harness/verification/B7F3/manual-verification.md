@@ -727,3 +727,10 @@ pytest 包装 / CI 覆盖 ⇒ 孤儿脚本）⇒ 归 B7F4 / CI 卫生议题。
   2026-12-09T15:25Z 完成）⇒ **本增量轮 CI 门禁闭合**。
 - G28（断网等价性）由 CI 的 **ubuntu Linux 档真跑**（沿用基线轮 run 44027833345 的同款分工 ·
   本地档跳过并注明的口径不变 · §9.3⑥）。
+- **run #85**（`d970398` · 本记录提交触发 · [48336699955](https://github.com/yangjiacheng1996/freegraph/actions/runs/48336699955)）：
+  **5/5 非 macOS job 全绿**（ubuntu 3.11/3.14 · ubuntu-24.04-arm · windows-2025 ×2）·
+  **两个 macOS job 再次 runner 供给失败**（与 #83 同款签名：`steps=0` · 排队后整 15 分同秒取消）
+  ⇒ **累计第 2 次基础设施抖动** —— 代码面已由 **#84 证明**（同代码 macOS 两 job **实跑全绿**：
+  test suite + G21/G23/G24/G25/G26/G29/G30 全过 · G22/G27/G28 按契约仅 Linux 档 · 本提交为
+  **纯文档变更**（harness/verification/*.md）· 不触任何测试面）⇒ 以本记录提交**再次重触发**
+  （run #86）；若 macOS 档再因供给失败被取消 ⇒ 证据链以 #84 为准闭合 · 不再空转。
