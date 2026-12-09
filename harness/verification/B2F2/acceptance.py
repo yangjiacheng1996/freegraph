@@ -31,6 +31,10 @@ SC-013 / SC-014 / SC-015 / SC-016 / SC-017 / SC-018 + 增量 SC-201…SC-208**
 > ``__annotations__``」（B4F1 · 校验在 compile 期 fail-fast）· 依赖闭包判据**过滤
 > extras**（``[otlp]`` 唯一具名例外 · 宪法 v1.17.0）· 新增 **A4** 增量验收节。
 
+> ⚠️ **2026-12-09 基线同步更新（B7F3 增量）**：契约层符号面 **27 → 29**（+``Runtime`` /
+> ``ExecutionInfo`` · 裁定 20 ① · DD-13 · 只增不改）· 门面 **10** 不变（不转出）·
+> SC206 / SC015 / SC207 的计数断言与标签同批更新。
+
 依赖
 ----
 **只 import Python 标准库**（+ 被验收的 ``freegraph`` 本身）——**零第三方依赖**。
@@ -547,7 +551,8 @@ def case_frozen_surface(graph: Any) -> None:
 
     import freegraph.contracts as contracts
 
-    eq(len(contracts.__all__), 27, "SC015 契约层公开符号面恰为 27 个（2026-12-06 B2F2 增量 · R2）")
+    # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
+    eq(len(contracts.__all__), 29, "SC015 契约层公开符号面恰为 29 个（2026-12-09 B7F3 增量 · 裁定 20 ①；此前 27 · 2026-12-06 B2F2 增量 · R2）")
     check(
         hasattr(contracts, "Send") and "interrupt" not in contracts.__all__,
         "SC015 契约层导出 Send（B11F1）· 仍不导出 interrupt（门面专属出口）",
@@ -758,7 +763,8 @@ def case_messages_increment(graph: Any) -> None:
     b2f1_manifest = REPO_ROOT / "specs" / "b2f1-contracts-protocols" / "contracts" / "public-api.md"
     contract_manifest = _parse_manifest_symbols(b2f1_manifest, "from freegraph.contracts import (")
     eq(set(contracts.__all__), contract_manifest, "SC206 contracts __all__ == B2F1 public-api.md §0 清单")
-    eq(len(contract_manifest), 27, "SC206 G7 清单恰 27（增量冻结预期）")
+    # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
+    eq(len(contract_manifest), 29, "SC206 G7 清单恰 29（2026-12-09 B7F3 增量基线 · 原 27 · 增量冻结预期）")
     rows = _compat_matrix_rows()
     names = [name for name, _ in rows]
     for sym in ("MessagesState", "add_messages", "Message", "RemoveMessage", "REMOVE_ALL_MESSAGES"):
@@ -771,7 +777,7 @@ def case_messages_increment(graph: Any) -> None:
     check(not ({"Message", "RemoveMessage", "REMOVE_ALL_MESSAGES"} & set(graph.__all__)),
           "SC207 载体不在门面 __all__")
     check("add_messages" not in contracts.__all__,
-          "SC207 add_messages 不在 contracts.__all__（R2：门面专属出口 · G7=27）")
+          "SC207 add_messages 不在 contracts.__all__（R2：门面专属出口 · G7=29 · ⚠️ 2026-12-09 B7F3 增量基线 · 原 G7=27）")
 
     # ── SC-208 target.py 零改动 + COMPAT 语义关系守卫 ──
     proc = subprocess.run(

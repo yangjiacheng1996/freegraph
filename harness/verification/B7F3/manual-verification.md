@@ -496,3 +496,218 @@ PY
 | **5** | 固定脚本（`target.py`）端到端轮 | **EV-4** → **B8F1 / B22F1 / B23F1 / B25F1** | **物理不可达成**（§5.3）⇒ ⇒ **判据不放宽** |
 | **6** | ~~追认（§7）待发起者签署~~ | —— | ✅ **已关闭**（2026-11-17 发起者本人签署 · 追认次数 == 1） |
 | **7** | 立项书 §9.2 的 `messages` 长度 = **3** 与 `agent_loop.py` 实际断言 **4** 不一致 | **发起者**（上位文档修订） | 本 feature 以脚本为准（4）⇒ ⇒ 上位文档的修订**不单方面**改 |
+| **8** | **2026-12-09 增量轮余量**（`Runtime` 字段/载体余量 L-1…L-8 · 全部有 v1 owner · **无 v2 项**） | **B27F1**（`checkpoint_ns` · L-1）· **B16F1**（`execution_info.run_id` · L-2）· 重试能力承接方（L-3）· **B31F1/B34F1**（X-7 平台向三字段）· **B8F3**（`context=` 关键字 / `context_schema` · L-7/L-8）· **B28F1**（`consume()` 生效条件 · L-6）· B7F3 后续增量（`consume()` owner） | 详见 §9.4 的 R-1…R-11 核对 + `harness/features/README.md`「状态更新（2026-12-09 · B7F3…）」行 + COMPAT B7F3 行 |
+
+---
+
+## 9. 2026-12-09 增量轮（Runtime 注入 + 键集收口 · T054–T074）
+
+> **性质**：本 feature 的**第二个交付阶段**（独立交付闭环 · 裁定 17–21 · FR-101…FR-112 ·
+> SC-021…SC-028 · X-7 · L-1…L-8 · R-1…R-11）· 规范性来源 =
+> `specs/b7f3-invoke-full-state/spec.md` 增量节 + `plan.md` 增量节（含「T054/T055 实现轮
+> 实测回写」+ 二次收敛补记 iR-12…iR-15）。
+> **五段式**：§9.1 环境与基线 / §9.2 步骤 / §9.3 实际输出 / §9.4 结论（SC 覆盖 + R 表核对）/
+> §9.5 增量轮新追认（**已签署** · 2026-12-09）。
+
+### 9.1 环境与绿基线（**T054 实测**）
+
+- 环境：Linux · Python 3.11（`.venv`）· **上游在位**（`langgraph 1.2.11` ⇒ 差分**真跑档**）。
+- ⚠️ `langchain-core` 现行 **1.9.1**（spec 取证日 2026-11-16 为 **1.7.6** · 环境已漂移）——
+  本增量锚点全在 langgraph 侧 ⇒ **零影响**（T055 重核结论 · 基线 P-08/P-10 的
+  langchain-core 锚点若未来触及 MUST 重核）。
+- **绿基线复核（T054）**：`pytest tests/ -q` ⇒ **3046 passed / 12 skipped（155.45s）** ——
+  与 plan 增量节登记**零漂移** ✓。
+- **上游锚点重核（T055）**：U-1…U-11 **全部命中 · 零漂移** ✓
+  （`runtime.py:125` / `:126-131` / `:198/:203/:206/:209/:219/:225/:230/:233` / `:26-27` ·
+  `_internal/_runnable.py:168` / `:214-218` / `:248` / `:338-342` / `:394-400`）。
+
+### 9.2 步骤（可复制命令）
+
+```bash
+# ① 全量回归
+.venv/bin/python -m pytest tests/ -q
+# ② 一键验收（A1–A5 · 增量新增 A4 Runtime 注入 / A5 文档守卫节）
+.venv/bin/python harness/verification/B7F3/acceptance.py
+# ③ 增量差分（D-148…D-152 新文件 + D-94 原地改写 · 上游缺席即 skip）
+.venv/bin/python -m pytest tests/differential/ -q
+# ④ quickstart §6 增量验证（§6.1 片段实跑 + §6.2 判据速查三组命令）
+# ⑤ demo 脚本 + 只读基准
+PYTHONPATH=src .venv/bin/python harness/demo/graph_core.py    # MUST rc=0
+PYTHONPATH=src .venv/bin/python harness/demo/agent_loop.py    # MUST rc=0
+git diff --stat HEAD -- harness/demo/target.py                # MUST 为空
+# ⑥ 门禁（G28 本地档跳过并注明 · CI 档 MUST 跑）
+.venv/bin/python harness/scripts/gates/gate_G21_dependencies.py --project pyproject.toml
+.venv/bin/python harness/scripts/gates/gate_G22_isolated_env.py
+.venv/bin/python harness/scripts/gates/gate_G23_licenses.py
+.venv/bin/python harness/scripts/gates/gate_G24_config_layer.py
+.venv/bin/python harness/scripts/gates/gate_G25_import_graph.py --root .
+.venv/bin/python harness/scripts/gates/gate_G26_network_static.py
+.venv/bin/python harness/scripts/gates/gate_G27_zero_egress.py
+.venv/bin/python harness/scripts/gates/gate_G29_contract_carrier.py
+.venv/bin/python harness/scripts/gates/gate_G30_attribution.py --root .
+# ⑦ 连锁面验收脚本（iR-15 族 · 符号扩面的同批连锁）
+.venv/bin/python harness/verification/B8F1/acceptance.py --skip-differential
+.venv/bin/python harness/verification/B8F2/acceptance.py
+.venv/bin/python harness/verification/B24F1/acceptance.py
+.venv/bin/python harness/verification/B2F2/acceptance.py
+```
+
+### 9.3 实际输出（**全部本轮实测** · MUST NOT 写「符合预期」）
+
+**① 全量回归（实现后 · 最终）**：
+
+```
+3073 passed, 12 skipped in 163.00s (0:02:42)
+```
+
+（基线 3046/12 ⇒ 净增 **+27** 用例 · **零回退** · skip 12 = 基线同款集合。）
+
+**② 一键验收**：`rc=0` · `[B7F3] PASS` · A1–A5 全绿（A1 键集新口径 / A2 省略 + 回喂安全 /
+A3 失败信号 / 隔离 / config 双形态 / **A4 Runtime 注入 10 条** / **A5 文档守卫 2 条**）：
+
+```
+[A4 · 节点签名注入 Runtime（增量 · SC-021…SC-023）]
+  ✔ 声明 runtime 参数的节点收到 Runtime 实例（SC-021 · FR-107）
+  ✔ Runtime.context = RunConfig.context 透传（裁定 20 ③）
+  ✔ store / previous 恒 None（FR-104 / FR-105 · 假效果 == 0）
+  ✔ stream_writer 有真实载体（FR-103 · 复用唯一载体）
+  ✔ execution_info 为 ExecutionInfo 实例（FR-102）
+  ✔ DD-16 登记项：checkpoint_ns='' · run_id None · node_attempt 1（L-1/L-2/L-3）
+  ✔ execution_info.thread_id 真实填充（resolved_thread_id 口径 · FR-102）
+  ✔ X-7：heartbeat / server_info / control 不交付（SC-023）
+  ✔ 注入路径下键集口径不变（有值 key 集 · llm_calls 未写 ⇒ 省略）
+[A5 · 文档守卫（可安全回喂 · SC-025）]
+  ✔ invoke docstring：禁令解除 · 「可安全回喂」注记在场（FR-112）
+  ✔ README：同口径（SC-025 · 文档守卫断言同款判据）
+
+[B7F3] PASS
+```
+
+**③ 增量差分**：`pytest tests/differential/ -q` ⇒ **215 passed / 3 skipped**（skip = 既有
+环境类）· **D-148…D-152 对真实上游（langgraph 1.2.11 在位）实跑全绿** · D-94 原地改写
+（iR-8）判词 SAME 实测绿 · **假 SAME == 0**（D-148 复合判词的 DIFF 项 = X-7 / L-1 / L-3 /
+类型适配 · 已在场景 note 逐字注记）。
+
+**④ quickstart §6**：§6.1 片段实跑通过（`out keys: ['x', 'y', 'messages']` —— `z` 覆盖型
+未写 ⇒ 省略 · `messages` 归约型类型空值 ⇒ 保留 · 回喂不抛错）；§6.2 三组命令全绿
+（`-k runtime_inject` ⇒ **8 passed** · SC-024/025 四文件 ⇒ **50 passed** ·
+`tests/differential/` ⇒ **215 passed / 3 skipped**）。⚠️ §6.1 片段于本轮订正为可实跑的
+TypedDict 版（原版 `class S(dict)` 零通道 ⇒ 实跑必抛 · 拆分而不删注记在案）。
+
+**⑤ demo 脚本 + 只读基准**：
+
+```
+graph_core rc=0 · 断言 38 条 · 通过 38 · 失败 0 · 结论：PASS
+agent_loop rc=0 · 结论：PASS
+target.py diff: 0 lines
+```
+
+**⑥ 门禁**：G21 / G22 / G23 / G24 / G25 / G26 / G27 / G29 全部 **rc=0** ✓ ·
+G30 **8 条 = 既有 8 条**（G30-02 商标指纹 · Q7 报告 + architecture-gates.md · tracked
+文档问题 · **零新增** ✓）· **G28 本地档跳过**（断网等价性 · 沙箱限制 · **CI 档 MUST 跑** ·
+L7 口径 · 在此注明）。
+· G22 步骤 6（③② 运行期 · 最小图）实测输出：`返回键集 = ['messages']` ⇒ 隔离环境门禁
+已观测到**新键集口径** ✓。
+
+**⑦ 连锁面验收脚本（iR-15 族）**：B8F1 **rc=0** · B8F2 **rc=0** · B24F1 **rc=0（68 checks）**
+· B2F2 **rc=0**（129 条硬断言）—— 四脚本的符号计数基线注记同批更新（iR-15a…e）。
+
+**⑧ fake 模型轮复核（§5.1 片段重跑）**：输出与基线记录**逐字一致**（两键均写 ⇒ 键集口径
+翻转不影响本例）：
+
+```
+messages   : [FakeMessage(content='Add 3 and 4.'), FakeMessage(content='7')]
+llm_calls  : 1
+model.calls : 1
+✅ fake 模型轮通过
+```
+
+**⑨ 真实模型轮**：环境偏离**仍然有效**（§5.2 · `ModuleNotFoundError: No module named
+'langchain_anthropic'` · 本轮复核环境未变 ⇒ 已登记偏离继续有效 · **MUST NOT** 用「未验证」
+替代 · 判据不放宽）。
+
+**⑩ iR 二次收敛（T054 实测 · 全部「实测红 → 改写 → 实测绿」）**：facade 面 **14 条**
+（iR-1 ×1 · iR-2 ×1 · iR-3 ×2 · iR-9 ×5 · iR-10 ×1 · iR-11 ×3 + 键序用例 ×1 同类）+
+符号面连锁 **30 处**（iR-4 ×4 文件 · iR-12a…g · iR-13 · iR-14a/b · iR-15a…e）——
+清单与处置全量登记于 plan 增量节「T054/T055 实现轮实测回写」+ 二次收敛补记；
+**零顺手改**（确认不受翻转影响的项同节登记备查）。
+
+### 9.4 结论（SC-021…SC-028 逐条判定 + R-1…R-11 核对）
+
+| SC | 判定 | 载体（实测全绿） |
+|---|---|---|
+| **SC-021** | ✅ | `test_runtime_injection.py`（8 条 · 三注解形态 / `POSITIONAL_ONLY` 不注入 / 恢复轮 FR-109 / stream smoke DD-15）+ D-148 / D-150 / D-151 |
+| **SC-022** | ✅ | `test_runtime_fields.py::TestStreamWriterCarrier`（3 条 · 无流 no-op 同一对象 / 有流同 binder / 无第二流路径） |
+| **SC-023** | ✅ | `test_runtime_fields.py::TestAlwaysNoneFields` + `TestNoFakeEffectFields`（字段集恰 5+7 / `AttributeError` / AST 扫描） |
+| **SC-024** | ✅ | `test_invoke_full_state.py`（iR-1/2/11 改写）+ `test_invoke_config.py`（iR-9）+ `test_invoke_interrupt.py`（iR-10）+ D-94 改写 + **D-152**（E-11 对拍） |
+| **SC-025** | ✅ | `test_invoke_purity.py::TestDocumentationGuard`（**反转双向断言**：禁令文字 == 0 AND 「可安全回喂」≥ 1）+ acceptance A5 |
+| **SC-026** | ✅ | `test_runtime_purity.py`（4 条 · AST + `sys.modules` + `dependencies == []`）+ G21/G22 常驻 |
+| **SC-027** | ✅ | 门面 10 不转出（`test_facade_does_not_reexport_runtime`）· `__all__` 只增不改（29 ⊇ 27）· 持有面 **12** 键 · C4 口径不破（iR-6/iR-7 预期绿实测绿）· L1 十三法返回类型面（T073 复核） |
+| **SC-028** | ✅ | 三层全绿：实跑对照（§9.3③）+ 回归（§9.3① 3073/12）+ 冻结面审计（G25/G29/G30 · §9.3⑥）· 判词三态一致 · **假 SAME == 0** |
+
+**R-1…R-11 回溯义务核对**：R-1 ✅（spec 增量节 · 本轮落点）· R-2 ✅（COMPAT：B7F3 行销账 +
+串行步 11 + `CompiledGraph` 机读行口径 + 计数 29 + 依赖边表 X-7 注记）· R-3 ✅（b8f3 spec
+边界注记 · 含 H-1「schema 键集」读法订正）· R-4 ✅（b14f1 spec：I-9 / D-11 / R-12 / 余量表
+四处注记）· R-5 ✅（acceptance.py A1/A2 改写 + A4/A5 新增 + 本节）· R-6 ✅（b8f2 spec 三处
+回溯注记 + `test_stream_modes.py` values 档用例改写 iR-13）· R-7 ✅（实现落点 = T056–T061 ·
+`_stategraph.py` 主改动文件在位）· R-8 ✅（tests 全套 · iR-1…iR-15 收敛）· R-9 ✅
+（contracts/data-model 注记核实齐备 + quickstart §1/§6 片段改写）· R-10 ✅（plan/tasks
+增量任务化 · 本节为证）· R-11 ✅（`harness/features/README.md` 状态更新行 · B28F1 / B16F1 /
+B31F1 / B34F1 / B8F3 / B27F1 承接注记齐备）。
+
+**观察项（登记不修 · MUST NOT 顺手改）**：`harness/verification/B7F4/acceptance.py` A6 期望
+`runtime/contracts == 20/20` —— **先于本增量就已过期**（基线时 contracts=27 亦失败 · 无
+pytest 包装 / CI 覆盖 ⇒ 孤儿脚本）⇒ 归 B7F4 / CI 卫生议题。
+
+### 9.5 增量轮新追认（X-1 翻转包 + 符号扩面 + 断言改写连锁 · **已签署** · 2026-12-09）
+
+> ⚠️ **签署主体（宪法 v1.6.0）**：追认 **MUST 由发起者本人作出** ⇒ ⇒ **MUST NOT** 由实现者
+> 代签。⇒ ⇒ **实现者**备好文本 · **发起者本人**于 **2026-12-09**（本次实施会话内）确认并
+> **签署**（见 §9.5.2）· 增量轮追认次数 == **1**（口径注记见 §9.5.3）。
+
+#### 9.5.1 追认文字（**已签字** · 2026-12-09）
+
+> 本人已确认 B7F3 增量轮（2026-12-09 · Runtime 注入 + 键集收口）的人工验收结果：全量
+> pytest **3073 passed / 12 skipped** · 一键验收 **`[B7F3] PASS`**（A1–A5）· 增量差分
+> **D-148…D-152 对真实上游（langgraph 1.2.11）实跑全绿** · quickstart §6 验证通过 ·
+> `graph_core` / `agent_loop` 退出码 **0** · `target.py` diff **为空** · 门禁 G21–G27 / G29
+> 全部通过 · G30 **零新增**（8 条 = 既有）· G28 本地档跳过（CI 档 MUST 跑）· iR-1…iR-15
+> 二次收敛全部「实测红 → 改写 → 实测绿」· 连锁面验收脚本（B8F1 / B8F2 / B24F1 / B2F2）
+> rc=0。并追认本增量轮的下列**破冻结面事项**（**同批一次签署**）：
+> **① X-1 翻转包（裁定 19）**：`invoke` 键集口径由「schema 全键集 · 无值填 `None` · 禁回喂」
+> 改为「**对齐上游 · 省略无值 key · 回喂安全**」（FR-111 / FR-112 · D-94 原地改写判词 SAME ·
+> P-03 / X-1 翻转 · `stream(values)` 档连锁同款 · R-6 注记）—— 设计依据 = 同态性 / 零偏离 /
+> A 类歧义残留（宪法 XII 对比裁定 · 2026-12-09）；
+> **② 符号面扩面（裁定 20 ① · DD-13）**：L1 `freegraph.contracts` 新增 `Runtime` /
+> `ExecutionInfo`（**27 → 29** · `__all__` **只增不改** · `public-api.md` §0 清单 + COMPAT
+> 机读段 +2 行 · 门面**不**转出 ⇒ 10 不变）· iR-12a…g / iR-14 / iR-15 计数与文档断言连锁面
+> **同批**基线注记（先例 = B2F2 / B5F1 增量）；
+> **③ 冻结断言改写连锁（iR-1 / 2 / 3 / 9 / 10 / 11 / 13）**：14 处既有键集 / 文档守卫断言
+> 按翻转后口径**原地改写**（拆分而不删式注记 · 归约型类型空值断言**恒绿不改写** · 判据
+> **只收紧不放宽**：新判据 = 翻转后等价口径）。
+
+#### 9.5.2 发起者确认（**已签署** · 2026-12-09）
+
+```
+追认人（发起者）：杨家成
+追认日期：2026-12-09
+追认结论：☑ 同意追认 §9.5.1 的三类事项（X-1 翻转包 · 符号面扩面 · 冻结断言改写连锁），
+     并追认本增量轮的实施结果符合本 spec / plan / 契约。
+
+签名：杨家成（2026-12-09 · 本次实施会话内确认 · 发起者本人作出）
+```
+
+> ✅ **追认已作出**（2026-12-09 · 发起者**本人**作出）⇒ ⇒ 本增量轮的**合入闸口**已打开。
+
+#### 9.5.3 追认额度口径登记行（C1 · 待宪法修订收编）
+
+> 本增量轮的「追认次数 ≤ 1 / feature」按宪法自身 feature 定义（「一次闭环 = 一个 feature」）
+> 读 ⇒ **增量轮 = 独立交付闭环 = 独立追认额度**（**方案 A** · 发起者 2026-12-09 拍板 ·
+> 先例 B14F1 裁定 14 / B15F1 IR-1）· 本解释**列入下次宪法修订复核清单**（MUST NOT 在
+> feature 内假托宪法）—— 登记处 = 本行 + spec 裁定 19 口径注记。
+
+### 9.6 发起者验收复核（2026-12-09 · 人工验收通过）
+
+> 发起者**本人**于本机会再次一键验收：`.venv/bin/python harness/verification/B7F3/acceptance.py`
+> ⇒ **A1–A5 共 24 条断言全绿** · `[B7F3] PASS` · **退出码 0**（输出形态与 §9.3② 一致）。
+> ⇒ ⇒ **人工验收通过** —— 与 §9.5.2 签署合并 ⇒ 本增量轮**合入闸口已打开**。

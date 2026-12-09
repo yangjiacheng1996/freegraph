@@ -754,13 +754,15 @@ def _check_a7_no_warning() -> tuple[bool, str]:
 
 
 def _check_a8() -> tuple[bool, str]:
-    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量** + **2026-12-06 B5F1 增量**后 27 / 10 / **32** / 12 键（B19F1 新增 `_tracer`） · errors 符号集合 9（+``InvalidUpdateValueError`` · B5F1 增量）· R2）。"""
+    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量** + **2026-12-06 B5F1 增量** + **2026-12-09 B7F3 增量**后 **29** / 10 / **32** / 12 键（B19F1 新增 `_tracer`） · errors 符号集合 9（+``InvalidUpdateValueError`` · B5F1 增量）· R2 · 裁定 20 ①）。"""
     from freegraph import contracts, graph, runtime
 
     counts = (len(contracts.__all__), len(graph.__all__), len(runtime.__all__))
     # ⚠️ 2026-12-06 B2F2 增量基线更新（原 (23, 8, 23) · R2）
     # ⚠️ 2026-12-06 B5F1 增量基线更新：runtime 23 → 32（通道面扩容 +9 · data-model §7.11）
-    ok = counts == (27, 10, 32)
+    # ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+Runtime / ExecutionInfo ·
+    #    裁定 20 ① · DD-13 · 只增不改）
+    ok = counts == (29, 10, 32)
 
     builder = StateGraph(State)
     builder.add_node("r", lambda state: {})
@@ -939,7 +941,7 @@ def main() -> int:
 
     # ── A8 · 零新增公开面 ───────────────────────────────────────────────
     print("\n[A8] 零新增公开面")
-    _check_gate("A8", "23 / 8 / 23 符号 + 12 键 + 零新增错误类型", _check_a8)
+    _check_gate("A8", "29 / 10 / 32 符号 + 12 键 + 零新增错误类型（⚠️ 2026-12-09 B7F3 增量基线 · 裁定 20 ①）", _check_a8)
 
     # ── A9 · 差分组 ─────────────────────────────────────────────────────
     print("\n[A9] 差分组 D-103…D-120")

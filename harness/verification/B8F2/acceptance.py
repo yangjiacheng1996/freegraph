@@ -312,8 +312,9 @@ def _public_surface() -> None:
 
     # ⚠️ 2026-12-06 B2F2 增量基线更新：8 → 10 · 23 → 27（R2）
     # ⚠️ 2026-12-06 B5F1 增量基线更新：runtime 23 → 32（通道面扩容 +9 · data-model §7.11）
+    # ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     assert len(graph.__all__) == 10
-    assert len(contracts.__all__) == 27
+    assert len(contracts.__all__) == 29
     assert len(runtime.__all__) == 32
 
 
@@ -349,7 +350,7 @@ def main(argv: list[str] | None = None) -> int:
         ("V10/V11 · 中断 / 失败", _interrupt_and_failure),
         ("V21 · 递归上限", _recursion_limit),
         ("V20 · 双参路由原始 config", _route_raw_config),
-        ("V13 · 公开面 8/23/23", _public_surface),
+        ("V13 · 公开面 10/29/32（⚠️ 2026-12-09 B7F3 增量基线）", _public_surface),
         ("V16 · 零第三方 import", _zero_deps),
     ]
     ok = True
