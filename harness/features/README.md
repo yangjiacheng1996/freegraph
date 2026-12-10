@@ -58,7 +58,7 @@
 | 26 | **B20F2** | [B20F2_Trace查询API与SQLite后端.md](B20F2_Trace查询API与SQLite后端.md) | L5 | M3 | B20F1 | 1,020 | 可按 thread / 时间 / 节点名检索 | ✅ **已交付（2026-11-22）** |
 | 27 | **B14F1** | [B14F1_Checkpointer协议与MemorySaver.md](B14F1_Checkpointer协议与MemorySaver.md) | L4 | M3 | B7F3 | 1,200 | 快照 + pending writes 双层持久化 | ✅ **已交付（2026-11-22 基线 · 2026-12-07 十三法真实现增量 · acceptance 67/67 PASS）** |
 | 28 | **B15F1** | [B15F1_SqliteSaver与状态历史.md](B15F1_SqliteSaver与状态历史.md) | L4 | M3 | B14F1 | 1,240 | 历史快照可枚举 | ✅ **已交付（2026-11-22 基线 · 2026-12-08 十三法真实现 + 序列化面增量 · acceptance 92/92 PASS）** |
-| 29 | **B16F1** | [B16F1_update_state与时间旅行.md](B16F1_update_state与时间旅行.md) | L4 | M3 | B15F1 | 1,040 | 可从历史 checkpoint 重放 | |
+| 29 | **B16F1** | [B16F1_update_state与时间旅行.md](B16F1_update_state与时间旅行.md) | L4 | M3 | B15F1 | 1,040 | 可从历史 checkpoint 重放 | ✅ **已交付（2026-11-24 核心 · 2026-12-11 增量：task_id / bulk_update_state / StateUpdate / None+END / fresh-thread / L-2 run_id · T-1…T-6 已签署 · 余量 stream 回放 → B16F1 后续增量 D-09）** |
 | 30 | **B21F1** | [B21F1_OTLP导出插件与后端对接.md](B21F1_OTLP导出插件与后端对接.md) | L5 | M4 | B20F2 | 700 | OTLP exporter（可选 extra）+ 三个后端最小对接示例 + 失效风险说明；默认关闭 | |
 | 31 | **B24F1** | [B24F1_打包分发与兼容矩阵.md](B24F1_打包分发与兼容矩阵.md) | — | M4 | B23F1,B16F1 | 900 | 发行包就绪；兼容矩阵与归属清单齐备；**发行产物纯度门禁通过** | ✅ **已交付（2026-11-24）** |
 | 32 | **B25F1** | [B25F1_双跑验收与迁移说明.md](B25F1_双跑验收与迁移说明.md) | — | M4 | B24F1 | 620 | **MVP 完成**：双跑通过，框架零出站断言通过 | ✅ **已交付（2026-11-26）** |
@@ -139,6 +139,25 @@
 > **B14F1 + B15F1**（checkpoint `finished` 位持久化 · 版本位上游形状登记）· **B6F1**
 > （`defer=True` 去告警 · 构建器侧接线消费面）· **B27F1**（`checkpoint_ns` 载体 · 步 22 ·
 > owner 仍挂 B7F1）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
+>
+> **状态更新（2026-12-11 · B16F1 时间旅行增量已交付）**：`update_state(task_id=)`
+> **真实行为**（不透明 `str` 归属键 + `_freegraph_task_writes` 标记 · B2F1 FR-204
+> 行为位兑现 · 签名零破）+ `bulk_update_state`（**第 8 方法** · 上游 `main.py:1590`
+> 同款 · 外层 superstep 顺序链 + 内层同轮多条目 + 静态预校验整批先于循环）+
+> `StateUpdate` 入契约层（**30 → 31** · NamedTuple 上游同款 · 门面 10 不变）+
+> `values=None + as_node=END` 清空任务 + **fresh-thread 初始化**（FR-004 行 3 判据
+> 翻转 · 破冻结面三条 T-3）+ **L-2 `run_id` 运行期填充**（同源单 join 键：信封 /
+> span / ExecutionInfo / 快照 metadata 四处同值 · 写侧单点 `_metadata` · **L4 零改动**
+> · `delete_for_runs` 真实数据 · X-07：`RunConfig.run_id` 维持忽略）+ 裁定 9 八行
+> 边界重裁（裁定 11）。判据 = `specs/b16f1-update-state-time-travel/spec.md`
+> 2026-12-11 增量修订总纲（裁定 11…13 · FR-027…FR-032 · SC-019…SC-023 ·
+> P-24…P-28 · D-164…D-170 · X-07 · T-1…T-6）· 全量 **3230 passed / 12 skipped** ·
+> acceptance **102/102 PASS** · 差分 D-164…D-170 上游 1.2.11 真跑 **7/7** ·
+> COMPAT B16F1 行 / 串行步 14 / `CompiledGraph` + `ExecutionInfo` + `StateUpdate`
+> 机读行已销账。⇒ **L-2 生效销账**：B7F3 §6 L-2 · B15F1 L-4 · B14F1 L-4 三处
+> 「B16F1 run_id 填充」承接登记同批销账。**余量（v1 · 无 v2 项）**：**stream 回放**
+> （上游实测支持 · freegraph 现状全量重跑 ⇒ v1 runtime 缺口 · owner = **B16F1 后续
+> 增量** · D-09 · COMPAT §4.1 已登记）· async 家族 → B30F1 · `Store` → B31F1。
 >
 > **状态更新（2026-12-09 · B7F3 Runtime 注入 + 键集收口增量已交付）**：`Runtime` /
 > `ExecutionInfo` 落地 L1 `freegraph.contracts`（契约层 **27 → 29** · 门面**不**转出 ⇒ 10 不变）

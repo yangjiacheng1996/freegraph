@@ -43,6 +43,7 @@ from .types import (
     RunConfig,
     StateDict,
     StateSnapshot,
+    StateUpdate,
     StreamWriter,
     TimeoutPolicy,
 )
@@ -81,4 +82,6 @@ __all__ = [
     "ExecutionInfo",
     # ── B8F2 增量（2026-12-10 · G7 清单 29 → 30 · 裁定 14 · T-8 · stream_events v3 投影）──
     "GraphRunStream",
+    # ── B16F1 增量（2026-12-11 · G7 清单 30 → 31 · Q2=A · T-1 · bulk_update_state 载体）──
+    "StateUpdate",
 ]

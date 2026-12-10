@@ -314,8 +314,9 @@ def _public_surface() -> None:
     # ⚠️ 2026-12-06 B5F1 增量基线更新：runtime 23 → 32（通道面扩容 +9 · data-model §7.11）
     # ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：contracts 29 → 30（+GraphRunStream · 裁定 14 · T-8 · 门面不转出 ⇒ 门面 10 不变）
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：contracts 30 → 31（+StateUpdate · Q2=A / T-1 · 门面不转出 ⇒ 门面 10 不变）
     assert len(graph.__all__) == 10
-    assert len(contracts.__all__) == 30
+    assert len(contracts.__all__) == 31
     assert len(runtime.__all__) == 32
 
 
@@ -490,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         ("V10/V11 · 中断 / 失败", _interrupt_and_failure),
         ("V21 · 递归上限", _recursion_limit),
         ("V20 · 双参路由原始 config", _route_raw_config),
-        ("V13 · 公开面 10/30/32（⚠️ 2026-12-10 B8F2 增量基线 · +GraphRunStream）", _public_surface),
+        ("V13 · 公开面 10/31/32（⚠️ 2026-12-11 B16F1 增量基线 · +StateUpdate；此前 2026-12-10 B8F2 · +GraphRunStream）", _public_surface),
         ("V16 · 零第三方 import", _zero_deps),
         # ── B8F2 增量 · 导出链验收判据（FR-204 · T093）──
         ("V22 · v2 信封 JSON 可序列化（FR-204①）", _v2_envelope_json),

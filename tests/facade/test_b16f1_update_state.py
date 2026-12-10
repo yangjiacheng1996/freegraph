@@ -214,16 +214,32 @@ def test_v1_capability_boundaries() -> None:
     # 但失败信号由裸 ``TypeError``（参数不存在）改为**显式** ``NotImplementedError``
     # （消息含 owner 名）——「显式失败优于不明确 TypeError」（拆分而不删：断言保留、
     # 期望值随冻结面更新）。
-    with pytest.raises(NotImplementedError, match="B16F1"):
-        compiled.update_state(cfg, {}, task_id="task")
+    #
+    # ⚠️ **2026-12-11 B16F1 增量兑现（FR-027 · RED-Δ1 · 拆分而不删）**：上行守卫
+    # （``NotImplementedError(match="B16F1")``）已**替换**为真实行为——不透明
+    # ``str`` 归属键（上游同款 · 无存在性校验 · ``main.py:1963-1969``）；断言翻转为
+    # 「接受 + 归属标记」（历史注记保留）。
+    result = compiled.update_state(cfg, {"x": 9}, as_node="a", task_id="task")
+    snapshot = compiled.get_state(result)
+    assert snapshot is not None
+    assert snapshot.metadata.get("_freegraph_task_writes") == (("a", "task"),)
+    # 非 str 非 None ⇒ TypeError（X-05 同源 · D-169 · 增量新判据）
+    with pytest.raises(TypeError, match="task_id"):
+        compiled.update_state(cfg, {"x": 1}, as_node="a", task_id=123)
     with pytest.raises(TypeError):
         compiled.update_state(cfg, None)  # type: ignore[arg-type]
 
+    # ⚠️ **2026-12-11 B16F1 增量兑现（FR-031 · RED-Δ1 · 拆分而不删）**：上行
+    # 「fresh-thread ⇒ ``ValueError``」为 2026-11-23 历史口径——Q3=A 重裁后
+    # fresh-thread **初始化成功**（FR-004 行 3 判据翻转 · T-3 破冻结面三条）；
+    # 断言翻转为「成功 + 入口点归属」（历史注记保留）。
     fresh = _linear().compile(checkpointer=MemorySaver())
-    with pytest.raises(ValueError):
-        fresh.update_state({"thread_id": "fresh"}, {"x": 1})
+    fresh_result = fresh.update_state({"thread_id": "fresh"}, {"x": 1})
+    fresh_snapshot = fresh.get_state(fresh_result)
+    assert fresh_snapshot is not None
+    assert fresh_snapshot.next == ("a",)  # 入口点归属（多节点 · versions_seen 空）
 
-    # v1 不提供分支树 / 按分支枚举 / async API
+    # v1 不提供分支树 / 按分支枚举 / async API（保留 · Q3 重裁后仍不属 v1 runtime 缺口）
     for name in ("get_state_tree", "get_branches", "aupdate_state"):
         assert not hasattr(compiled, name)
 

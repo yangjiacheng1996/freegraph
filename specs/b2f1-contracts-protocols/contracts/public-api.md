@@ -64,10 +64,21 @@ from freegraph.contracts import (
 
     # ── B8F2 增量（2026-12-10）新增的 1 个（G7 29 → 30 · 裁定 14 · T-8 · 只增不改）──
     GraphRunStream,        # stream_events(version="v3") 的返回投影（上游 langgraph.stream.run_stream 同款命名 · X-7）
+
+    # ── B16F1 增量（2026-12-11）新增的 1 个（G7 30 → 31 · Q2=A · T-1 · 只增不改）──
+    StateUpdate,           # bulk_update_state 内层条目（上游 langgraph.types.StateUpdate 同款 NamedTuple · types.py:631-634）
 )
 ```
 
-**恰好 30 个**。不多、不少：
+**恰好 31 个**。不多、不少：
+
+> ⚠️ **2026-12-11 订正（B16F1 增量 · Q2=A · T-1 · 拆分而不删）**：B16F1 增量新增
+> **`StateUpdate`**（`bulk_update_state` 的内层条目载体 · 上游 `langgraph 1.2.11` ·
+> `types.py:631-634` 同款 `NamedTuple` · 门面**不**转出 ⇒ 门面 10 不变）
+> ⇒ **公开符号面由 30 扩为 31**。本节是**唯一手工维护点**；新符号归「B16F1 增量」桶
+> （清单驱动 ⇒ `test_architecture.py` 的 §0 解析器按注释前缀归桶）。**只增**，不删不改名
+> 既有 30 个。追认并入 B16F1 增量轮追认包（`harness/verification/B16F1/manual-verification.md` 增量节 · T-1）。
+> （**原文「恰好 30 个」为 2026-12-10 B8F2 增量时点值 · 拆分而不删。**）
 
 > ⚠️ **2026-12-10 订正（B8F2 增量 · 发起者批准「大胆地破面」· 裁定 14 / T-8）**：B8F2 增量新增
 > **`GraphRunStream`**（`stream_events(version="v3")` 的返回投影 · 上游
@@ -119,7 +130,7 @@ from freegraph.contracts import (
 | `Checkpointer` | `get_tuple` / `list` / `put` / `put_writes` / `delete_thread` / **`delete_for_runs`** / **`copy_thread`** / `get_next_version` / **`config_specs`** / **`get`** / **`prune`** / **`get_delta_channel_history`** / **`with_allowlist`** | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.2）；**返回类型占位**（`Any`）——**载荷形状挂起 B14F1**<br>⚠️ **2026-11-12 上游对齐 P3**：由**六**方法增为**八**（**只增**）—— 新增 `delete_for_runs` / `copy_thread`（**上游 required** · 上游 `langgraph/checkpoint/base/__init__.py:331,350`）⇒ **上游形状的 saver 直接满足本协议**<br>⚠️ **2026-12-04 增量（spec FR-202 · Q2=A）**：由**八**增为**恰为十三**——新增 `config_specs`（**property** · `:219`）/ `get(config)`（`:227`）/ `prune(thread_ids, *, strategy=)`（`:374`）/ `get_delta_channel_history(*, config, channels)`（`:582`）/ `with_allowlist(extra_allowlist)`（`:713`）；`Any` 占位、纯抽象；**实现归 B14F1 / B15F1**（两 saver 同批补过渡 stub · `config_specs` 按上游缺省返回 `[]`（2026-12-06 CI 修复 · research D-26 补记）· 其余四个 `NotImplementedError`）；async 变体归 **B30F1**（research D-24） | C19 |
 | `TraceSink` | `on_span_start` / `on_span_end` / `current_span` | `(span: Span) -> None` ×2；`() -> Span \| None` | C23 / C24 |
 | `Store` | `get` / `search` / `put` / `delete` / `list_namespaces` / `batch` | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.4）；命名空间为层级路径<br>⚠️ **2026-11-12 上游对齐 P3**：命名空间类型由 `Any` **收紧**为 `tuple[str, ...]`（**上游同款** · 上游 `langgraph/store/base/__init__.py:311`）⇒ 上游形状的 store **直接满足**本协议；**不补**上游的**异步变体**（`abatch` 归 **B30F1**（v1）· research D-24）<br>⚠️ **2026-12-04 增量（spec FR-203 · Q3=A）**：`batch` 的**方法签名**（方法名 + `ops` 逐字对齐上游 `:733`）已冻结、**零代码改动**（现行签名已兼容）；**操作表示**（`Any` 占位）的细化与 `Store` 实现归 **B31F1（v1 · 串行第 20 步）**（原「挂起 v2」作废） | C20 |
-| `CompiledGraph` | `invoke` / `stream` / **`stream_events`** / `get_graph` / `get_state` / `get_state_history` / `update_state` | 返回类别已冻结；**参数名按 `data-model.md` §2.5 冻结为占位名**（B2F1 复核裁定）· ⚠️ **协议注解自 B7F3 起放宽**（`input: StateDict \| Command \| None` + `config: RunConfig \| Mapping[str, Any] \| None` ⇒ 详见 `src/freegraph/contracts/protocols.py`）· ⚠️ **自 B8F2 起** `stream` 的 `stream_mode` 默认 `None`（解析为 `"updates"`）；原 `"values"` 仍合法 · ⚠️ **自 B15F1 起（✅ 已交付）**（**✅ 已交付**）`get_state` / `get_state_history` 的 `config` 注解放宽为 `RunConfig \| Mapping[str, Any] \| None`（返回类别不变）· ⚠️ **2026-12-04 增量（spec FR-204 · Q4=A）**：`stream` 增 **`version: str = "v1"`** 与 **`subgraphs: bool = False`**、`get_state` 增 **`subgraphs: bool = False`**、`update_state` 增 **`task_id: str \| None = None`**——**additive 关键字参数**（逐字对齐上游 `pregel/main.py:2655 / :1392 / :2515` · `version` 以 `str` 承载 · research D-22）；⚠️ **2026-12-10 B8F2 增量（拆分而不删）**：**方法集六 → 七**（+`stream_events` · 经契约修订进入 · research D-25 · 原「方法集保持六」= B2F1 时点历史口径）——`stream_events` **只承载 v3**（缺省 `"v3"` · 唯一合法值 · 返回 `GraphRunStream` 投影 · X-7）；`stream` 的 `version=` / `subgraphs=` 行为已交付（显式失败销账 · FR-038 / FR-039 · v1 缺省路径零回归 FR-042）；**仍为显式失败**：`get_state(subgraphs=)` / `update_state(task_id=)`；运行期实现类同批补同名缺省参数、非缺省值显式失败（research D-27）；行为实现归 **B8F2（✅）/ B15F1（+B27F1）/ B16F1** | C10 / C11 / C12 / C13 |
+| `CompiledGraph` | `invoke` / `stream` / **`stream_events`** / `get_graph` / `get_state` / `get_state_history` / `update_state` | 返回类别已冻结；**参数名按 `data-model.md` §2.5 冻结为占位名**（B2F1 复核裁定）· ⚠️ **协议注解自 B7F3 起放宽**（`input: StateDict \| Command \| None` + `config: RunConfig \| Mapping[str, Any] \| None` ⇒ 详见 `src/freegraph/contracts/protocols.py`）· ⚠️ **自 B8F2 起** `stream` 的 `stream_mode` 默认 `None`（解析为 `"updates"`）；原 `"values"` 仍合法 · ⚠️ **自 B15F1 起（✅ 已交付）**（**✅ 已交付**）`get_state` / `get_state_history` 的 `config` 注解放宽为 `RunConfig \| Mapping[str, Any] \| None`（返回类别不变）· ⚠️ **2026-12-04 增量（spec FR-204 · Q4=A）**：`stream` 增 **`version: str = "v1"`** 与 **`subgraphs: bool = False`**、`get_state` 增 **`subgraphs: bool = False`**、`update_state` 增 **`task_id: str \| None = None`**——**additive 关键字参数**（逐字对齐上游 `pregel/main.py:2655 / :1392 / :2515` · `version` 以 `str` 承载 · research D-22）；⚠️ **2026-12-10 B8F2 增量（拆分而不删）**：**方法集六 → 七**（+`stream_events` · 经契约修订进入 · research D-25 · 原「方法集保持六」= B2F1 时点历史口径）——`stream_events` **只承载 v3**（缺省 `"v3"` · 唯一合法值 · 返回 `GraphRunStream` 投影 · X-7）；`stream` 的 `version=` / `subgraphs=` 行为已交付（显式失败销账 · FR-038 / FR-039 · v1 缺省路径零回归 FR-042）；**仍为显式失败**：`get_state(subgraphs=)` / `update_state(task_id=)`；运行期实现类同批补同名缺省参数、非缺省值显式失败（research D-27）；行为实现归 **B8F2（✅）/ B15F1（+B27F1）/ B16F1** ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：**方法集七 → 八**（+`bulk_update_state(config, supersteps: Sequence[Sequence[StateUpdate]]) -> RunConfig` · 上游 `main.py:1590` 同款 · 顺序链 + 静态预校验 · T-2）；`update_state(task_id=)` **已销账**——真实行为已交付（不透明 `str` 归属键 + `_freegraph_task_writes` 归属标记 · FR-027 · 非 `str` 非 `None` ⇒ `TypeError`）；`StateUpdate` 入契约层公开面（**30 → 31** · §0 新增 · T-1）；上行「仍为显式失败」中 `update_state(task_id=)` 一项退役，**仍为显式失败**：`get_state(subgraphs=)`（→ B15F1+B27F1） | C10 / C11 / C12 / C13 |
 
 **各协议的上游来源**（宪法原则 VIII · 证据门禁；FR-014 要求「协议语义与上游同名能力的
 对应关系 MUST 附来源」）——

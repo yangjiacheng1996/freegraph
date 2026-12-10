@@ -110,7 +110,18 @@ class TestExecutionInfoFields:
 
     def test_constant_and_none_fields(self) -> None:
         """``checkpoint_ns == ""`` · ``run_id is None`` · ``node_attempt == 1`` ·
-        ``node_first_attempt_time is None``（L-1 / L-2 / L-3 登记项）。"""
+        ``node_first_attempt_time is None``（L-1 / L-2 / L-3 登记项）。
+
+        ⚠️ **2026-12-11 B16F1 增量语义注记（FR-032 · RED-Δ8 · 拆分而不删）**：
+        上行 ``run_id is None`` 的**语义**已由 B7F3 时点的「恒 ``None``（L-2 登记）」
+        变为「**无 run 上下文 ⇒ ``None``**（R-Δ2）」——L-2 已兑现：有 stream / tracer
+        上下文时 ``run_id`` **真实填充**（= per-call 自生成 · 同源单 join 键 ·
+        裁定 13 · 真实值判据由 ``tests/runtime/test_b16f1_run_id.py`` 承载）；
+        本用例 ``_run_single`` 为**无 tracer 普通 invoke** ⇒ 不绑定 ⇒ 值仍 ``None``
+        （**断言值不变** · 冻结断言 ``test_no_tracer_never_binds_run_id`` 承继）。
+        ``checkpoint_ns`` / ``node_attempt`` / ``node_first_attempt_time`` 三行登记项
+        **逐字不变**（L-1 / L-3 · owner 不变）。
+        """
         seen: list[Any] = []
 
         def a(state: dict[str, Any], runtime: Runtime) -> dict[str, Any]:
@@ -121,6 +132,7 @@ class TestExecutionInfoFields:
         info = seen[0].execution_info
         assert isinstance(info, ExecutionInfo)
         assert info.checkpoint_ns == ""
+        # 无 run 上下文（无 tracer）⇒ None（语义注记见 docstring · RED-Δ8）
         assert info.run_id is None
         assert info.node_attempt == 1
         assert info.node_first_attempt_time is None

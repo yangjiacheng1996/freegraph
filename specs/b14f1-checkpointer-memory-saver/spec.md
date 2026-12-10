@@ -1394,7 +1394,7 @@ MUST NOT** 自行决定 blob 写入时机。
 | `ns`（`checkpoint_ns`）载体 | **B27F1**（步 22） | 载体依赖子图 · 现无子图 ⇒ 硬做 = 越界或空转 | COMPAT 步 9「载荷加 `finished` / **`ns`**」的 **`ns` 不销账** |
 | async 变体（`aget` / `aput` / … 十法） | **B30F1**（步 29） | 归属已裁定（COMPAT :175 · 本 spec FR-201 承接节） | COMPAT :46 的「async 变体」**不销账** · 本增量**零 async 实现** |
 | `task_id`（`update_state(task_id=)` **行为**） | **B16F1**（步 14） | COMPAT :48 / :99 指名 B16F1；签名已由 B2F1 冻结（`:31`）· 运行期传非缺省值显式失败 | **只登记 owner · 不实现**（COMPAT 功能域 D 行「缺 `task_id`」**不由本增量销账**） |
-| `run_id` 的运行期填充（`delete_for_runs` 的数据源） | **B16F1** | `RunConfig.run_id` 运行期被忽略（`contracts/types.py:358`） | 本增量只交付**能力面**（I-6） |
+| `run_id` 的运行期填充（`delete_for_runs` 的数据源） | **B16F1** | `RunConfig.run_id` 运行期被忽略（`contracts/types.py:358`） | 本增量只交付**能力面**（I-6） ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |
 | `finished` 位的**语义消费**（defer 兑现的门） | **B28F1**（步 16） | B5F1 契约 §8.12 I-8-2 | 本增量只交付**存取**（裁定 15） |
 | DeltaChannel **写侧时机** + **通道识别 blob** | **B7F1 余量 / B27F1** + **B5F1 补做** | 层边界（裁定 16 ④⑤） | 本增量交付 ①②③（I-1） |
 | `consume()` 运行期消费 | **B7F3** | DR-3 余量 | 只登记（⚠️ 2026-12-09 · B7F3 增量确认：owner 不变 · **生效条件 = B28F1（步 16）给出 `finished` 语义消费口径后接线并核对关系** · B7F3 增量 §6 **L-6**「不留死账」） |

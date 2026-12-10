@@ -30,7 +30,7 @@ SRC_DIR = REPO_ROOT / "src"
 sys.path.insert(0, str(SRC_DIR))
 
 try:
-    from freegraph.contracts import Command, InvalidUpdateError, RunConfig
+    from freegraph.contracts import Command, InvalidUpdateError, RunConfig, StateUpdate
     from freegraph.graph import END, START, StateGraph, interrupt
     from freegraph.persistence import MemorySaver, SqliteSaver
 except ImportError as exc:  # pragma: no cover - 环境未就绪路径
@@ -333,12 +333,29 @@ def v7_context_and_capability_boundaries() -> None:
     check(snapshot is not None and snapshot.config.context is None, "V7 context 不进入新快照 config")
     check("secret" not in repr(snapshot.metadata), "V7 context 不进入 metadata")
 
-    try:
-        compiled.update_state({"thread_id": "t"}, {}, task_id="task")  # type: ignore[call-arg]
-    except TypeError:
-        check(True, "V7 task_id 不暴露（TypeError）")
-    else:
-        check(False, "V7 task_id 未拒绝")
+    # ⚠️ 2026-12-11 analyze 轮修复（RED-Δ7 · 拆分而不删）：原断言为 `TypeError`
+    # （2026-11-23 核心轮口径：`task_id` 参数不存在）——B2F1 增量（2026-12-04）起
+    # 签名冻结 additive `task_id=` 关键字、运行期传非缺省值显式 `NotImplementedError`
+    # （指向 owner B16F1 · spec FR-204），本段未同批更新 ⇒ analyze 轮实测发现既存红
+    # （74 条断言失败 1 条）。本修复恢复「显式失败指向 owner」口径；
+    # **B16F1 增量实现（tasks T072 / T076）后本段再翻转为真实行为断言**
+    # （task_id 精确写入 + `_freegraph_task_writes` 归属标记 · spec T-3 冻结断言清单已含本段）。
+    #
+    # ⚠️ **2026-12-11 B16F1 增量实现（FR-027 · RED-Δ7 第二段翻转 · 拆分而不删）**：
+    # 守卫已**替换**为真实行为——`task_id` = 不透明 `str` 归属键（上游同款 ·
+    # 无存在性校验 · `main.py:1963-1969`）；断言翻转为「接受 + 归属标记」
+    # （两段历史注记全保留：TypeError → NotImplementedError → 真实行为）。
+    task_result = compiled.update_state(
+        {"thread_id": "t"}, {}, as_node="a", task_id="task"
+    )
+    task_snapshot = compiled.get_state(task_result)
+    check(task_snapshot is not None, "V7 task_id 真实行为返回新快照")
+    check(
+        task_snapshot is not None
+        and task_snapshot.metadata.get("_freegraph_task_writes")
+        == (("a", "task"),),
+        "V7 task_id 归属标记 _freegraph_task_writes == ((a, task),)",
+    )
     for name in ("get_state_tree", "get_branches", "aupdate_state"):
         check(not hasattr(compiled, name), f"V7 不提供 {name}")
 
@@ -391,6 +408,244 @@ def v9_zero_env_egress_arch() -> None:
     check("dependencies = []" in pyproject, "V9 dependencies 仍为空集")
 
 
+def v10_task_id_and_bulk() -> None:
+    """SC-019 / SC-020（2026-12-11 增量 · FR-027 / FR-028 · Q2=A）。"""
+    saver = MemorySaver()
+    compiled = _run(_linear(), saver)
+    cfg = {"thread_id": "t"}
+
+    # task_id 归属标记 + 缺省路径无标记（SC-019 · IS-Δ1）
+    result = compiled.update_state(cfg, {"x": 9}, as_node="a", task_id="T-1")
+    snapshot = compiled.get_state(result)
+    check(
+        snapshot is not None
+        and snapshot.metadata.get("_freegraph_task_writes") == (("a", "T-1"),),
+        "V10 task_id 归属标记 ((a, T-1))",
+    )
+    plain = compiled.update_state(cfg, {"x": 8}, as_node="a")
+    plain_snapshot = compiled.get_state(plain)
+    check(
+        plain_snapshot is not None
+        and "_freegraph_task_writes" not in plain_snapshot.metadata,
+        "V10 缺省路径无归属标记（零回归）",
+    )
+
+    # 类型校验（D-169 · STRICTER · X-05 同源）+ 合法 str 无对应任务静默
+    try:
+        compiled.update_state(cfg, {"x": 1}, as_node="a", task_id=123)  # type: ignore[arg-type]
+    except TypeError:
+        check(True, "V10 task_id 非 str ⇒ TypeError")
+    else:
+        check(False, "V10 task_id 非 str 未抛 TypeError")
+    silent = compiled.update_state(cfg, {"x": 7}, as_node="a", task_id="no-such-task")
+    check(
+        compiled.get_state(silent) is not None,
+        "V10 合法 str 无对应任务静默（上游同款）",
+    )
+
+    # bulk 委托同款（SC-020 · IS-Δ2 · 上游 main.py:2526）
+    saver2 = MemorySaver()
+    single = _run(_linear(), saver2, thread_id="t-single")
+    bulked = _run(_linear(), saver2, thread_id="t-bulk")
+    r1 = single.update_state({"thread_id": "t-single"}, {"log": ["Z"]}, as_node="a")
+    r2 = bulked.bulk_update_state(
+        {"thread_id": "t-bulk"}, [[StateUpdate({"log": ["Z"]}, "a")]]
+    )
+    s1 = single.get_state(r1)
+    s2 = bulked.get_state(r2)
+    check(
+        s1 is not None and s2 is not None and _projection(s1) == _projection(s2),
+        "V10 update_state ≡ bulk[[StateUpdate]] 委托同款",
+    )
+
+    # 顺序链（SC-020）：N superstep ⇒ N 新快照 · 值按序累积
+    history_before = len(_history(compiled))
+    chain = compiled.bulk_update_state(
+        cfg,
+        [
+            [StateUpdate({"log": ["S1"]}, "a")],
+            [StateUpdate({"log": ["S2"]}, "b")],
+        ],
+    )
+    snap = compiled.get_state(chain)
+    log = list(snap.values["log"]) if snap is not None else []
+    check(
+        snap is not None and len(_history(compiled)) == history_before + 2,
+        "V10 N superstep ⇒ N 新快照",
+    )
+    check(
+        "S1" in log and "S2" in log and log.index("S1") < log.index("S2"),
+        "V10 值按序累积（顺序链）",
+    )
+
+    # 静态预校验零写入（IS-Δ3）
+    hist = len(_history(compiled))
+    try:
+        compiled.bulk_update_state(
+            cfg,
+            [
+                [StateUpdate({"log": ["ok"]}, "a")],
+                [StateUpdate({"missing": 1}, "b")],
+            ],
+        )
+    except InvalidUpdateError:
+        check(
+            len(_history(compiled)) == hist,
+            "V10 静态失败零写入（IS-Δ3 整批预校验）",
+        )
+    else:
+        check(False, "V10 未知 key 未抛 InvalidUpdateError")
+
+
+def v11_none_end_and_fresh() -> None:
+    """SC-021 / SC-022（2026-12-11 增量 · FR-030 / FR-031 · Q3=A）。"""
+    saver = MemorySaver()
+    compiled = _run(_linear(), saver)
+    cfg = {"thread_id": "t"}
+    base = compiled.get_state(cfg)
+
+    # None+END 清空任务（SC-021）
+    hist_before = len(_history(compiled))
+    result = compiled.update_state(cfg, None, as_node=END)
+    snap = compiled.get_state(result)
+    check(snap is not None and snap.next == (), "V11 None+END ⇒ next == ()")
+    check(
+        snap is not None and base is not None and snap.values == base.values,
+        "V11 None+END 值透传（无值写入）",
+    )
+    check(
+        len(_history(compiled)) == hist_before + 1,
+        "V11 只追加不回滚",
+    )
+
+    # None 无 END ⇒ TypeError（既有信号保留）
+    try:
+        compiled.update_state(cfg, None)
+    except TypeError:
+        check(True, "V11 None 无 END ⇒ TypeError（既有信号保留）")
+    else:
+        check(False, "V11 None 无 END 未抛 TypeError")
+
+    # 多条含 None+END ⇒ InvalidUpdateError（上游 :1673-1676 同款）
+    try:
+        compiled.bulk_update_state(
+            cfg,
+            [[StateUpdate(None, END), StateUpdate({"log": ["x"]}, "b")]],
+        )
+    except InvalidUpdateError:
+        check(True, "V11 多条含 None+END ⇒ InvalidUpdateError")
+    else:
+        check(False, "V11 多条 None+END 未抛 InvalidUpdateError")
+
+    # fresh-thread 初始化（SC-022 · FR-004 行 3 判据翻转 T-3）
+    fresh = _linear().compile(checkpointer=MemorySaver())
+    f_result = fresh.update_state({"thread_id": "fresh"}, {"x": 5})
+    f_snap = fresh.get_state(f_result)
+    check(
+        f_snap is not None and f_snap.next == ("a",),
+        "V11 fresh ⇒ 入口点归属（next = 入口）",
+    )
+    out = fresh.invoke(None, f_result)
+    other = _linear().compile(checkpointer=MemorySaver())
+    out2 = other.invoke({"x": 5}, {"thread_id": "fresh2"})
+    check(out == out2, "V11 fresh 续跑终态与全新会话一致")
+
+    # 单节点兜底优先（F2 补钉）
+    single_graph = StateGraph(_State)
+    single_graph.add_node("only", _a)
+    single_graph.add_edge(START, "only")
+    single_graph.add_edge("only", END)
+    single = single_graph.compile(checkpointer=MemorySaver())
+    s_result = single.update_state({"thread_id": "s-fresh"}, {"x": 1})
+    s_snap = single.get_state(s_result)
+    check(
+        s_snap is not None and s_snap.next == (),
+        "V11 单节点图 fresh ⇒ 单节点兜底（next = 后继 = ()）",
+    )
+
+
+def v12_run_id_l2() -> None:
+    """SC-023（2026-12-11 增量 · FR-032 · 裁定 13 · X-07 · Q5=A）。"""
+    captured: list = []
+
+    def node(state: dict, runtime=None) -> dict:
+        if runtime is not None:
+            captured.append(runtime.execution_info)
+        return {"log": ["a"], "x": 1}
+
+    graph = StateGraph(_State)
+    graph.add_node("a", node)
+    graph.add_edge(START, "a")
+    graph.add_edge("a", END)
+
+    saver = MemorySaver()
+    compiled = graph.compile(checkpointer=saver)
+    events = list(
+        compiled.stream(
+            {"log": [], "x": 0},
+            {"thread_id": "t-del"},
+            stream_mode=("values", "checkpoints"),
+        )
+    )
+    env_ids = {e["run_id"] for e in events}
+    check(len(env_ids) == 1, "V12 信封 run_id 唯一")
+    run_id = env_ids.pop() if env_ids else None
+    check(isinstance(run_id, str) and bool(run_id), "V12 run_id 非空 str")
+    check(
+        bool(captured) and captured[-1].run_id == run_id,
+        "V12 ExecutionInfo.run_id 与信封同值（IS-Δ5）",
+    )
+    snap = compiled.get_state({"thread_id": "t-del"})
+    check(
+        snap is not None and snap.metadata.get("run_id") == run_id,
+        "V12 快照 metadata 同值（写侧单点 _metadata）",
+    )
+
+    # 无 run 上下文 ⇒ 键在值 None（R-Δ2 · 写入率 100% = 键存在率）
+    direct = compiled.update_state({"thread_id": "t-direct"}, {"x": 1})
+    d_snap = compiled.get_state(direct)
+    check(
+        d_snap is not None
+        and "run_id" in d_snap.metadata
+        and d_snap.metadata["run_id"] is None,
+        "V12 无上下文 ⇒ 键在值 None",
+    )
+
+    # delete_for_runs 真实数据（IS-Δ7 · 非手工构造 metadata）
+    compiled2 = graph.compile(checkpointer=saver)
+    list(
+        compiled2.stream(
+            {"log": [], "x": 0},
+            {"thread_id": "t-keep"},
+            stream_mode=("values", "checkpoints"),
+        )
+    )
+    saver.delete_for_runs([run_id])  # type: ignore[arg-type]
+    check(
+        list(saver.list(RunConfig(thread_id="t-del"))) == [],
+        "V12 delete_for_runs 真实数据命中删除",
+    )
+    check(
+        len(list(saver.list(RunConfig(thread_id="t-keep")))) >= 1,
+        "V12 他 run 零影响",
+    )
+
+    # RunConfig.run_id 注入零生效（IS-Δ6 · X-07 · B2F1 D11 承继）
+    captured.clear()
+    events2 = list(
+        compiled2.stream(
+            {"log": [], "x": 0},
+            RunConfig(thread_id="t-inject", run_id="injected"),
+            stream_mode=("values", "checkpoints"),
+        )
+    )
+    ids2 = {e["run_id"] for e in events2}
+    check(
+        len(ids2) == 1 and "injected" not in ids2,
+        "V12 注入 run_id 零生效（信封仍自生成）",
+    )
+
+
 def main() -> int:
     print("══ B16F1 · update_state + 时间旅行回放 · 一键验收 ══")
     for case in (
@@ -403,6 +658,9 @@ def main() -> int:
         v7_context_and_capability_boundaries,
         v8_dual_backend_consistency,
         v9_zero_env_egress_arch,
+        v10_task_id_and_bulk,
+        v11_none_end_and_fresh,
+        v12_run_id_l2,
     ):
         try:
             case()

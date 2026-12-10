@@ -57,6 +57,7 @@ from .contracts import (
     Runtime,
     StateDict,
     StateSnapshot,
+    StateUpdate,
     Store,
     StreamWriter,
 )
@@ -1219,7 +1220,7 @@ class CompiledGraph:
     def update_state(
         self,
         config: RunConfig | Mapping[str, Any] | None,
-        values: StateDict,
+        values: StateDict | None,
         as_node: str | None = None,
         *,
         task_id: str | None = None,
@@ -1228,28 +1229,48 @@ class CompiledGraph:
 
         * ``config`` —— ``RunConfig`` / 普通映射 / ``None``（``None`` 仅类型层接受；
           解析后缺 ``thread_id`` ⇒ ``ValueError``）；
-        * ``values`` —— 状态写入映射（按 C6 归约 / 覆盖）；
-        * ``as_node`` —— 记录归属节点；省略时单节点兜底或从 ``versions_seen`` 推断；
-        * ``task_id`` —— ⚠️ **2026-12-04 增量参数**（spec FR-204 · research D-27）：
-          **additive 关键字参数**——缺省调用行为零变化；传**非 ``None``** 显式
-          ``NotImplementedError``（按 ``task_id`` 精确写入 + ``bulk_update_state`` /
-          ``StateUpdate`` 的**行为实现**归 **B16F1**）。
+        * ``values`` —— 状态写入映射（按 C6 归约 / 覆盖）；⚠️ **2026-12-11 增量
+          （FR-030）**：``None`` **仅**与 ``as_node=END`` 搭配（清空任务）；其余
+          ``None`` ⇒ ``TypeError``（L2 预校验）；
+        * ``as_node`` —— 记录归属节点；省略时单节点兜底 / 从 ``versions_seen``
+          推断 / **入口点归属**（fresh · FR-031）；
+        * ``task_id`` —— ⚠️ **2026-12-11 增量兑现（FR-027 · B2F1 FR-204 行为位 ·
+          拆分而不删）**：原「传非 ``None`` 显式 ``NotImplementedError``」守卫已
+          **替换**为真实行为——不透明 ``str`` 归属键（上游同款 · 无存在性校验 ·
+          ``main.py:1963-1969``）；非 ``str`` 非 ``None`` ⇒ ``TypeError``；归属落
+          metadata 内部键 ``_freegraph_task_writes``（R-Δ1）。
 
-        真正的基准定位 / 合并 / 后继 / 写入全在 L2 ``runtime/_time_travel``；
+        **委托同款**（上游 ``main.py:2526`` 逐字）：本方法 ≡
+        ``bulk_update_state(config, [[StateUpdate(values, as_node, task_id)]])``
+        —— 真正的基准定位 / 合并 / 后继 / 写入全在 L2 ``runtime/_time_travel``；
         本方法**不在门面层翻译 config**。
         """
-        if task_id is not None:
-            raise NotImplementedError(
-                "update_state(task_id=...) is not implemented; "
-                "owner: B16F1 (task_id 精确写入 + bulk_update_state / StateUpdate · "
-                "spec FR-204 只冻结签名)"
-            )
-        return _time_travel.update_state(
+        return _time_travel.bulk_update_state(
             self._spec,
             self.checkpointer,
             config,
-            values,
-            as_node,
+            [[StateUpdate(values, as_node, task_id)]],
+        )
+
+    def bulk_update_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        supersteps: Sequence[Sequence[StateUpdate]],
+    ) -> RunConfig:
+        """多 superstep 批量更新（B16F1 增量 · FR-028 · 第 **8** 方法 · T-2）。
+
+        * 外层 ``supersteps`` **顺序生效**（第 i 个基准 = 第 i-1 个结果 ·
+          N superstep ⇒ N 条新快照 · 父链接续 · 上游 ``main.py:1607-1614``）；
+        * 内层同轮多条目（``as_node`` 必填 · 上游 ``:1941-1944``）；
+        * 静态预校验整批先于循环（IS-Δ3）；``StateUpdate`` 或 3 元序列鸭子兼容。
+
+        **薄委托**（不做 config 翻译 · H-6 / CF-05 纪律）；实现全在 L2。
+        """
+        return _time_travel.bulk_update_state(
+            self._spec,
+            self.checkpointer,
+            config,
+            supersteps,
         )
 
 

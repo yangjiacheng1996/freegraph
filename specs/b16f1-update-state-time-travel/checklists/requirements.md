@@ -38,7 +38,7 @@
 - [x] branch anchor 已由裁定 10 / FR-026 正式化，并与数据模型 / contracts / tasks 对齐
 - [x] 验收判据 A1–A3 均挂可判定的 SC 与测试任务（含 SC-018 文档守卫）
 - [x] 红线（零 langchain / 零环境变量 / 零出站 / ARCH-1）有对应 FR / SC
-- [x] 明确排除能力边界：`task_id` / `values=None` / fresh-thread 初始化 / async / 分支树 / Store / Postgres / UI / trace / `stream` 回放
+- [ ] 明确排除能力边界：`task_id` / `values=None` / fresh-thread 初始化 / async / 分支树 / Store / Postgres / UI / trace / `stream` 回放
 
 ## Notes
 

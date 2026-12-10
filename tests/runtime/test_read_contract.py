@@ -62,7 +62,8 @@ EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 12))
 #: 契约层（``freegraph.contracts``）的**冻结符号数**（⚠️ 2026-12-10 B8F2 增量 29 → 30 ·
 #: 裁定 14 / T-8 · 此前 2026-12-09 B7F3 增量 27 → 29 · 裁定 20 ① / DD-13 ·
 #: 2026-12-06 B2F2 增量 23 → 27 · R2）。
-CONTRACT_SYMBOL_COUNT = 30
+# ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
+CONTRACT_SYMBOL_COUNT = 31
 
 #: 门面（``freegraph.graph``）的**冻结符号数**（⚠️ 2026-12-06 B2F2 增量 8 → 10 · R2）。
 FACADE_SYMBOL_COUNT = 10

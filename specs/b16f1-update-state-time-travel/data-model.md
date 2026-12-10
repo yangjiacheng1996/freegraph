@@ -248,3 +248,61 @@ def update_state(
 8. **context 不持久化**：快照 / metadata / scheduler / pending 中出现次数 == 0。
 9. **纯数据**：`SqliteSaver` 的 JSON 约束继续适用（B15F1 X-05）。
 10. **零改动面**：L1 只改 `update_state`；L4 只改 `put` 父链；门面符号面零改动。
+
+---
+
+## 11. 2026-12-11 增量实体与键（FR-027…FR-032 · 拆分而不删：§1…§10 原文保留）
+
+### 11.1 `StateUpdate`（新实体 · 契约层第 31 符号 · T-1）
+
+| 字段 | 类型 | 缺省 | 上游对位（`langgraph 1.2.11` · `types.py:631-634`） |
+|---|---|---|---|
+| `values` | `StateDict \| None` | （必填位） | `dict[str, Any] \| None` · `None` **仅**与 `as_node=END` 搭配（FR-030） |
+| `as_node` | `str \| None` | `None` | 同名同缺省；**内层多条时必填**（缺省 ⇒ `InvalidUpdateError`） |
+| `task_id` | `str \| None` | `None` | 同名同缺省；不透明归属键（R-Δ1）；`None+END` 路径**忽略** |
+
+- 形态 = `NamedTuple`（`contracts/types.py` · 与 `PregelTask` / `StateSnapshot` 同模块）；
+  可位置构造 / 解包 / **3 元序列鸭子兼容**（`bulk_update_state` 转换判据 · R-Δ4）。
+
+### 11.2 metadata 账本新增键（2 键 · 写入侧单点 = `_checkpoint.py::_metadata`）
+
+| 键 | 可见性 | 值 | 写入点 | 消费 |
+|---|---|---|---|---|
+| `run_id` | **公开键**（`get_state().metadata` 可见 · 可导出） | `str \| None` = `current_stream_ids()[0]`（无 run 上下文 ⇒ `None` · 键恒在 · R-Δ2） | `_metadata()` 单点（`put_initial` / `put_step` / `_time_travel` 三路径全覆盖） | `delete_for_runs`（两侧既有判定 · **L4 零改动**）· B35F1 join 键（D-08） |
+| `_freegraph_task_writes` | **内部标记键**（下划线前缀 · `BRANCH_ANCHOR_KEY` 同款「不新增公开面」纪律） | `tuple[(as_node, task_id), ...]`（插入序 · 仅 `task_id` 非 `None` 条目） | `_time_travel` 条目应用处 | D-164 判定（不串写）· 审计 / 导出可读 |
+
+- 既有 6 键（`next` / `interrupts` / `tasks` / `suspension_kind` / `static_ack` /
+  `scheduler`）**逐字不变**；SC-010（context 零出现）继续覆盖新键；
+  Sqlite JSON：`str | None` 与 tuple→list 均为既有 serde 模式（B15F1 X-05）。
+
+### 11.3 fresh 首条快照（FR-031 · 空基准语义）
+
+| 项 | 值 |
+|---|---|
+| 触发 | 该 thread 无任何快照 **且** 无显式 `checkpoint_id`（显式 id 不存在仍 `ValueError` · FR-004 行 1） |
+| 基准 | 空 `SchedulerState`（无 `_restore_*`） |
+| `as_node` 省略 | `_apply_input_writes` 直写通道（C6 同款 · 未知 key ⇒ `InvalidUpdateError`）+ `__start__` 边触发 ⇒ `next` = **入口节点集合**（上游 `input_channels` 兜底对位） |
+| `as_node` 显式 | 既有管道空基准运行（存在性校验 · `next` = 该节点后继） |
+| id / 父链 | 该 thread 首个顺位（空集 `MAX+1`）；`parent_config` = 入参 config（无 `checkpoint_id` · 同 `put_initial` 口径） |
+| 其余字段 | `tasks == ()` · `interrupts == ()` · 静态标记清空（同分叉 · 裁定 4）；`run_id` 键同 11.2（`update_state` 直调 ⇒ 通常 `None`） |
+
+### 11.4 superstep 链模型（FR-028）
+
+- `bulk_update_state(config, supersteps)`：外层第 i 个 superstep 的基准 = 第 i-1 次
+  `put` 返回 config ⇒ **N 个 superstep ⇒ N 条新快照**、`parent_config` 逐条接续
+  （复用裁定 3 显式父链 · 零新 id 语义）；
+- 内层同轮多条目：顺序作用于**同一 state 副本**（逐条 commit + merge 累积）；
+  `next` = 全部条目应用后 `_determine_triggers` 一次判定（各 `as_node` 后继并集语义）；
+- 每 superstep **一条**新快照（上游 `perform_superstep` 同款）；归属标记按条目累积。
+
+### 11.5 增量不变量（追加 · §10 编号续接）
+
+| # | 不变量 |
+|---|---|
+| IS-Δ1 | `task_id=None` 缺省路径的全部可观察行为与增量前基线差异 == 0（SC-019） |
+| IS-Δ2 | `update_state(...)` ≡ `bulk_update_state(config, [[StateUpdate(...)]])` 可观察行为差异 == 0（共用实现体 · SC-020） |
+| IS-Δ3 | 静态可判定失败（结构 / 类型 / `as_node` 存在 / 未知 key / None+END 规则）⇒ **零写入**（整批预校验先于循环） |
+| IS-Δ4 | 跨 superstep 非原子（已提交 superstep 保留 · 上游同款 · R-Δ4 判词）；单 superstep 内失败 ⇒ 该 superstep 存储零变化 |
+| IS-Δ5 | 四处 `run_id` 同值：信封 == span == `ExecutionInfo.run_id` == 快照 `metadata["run_id"]`（有 run 上下文时 · SC-023） |
+| IS-Δ6 | `RunConfig.run_id` 注入的生效次数 == 0（忽略语义 · X-07 · B2F1 D11 承继） |
+| IS-Δ7 | `delete_for_runs` 判定逻辑 / 失败信号 / 幂等纪律零变化（仅数据源从「无源」变「有源」） |

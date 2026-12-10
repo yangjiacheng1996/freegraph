@@ -572,6 +572,14 @@ class TestCompatMatrixCoversTheFacade:
     #: 等价程度不得变差。只放行 `Graph` 一行。
     MATRIX_ROWS_UPDATABLE_BY_B23F1 = frozenset({"Graph"})
 
+    #: **2026-12-11 · B16F1 增量（Q2=A · T-2 · 拆分而不删）**：``CompiledGraph``
+    #: 行的 ``update_state(task_id=)`` **销账**（真实行为已交付 · FR-027）+
+    #: 方法集 **七 → 八**（+``bulk_update_state`` · 上游 ``main.py:1590``）
+    #: ⇒ 该行「差异说明」必须更新；``ExecutionInfo`` 行的 ``run_id`` **销账**
+    #: （L-2 兑现 · FR-032 · 真实填充 = per-call 自生成同源单 join 键 · 裁定 13 ·
+    #: X-07）⇒ 该行「差异说明」必须更新；**等价程度均不得变差**。
+    MATRIX_ROWS_UPDATABLE_BY_B16F1 = frozenset({"CompiledGraph", "ExecutionInfo"})
+
     #: **2026-11-26 · 上游对齐批次 P4（发起者裁定 · 追认）**：
     #: `Edge` 第四字段**改名**为上游同槽位同名的 `data`（`condition` ⇒ `data`）
     #: + 字段**顺序**对齐上游 ⇒ 该行的「差异说明」必须更新；
@@ -639,6 +647,7 @@ class TestCompatMatrixCoversTheFacade:
             | self.MATRIX_ROWS_UPDATABLE_BY_B7F3
             | self.MATRIX_ROWS_UPDATABLE_BY_B22F1
             | self.MATRIX_ROWS_UPDATABLE_BY_B23F1
+            | self.MATRIX_ROWS_UPDATABLE_BY_B16F1
             | self.MATRIX_ROWS_UPDATABLE_BY_P4
         )
         changed = sorted(
@@ -779,9 +788,10 @@ class TestMessagesIncrementGates:
         assert set(contracts_mod.__all__) == contract_manifest, (
             "契约层 __all__ 与 B2F1 public-api.md §0 清单不同步（G7）"
         )
-        assert len(contract_manifest) == 30, (
-            f"G7 清单 != 30（实得 {len(contract_manifest)}）——增量冻结预期"
-            "（⚠️ 2026-12-10 B8F2 增量：29 → 30 · 裁定 14 / T-8；此前 27 → 29 B7F3 裁定 20 ① / DD-13）"
+        assert len(contract_manifest) == 31, (
+            f"G7 清单 != 31（实得 {len(contract_manifest)}）——增量冻结预期"
+            "（⚠️ 2026-12-11 B16F1 增量：30 → 31 · Q2=A / T-1 · StateUpdate；"
+            "此前 2026-12-10 B8F2 增量：29 → 30 · 裁定 14 / T-8；再此前 27 → 29 B7F3 裁定 20 ① / DD-13）"
         )
         assert {"Message", "MessagesState", "RemoveMessage", "REMOVE_ALL_MESSAGES"} <= contract_manifest
         # ③ COMPAT：5 个新符号各恰一行（G19 取行源 · 缺行即红）

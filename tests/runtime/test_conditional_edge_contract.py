@@ -424,7 +424,8 @@ def test_i13_the_public_faces_are_unchanged() -> None:
     assert len(graph.__all__) == 10
     assert set(runtime.__all__) == set(RUNTIME_EXPORT_SYMBOLS)
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
-    assert len(contracts.__all__) == 30
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
+    assert len(contracts.__all__) == 31
 
     builder = StateGraph(_RouteState)
     builder.add_node("r", lambda state: {})

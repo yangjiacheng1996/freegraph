@@ -444,8 +444,8 @@ def test_the_ci_installs_the_upstream_only_through_the_differential_group() -> N
 
 
 def test_public_api_surface_is_unchanged() -> None:
-    """T049 · SC-015 · FR-015：契约层 **30** 个 · 门面 **10** 个符号（⚠️ 2026-12-10 B8F2 增量 +1 · 裁定 14 / T-8；此前 2026-12-09 B7F3 增量 +2 · 裁定 20 ① / DD-13；2026-12-06 B2F2 增量 +4/+2 · R2 · 23/8）。"""
-    assert len(_public_symbols("src/freegraph/contracts/__init__.py")) == 30
+    """T049 · SC-015 · FR-015：契约层 **31** 个 · 门面 **10** 个符号（⚠️ 2026-12-11 B16F1 增量 +1 · Q2=A / T-1 · StateUpdate；此前 2026-12-10 B8F2 增量 +1 · 裁定 14 / T-8；2026-12-09 B7F3 增量 +2 · 裁定 20 ① / DD-13；2026-12-06 B2F2 增量 +4/+2 · R2 · 23/8）。"""
+    assert len(_public_symbols("src/freegraph/contracts/__init__.py")) == 31
     assert len(_public_symbols("src/freegraph/graph.py")) == 10
 
 

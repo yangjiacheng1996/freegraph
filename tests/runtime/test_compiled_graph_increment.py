@@ -145,9 +145,21 @@ def test_get_state_subgraphs_non_default_raises_with_owner() -> None:
 
 
 def test_update_state_task_id_non_default_raises_with_owner() -> None:
+    # ⚠️ **2026-12-11 B16F1 增量兑现（FR-027 · RED-Δ3 · 拆分而不删）**：原断言为
+    # ``NotImplementedError(match="B16F1")``（B2F1 增量的显式失败指向 owner）——
+    # 守卫已**替换**为真实行为：``task_id`` = 不透明 ``str`` 归属键（上游同款 ·
+    # 无存在性校验 · ``main.py:1963-1969``）；断言翻转为「接受 + 归属标记」。
+    # 测试名为历史标签（同 ``test_method_set_is_exactly_six`` 纪律）。
+    # 本用例 thread "t" 无快照 ⇒ fresh ⇒ 入口点归属 ⇒ ``as_node`` 记 ``None``。
     compiled = _compiled()
-    with pytest.raises(NotImplementedError, match="B16F1"):
-        compiled.update_state({"thread_id": "t"}, {"log": []}, task_id="task-1")
+    result = compiled.update_state(
+        {"thread_id": "t"}, {"log": []}, task_id="task-1"
+    )
+    snapshot = compiled.get_state(result)
+    assert snapshot is not None
+    assert snapshot.metadata.get("_freegraph_task_writes") == (
+        (None, "task-1"),
+    )
 
 
 def test_stream_version_v1_default_is_accepted() -> None:

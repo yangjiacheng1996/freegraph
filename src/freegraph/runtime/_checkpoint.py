@@ -23,6 +23,8 @@ from typing import Any
 
 from freegraph.contracts.types import Interrupt, RunConfig
 
+from ._stream_context import current_stream_ids
+
 __all__: list[str] = []
 
 
@@ -74,6 +76,12 @@ def _metadata(
     suspension_kind: str | None = None,
     static_ack: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    # ⚠️ 2026-12-11 B16F1 增量（FR-032 · 裁定 13 · R-Δ8）：**单点**写入
+    # `run_id` = 当前 run 的 run_id（`current_stream_ids()[0]` · stream 层
+    # per-call 自生成 · 与信封 / span / ExecutionInfo **同源单 join 键**）；
+    # 无 run 上下文（如 update_state 直调）⇒ 值 `None` 但**键恒在**
+    # （R-Δ2 · SC-023「写入率 100%」= 键存在率）。本函数是 put_initial /
+    # put_step / _time_travel **三条写盘路径的单一汇合点** ⇒ L4 零改动。
     return {
         "next": tuple(next_nodes),
         "interrupts": tuple(interrupts),
@@ -81,6 +89,7 @@ def _metadata(
         "suspension_kind": suspension_kind,
         "static_ack": static_ack,
         "scheduler": state.to_checkpoint(),
+        "run_id": current_stream_ids()[0],
     }
 
 

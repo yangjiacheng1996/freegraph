@@ -263,7 +263,7 @@ class TestExternalImplementationIsAccepted:
 
 # ── US5 · CompiledGraph ────────────────────────────────────────────────
 
-#: ``CompiledGraph`` 的方法集（**6 个**）——``data-model.md`` §2.5。
+#: ``CompiledGraph`` 的方法集（**7 个** → **8 个**）——``data-model.md`` §2.5。
 COMPILED_GRAPH_METHODS = {
     "invoke",
     "stream",
@@ -272,21 +272,28 @@ COMPILED_GRAPH_METHODS = {
     "get_state",
     "get_state_history",
     "update_state",
+    # ⚠️ 2026-12-11 B16F1 增量（T-2 · Q2=A · spec FR-028 · 拆分而不删）：方法集 7 → 8
+    "bulk_update_state",
 }
 
 
 class TestCompiledGraph:
-    """US5 · 编译产物能力面 —— 恰 7 个方法、返回类别逐条冻结。
+    """US5 · 编译产物能力面 —— 恰 8 个方法、返回类别逐条冻结。
 
     ⚠️ **2026-12-10 B8F2 增量（T-7 · 裁定 12 · 拆分而不删）**：方法集 **6 → 7**
     （+``stream_events`` · 只承载 v3 · X-7）；原「恰 6 个」为 B2F1 增量时点历史口径。
+
+    ⚠️ **2026-12-11 B16F1 增量（T-2 · Q2=A · spec FR-028 · 拆分而不删）**：方法集
+    **7 → 8**（+``bulk_update_state`` · 上游 ``main.py:1590`` 同款）；原「恰 7 个」
+    为 B8F2 增量时点历史口径。
     """
 
     def test_method_set_is_exactly_six(self) -> None:
-        """方法集 MUST **集合恰为** 7 个（不判顺序）。
+        """方法集 MUST **集合恰为** 8 个（不判顺序）。
 
         ⚠️ 测试名为历史标签（B2F1 增量时点「恰 6 个」）；2026-12-10 B8F2 增量
-        （T-7）起为 **7 个**（+``stream_events``）· 计数以 ``COMPILED_GRAPH_METHODS``
+        （T-7）起为 **7 个**（+``stream_events``）；2026-12-11 B16F1 增量（T-2）起
+        为 **8 个**（+``bulk_update_state``）· 计数以 ``COMPILED_GRAPH_METHODS``
         与本 docstring 为准（B8F3 历史标签同款纪律）。
         """
         assert _protocol_methods(CompiledGraph) == COMPILED_GRAPH_METHODS
@@ -623,7 +630,7 @@ from freegraph.contracts import Checkpointer
 from typing import get_type_hints
 import inspect
 
-assert len(contracts.__all__) == 30, contracts.__all__  # ⚠️ 2026-12-10 B8F2 增量：29 → 30（+GraphRunStream · 裁定 14 · T-8）
+assert len(contracts.__all__) == 31, contracts.__all__  # ⚠️ 2026-12-11 B16F1 增量：30 → 31（+StateUpdate · Q2=A · T-1）；此前 2026-12-10 B8F2 增量：29 → 30（+GraphRunStream · 裁定 14 · T-8）
 for name in contracts.__all__:
     getattr(contracts, name)
 for attr_name, attr in vars(Checkpointer).items():

@@ -288,7 +288,8 @@ print(json.dumps({
     # ⚠️ 2026-12-06 B2F2 增量基线更新：23 → 27 · 8 → 10（R2）
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
-    assert payload["contracts"] == 30
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
+    assert payload["contracts"] == 31
     assert payload["facade"] == 10
 
 

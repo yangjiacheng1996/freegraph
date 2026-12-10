@@ -553,7 +553,7 @@ def case_frozen_surface(graph: Any) -> None:
 
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 / T-8）
-    eq(len(contracts.__all__), 30, "SC015 契约层公开符号面恰为 30 个（2026-12-10 B8F2 增量 · 裁定 14 / T-8；此前 29 · 27 · 2026-12-06 B2F2 增量 · R2）")
+    eq(len(contracts.__all__), 31, "SC015 契约层公开符号面恰为 31 个（2026-12-11 B16F1 增量 · Q2=A / T-1 · StateUpdate；此前 2026-12-10 B8F2 增量 · 裁定 14 / T-8 · 30；再此前 29 · 27 · 2026-12-06 B2F2 增量 · R2）")
     check(
         hasattr(contracts, "Send") and "interrupt" not in contracts.__all__,
         "SC015 契约层导出 Send（B11F1）· 仍不导出 interrupt（门面专属出口）",
@@ -766,7 +766,8 @@ def case_messages_increment(graph: Any) -> None:
     eq(set(contracts.__all__), contract_manifest, "SC206 contracts __all__ == B2F1 public-api.md §0 清单")
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 / T-8）
-    eq(len(contract_manifest), 30, "SC206 G7 清单恰 30（2026-12-10 B8F2 增量基线 · 原 29 · 增量冻结预期）")
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1 · 清单驱动）
+    eq(len(contract_manifest), 31, "SC206 G7 清单恰 31（2026-12-11 B16F1 增量基线 · 原 30 · 2026-12-10 B8F2 · 增量冻结预期）")
     rows = _compat_matrix_rows()
     names = [name for name, _ in rows]
     for sym in ("MessagesState", "add_messages", "Message", "RemoveMessage", "REMOVE_ALL_MESSAGES"):

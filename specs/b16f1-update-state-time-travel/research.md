@@ -350,3 +350,187 @@ history after  5 [((), 'fork', 3), ((), 'loop', 2), ...]
   `time-travel-contract.md` / `update-state-contract.md` / `put-parent-contract.md` /
   `upstream-parity.md`。
 - **唯一事实订正**：**X-06**（上游 final replay 的 fork checkpoint vs spec SC-016 正常终态零新快照；自研区 ②）；**已落 spec**。
+
+---
+
+## §7 2026-12-11 增量研究（R-Δ1…R-Δ9 · clarify 轮遗留 plan 决策项全部收口）
+
+> 输入：spec「2026-12-11 增量修订总纲」（Q1=A / Q2=A / Q3=A / Q4=B / Q5=A）·
+> 裁定 11…13 · FR-027…FR-032 · 本轮上游探针与代码实测（`.venv` · `langgraph 1.2.11` ·
+> `langchain-core 1.9.1` · `langgraph-checkpoint 4.3.2`）。
+> 格式：Decision / Rationale / Alternatives（宪法惯例）。
+
+### R-Δ1 · `task_id` 归属的内部落点（裁定 12 plan 决策项 · 收口）
+
+- **Decision**：`task_id` 归属记入快照 **metadata 账本的内部标记键**（下划线前缀 ·
+  `BRANCH_ANCHOR_KEY` 先例 `_time_travel.py:47`）：
+  `metadata["_freegraph_task_writes"]` = `(as_node, task_id)` 二元组 tuple
+  （**插入序** · **仅记 `task_id` 非 `None` 的条目**；单条与 bulk 同一路径——委托同款）。
+- **Rationale**：① FR-008 冻结「新快照 pending writes = 空」且 `get_state`（无 id）会把
+  pending **合并进 values** ⇒ 用 `put_writes` 落归属会**双重应用** ⇒ 该通道排除；
+  ② 账本内部标记键是既有模式（`BRANCH_ANCHOR_KEY`「不新增公开面」注释同款）⇒ 零破面；
+  ③ **持久化**于快照 ⇒ D-164「不串写」可直接判定、`get_state` 可读可导出（总纲②
+  「数据可导出」）；④ Sqlite JSON：tuple → list 是既有 serde 模式（账本 `"next"` 已是
+  tuple · B15F1 X-05 纪律覆盖）。
+- **Alternatives**：(a) 仅内存 / 审计级不落盘——最小面但 `task_id` 不可观察 ⇒
+  「按 `task_id` 精确写入」不可验收，弃；(b) `put_writes` 归属通道——破 FR-008 +
+  双重应用，弃；(c) metadata **公开字段**——破「metadata = 内部调度账本」口径 +
+  差分投影面，弃。
+- **语义边界（登记）**：上游「`task_id` 命中 pending task ⇒ 注入写入**完成**该任务
+  （续跑不重跑）」**不移植**——该语义依赖「同一 checkpoint 谱系上有 pending task」前提；
+  freegraph 分叉模型新快照 `tasks == ()` · pending 不复制（裁定 4 冻结）。RPA「审批节点
+  改单值再续跑」场景由既有语义覆盖：分叉后 `invoke(None, fork_config)` 从 `next` 继续、
+  **不重跑已完成节点**。差分对照在 D-164 判词注记（比较面 = 归属标记 + 合并结果 +
+  续跑节点序列 · **不比较** pending task 完成语义）。
+
+### R-Δ2 · 无 run 上下文的 `run_id` 口径（裁定 13 plan 决策项 · 收口）
+
+- **Decision**：`metadata["run_id"]` = `current_stream_ids()[0]`——**无 run 上下文时值
+  为 `None`、键恒在**；`update_state` / 直接 L2 调用路径**不做** per-call 生成。
+- **Rationale**：① B7F3 FR-108 纪律「**MUST NOT 为无载体字段造假效果**」——为
+  `update_state` 生成一个**无事件产出、用户不可见**的 run id = 造一个不存在的 run；
+  ② 上游同款：实测上游 `update_state` 路径的 put metadata 只有
+  `source` / `step` / `parents`（`main.py:1727-1735`）——**不写** run_id；
+  ③ join 语义零歧义：`run_id` 非 `None` ⇔ 存在真实的 run（信封 / span / ExecutionInfo
+  同值）⇒ `delete_for_runs` 的语义精确（按 run 删除只命中真 run 的快照）。
+- **SC-023 解释登记（判据不变 · 不放宽）**：「运行期写盘的快照 `metadata["run_id"]`
+  写入率 == 100%」= **键存在率** 100%（值在无 run 上下文时为 `None`）；「真实值」判据
+  受「有 stream / run 上下文时」限定——与同条 ExecutionInfo 子句同款限定。
+- **Alternatives**：(a) per-call 生成兜底——造假效果 + 与上游 update 路径不一致，弃；
+  (b) 无上下文时**不写键**——「写入率 100%」判词破 + `delete_for_runs` 无法区分
+  「旧快照无键」与「无 run 快照」，弃。
+- **上游对照**：上游 `CheckpointMetadata.run_id` 回填**用户 config 值**的语义 =
+  **X-07** 已登记 DIFF（Q5=A 不收「用户可指定」；解冻路径在 spec Out of Scope）。
+
+### R-Δ3 · 持有面「12 键」口径核对（收口 · 不解自消）
+
+- **Decision / 核对结果**：持有面 12 键 = **`vars(compiled)` 私有实例属性键**
+  （B8F2 口径原文「方法不入 `vars()`」· 本轮实测 `vars(app)` == **12**：
+  `_builder_spec` / `_conditional_edges` / `_spec` / `_tracer` / `cache` /
+  `checkpointer` / `debug` / `interrupt_after_nodes` / `interrupt_before_nodes` /
+  `name` / `store` / `transformers`）。`bulk_update_state` 是**方法** ⇒ 不入 `vars()`
+  ⇒ **持有面 12 键不变 · 本增量零新增持有键**（与 B8F2 增量「`stream_events` 是方法、
+  不入 vars()」同结论）。
+- 修改提示词「12 键 vs 公开属性 15」的不一致 = **口径混用**（公开属性 15 = 方法 7 +
+  属性 8 · 持有面 = vars() 12）⇒ 疑义消解；spec「增量追认包」盘点的「待 plan 轮核对」
+  即本条 ⇒ **已核对**（T-2 的「方法集 7 → 8」注记义务不变）。
+
+### R-Δ4 · `bulk_update_state` 多 superstep 落点（Q4=B 全量对齐）
+
+- **Decision**：L2 新增 `bulk_update_state(spec, checkpointer, config, supersteps)`：
+  - **外层顺序循环**（上游 `main.py:1607-1614` 同款）：第 i 个 superstep 的基准 =
+    第 i-1 次 `put` 返回的 `RunConfig`（首个 = 入参 config）⇒ **N 个 superstep ⇒
+    N 条新快照**、父链逐条接续（复用裁定 3 的显式父链机制 · 零新 id 语义）；
+  - **内层同轮多条目**：逐条**顺序作用于同一 state 副本**（每条显式 `as_node` ·
+    缺省 ⇒ `InvalidUpdateError`「as_node is required when applying multiple updates」
+    要点 · 上游 `main.py:1941-1944` 同款）；每条走既有单条目管道（`_commit_outcome` +
+    `_merge_writes` 累积）；**每 superstep 一条新快照**；`next` = 全部条目应用后
+    `_determine_triggers` **一次**判定（= 各 `as_node` 后继的并集语义 · 触发模型天然给出）；
+  - **静态预校验（整批先于循环）**：结构（外层空 / 内层空 ⇒ `ValueError` 点名 ·
+    上游 `:1619-1623`）+ 元素转换（`StateUpdate` 实例或 **3 元序列**鸭子接受——
+    NamedTuple 结构兼容 · 上游仅类型注解无运行期校验；非序列 / 非 3 元 ⇒ `TypeError`）
+    + 字段类型（`task_id` / `as_node` / `values` None+END 规则）+ `as_node` 存在性 +
+    未知 key——全部**静态可判定** ⇒ 循环前整批校验 ⇒ **静态失败零写入**；
+  - **原子性边界（登记）**：状态依赖错误（C6 归约失败等）按 **per-superstep 原子**
+    （该 superstep 内存储零变化 · 既有纪律）；**已提交 superstep 保留**——上游同款
+    （上游跨 superstep 亦非原子）⇒ 不作更严承诺、不登记 STRICTER。
+- **Rationale**：顺序链 = 迭代复用**已冻结**的单 superstep 管道（clarify 探针④已证上游
+  同构）⇒ 零第二套语义；静态预校验把可预见的失败全部前移 ⇒ 常规失败路径零写入。
+- **Alternatives**：(a) 单 superstep + DIFF——违反 Q4=B，弃；(b) 跨 superstep 全批原子
+  （两阶段写）——需缓冲 N 条快照、破「逐条 put 渠道追加」既有机制且上游无此语义，弃。
+
+### R-Δ5 · fresh-thread 初始化的机制复用（Q3=A · FR-031）
+
+- **Decision**：thread 无任何快照（且无显式 id）⇒ **空 `SchedulerState`** + 复用
+  **全新会话 invoke 的同款机制**（`_first_graph` 的 `history is None` 分支 ·
+  `superstep.py:2745-2751`）：
+  - `as_node` **省略** ⇒ **入口点归属**：`_apply_input_writes(spec, state, values)`
+    直写通道（C6 同款 · 未知 key ⇒ `InvalidUpdateError` · 版本推进）+ 入口节点由
+    `__start__` 边触发（**纯边触发**模型）⇒ 新快照 `next` = **入口节点集合**——上游
+    `input_channels` 兜底（`main.py:1909-1919` · 仅 `versions_seen` 为空时命中）的
+    freegraph 对位（探针③实测 `next=('a',)` = 入口 · 同构）；
+  - `as_node` **显式** ⇒ 既有管道以**空基准**运行（存在性校验 · C6 写入 ·
+    `next` = 该节点后继）；
+  - 首条快照：id = 该 thread 首个顺位（空集 `MAX+1` · B14F1 id 空间不变）；
+    `parent_config` = 入参 config（**无** `checkpoint_id` · 同 `put_initial` 全新会话语径）；
+    静态标记清空 / `tasks == ()` / `interrupts == ()` 同分叉口径（裁定 4）；
+  - **不变项**：未挂 saver 仍 `ValueError`（FR-003）；显式 `checkpoint_id` 不存在仍
+    `ValueError`（FR-004 行 1 / FR-010）；`checkpoint_ns` 非空仍 `ValueError`。
+- **⚠️ 2026-12-11 analyze 轮订正补钉（F2 · 拆分而不删）**：上游判定顺序实测为
+  「**单节点兜底优先**（`main.py:1904-1908`：`if as_node is None and len(self.nodes) == 1`）
+  **再** `input_channels` 兜底（`:1909-1919` · `elif` 分支）」⇒ 本 R-Δ5 的「入口点归属」
+  仅适用于**多节点** fresh 场景；**单节点图** fresh + `as_node` 省略仍走**单节点兜底**
+  （`next` = 该节点后继 · 裁定 4 既有判据优先）。实现落点 = `_resolve_as_node` 在
+  「单节点兜底」与「`versions_seen` 推断」之后、「Ambiguous 失败」之前**新增最后兜底**
+  「`versions_seen` 为空且多节点 ⇒ 入口点归属」——**前三档判定顺序零改动**。
+- **Rationale**：`_apply_input_writes` / `_determine_triggers` / `put_initial` 全是
+  **已冻结机制** ⇒ 零第二套写入 / 触发 / 父链路径（原则 VIII）；与全新会话 invoke
+  的行为同构 ⇒ 「初始化后续跑」与「invoke(state) 后续跑」语义一致（可差分）。
+- **Alternatives**：(a) fresh 也强制显式 `as_node`——与上游探针③（省略可用）DIFF，弃；
+  (b) 复用 `_first_graph` 整路径——它连带跑图循环（会执行节点），fresh 初始化**不执行
+  节点**（上游同款：只写快照），弃。
+
+### R-Δ6 · `values=None + as_node=END` 语义（Q3=A · FR-030）
+
+- **Decision**：`None + END` ⇒ 新快照：**无值写入**（基准 `values` 原样透传 · 不走 C6）·
+  `next == ()` · `tasks == ()` · `interrupts == ()` · **静态标记清空**（同分叉 · 裁定 4）·
+  只追加不回滚；**`task_id` 在该路径被忽略**（上游同款：清空任务分支不走任务归属 ·
+  `main.py:1668-1730` 分支不读 `task_id`）；同 superstep 多条含 `None+END` ⇒
+  `InvalidUpdateError`（上游 `:1673-1676` 要点「Cannot apply multiple updates when
+  clearing state」同款）；**fresh thread + `None+END`** ⇒ 首条空快照（上游 `saved is
+  None` 守卫同款）。
+- **不变项**：`values=None` + `as_node ≠ END`（含省略）⇒ `TypeError`（既有失败信号
+  保留 · FR-001 注记口径）；`END` 作为 `as_node` 的**普通写入路径不变**（`as_node=END`
+  非 None 值仍走既有校验——`END` 不在 `spec.nodes` ⇒ `InvalidUpdateError` 点名 · 现状不变）。
+- **Rationale**：上游探针②实测同构（`source='update'` · `tasks=()` · 历史 4→5 只追加）；
+  「清空任务」在 freegraph 的可观察对位 = `next == ()`（无待执行工作）。
+
+### R-Δ7 · `StateUpdate` 落位（Q2=A · FR-029）
+
+- **Decision**：`src/freegraph/contracts/types.py` 新增
+  `class StateUpdate(NamedTuple): values / as_node = None / task_id = None`
+  （与 `PregelTask:301` / `StateSnapshot:443` 同模块同形态 · 上游 `types.py:631-634`
+  三字段同名同序同缺省）+ `contracts/__init__.py` 导出（**30 → 31** · G7 清单驱动 ·
+  T-1）；**门面零改动**（10 · `REMOVE_ALL_MESSAGES` 先例：契约层出口、门面不转出）。
+- **Rationale**：NamedTuple 承载与上游逐字同款（可位置构造 / 解包 / 3 元序列鸭子兼容
+  ——R-Δ4 的转换判据由此成立）；落位与既有数据类同模块 ⇒ 零新模块。
+
+### R-Δ8 · `run_id` 接线两处（FR-032 · 裁定 13）
+
+- **Decision**：
+  - **节点侧**：`superstep.py:1581` `ExecutionInfo(..., run_id=None, ...)` →
+    `run_id=current_stream_ids()[0]`（与同函数 `_thread_id = current_stream_ids()[1]`
+    同一上下文读取 · B7F3 DD-16 载体映射不变 · 无绑定 ⇒ `None`）；
+  - **写侧**：`runtime/_checkpoint.py::_metadata()` 返回 dict **增加一键**
+    `"run_id": current_stream_ids()[0]`——`_metadata` 是 `put_initial`（:98）/
+    `put_step`（:114）/ `_time_travel`（:128）**三条写盘路径的单一汇合点**（实测）⇒
+    单点改动全覆盖（运行期 / stream / resume / 时间旅行）；
+  - **L4 零改动**：`delete_for_runs` 两侧已按 `metadata["run_id"]` 判定（数据源从
+    「无源」变「有源」· 判定逻辑 / 失败信号 / 幂等纪律零变化）；Sqlite JSON：
+    `str | None` 原生可序列化 ⇒ serde 面零变化；**既有快照（无该键）读取行为不变**
+    （`.get` 语义）。
+- **Rationale**：单点汇合 ⇒ 一处接线、四处同值（信封 / span / ExecutionInfo / 快照
+  metadata · 裁定 13）；L4 零改动 ⇒ ARCH-1 与 B14F1/B15F1 冻结面零触碰（T-6 的
+  「两侧 saver 同批」实际落点 = **L2 写侧** · saver 代码不动——破面进一步收窄）。
+- **验证锚**：SC-023（键存在率 / 同值 / `delete_for_runs` 真实数据命中 /
+  `RunConfig.run_id` 注入生效次数 == 0）。
+
+### R-Δ9 · 委托重构形态（FR-027 / FR-028 · 上游 `main.py:2526` 同款）
+
+- **Decision**：
+  - L3 `_stategraph.py::update_state`：删除 `NotImplementedError` 守卫（**拆分而不删**：
+    测试断言侧保留历史注记）→ `task_id` 类型校验（非 `str` 非 `None` ⇒ `TypeError` ·
+    点名）→ **委托** L2 `bulk_update_state(spec, saver, config,
+    [[StateUpdate(values, as_node, task_id)]])`；
+  - L2 `_time_travel.py`：新增 `bulk_update_state(...)` = R-Δ4 核心（预校验 + 外层
+    循环）；既有 `update_state` 单条目管道重构为内部 `_apply_superstep(state 基准,
+    条目列表)`（单条目 = 多条目的特例 · `values=None+END` / fresh 分支在条目应用前
+    分派）；
+  - L3 新增 `bulk_update_state` 方法 = **薄委托**（不做 config 翻译 · 与 `update_state`
+    同纪律 · H-6 / CF-05）；`contracts/protocols.py` `CompiledGraph` 协议 +
+    `bulk_update_state`（第 8 方法 · T-2）。
+- **Rationale**：委托关系与上游逐字同款（SC-020 判「可观察行为差异 == 0」由此结构性
+  成立——两条入口**共用同一实现体**）；单条目管道不复制 ⇒ C6 / anchor / 父链语义
+  单点维护。
+- **Alternatives**：(a) `update_state` 保留独立实现 + bulk 循环调它——委托方向反了
+  （上游是 update → bulk）且 None+END / fresh 分派要写两遍，弃。

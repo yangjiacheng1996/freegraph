@@ -1420,7 +1420,7 @@ COMPAT 机读段 **33** 行 · L1 协议**十三法**（返回类型已于 B14F1
 |---|---|---|
 | `ns`（`checkpoint_ns`）载体 + `get_state(subgraphs=True)` 行为 | **B27F1**（步 22） | COMPAT 步 10 的「同上」**不含 `ns` 销账**；B2F1 承接节 ③ 的守卫维持现状 |
 | async 十法（Sqlite 侧 async 变体） | **B30F1**（步 29） | COMPAT :47 行内「async」**不销账**；本增量**零 async 实现** |
-| `run_id` 运行期填充（`delete_for_runs` 数据源） | **B16F1**（L-4 生效条件） | 本增量只交付**能力面**（手工构造 `metadata` 验证） |
+| `run_id` 运行期填充（`delete_for_runs` 数据源） | **B16F1**（L-4 生效条件） | 本增量只交付**能力面**（手工构造 `metadata` 验证） ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |
 | DeltaChannel **写侧时机**（`_DeltaSnapshot` 写入源） | **B7F1 余量 / B27F1**（B14F1 I-1） | 本增量交付**编码能力**（裁定 17）；接线后 Sqlite 侧自动可用 |
 | `finished` 位的**语义消费** | **B28F1**（步 16） | 本增量只交付**往返存取**（FR-111） |
 | Postgres 第三后端 | 立项书 :338（触发条件另议） | 只登记 |
@@ -1540,6 +1540,12 @@ COMPAT 机读段 **33** 行 · L1 协议**十三法**（返回类型已于 B14F1
 > 上游缺省 serde = `JsonPlusSerializer()`（msgpack 基 · §0.1 :232）；freegraph = 标准库
 > `json`（X-05）。本表把差异**边界写死** —— 哪些载荷形状两侧可互读 / 不可互读 /
 > freegraph 侧的等价物（= 导出到第三方的数据形态）。
+
+> ⚠️ **2026-12-11 B16F1 增量注记（T-6 serde 同批 · 拆分而不删）**：账本新键
+> `metadata["run_id"]`（= `str | None` · FR-032 写侧单点 `_metadata`）为
+> **JSON 原生类型** ⇒ **序列化边界零变化**（两侧可互读 · 不入 X-05 边界表差异集）；
+> 往返保键保值判据由 `tests/runtime/test_b16f1_run_id.py::test_sqlite_roundtrip_keeps_run_id`
+> 承载。
 
 | 载荷形状 | freegraph（json） | 上游（msgpack serde） | 互读性 | freegraph 等价物 |
 |---|---|---|---|---|
@@ -1742,7 +1748,7 @@ COMPAT 机读段 **33** 行 · L1 协议**十三法**（返回类型已于 B14F1
 | # | 当前限制（本增量的可验边界） | 生效条件（v1 owner） | 接线后自动生效的判据 |
 |---|---|---|---|
 | **L-1** | `get_delta_channel_history` 的 **`seed` 恒缺省**（写侧未接线 · B14F1 L-1 同款） | **B7F1 余量 / B27F1**（写侧时机 · B14F1 I-1）+ **B5F1 补做**（通道识别） | SC-105 / D-24 从「形状对拍」升级为「**值对拍**」 |
-| **L-2** | `delete_for_runs` 依赖 `metadata["run_id"]` —— 运行期**当前不写该键** ⇒ 能力面可用但无真实数据可删（B14F1 L-4 同款） | **B16F1**（`run_id` 运行期填充） | SC-102 的**真实运行数据删除**判据（当前用手工构造 `metadata` 验证） |
+| **L-2** | `delete_for_runs` 依赖 `metadata["run_id"]` —— 运行期**当前不写该键** ⇒ 能力面可用但无真实数据可删（B14F1 L-4 同款） | **B16F1**（`run_id` 运行期填充） | SC-102 的**真实运行数据删除**判据（当前用手工构造 `metadata` 验证） ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |
 | **L-3** | `prune` 的 DeltaChannel 跳过依赖 `scheduler["delta_channels"]` 键 —— **键缺席 ⇒ 整体跳过**（保守缺省） | **B7F1 余量 / B27F1**（写入方 · B14F1 I-10） | SC-104 从「整体跳过」退化为**逐线程精确跳过**判据 |
 | **L-4** | `_DeltaSnapshot` 在 Sqlite 侧**无写入源**（编码能力已就位 · 判别键编码可独立验收） | **B7F1 余量 / B27F1**（写侧时机 · 同 L-1） | SC-107 / D-27 从「构造级往返」升级为「**图级端到端**」（写侧接线后 Sqlite 能力自动可用 · 不返工） |
 

@@ -118,6 +118,9 @@ def test_update_state_boundary_symbols_remain_unimplemented() -> None:
     （SC-102 / SC-103 · 完整行为套件见 ``tests/persistence/test_memory_saver.py``
     的 T106 用例）；「方法存在」断言保留。
     ``update_state`` 的 ``task_id`` 行为边界**仍归 B16F1**（不由本增量销账）。
+    ⚠️ **2026-12-11 B16F1 增量注记（拆分而不删）**：上行「``task_id`` 行为边界仍归
+    B16F1」已销账——FR-027 兑现（不透明归属键 · ``_freegraph_task_writes`` 标记）；
+    本测试体断言的是 persistence 侧行为（与 ``task_id`` 无关）⇒ **逐字不变**。
     """
     persistence = importlib.import_module("freegraph.persistence")
     saver = persistence.MemorySaver()

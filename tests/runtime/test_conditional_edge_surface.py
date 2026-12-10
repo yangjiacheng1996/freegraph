@@ -75,7 +75,8 @@ def test_the_contract_layer_exports_exactly_twenty_nine_symbols() -> None:
     增量 +1 · 裁定 14 / T-8；此前 2026-12-09 B7F3 增量 +2 · 裁定 20 ① / DD-13；
     2026-12-06 B2F2 增量 +4 · R2 · 23）。测试名为历史标签（B2F2 时点「29」）；
     计数以本断言与本 docstring 为准（拆分而不删）。"""
-    assert len(contracts.__all__) == 30
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
+    assert len(contracts.__all__) == 31
 
 
 def test_the_compiled_product_still_holds_eleven_keys() -> None:

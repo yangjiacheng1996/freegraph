@@ -754,7 +754,7 @@ def _check_a7_no_warning() -> tuple[bool, str]:
 
 
 def _check_a8() -> tuple[bool, str]:
-    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量** + **2026-12-06 B5F1 增量** + **2026-12-09 B7F3 增量** + **2026-12-10 B8F2 增量**后 **30** / 10 / **32** / 12 键（B19F1 新增 `_tracer`） · errors 符号集合 9（+``InvalidUpdateValueError`` · B5F1 增量）· R2 · 裁定 20 ①）。"""
+    """**A8** · 公开面**只增不删**（B8F2 + B1F1 2026-12-03 + **2026-12-06 B2F2 增量** + **2026-12-06 B5F1 增量** + **2026-12-09 B7F3 增量** + **2026-12-10 B8F2 增量** + **2026-12-11 B16F1 增量**后 **31** / 10 / **32** / 12 键（B19F1 新增 `_tracer`） · errors 符号集合 9（+``InvalidUpdateValueError`` · B5F1 增量）· R2 · 裁定 20 ①）。"""
     from freegraph import contracts, graph, runtime
 
     counts = (len(contracts.__all__), len(graph.__all__), len(runtime.__all__))
@@ -763,7 +763,8 @@ def _check_a8() -> tuple[bool, str]:
     # ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+Runtime / ExecutionInfo ·
     #    裁定 20 ① · DD-13 · 只增不改）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：contracts 29 → 30（+GraphRunStream · 裁定 14 / T-8）
-    ok = counts == (30, 10, 32)
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：contracts 30 → 31（+StateUpdate · Q2=A / T-1 · 只增不删）
+    ok = counts == (31, 10, 32)
 
     builder = StateGraph(State)
     builder.add_node("r", lambda state: {})

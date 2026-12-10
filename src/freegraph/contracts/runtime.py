@@ -62,6 +62,12 @@ class ExecutionInfo:
                                                     · 上游同款语义）
     ``run_id``                     ``str | None``   恒 ``None``（运行期忽略 ·
                                                     **L-2 → B16F1** 填充）
+                                                    ⚠️ **2026-12-11 B16F1 增量
+                                                    （FR-032 · L-2 兑现 · 拆分而不删）
+                                                    ：已真实填充** = 当前 run 的
+            run_id（stream 层 per-call 自生成 · 与信封 / span / 快照 metadata
+            同源单 join 键 · 裁定 13 · X-07：``RunConfig.run_id`` 维持忽略）；
+            无 run 上下文 ⇒ ``None``
     ``node_attempt``               ``int``          常量 ``1``（无重试载体 ·
                                                     **L-3** · ``retry_policy``
                                                     能力缺口 · B2F1 登记）
@@ -85,7 +91,10 @@ class ExecutionInfo:
     """当前 thread id（无会话 ⇒ ``None`` · 上游同款语义）。"""
 
     run_id: str | None = None
-    """当前 run id（v1 恒 ``None`` · L-2 → B16F1 填充）。"""
+    """当前 run id（v1 恒 ``None`` · L-2 → B16F1 填充。⚠️ **2026-12-11 B16F1
+    增量（FR-032 · L-2 兑现 · 拆分而不删）**：已**真实填充** = stream 层
+    per-call 自生成 run_id（同源单 join 键 · 裁定 13）；无 run 上下文 ⇒
+    ``None``；``RunConfig.run_id`` 维持忽略（X-07 · B2F1 D11 承继））。"""
 
     node_attempt: int = 1
     """节点第几次执行尝试（1-indexed · v1 恒 ``1`` · L-3）。"""

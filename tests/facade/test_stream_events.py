@@ -55,6 +55,8 @@ _EXPECTED_METHODS = {
     "get_state",
     "get_state_history",
     "update_state",
+    # ⚠️ 2026-12-11 B16F1 增量（T-2 · Q2=A · 拆分而不删）：方法集 7 → 8
+    "bulk_update_state",
 }
 
 
@@ -200,7 +202,7 @@ class TestBetaWarning:
 
 
 class TestMethodSet:
-    """④ CompiledGraph 公开方法数 == 7（T-7）。"""
+    """④ CompiledGraph 公开方法数 == 8（⚠️ 2026-12-11 B16F1 增量 T-2 · 原 7 · T-7）。"""
 
     def test_seven_public_methods(self) -> None:
         compiled = _linear()

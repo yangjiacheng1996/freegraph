@@ -1576,14 +1576,17 @@ def _run_round(
             # B7F3 增量（T058 · DD-16）：运行现场信息 —— 任务执行现场绑定；
             # _stategraph 的 wrapper 在调用时惰性构造 Runtime（重跑轮同一注入点 · FR-109）。
             # task_id 取本地参数（与 _CURRENT_TASK 同值）；thread_id 取 current_stream_ids()[1]；
-            # run_id 恒 None（L-2 → B16F1）；node_attempt / node_first_attempt_time（L-3）；
+            # ⚠️ 2026-12-11 B16F1 增量（FR-032 · L-2 兑现 · 拆分而不删）：run_id 原恒
+            # None（B7F3 登记「L-2 → B16F1」）——现取 current_stream_ids()[0]（stream 层
+            # per-call 自生成 · 与信封 / span / 快照 metadata 同源单 join 键 · 裁定 13）；
+            # 无 run 上下文 ⇒ None；node_attempt / node_first_attempt_time（L-3）；
             # checkpoint_ns 常量 ""（L-1 → B27F1）。C4 入参构造点零改动（FR-110）。
             execution_site = ExecutionInfo(
                 checkpoint_id=checkpoint_id,
                 checkpoint_ns="",
                 task_id=task_id,
                 thread_id=_thread_id,
-                run_id=None,
+                run_id=current_stream_ids()[0],
                 node_attempt=1,
                 node_first_attempt_time=None,
             )

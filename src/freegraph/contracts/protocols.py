@@ -29,7 +29,7 @@ from ._delta import DeltaChannelHistory
 from .graph import Graph
 from .run_stream import GraphRunStream
 from .trace import Span
-from .types import Command, RunConfig, Send, StateDict, StateSnapshot
+from .types import Command, RunConfig, Send, StateDict, StateSnapshot, StateUpdate
 
 __all__ = [
     "NodeFunc",
@@ -315,6 +315,9 @@ class CompiledGraph(Protocol):
     ``update_state``     ``(config, values, as_node=None) -> RunConfig`` **新分支运行配置**
                          ⚠️ **自 B16F1 起**：``config: RunConfig | Mapping[str, Any] | None``
                          · 返回类别由 ``StateSnapshot`` 改为 ``RunConfig``
+    ``bulk_update_state`` ``(config, supersteps) -> RunConfig``              **新分支运行配置**
+                         ⚠️ **自 B16F1 增量（2026-12-11）起**：第 **8** 方法（T-2 ·
+                         上游 ``main.py:1590`` 同款 · 外层 superstep 顺序链 + 内层同轮多条目）
     =================== ================================================== ==========================
 
     **已冻结**：七个方法的**返回类别** + **参数名**（占位名，见下注）
@@ -341,6 +344,16 @@ class CompiledGraph(Protocol):
     「传非缺省值显式 ``NotImplementedError``」对 ``stream`` 的这两个参数**已销账**
     （T-6）；``get_state(subgraphs=)`` / ``update_state(task_id=)`` 仍指向
     B15F1(+B27F1) / B16F1（不变）。
+
+    ⚠️ **2026-12-11 B16F1 增量（spec FR-028 / FR-027 · Q2=A · T-2 · 拆分而不删）**：
+    **方法集 7 → 8**——``bulk_update_state(config, supersteps:
+    Sequence[Sequence[StateUpdate]]) -> RunConfig`` 经契约修订**已进入**（上游
+    ``langgraph 1.2.11`` · ``pregel/main.py:1590`` 同款；委托关系冻结
+    ``update_state ≡ bulk_update_state(config, [[StateUpdate(...)]])``）。上行
+    「方法集保持六」/「已冻结：七个方法」分别为 B2F1 / B8F2 增量时点**历史口径**；
+    ``update_state(task_id=)`` 的**行为实现由本增量兑现**（FR-204 行为位 · 裁定 12
+    · 上行「仍指向 B16F1」对该参数**已销账**；``get_state(subgraphs=)`` 仍指向
+    B15F1(+B27F1) 不变）。
 
     **``stream`` 的元素类型 = ``dict[str, Any]``**（**纯数据字典**，非 ``Any``）；
     ``stream_mode`` 的取值是**字符串**，**mode 枚举全集挂起 B8F2**。
@@ -400,8 +413,17 @@ class CompiledGraph(Protocol):
     def update_state(
         self,
         config: RunConfig | Mapping[str, Any] | None,
-        values: StateDict,
+        # ⚠️ 2026-12-11 B16F1 增量（FR-030 · 注解放宽 · 拆分而不删）：`None` **仅**
+        # 与 `as_node=END` 搭配（清空任务形态 · 上游 main.py:1668-1730 同款）；
+        # 其余 `None` 仍 `TypeError`（运行期校验不变 · 原注解 `StateDict` 为历史口径）。
+        values: StateDict | None,
         as_node: str | None = None,
         *,
         task_id: str | None = None,
+    ) -> RunConfig: ...
+
+    def bulk_update_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        supersteps: Sequence[Sequence[StateUpdate]],
     ) -> RunConfig: ...

@@ -1146,7 +1146,7 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
   | `checkpoint_ns` | **常量 `""`** | 无 ns 载体（B14F1 L-1 / I-5 → B27F1） |
   | `task_id` | **真实填充**（运行现场取） | 既有载体（`PregelTask` / 调度现场） |
   | `thread_id` | **真实填充**（`resolved_thread_id` 口径 · 无会话时 `None`） | `RunConfig` / `configurable`（既有） |
-  | `run_id` | **恒 `None`**（运行期忽略 · 与 `types.py` 现行注记一致） | 填充归 **B16F1**（§6 L-2 · B14F1 I-6 / L-4 同款） |
+  | `run_id` | **恒 `None`**（运行期忽略 · 与 `types.py` 现行注记一致） | 填充归 **B16F1**（§6 L-2 · B14F1 I-6 / L-4 同款） ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |
   | `node_attempt` | **常量 `1`** | 无重试载体（`retry_policy` 能力缺口 · B2F1 登记 · §6 L-3） |
   | `node_first_attempt_time` | **恒 `None`** | 同 L-3 |
 
@@ -1222,7 +1222,7 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
 | # | 当前限制（本增量的可验边界） | 生效条件（v1 owner） | 接线后自动生效的判据 |
 |---|---|---|---|
 | **L-1** | `Runtime.store` 恒 `None`（无 store 载体 · B17 已砍） | 能力边界（若未来立项 Store ⇒ 覆盖表 :142 → **B31F1** / **B34F1** 参照）· v1 **不接线**（形状兼容已够：`if runtime.store:` 安全） | —（形状判据即终态） |
-| **L-2** | `execution_info.run_id` 恒 `None`（运行期忽略 · `types.py` 现行注记一致） | **B16F1**（`run_id` 运行期填充 · B14F1 I-6 / L-4 同款） | 填充后 `execution_info.run_id` 自动取真实值（FR-102 表「恒 `None`」行升级为「真实填充」） |
+| **L-2** | `execution_info.run_id` 恒 `None`（运行期忽略 · `types.py` 现行注记一致） | **B16F1**（`run_id` 运行期填充 · B14F1 I-6 / L-4 同款） | 填充后 `execution_info.run_id` 自动取真实值（FR-102 表「恒 `None`」行升级为「真实填充」） ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |
 | **L-3** | `node_attempt` 恒 `1` · `node_first_attempt_time` 恒 `None`（无重试载体 · `retry_policy` 能力缺口 · B2F1 登记） | 重试策略能力立项时（v1 owner = 该能力的承接 feature · 立项时核对承接） | 重试接线后两字段自动取真实值 |
 | **L-4** | `Runtime.previous` 恒 `None`（上游语义 = functional API 专用 · U-3 ⇒ StateGraph 侧两侧同款 `None`） | 能力边界：freegraph v1 无 functional API（上游亦仅该场景非 `None`）⇒ **非缺口** · functional API 若立项则随其接线 | —（两侧同款即终态） |
 | **L-5** | `heartbeat` / `server_info` / `control` 不交付（X-7 · 平台向 /「付费专用」字段 · 全免费宗旨 · 裁定 18） | **B31F1 / B34F1**（覆盖表 :142「B7F3 + B8F3 → B31F1 / B34F1」参照 · 平台化场景立项时核对承接）· **不留 v2 措辞** | 平台层立项时按需评估（freegraph 宗旨下大概率终态不交付 ⇒ 形状差异如实登记 X-7） |
@@ -1314,7 +1314,7 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
 | `Runtime` 类 + 5 字段注入 | **本增量交付** | 本 feature（增量） |
 | `store` | 恒 `None` 形状兼容（L-1） | 能力边界（B31F1 / B34F1 参照） |
 | `heartbeat` / `server_info` / `control` | 不交付（X-7 · 付费专用 · 全免费宗旨 · L-5） | B31F1 / B34F1（平台化立项时核对） |
-| `execution_info.run_id` | 恒 `None` + 登记（L-2） | **B16F1** |
+| `execution_info.run_id` | 恒 `None` + 登记（L-2） | **B16F1** ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |
 | `node_attempt` / `node_first_attempt_time` | 常量 + 登记（L-3） | 重试能力承接 feature（立项时核对） |
 | `previous` | 恒 `None`（两侧同款 · L-4） | 非缺口（functional API 若立项随其接线） |
 | `context` 透传 | **本增量交付**（`RunConfig.context`） | 本 feature（增量） |

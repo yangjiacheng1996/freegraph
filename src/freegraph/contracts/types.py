@@ -326,6 +326,32 @@ class PregelTask(NamedTuple):
     result: Any | None = None
 
 
+class StateUpdate(NamedTuple):
+    """**一条状态更新条目** —— ``bulk_update_state`` 的内层元素（B16F1 增量 · FR-029）。
+
+    ==================== ============================ ================== ==============
+    字段                 类型                          缺省               说明
+    ==================== ============================ ================== ==============
+    ``values``           ``StateDict | None``         —（必填位）         ``None`` **仅**
+                                                                          与 ``as_node=END``
+                                                                          搭配（FR-030）
+    ``as_node``          ``str | None``               ``None``            内层多条时必填
+    ``task_id``          ``str | None``               ``None``            不透明归属键
+    ==================== ============================ ================== ==============
+
+    ⚠️ **上游同款**（``langgraph 1.2.11`` · ``types.py:631-634`` 的 ``StateUpdate``
+    NamedTuple · 三字段**同名同序同缺省**）⇒ 本类为 ``NamedTuple``（**可位置构造 /
+    下标 / 解包** · 3 元序列结构兼容 —— ``bulk_update_state`` 的转换判据 ·
+    research §7 R-Δ4 / R-Δ7）；委托关系冻结：
+    ``update_state ≡ bulk_update_state(config, [[StateUpdate(values, as_node, task_id)]])``
+    （上游 ``pregel/main.py:2526`` 逐字同款）。
+    """
+
+    values: "StateDict | None"
+    as_node: "str | None" = None
+    task_id: "str | None" = None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RunConfig:
     """**运行配置** —— 单次运行的配置载体。

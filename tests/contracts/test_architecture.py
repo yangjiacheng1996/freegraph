@@ -462,16 +462,19 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
        （注释行不是符号；分组注释行用于切分「既有 / 新增」）；
     ④ 余下每行按 ``,`` 切分取**首段**再 ``strip()``，并**断言**其匹配
        ``^[A-Za-z_][A-Za-z0-9_]*$``（不匹配即报可读错误，MUST NOT 静默跳过）；
-    ⑤ 抽出的符号名集合 MUST 为 **30** 个（⚠️ 2026-12-10 B8F2 增量 +1 · G7
-       29 → 30 · 裁定 14 / T-8 · 追认并入 B8F2 增量轮追认包；此前 2026-12-09
-       B7F3 增量 +2 · 27 → 29 · 裁定 20 ① / DD-13；再此前 2026-12-06 B2F2 增量
-       +4 · 23 → 27 · R2 裁决 · 见 ``harness/verification/B2F2/manual-verification.md``
-       §7.2；再此前 23）（否则报可读错误，MUST NOT 静默返回空集）；
+    ⑤ 抽出的符号名集合 MUST 为 **31** 个（⚠️ 2026-12-11 B16F1 增量 +1 · G7
+       30 → 31 · Q2=A / T-1 · StateUpdate · 追认并入 B16F1 增量轮追认包；
+       此前 2026-12-10 B8F2 增量 +1 · G7 29 → 30 · 裁定 14 / T-8 · 追认并入
+       B8F2 增量轮追认包；再此前 2026-12-09 B7F3 增量 +2 · 27 → 29 · 裁定 20 ① /
+       DD-13；再此前 2026-12-06 B2F2 增量 +4 · 23 → 27 · R2 裁决 · 见
+       ``harness/verification/B2F2/manual-verification.md`` §7.2；再此前 23）
+       （否则报可读错误，MUST NOT 静默返回空集）；
     ⑥ 按 §0 的**分组注释**把结果切分为「B1F1 已冻结的 8 个」·
        「B2F1 / B11F1 新增的 11 个（含 Send）」·「B8F2 新增的 1 个」·
        「B12F1 上游对齐新增的 2 个」·「B2F2 增量（2026-12-06）新增的 4 个」·
-       「B7F3 增量（2026-12-09）新增的 2 个」·「B8F2 增量（2026-12-10）新增的 1 个」
-       七段（B2F1/B11F1/B8F2/B2F2 增量/B7F3 增量/**B8F2 增量**均并入 ``new``）。
+       「B7F3 增量（2026-12-09）新增的 2 个」·「B8F2 增量（2026-12-10）新增的 1 个」·
+       「B16F1 增量（2026-12-11）新增的 1 个」
+       八段（B2F1/B11F1/B8F2/B2F2 增量/B7F3 增量/B8F2 增量/**B16F1 增量**均并入 ``new``）。
     """
     text = manifest.read_text(encoding="utf-8")
     blocks = re.findall(r"```[A-Za-z0-9_+-]*\n(.*?)```", text, re.S)
@@ -521,6 +524,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
             elif "B8F2 增量" in stripped:
                 # ── 2026-12-10 B8F2 增量（G7 29 → 30 · 裁定 14 · T-8 · 只增不改）──
                 bucket = new
+            elif "B16F1 增量" in stripped:
+                # ── 2026-12-11 B16F1 增量（G7 30 → 31 · Q2=A · T-1 · 只增不改）──
+                bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), (
@@ -532,8 +538,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
     # ⚠️ 2026-12-06 B2F2 增量基线更新：23 → 27（R2 · 追认见 manual-verification §7.2）
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（裁定 20 ① · DD-13 · 追认并入 B7F3 增量轮追认包）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（裁定 14 · T-8 · GraphRunStream · 追认并入 B8F2 增量轮追认包）
-    assert len(symbols) == 30, (
-        f"{manifest} §0 解析出的符号数 MUST 为 30（2026-12-10 B8F2 增量 +1），"
+    # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（Q2=A · T-1 · StateUpdate · 追认并入 B16F1 增量轮追认包）
+    assert len(symbols) == 31, (
+        f"{manifest} §0 解析出的符号数 MUST 为 31（2026-12-11 B16F1 增量 +1），"
         f"实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
@@ -555,11 +562,13 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "ExecutionInfo",
         # ── 2026-12-10 B8F2 增量（G7 29 → 30 · 裁定 14 · T-8）──
         "GraphRunStream",
+        # ── 2026-12-11 B16F1 增量（G7 30 → 31 · Q2=A · T-1 · StateUpdate）──
+        "StateUpdate",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
         f"上游对齐 2 个 + Send + StreamWriter + B2F2 增量 4 个 + B7F3 增量 2 个 + "
-        f"B8F2 增量 1 个，实得 "
+        f"B8F2 增量 1 个 + B16F1 增量 1 个，实得 "
         f"{sorted((set(new) | set(aligned)) ^ expected_new)}（对称差）"
     )
     assert set(aligned) == {"Interrupt", "PregelTask"}, (
@@ -842,6 +851,7 @@ class TestPublicSymbolSurface:
         + B8F2 1 个 + 对齐 2 个 + B2F2 增量 4 个（2026-12-06 · G7 23 → 27 · R2）
         + **B7F3 增量 2 个**（2026-12-09 · G7 27 → 29 · 裁定 20 ① / DD-13）
         + **B8F2 增量 1 个**（2026-12-10 · G7 29 → 30 · 裁定 14 / T-8 · GraphRunStream ·
+        + **B16F1 增量 1 个**（2026-12-11 · G7 30 → 31 · Q2=A / T-1 · StateUpdate ·
         ⚠️ 测试名为历史标签 · 计数以本 docstring 与断言为准）。"""
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         assert len(existing) == 8
@@ -861,6 +871,8 @@ class TestPublicSymbolSurface:
             "ExecutionInfo",
             # ── 2026-12-10 B8F2 增量（裁定 14 · T-8）──
             "GraphRunStream",
+            # ── 2026-12-11 B16F1 增量（Q2=A · T-1 · StateUpdate）──
+            "StateUpdate",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1661,7 +1673,8 @@ class TestPublicSymbolAnnotations:
         # ⚠️ 2026-12-06 B2F2 增量：23 → 27（R2 · 清单驱动）
         # ⚠️ 2026-12-09 B7F3 增量：27 → 29（裁定 20 ① · DD-13）
         # ⚠️ 2026-12-10 B8F2 增量：29 → 30（裁定 14 · T-8 · GraphRunStream）
-        assert len(symbols) == 30
+        # ⚠️ 2026-12-11 B16F1 增量：30 → 31（Q2=A · T-1 · StateUpdate）
+        assert len(symbols) == 31
 
         for name in symbols:
             symbol = getattr(contracts, name)

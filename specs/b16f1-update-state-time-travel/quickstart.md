@@ -285,3 +285,74 @@ assert any(s.config == cp.config for s in graph.get_state_history(cfg))
 ```
 
 > 以上只示调用形态；真实 schema / 节点 / 断言见对应测试。
+
+---
+
+# 增量验证场景（2026-12-11 · SC-019…SC-023 / D-164…D-170 · §0…§15 原文保留）
+
+> 前置同 §0；契约细节见 [contracts/update-state-contract.md](./contracts/update-state-contract.md)
+> §9…§14 与 [data-model.md](./data-model.md) §11。实现轮逐条实跑并留档
+> （`harness/verification/B16F1/`）。
+
+## 16. `task_id` 精确归属 · 不串写（SC-019 · D-164 / D-169）
+
+1. 建并行双任务图（`a → [b, c] → d` · `interrupt_before=["b","c"]`）跑到挂起；
+2. `bulk_update_state(cfg, [[StateUpdate({"log": ["B"]}, "b", T1),
+   StateUpdate({"log": ["C"]}, "c", T2)]])`；
+3. **断言**：新快照 `values` 两写各归各条目（归约通道按序累积）；
+   `metadata["_freegraph_task_writes"] == (("b", T1), ("c", T2))`（不串写）；
+   `invoke(None, 新config)` 只执行 `d` 一次；
+4. `update_state(cfg, {...}, task_id=123)`（int）⇒ `TypeError`；
+   `task_id="unknown"`（合法 str 无对应）⇒ **静默成功**（上游同款）。
+
+## 17. `bulk_update_state` 委托与顺序链（SC-020 · D-167 / D-168）
+
+1. `update_state(cfg, v, as_node=n, task_id=t)` 与
+   `bulk_update_state(cfg, [[StateUpdate(v, n, t)]])` 双跑 ⇒ 可观察行为**逐项相等**；
+2. 两 superstep：`[[SU(v1,"a")], [SU(v2,"b")]]` ⇒ **2 条新快照**、父链接续、
+   值按序累积（第 2 条基准 = 第 1 条结果）；
+3. `bulk_update_state(cfg, [])` / `[[...], []]` ⇒ `ValueError`（点名）；
+   内层两条均缺 `as_node` ⇒ `InvalidUpdateError`；
+4. 静态失败（如未知 key 在第二条）⇒ **零写入**（IS-Δ3：历史快照数不变）。
+
+## 18. `values=None + as_node=END`（SC-021 · D-165）
+
+1. 跑到有 pending 工作的快照 ⇒ `update_state(cfg, None, as_node=END)`；
+2. **断言**：新快照 `next == ()` · `tasks == ()` · `values` 原样透传 · 静态标记清空；
+   `get_state_history` 原快照逐项不变（只追加）；
+3. `update_state(cfg, None)`（as_node 省略）⇒ `TypeError`；
+   同 superstep 两条含 `None+END` ⇒ `InvalidUpdateError`；
+4. `task_id` 传入 ⇒ 静默忽略（不写归属标记）。
+
+## 19. fresh-thread 初始化（SC-022 · D-166）
+
+1. 全新 `thread_id`（无任何快照 · 有 saver）⇒
+   `fork = update_state({"thread_id": fresh}, {"x": 5})`（`as_node` 省略）；
+2. **断言**：返回 `RunConfig`（新 id = 首个顺位）；`get_state(fork).next` ==
+   **入口节点集合**；`invoke(None, fork)` 从入口续跑到一致终态；
+3. 显式 `as_node="b"` ⇒ `next` == b 的后继；`as_node="missing"` ⇒
+   `InvalidUpdateError`；
+4. 同 thread 带不存在显式 `checkpoint_id` ⇒ 仍 `ValueError`（FR-004 行 1 不变）；
+   未挂 saver ⇒ 仍 `ValueError`（FR-003 不变）。
+
+## 20. L-2 `run_id` 同源 join + `delete_for_runs`（SC-023 · D-170）
+
+1. `invoke` / `stream` 跑一轮 ⇒ 节点内 `runtime.execution_info.run_id` ==
+   事件信封 `run_id` == span `run_id`（**四处同值**）；
+2. `get_state` 任一运行期快照 ⇒ `metadata["run_id"]` == 同次运行 run_id；
+3. `update_state` 直调（无 run 上下文）⇒ 新快照 `metadata["run_id"] is None`
+   但**键存在**（R-Δ2）；
+4. `delete_for_runs([该 run_id])` ⇒ 该 run 快照全删、他 thread / 他 run 零影响、
+   幂等（重复调用不抛）；
+5. `RunConfig(run_id=uuid)` 注入 ⇒ 生效次数 == 0（信封 run_id 仍为自生成值 · X-07）。
+
+## 21. 门禁 / 符号面 / 全量（T-1 / T-2 / RED-Δ4）
+
+1. `freegraph.contracts.__all__` == **31**（含 `StateUpdate`）；门面 `__all__` == **10**
+   不变；`freegraph.runtime.__all__` == **32** 不变；
+2. `CompiledGraph` 方法集 == **8**（含 `bulk_update_state`）；`vars(compiled)` ==
+   **12 键**不变（R-Δ3）；
+3. COMPAT 机读段 == **37 行**（`StateUpdate` 新行 · `CompiledGraph` 行描述更新）；
+4. 全量 `pytest` 绿 + `harness/verification/B16F1/acceptance.py` v1…v6 / v8 / v9
+   **逐字不变** · **v7 task_id 段按 T076 翻转**（F1）且新增段全过 + 差分 D-164…D-170
+   （上游缺席 ⇒ skip）。

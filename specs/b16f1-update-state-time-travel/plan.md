@@ -414,3 +414,168 @@ tests/
 - [X] 上游 spec / data-model 回溯修订**核对已落 + 补齐遗漏**（T056，含 `invoke-contract.md`）与 SC-018 文档守卫（T057）
 - [X] manual-verification 五段式 + fake + 真实模型两轮 + R-1 追认文字
 - [X] README / demo README 更新；`target.py` 零改动
+
+---
+
+# 2026-12-11 增量修订（Increment · FR-027…FR-032 · Q1=A / Q2=A / Q3=A / Q4=B / Q5=A）
+
+> 本节是**增量修订**（COMPAT 串行步 14 · B2F1 FR-204 余量落地）；核心轮章节
+> （Summary / Technical Context / Constitution Check / 完成判据 等）**原文保留为
+> 历史口径**，凡冲突处以本节为准（拆分而不删 · 原则 VIII）。
+> 规范来源：spec「2026-12-11 增量修订总纲」+ 裁定 11…13 + Session 2026-12-11。
+
+## 增量 Summary
+
+交付**四件**（一轮做完 · Q1=A）：
+
+| # | 交付物 | 语义 | 关键规则 |
+|---|---|---|---|
+| **①'** | **`update_state(task_id=)` 真实行为** | 兑现 B2F1 FR-204 行为位（签名零破） | 不透明 `str` 归属键（无存在性校验 · 上游 `main.py:1963-1969` 同款）；非 `str` 非 `None` ⇒ `TypeError`；归属落 metadata 内部标记键 `_freegraph_task_writes`（R-Δ1）；`task_id=None` 缺省路径**逐字零回归** |
+| **②'** | **`bulk_update_state` + `StateUpdate`** | `CompiledGraph` 第 8 方法 + 契约层第 31 符号 | 外层 superstep **顺序链**（N superstep ⇒ N 快照 · 父链接续）；内层同轮多条目（`as_node` 必填）；静态预校验整批先于循环；`update_state ≡ bulk[[StateUpdate]]` **同款委托**（共用实现体） |
+| **③'** | **裁定 9 边界兑现** | `values=None+END` + fresh-thread 初始化 | `None+END` ⇒ 清空任务快照（`next == ()` · 历史不回滚 · `task_id` 忽略）；fresh-thread ⇒ 空基准 + `_apply_input_writes` 复用（`as_node` 省略 ⇒ 入口点归属 · ⚠️ **单节点兜底优先**——上游 `main.py:1904-1908` 先于 `:1909-1919` · F2）；FR-004 行 3 判据翻转走 T-3 三条 |
+| **④'** | **L-2 `run_id` 运行期填充** | 同源单 join 键（Q5=A · X-07） | 节点侧 `ExecutionInfo.run_id = current_stream_ids()[0]`；写侧 `_metadata()` 单点加键（三路径全覆盖 · **L4 零改动**）；无 run 上下文 ⇒ 值 `None` 键恒在（R-Δ2）；`RunConfig.run_id` 维持忽略 |
+
+**明确不做**（Out of Scope · spec 增补节在案）：`stream` 回放（D-09 · B16F1 后续增量）·
+async（B30F1）· 用户可指定 `RunConfig.run_id`（X-07 解冻路径另轮）· Store / Postgres /
+子图 / SDK / OTLP。
+
+## 增量 Technical Context（与基线的差异）
+
+| 项 | 核心轮基线 | 增量现值（2026-12-11 实测） |
+|---|---|---|
+| 上游 | `langgraph 1.2.11` | 不变 · `langchain-core` **1.9.1**（漂移注记）· `langgraph-checkpoint` **4.3.2** |
+| L1 契约 | 30 符号 / `CompiledGraph` 7 方法 | **31**（+`StateUpdate`）/ **8**（+`bulk_update_state`）· 门面 **10** 不变 · runtime **32** 不变 · 持有面 **12 键**不变（R-Δ3：方法不入 `vars()`）· 机读段 **36 → 37 行**（`StateUpdate` 新行） |
+| L2 | `_time_travel.py`（174 行 · 单条目管道） | 新增 `bulk_update_state`（预校验 + 外层循环 + `_apply_superstep` 重构）；`_checkpoint.py::_metadata` 加 `run_id` 键；`superstep.py:1581` run_id 接线 |
+| L4 | `delete_for_runs` 已实现（数据无源） | **零代码改动**（数据源由 L2 写侧接通 · R-Δ8） |
+| 冻结断言 | `test_v1_capability_boundaries` 等断言「显式失败」 | 翻转（拆分而不删 · T-3 / T-4 · 红名单在案） |
+
+## 增量 Constitution Check
+
+- **原则 I / II（零依赖 / 层纪律）**：全部改动落 L1（`types.py` + `protocols.py`）/
+  L2（`_time_travel` / `_checkpoint` / `superstep`）/ L3（`_stategraph`）；**L4 零改动**
+  ⇒ ARCH-1 无新增面；零第三方 / 零环境变量 / 零出站不变。✅
+- **原则 III（可复刻）**：不涉及 `target.py`。✅
+- **原则 VIII（拆分而不删）**：守卫替换 / 判据翻转 / 断言更新全部走「原文保留 + 注记」；
+  冻结断言扫描清单 = spec「承接义务三条」第 1 条。✅
+- **原则 XI / XII（上游优先 / 最优设计）**：P-24…P-28 逐条锚点 + 探针取证；X-07 =
+  发起者裁定的载体语义选择（LangSmith 便利件不收 · 解冻路径在案）；委托 / 顺序链 /
+  fresh 机制全部**复用已冻结路径**（零第二套语义）。✅
+- **原则 XII 正当性四条（T-1 / T-2 破面）**：① 新载体确需（`StateUpdate` 是上游同款
+  公开数据类 · 无既有载体可塞）；② 迁移代价机械最小（G7 清单 +1 行 / 协议 +1 方法）；
+  ③ 已穷举既有载体（`put_writes` / metadata 公开字段均排除 · R-Δ1）；④ 登记 + 回溯
+  修订 + 追认 = **T-1…T-6 追认包**（实现轮 manual-verification 增量节）。✅
+
+## 增量 Project Structure（新增 / 修改 / 核对）
+
+| 文件 | 动作 | 内容 |
+|---|---|---|
+| `src/freegraph/contracts/types.py` | **修改** | +`StateUpdate(NamedTuple)`（三字段 · 上游 `types.py:631-634` 同款 · R-Δ7） |
+| `src/freegraph/contracts/__init__.py` | **修改** | 导出 `StateUpdate`（30 → 31 · G7 清单驱动 · T-1） |
+| `src/freegraph/contracts/protocols.py` | **修改** | `CompiledGraph` 协议 +`bulk_update_state(config, supersteps: Sequence[Sequence[StateUpdate]]) -> RunConfig`（第 8 方法 · T-2） |
+| `src/freegraph/runtime/_time_travel.py` | **修改** | +`bulk_update_state`（静态预校验 + 外层顺序循环 + `_apply_superstep` 重构）；`None+END` / fresh / 归属标记分派（R-Δ1 / R-Δ4 / R-Δ5 / R-Δ6） |
+| `src/freegraph/runtime/_checkpoint.py` | **修改** | `_metadata()` 返回 dict +`"run_id": current_stream_ids()[0]`（单点 · R-Δ8） |
+| `src/freegraph/runtime/superstep.py` | **修改** | `:1581` `ExecutionInfo(run_id=current_stream_ids()[0])`（一行 · DD-16 映射不变） |
+| `src/freegraph/_stategraph.py` | **修改** | `update_state` 守卫替换 → 委托 L2 bulk（R-Δ9）；+`bulk_update_state` 薄委托方法 |
+| `tests/facade/test_b16f1_update_state.py` | **修改** | `test_v1_capability_boundaries` / `test_update_state_requires_saver_and_existing_base` 断言翻转（拆分而不删 · T-3 / T-4） |
+| `tests/contracts/` · `tests/facade/` 守卫族 | **修改** | G7 守卫同批（30→31 · T063）；**具体类方法集守卫随 T067（7→8）· 机读段行数守卫随 T077（36→37）**（F4 时序 · 红窗口已预登记可接受） |
+| `tests/runtime/` · `tests/persistence/` | **新增** | bulk 顺序链 / 预校验原子性 / fresh / None+END / run_id 同源 / `delete_for_runs` 真实数据 |
+| `tests/differential/test_b16f1_increment_parity.py` | **新增** | D-164…D-170（上游缺席 ⇒ skip 纪律照旧） |
+| `harness/verification/B16F1/acceptance.py` | **修改** | 新增判据段（SC-019…023）· 既有 v1…v6 / v8 / v9 **逐字不变** · **v7 task_id 段拆分而不删翻转**（T076 · F1 · RED-Δ7——analyze 轮已实测修复其既存红） |
+| `COMPAT.md` / B2F1 `public-api.md` / B15F1 · B14F1 · B7F3 spec | **销账注记** | 实现轮同批（spec 下一棒清单在案 · 本轮 plan 不改） |
+
+## 增量 Phase 0: Research（摘要 · 详版见 [research.md](./research.md) §7 · R-Δ1…R-Δ9）
+
+clarify 轮遗留的 **2 个 plan 决策项 + 1 个口径核对**全部收口：
+
+1. **R-Δ1** `task_id` 归属落点 = metadata 内部标记键 `_freegraph_task_writes`
+   （`put_writes` 通道排除：FR-008 + 双重应用；「任务完成语义」不移植：分叉模型下
+   RPA 场景已由「分叉 + `invoke(None)` 不重跑」覆盖）。
+2. **R-Δ2** 无 run 上下文 `metadata["run_id"] = None`（键恒在 · 不造假效果 ·
+   上游 update 路径同款；SC-023「写入率 100%」= 键存在率解释登记 · 判据不变）。
+3. **R-Δ3** 持有面 12 键 = `vars(compiled)`（实测 12）· 方法不入 ⇒ **本增量零新增**
+   （提示词「12 键 vs 15 公开属性」= 口径混用 · 消解）。
+4. **R-Δ4…R-Δ9** bulk 顺序链 + 静态预校验 / fresh 复用 `_apply_input_writes` /
+   `None+END` 语义 / `StateUpdate` 落 `contracts/types.py` / run_id 两处接线
+   （L4 零改动）/ 委托重构形态。
+
+## 增量 Phase 1: Design（摘要 · 详版见 data-model §11 + contracts §9…§14）
+
+- **数据模型**：`StateUpdate` 实体（三字段）；metadata 账本新增 2 键
+  （`run_id` 公开键 · `_freegraph_task_writes` 内部标记键）；fresh 首条快照语义；
+  superstep 链模型（N superstep ⇒ N 快照父链接续）。
+- **契约**：`update-state-contract.md` §9…§14（签名增补 / fresh-thread / `None+END` /
+  `bulk_update_state` + `StateUpdate` / `run_id` 契约 / 失败信号增补）。
+- **验证**：`quickstart.md` §16…§21（SC-019…023 逐条可跑场景 + D-164…170 差分指引）。
+
+## 增量 Green Baseline & Red List（宪法 v1.11.0 · 预登记）
+
+- **基线**：实施前全量 `pytest` 绿（最近增量轮口径 3102 passed · 实现轮实跑记录）；
+  `harness/verification/B16F1/acceptance.py` 全过（⚠️ **2026-12-11 analyze 轮实测**：
+  acceptance.py 原有**既存红 1 条**——v7 task_id 段捕 `TypeError` 而代码自 B2F1 起抛
+  `NotImplementedError`（B2F1 轮未同步本段）⇒ **analyze 轮已修复**（拆分而不删 ·
+  catch 改 `NotImplementedError(match="B16F1")` · 实测 77/77 全过 · RED-Δ7）⇒
+  实施前基线 = 全过）。
+- **变红清单（预登记 · 实测后 MUST 逐条核对 · 全部「拆分而不删」）**：
+  - **RED-Δ1** `tests/facade/test_b16f1_update_state.py::test_v1_capability_boundaries`
+    ——`task_id` `NotImplementedError(match="B16F1")` 断言 ⇒ 翻转为真实行为断言；
+    `None` ⇒ `TypeError` 断言**保留**（非 END）；fresh `ValueError` 断言翻转；
+    `get_state_tree` / `get_branches` / `aupdate_state` 不存在断言**保留**；
+  - **RED-Δ2** `::test_update_state_requires_saver_and_existing_base` ——fresh 用例
+    翻转（有 saver ⇒ 成功）；「未挂 saver ⇒ `ValueError`」用例**保留**；
+  - **RED-Δ3** B2F1 签名守卫族（`task_id` 显式失败消息断言）⇒ 销账注记 + 更新；
+  - **RED-Δ4** G7 / 方法集 / 机读段守卫（30→31 · 7→8 · 36→37）⇒ 清单驱动更新；
+  - **RED-Δ5** metadata 键集合断言（如有 exact-key 断言）⇒ `run_id` 键加入期望集；
+  - **RED-Δ6** `acceptance.py` v1（surface）/ v7（capability boundaries）段 ⇒ 新增
+    判据段并存（v1…v6 / v8 / v9 既有项**逐字不变**；**v7 task_id 段拆分而不删翻转**
+    ——实现后 `task_id` 为真实行为 ⇒ 断言由「显式失败」翻为「精确写入 + 归属标记」·
+    F1 · 与 T072 同批）。
+  - **RED-Δ7** `acceptance.py` v7 task_id 段**既存红**（2026-12-11 analyze 轮实测
+    74 条断言失败 1 条：捕 `TypeError` vs 代码抛 `NotImplementedError` · B2F1 轮遗留）
+    ⇒ **analyze 轮已修复**（拆分而不删 · 历史口径注记保留）⇒ 基线恢复 77/77 全过；
+    本增量实现后该段由 T076 再翻转为真实行为断言。
+  - **RED-Δ8**（实现轮实测补登记 · T073/T074）
+    `tests/facade/test_runtime_fields.py::test_constant_and_none_fields`
+    —— `info.run_id is None`（B7F3 时点口径 · L-2 登记「恒 None」）⇒ **语义注记**
+    （拆分而不删）：断言**值不变**（本用例为无 tracer 普通 invoke ⇒ 不绑定 ⇒
+    `None` · 冻结断言 `test_no_tracer_never_binds_run_id` 承继），但语义由
+    「恒 None（L-2）」变为「**无 run 上下文 ⇒ None**（R-Δ2）」——真实值判据由
+    `tests/runtime/test_b16f1_run_id.py` 承载（stream / checkpoints 档路径）；
+    `checkpoint_ns` / `node_attempt` / `node_first_attempt_time` 三行逐字不变。
+
+## 增量 Implementation Sequencing（IG-Δ0…IG-Δ7 · 供 `/speckit.tasks` 展开）
+
+1. **IG-Δ0** 冻结断言扫描（spec 承接义务①清单沙箱实测）→ 红名单核对基线；
+2. **IG-Δ1** L1：`StateUpdate`（types + `__init__` + 守卫）→ `bulk_update_state` 协议；
+3. **IG-Δ2** L2：`_time_travel.bulk_update_state`（预校验 + 循环 + `_apply_superstep`
+   重构 · 单条目回归先行）→ `None+END` → fresh 分支 → 归属标记；
+4. **IG-Δ3** L3：`update_state` 守卫替换 + 委托；`bulk_update_state` 薄委托；
+5. **IG-Δ4** L-2：`_metadata` run_id 键 + `superstep.py:1581` 接线；
+6. **IG-Δ5** 测试：facade/runtime/persistence 翻转与新增（TDD 红绿）；
+7. **IG-Δ6** 差分 D-164…D-170（上游缺席 skip）；
+8. **IG-Δ7** 销账同批：COMPAT / B2F1 public-api / B14F1 / B15F1 / B7F3 注记 +
+   acceptance.py 新增段 + manual-verification 追认文字（T-1…T-6）+ 文档守卫。
+
+## 增量 Risks & Mitigations（KR-Δ#）
+
+| # | 风险 | 缓解 |
+|---|---|---|
+| KR-Δ1 | `_apply_superstep` 重构碰既有单条目路径 ⇒ 核心轮 57 任务验收面回归 | 重构先行 + 既有测试全量绿作为每步门禁；SC-019「缺省路径差异 == 0」独立判据 |
+| KR-Δ2 | metadata 加键波及 exact-key 断言 / 差分投影 | 红名单 RED-Δ5 预登记；差分投影本就排除 metadata（B15F1 口径） |
+| KR-Δ3 | 多 superstep 部分失败语义被误读为「应全批原子」 | R-Δ4 已登记「上游同款非原子」判词；契约 §11 明文 |
+| KR-Δ4 | fresh-thread 与「全新会话 invoke」行为分叉 | 复用同一 `_apply_input_writes` 机制 + 差分 D-166 对跑 |
+| KR-Δ5 | run_id 接线漏路径（stream / resume / 时间旅行） | `_metadata` 单点汇合（实测三路径全过）+ SC-023 四路径抽查 |
+
+## 增量 Post-Design Constitution Re-Check
+
+- 零依赖 / 层纪律 / L4 零改动 ✅；拆分而不删（红名单 6 条预登记）✅；
+  上游锚点 P-24…P-28 全带 `路径:行号` + 探针 ✅；破面 T-1…T-6 登记 + 追认路径 ✅；
+  判据只更严不放宽（SC-023 解释登记 = 判词不变）✅。
+
+## 增量完成判据（追加 · 核心轮判据 [X] 状态不变）
+
+- [X] `update_state(task_id=)` 真实行为 + 缺省路径零回归（FR-027 / SC-019）
+- [X] `bulk_update_state` 顺序链 + 委托同款 + `StateUpdate` 公开（FR-028 / FR-029 / SC-020 · T-1 / T-2）
+- [X] `None+END` + fresh-thread 兑现 + FR-004 行 3 翻转三条走完（FR-030 / FR-031 / SC-021 / SC-022 · T-3）
+- [X] L-2 run_id 四处同值 + `delete_for_runs` 真实数据（FR-032 / SC-023 · T-5 / T-6）
+- [X] 差分 D-164…D-170（判词分布 SAME×5 + STRICTER×1 + DIFF×1）+ 全量 pytest 绿 + 门禁绿
+- [X] 销账注记同批（COMPAT :48/:99/:178/:197/:31 + 机读段 + B2F1 public-api §1.1 + B14F1/B15F1/B7F3 L-2 行）+ acceptance 新增段 + manual-verification 追认文字（T-1…T-6）
