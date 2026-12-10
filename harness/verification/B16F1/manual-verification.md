@@ -238,3 +238,12 @@ I-7 签署处一并注明。
    基准上 `update_state` 的已提交节点仍留在 `next`（核心轮单条目同款）——只登记
    不改判据；D-164 差分场景已按 terminal 基准对位。
 4. **Windows 证据**由现有 `windows-2025` CI 记录（本地 Linux 无法替代）。
+
+## I-10. CI 门禁（增量）
+
+- **run #89**（`9f36042` · 2026-12-11 05:45:19Z → 05:49:05Z）：**conclusion = success**
+  —— 全矩阵绿（含 ubuntu 3.11 / 3.14 全量测试 + 门禁 + G28 断网档）· 一次通过、
+  零修理 · 无 pytest Artifact 下载需求。
+- 前序参照：run #88（B8F2 增量 `adf2510`）/ run #87（B8F3 增量 `6224aff`）均 success。
+- 证据链闭合：本地全量 3230 passed / 12 skipped ⇔ CI 全绿 ⇔ acceptance 102/102 ⇔
+  差分 D-164…D-170 上游真跑 7/7。
