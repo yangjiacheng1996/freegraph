@@ -9,6 +9,11 @@
 ② **显式失败**：传**非缺省值**（``version="v2"`` / ``subgraphs=True`` /
    ``task_id=...``）抛 ``NotImplementedError`` 且**消息含 owner 名**
    （``B8F2`` / ``B15F1`` / ``B16F1`` · D-27 · 协议 ≡ 运行期一致）；
+   ⚠️ **2026-12-10 B8F2 增量翻转（R-19 / R-20 · 拆分而不删）**：``stream`` 的
+   ``version="v2"``（FR-038 统一信封）与 ``subgraphs=True``（FR-039 穿透）**已兑现**
+   ⇒ 该两项的「显式失败」判据**由 T-6 销账作废**，改为断言真实行为；
+   ``get_state(subgraphs=)`` / ``update_state(task_id=)`` 仍显式失败（owner =
+   B15F1(+B27F1) / B16F1 · **本轮不动**）；
 ③ **既有 saver 仍满足协议**：``MemorySaver`` / ``SqliteSaver`` 的
    ``isinstance(..., Checkpointer)`` 为真（协议扩为十三后由**过渡 stub** 保住
    结构判定 · D-26），且调用四个普通新方法**显式失败**（非静默）；
@@ -89,19 +94,48 @@ def test_backcompat_get_state_and_update_state_without_new_params() -> None:
     assert new_config is not None
 
 
-# ── ② 非缺省值 → 显式 NotImplementedError · 消息含 owner（D-27） ──────
+# ── ② 非缺省值：stream 的 version/subgraphs 已兑现（B8F2 增量翻转）；
+#    get_state / update_state 仍显式失败（owner = B15F1(+B27F1) / B16F1 · 不动） ──
 
 
-def test_stream_version_non_default_raises_with_owner() -> None:
+def test_stream_version_v2_now_produces_unified_envelope() -> None:
+    """⚠️ **2026-12-10 B8F2 增量翻转（R-19 · 拆分而不删）**：原断言为
+    ``version="v2"`` ⇒ ``NotImplementedError(match="B8F2")``（B2F1 增量 D-27
+    显式失败判据），**由 T-6 销账作废**（B8F2 已兑现统一信封）⇒ 改断言真实
+    行为（FR-038 · SC-024 · IS-26）：v2 统一信封键集（values 六键 / 其余五键）。
+
+    **替换不弱于原断言**（宪法 v1.14.0）：原「显式失败」是行为留空的占位判据，
+    现改为**正面断言确切键集 + 根命名空间**（更具体、更强）。
+    """
     compiled = _compiled()
-    with pytest.raises(NotImplementedError, match="B8F2"):
-        list(compiled.stream({"log": []}, {"thread_id": "t"}, version="v2"))
+    events = list(compiled.stream({"log": []}, {"thread_id": "t"}, version="v2"))
+    assert events, "version='v2' 应产出事件（已兑现 · 不再 NotImplementedError）"
+    values_keys = {"type", "ns", "data", "interrupts", "run_id", "thread_id"}
+    other_keys = {"type", "ns", "data", "run_id", "thread_id"}
+    for e in events:
+        assert set(e) in (values_keys, other_keys), f"v2 信封键集不符：{set(e)}"
+        assert e["ns"] == (), "根图命名空间应为空元组"
 
 
-def test_stream_subgraphs_non_default_raises_with_owner() -> None:
+def test_stream_subgraphs_true_now_yields_ns_envelope_tuples() -> None:
+    """⚠️ **2026-12-10 B8F2 增量翻转（R-20 · 拆分而不删）**：原断言为
+    ``subgraphs=True`` ⇒ ``NotImplementedError(match="B8F2")``（B2F1 增量 D-27），
+    **由 T-6 销账作废**（B8F2 已兑现穿透机制 · 裁定 13 机制就绪）⇒ 改断言真实
+    行为（FR-039 · SC-025 · IS-28）：v1 + subgraphs ⇒ ``(ns, 信封)`` 二元组 ·
+    根 ``ns=()`` · 信封恰四键。
+
+    **替换不弱于原断言**（宪法 v1.14.0）：改为正面断言二元组形态 + 信封键集。
+    """
     compiled = _compiled()
-    with pytest.raises(NotImplementedError, match="B8F2"):
-        list(compiled.stream({"log": []}, {"thread_id": "t"}, subgraphs=True))
+    events = list(compiled.stream({"log": []}, {"thread_id": "t"}, subgraphs=True))
+    assert events, "subgraphs=True 应产出事件（机制就绪 · 不再 NotImplementedError）"
+    for e in events:
+        assert isinstance(e, tuple) and len(e) == 2, f"应为 (ns, 信封) 二元组：{e!r}"
+        ns, env = e
+        assert ns == (), "根图命名空间应为空元组"
+        assert set(env) == {"stream_mode", "payload", "run_id", "thread_id"}, (
+            f"内层信封应恰为 v1 四键：{set(env)}"
+        )
 
 
 def test_get_state_subgraphs_non_default_raises_with_owner() -> None:

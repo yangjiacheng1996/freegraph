@@ -172,6 +172,40 @@ def test_stream_parity_verdict_distribution(upstream_version: str) -> None:
     assert len(scenarios) == 16
 
 
+def test_stream_v2_parity_scenarios_meet_their_verdicts(upstream_version: str) -> None:
+    """B8F2 增量 stream v2 / subgraphs / stream_events 差分（D-158…D-163）MUST
+    符合各自判词（上游缺席 ⇒ skip）。
+
+    2026-12-10 增量（T091 · **独立场景组** · 不混入既有 ``_stream_scenarios()`` ·
+    避免扰动 ``test_stream_parity_verdict_distribution``）；判词：D-158 / D-159 /
+    D-160 / D-163 **SAME** · D-161 / D-162 **DIFF**（X-1 / X-7）。
+    """
+    results = parity_probe._run_stream_v2_scenarios()
+    if not results:
+        pytest.skip("上游 langgraph 缺席 —— 差分场景不可执行")
+    failures = [result for result in results if not result.ok]
+    assert not failures, "\n".join(
+        f"  ✘ {result.name}: {result.detail}" for result in failures
+    )
+
+
+def test_stream_v2_verdict_distribution(upstream_version: str) -> None:
+    """D-158…D-163 的判词分布 MUST 为 SAME 4 / DIFF 2（len 6 · 缺席即 skip）。
+
+    ⇒ B8F2 **全量 22 条**（D-121…D-136 16 条 + D-158…D-163 6 条）=
+    SAME **14** / DIFF **6** / STRICTER **2**（与 spec §3 ·
+    contracts/upstream-parity.md §4 双侧一致）。
+    """
+    scenarios = parity_probe._stream_v2_scenarios()
+    if not scenarios:
+        pytest.skip("上游 langgraph 缺席 —— 差分场景不可执行")
+    counts = {verdict: 0 for verdict in ("SAME", "DIFF", "STRICTER")}
+    for scenario in scenarios:
+        counts[scenario.verdict] += 1
+    assert counts == {"SAME": 4, "DIFF": 2, "STRICTER": 0}, counts
+    assert len(scenarios) == 6
+
+
 def test_the_verdict_vocabulary_is_closed(upstream_version: str) -> None:
     """**判词取值域 MUST 封闭** —— 只允许 ``SAME`` / ``STRICTER`` / ``DIFF``。
 

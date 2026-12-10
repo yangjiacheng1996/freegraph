@@ -70,7 +70,7 @@ def test_public_api_files_carry_current_baselines() -> None:
     b2f1 = _read(
         ROOT / "specs" / "b2f1-contracts-protocols" / "contracts" / "public-api.md"
     )
-    assert "恰好 29 个" in b2f1  # ⚠️ 2026-12-09 B7F3 增量基线更新（27 → 29 · 裁定 20 ①；此前「恰好 27 个」= B2F2 时点值 · 文档历史注记中仍在）
+    assert "恰好 30 个" in b2f1  # ⚠️ 2026-12-10 B8F2 增量基线更新（29 → 30 · 裁定 14 / T-8；此前「恰好 29 个」= B7F3 时点值 · 27 = B2F2 时点值 · 文档历史注记中仍在）
     assert "list[Send]" in b2f1
     b2f2 = _read(
         ROOT / "specs" / "b2f2-public-api-facade" / "contracts" / "facade-api.md"

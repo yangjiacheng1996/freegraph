@@ -1,0 +1,153 @@
+# Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
+"""L1 契约层 · ``stream_events`` 的 **v3 类型化投影载体**（B8F2 增量 · FR-040 · D-19）。
+
+本模块承载 ``CompiledGraph.stream_events(version="v3")`` 的返回对象
+:class:`GraphRunStream`（命名逐字对齐上游 ``langgraph.stream.run_stream.GraphRunStream``
+· 原则 XI 纪律①）——**内容照抄上游 + 形态去版本 baggage**（原则 XII · 裁定 12 · X-7）：
+
+* **调用方驱动泵**：无后台线程 · 惰性（构造不执行图 · 首次投影访问 / 迭代才驱动）；
+* **多投影同源并发读**：读一个投影 MUST NOT 消耗另一投影的事件（上游同款 fan-out）；
+* **迭代器投影单消费者**：``.values`` / 原始迭代二次迭代 ⇒ ``RuntimeError``
+  （上游同款 · 无 ``tee``——控制面 v1 不承载）；**值投影幂等**（``.output`` /
+  ``.interrupts`` / ``.interrupted`` 可多次读）；
+* **原始迭代** = v2 统一信封事件流（values 档 · freegraph 自有载体 · 与上游 v3 wire
+  协议不同 · 投影面才是同款契约面）。
+
+⚠️ **零依赖红线**（原则 I / II）：本模块只用标准库 · **MUST NOT** import
+``langchain*`` / ``langgraph*``；beta 警告由 :class:`GraphRunStreamBetaWarning`
+（freegraph 自有等价物 · 对齐上游 ``LangChainBetaWarning``）承载。
+
+⚠️ **投影数据源边界**（与既有判据一致）：``.messages`` 恒空（FR-018 · 无 LLM 源 ·
+freechain）；``.subgraphs`` 恒空（B27F1 承接子图本体）；``.extensions`` 恒空
+（无用户 transformer）。**MUST NOT** 伪造数据。
+
+**契约权威**：``specs/b8f2-stream-modes/contracts/stream-contract.md`` §11.3 ·
+``specs/b8f2-stream-modes/data-model.md`` §9.2。
+"""
+
+from __future__ import annotations
+
+from typing import Any, Iterator
+
+__all__: list[str] = ["GraphRunStream"]
+
+#: 投影 mapper 的「跳过此事件」哨兵。
+_SKIP = object()
+
+
+class GraphRunStreamBetaWarning(UserWarning):
+    """v3 流式协议的 **beta 警告**（freegraph 自有等价物）。
+
+    对齐上游 ``langchain_core`` 的 ``LangChainBetaWarning``（「The v3 streaming
+    protocol on Pregel is experimental」）——但 **MUST NOT** import langchain-core
+    （原则 I / II 零依赖红线 · X-7）。在 ``stream_events()`` **调用时**发出
+    （对齐上游 E-23）。**私有**（不进 ``__all__`` · 用户经 ``UserWarning`` /
+    消息捕获）。
+    """
+
+
+class GraphRunStream:
+    """``stream_events(version="v3")`` 的返回对象 —— v3 类型化投影（FR-040）。
+
+    包装一个 **v2 统一信封事件迭代器**（values 档 · 由 ``_stream_main_loop`` 驱动），
+    在其上暴露上游同款的类型化投影。事件在首次驱动时缓冲（fan-out 分发），故多投影
+    互不消耗；迭代器投影单消费者（二次迭代抛 :class:`RuntimeError`）。
+
+    投影面（data-model §9.2）：
+
+    ================== ============= ==================================================
+    成员                形态          语义
+    ================== ============= ==================================================
+    ``.output``         值（幂等）    最后一条 values 事件 ``data``（终态 · ``invoke`` 同款）
+    ``.values``         迭代器        各 values 事件 ``data``（状态快照流 · **单消费者**）
+    ``.messages``       迭代器        恒空（FR-018 · 无 LLM 源）
+    ``.interrupts``     值（幂等）    收尾 values 事件 ``interrupts`` 键的 Interrupt 元组
+    ``.interrupted``    值（幂等）    bool（运行是否因中断暂停）
+    ``.subgraphs``      迭代器        恒空（B27F1 承接）
+    ``.extensions``     Mapping       恒空（无用户 transformer）
+    原始 ``iter()``      迭代器        v2 统一信封事件（**单消费者**）
+    ================== ============= ==================================================
+    """
+
+    __slots__ = ("_iter", "_buffer", "_consumed")
+
+    def __init__(self, event_iter: Iterator[dict[str, Any]]) -> None:
+        self._iter = event_iter
+        self._buffer: list[dict[str, Any]] | None = None
+        self._consumed: set[str] = set()
+
+    # ── 调用方驱动泵（无后台线程 · 惰性） ──────────────────────────────
+    def _drive(self) -> list[dict[str, Any]]:
+        """推进底层迭代器并缓冲全部事件（首次驱动时一次性 fan-out）。"""
+        if self._buffer is None:
+            self._buffer = list(self._iter)
+        return self._buffer
+
+    # ── 值投影（幂等 · 可多次读） ──────────────────────────────────────
+    @property
+    def output(self) -> Any:
+        """最终输出 = 最后一条 values 事件 ``data``（终态 · ``invoke`` 同款 · _full_state 单点）。"""
+        for event in reversed(self._drive()):
+            if event.get("type") == "values":
+                return event["data"]
+        return None
+
+    @property
+    def interrupts(self) -> tuple[Any, ...]:
+        """中断载荷 = 收尾 values 事件 ``interrupts`` 键（无中断 ⇒ ``()``）。"""
+        for event in reversed(self._drive()):
+            if event.get("type") == "values":
+                return tuple(event.get("interrupts") or ())
+        return ()
+
+    @property
+    def interrupted(self) -> bool:
+        """运行是否因中断暂停（B10F1 语义）。"""
+        return bool(self.interrupts)
+
+    # ── 迭代器投影（单消费者） ─────────────────────────────────────────
+    @property
+    def values(self) -> Iterator[Any]:
+        """状态快照流 = 各 values 事件 ``data``（**单消费者** · 二次迭代抛 ``RuntimeError``）。"""
+        return self._single_consumer(
+            "values", lambda e: e["data"] if e.get("type") == "values" else _SKIP
+        )
+
+    @property
+    def messages(self) -> Iterator[Any]:
+        """LLM 消息流 —— **恒空**（FR-018 · 无 LLM 源 · freechain · MUST NOT 伪造）。"""
+        return iter(())
+
+    @property
+    def subgraphs(self) -> Iterator[Any]:
+        """子图运行流 —— **恒空**（B27F1 承接子图本体 · MUST NOT 伪造）。"""
+        return iter(())
+
+    @property
+    def extensions(self) -> dict[str, Any]:
+        """自定义 transformer 投影 —— **恒空**（v1 无用户 transformer）。"""
+        return {}
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        """原始事件流 = v2 统一信封事件（values 档 · **单消费者**）。"""
+        return self._single_consumer("raw", lambda e: e)
+
+    # ── 单消费者守卫 ───────────────────────────────────────────────────
+    def _single_consumer(
+        self, name: str, mapper: Any
+    ) -> Iterator[Any]:
+        """构造单消费者迭代器投影：二次迭代 ⇒ ``RuntimeError``（上游同款）。"""
+
+        def _gen() -> Iterator[Any]:
+            if name in self._consumed:
+                raise RuntimeError(
+                    f"projection {name!r} is single-consumer (already iterated); "
+                    "freegraph v1 无 tee（控制面不承载 · 契约 §11.3）"
+                )
+            self._consumed.add(name)
+            for event in self._drive():
+                result = mapper(event)
+                if result is not _SKIP:
+                    yield result
+
+        return _gen()

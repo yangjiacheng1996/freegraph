@@ -194,6 +194,16 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 > `compiled.get_state(config)` / `compiled.get_state_history(config)`；`update_state` 与
 > **时间旅行已交付**（B16F1 · `update_state` 返回 `RunConfig` · `invoke(None, snapshot.config)` 重放）。
 
+> **`stream()` / `stream_events()` 边界**（B8F2 · 2026-12-10 增量 · FR-038…FR-044）——
+> `stream(version="v2")` 产出**统一信封**：values 档四键 `{type, ns, data, interrupts}` ·
+> 其余六档三键 `{type, ns, data}` · 全部档另带 `run_id` / `thread_id`（E-19）；
+> `stream(subgraphs=True)` 产出 `(ns, 事件)` 二元元组（根命名空间 `ns=()` ·
+> 子图运行期本体 → **B27F1**）。`stream_events()` **只承载 v3**（缺省 `"v3"` ·
+> 返回 `GraphRunStream` 投影 · 上游同款命名与契约面 · X-7：上游三态 v1/v2/v3 不交付）。
+> **FR-044 边界（无实现任务 · 归 owner）**：async 变体（`astream` / `astream_events`）
+> → **B30F1**；子图执行本体 → **B27F1**；SDK / LangFuse 等第三方导出适配器 →
+> **B35F1 / B34F1**（本增量只固化**可导出的数据面** · 裁定 15）。
+
 ## API 兼容矩阵
 
 > **唯一权威**的逐符号 / 逐项兼容矩阵位于仓库根
@@ -205,6 +215,10 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 >
 > **2026-12-03**：`TimeoutPolicy`（`Send.timeout` 的类型载体）已纳入 `COMPAT.md` 的
 > `## API 兼容矩阵`；公开符号面为 **23** 个（B1F1 载体对齐增量）。
+>
+> **2026-12-10**：`GraphRunStream`（`stream_events(version="v3")` 的返回投影）已纳入
+> `COMPAT.md` 的 `## API 兼容矩阵`；契约层公开符号面为 **30** 个（B8F2 stream 增量 ·
+> 裁定 14 / T-8 · 此前 29 · B7F3 增量）。
 
 ## English
 

@@ -267,6 +267,7 @@ class TestExternalImplementationIsAccepted:
 COMPILED_GRAPH_METHODS = {
     "invoke",
     "stream",
+    "stream_events",  # ⚠️ 2026-12-10 B8F2 增量（T-7 · 裁定 12）：方法集 6 → 7
     "get_graph",
     "get_state",
     "get_state_history",
@@ -275,10 +276,19 @@ COMPILED_GRAPH_METHODS = {
 
 
 class TestCompiledGraph:
-    """US5 · 编译产物能力面 —— 恰 6 个方法、返回类别逐条冻结。"""
+    """US5 · 编译产物能力面 —— 恰 7 个方法、返回类别逐条冻结。
+
+    ⚠️ **2026-12-10 B8F2 增量（T-7 · 裁定 12 · 拆分而不删）**：方法集 **6 → 7**
+    （+``stream_events`` · 只承载 v3 · X-7）；原「恰 6 个」为 B2F1 增量时点历史口径。
+    """
 
     def test_method_set_is_exactly_six(self) -> None:
-        """方法集 MUST **集合恰为**那 6 个（不判顺序）。"""
+        """方法集 MUST **集合恰为** 7 个（不判顺序）。
+
+        ⚠️ 测试名为历史标签（B2F1 增量时点「恰 6 个」）；2026-12-10 B8F2 增量
+        （T-7）起为 **7 个**（+``stream_events``）· 计数以 ``COMPILED_GRAPH_METHODS``
+        与本 docstring 为准（B8F3 历史标签同款纪律）。
+        """
         assert _protocol_methods(CompiledGraph) == COMPILED_GRAPH_METHODS
 
     def test_get_graph_xray_is_keyword_only_with_false_default(self) -> None:
@@ -613,7 +623,7 @@ from freegraph.contracts import Checkpointer
 from typing import get_type_hints
 import inspect
 
-assert len(contracts.__all__) == 29, contracts.__all__  # ⚠️ 2026-12-09 B7F3 增量：27 → 29（裁定 20 ① · DD-13）
+assert len(contracts.__all__) == 30, contracts.__all__  # ⚠️ 2026-12-10 B8F2 增量：29 → 30（+GraphRunStream · 裁定 14 · T-8）
 for name in contracts.__all__:
     getattr(contracts, name)
 for attr_name, attr in vars(Checkpointer).items():

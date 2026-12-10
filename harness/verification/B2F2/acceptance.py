@@ -552,7 +552,8 @@ def case_frozen_surface(graph: Any) -> None:
     import freegraph.contracts as contracts
 
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
-    eq(len(contracts.__all__), 29, "SC015 契约层公开符号面恰为 29 个（2026-12-09 B7F3 增量 · 裁定 20 ①；此前 27 · 2026-12-06 B2F2 增量 · R2）")
+    # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 / T-8）
+    eq(len(contracts.__all__), 30, "SC015 契约层公开符号面恰为 30 个（2026-12-10 B8F2 增量 · 裁定 14 / T-8；此前 29 · 27 · 2026-12-06 B2F2 增量 · R2）")
     check(
         hasattr(contracts, "Send") and "interrupt" not in contracts.__all__,
         "SC015 契约层导出 Send（B11F1）· 仍不导出 interrupt（门面专属出口）",
@@ -764,7 +765,8 @@ def case_messages_increment(graph: Any) -> None:
     contract_manifest = _parse_manifest_symbols(b2f1_manifest, "from freegraph.contracts import (")
     eq(set(contracts.__all__), contract_manifest, "SC206 contracts __all__ == B2F1 public-api.md §0 清单")
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
-    eq(len(contract_manifest), 29, "SC206 G7 清单恰 29（2026-12-09 B7F3 增量基线 · 原 27 · 增量冻结预期）")
+    # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 / T-8）
+    eq(len(contract_manifest), 30, "SC206 G7 清单恰 30（2026-12-10 B8F2 增量基线 · 原 29 · 增量冻结预期）")
     rows = _compat_matrix_rows()
     names = [name for name, _ in rows]
     for sym in ("MessagesState", "add_messages", "Message", "RemoveMessage", "REMOVE_ALL_MESSAGES"):
@@ -777,7 +779,7 @@ def case_messages_increment(graph: Any) -> None:
     check(not ({"Message", "RemoveMessage", "REMOVE_ALL_MESSAGES"} & set(graph.__all__)),
           "SC207 载体不在门面 __all__")
     check("add_messages" not in contracts.__all__,
-          "SC207 add_messages 不在 contracts.__all__（R2：门面专属出口 · G7=29 · ⚠️ 2026-12-09 B7F3 增量基线 · 原 G7=27）")
+          "SC207 add_messages 不在 contracts.__all__（R2：门面专属出口 · G7=30 · ⚠️ 2026-12-10 B8F2 增量基线 · 原 G7=29 · 27）")
 
     # ── SC-208 target.py 零改动 + COMPAT 语义关系守卫 ──
     proc = subprocess.run(

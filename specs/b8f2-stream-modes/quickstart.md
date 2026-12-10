@@ -328,8 +328,10 @@ print("stream_mode" in dir(runtime) or "ok")
 PY
 ```
 
-**期望**：`8 22 23`；`run_super_step` 签名与 B7F1 契约逐字一致。
-**对应**：SC-014 / SC-018。
+**期望**：`10 30 32`（⚠️ **2026-12-10 增量后口径**：契约层 29 → **30** 因 `GraphRunStream`
+（T-8）；核心轮旧口径为 `8 22 23` · B8F2 交付时点 · 拆分而不删）；`run_super_step` 签名与
+B7F1 契约逐字一致。
+**对应**：SC-014 / SC-018 / SC-029。
 
 ---
 
@@ -486,6 +488,129 @@ PY
 
 ---
 
+## 增量验证（2026-12-10 · B8F2 增量轮 · V22…V27 · 实现轮执行）
+
+> 以下场景在**实现轮**执行（本轮只到 plan / 设计工件）。判据来源：spec FR-038…FR-044 /
+> SC-024…SC-029；契约 §11；research §7 D-16…D-21。
+
+### V22 · v2 统一信封七档键集 + JSON 口径
+
+```bash
+uv run --no-project --python .venv python - <<'PY'
+from freegraph.graph import StateGraph, START, END
+import operator, json
+from typing import Annotated, TypedDict
+class S(TypedDict):
+    x: int
+    log: Annotated[list, operator.add]
+def a(s): return {"x": s["x"] + 1, "log": ["a"]}
+g = StateGraph(S); g.add_node("a", a); g.add_edge(START, "a"); g.add_edge("a", END)
+app = g.compile()
+for mode in ("values", "updates", "custom", "tasks", "debug", "checkpoints", "messages"):
+    evs = list(app.stream({"x": 0}, stream_mode=mode, version="v2"))
+    for e in evs:
+        keys = set(e)
+        expect = {"type", "ns", "data", "interrupts", "run_id", "thread_id"} if mode == "values" \
+                 else {"type", "ns", "data", "run_id", "thread_id"}
+        assert keys == expect, (mode, keys)
+        assert e["type"] == mode and e["ns"] == ()
+        json.dumps(e)  # 无中断运行 ⇒ 必过
+print("V22 OK")
+PY
+```
+
+**期望**：`values` 六键 / 其余五键；`type == mode`；`ns == ()`；无中断运行 `json.dumps` 全过。
+**对应**：FR-038 / SC-024 / IS-26。
+
+### V23 · v2 中断语义（values pop / updates 保留）
+
+节点内 `interrupt("approve?")`；分别消费 `version="v2"` 的 `values` / `updates`。
+**期望**：`values` 收尾 `data` **不含** `__interrupt__`、`interrupts` 键非空；`updates` 档
+`data` **含** `__interrupt__`；两档流均不抛。**对应**：FR-038 / SC-024 / D-159 / IS-27。
+
+### V24 · `subgraphs=True` 形态
+
+```bash
+uv run --no-project --python .venv python - <<'PY'
+from freegraph.graph import StateGraph, START, END
+class S(dict): pass
+def a(s): return {"x": 1}
+g = StateGraph(S); g.add_node("a", a); g.add_edge(START, "a"); g.add_edge("a", END)
+app = g.compile()
+evs = list(app.stream({}, stream_mode="values", subgraphs=True))
+for ns, env in evs:
+    assert isinstance(ns, tuple) and ns == ()          # 根命名空间
+    assert set(env) == {"stream_mode", "payload", "run_id", "thread_id"}  # 信封恰四键
+print("V24 OK")
+PY
+```
+
+**期望**：v1 每条 `(ns, 信封)` 二元组、根 `ns == ()`、信封恰四键；v2 + `subgraphs=True` 为
+普通信封（`ns` 在键内）；缺省 `False` 与增量前逐字一致。**对应**：FR-039 / SC-025 / IS-28。
+
+### V25 · `stream_events` 版本面
+
+```bash
+uv run --no-project --python .venv python - <<'PY'
+from freegraph.graph import StateGraph, START, END
+class S(dict): pass
+def a(s): return {"x": 1}
+g = StateGraph(S); g.add_node("a", a); g.add_edge(START, "a"); g.add_edge("a", END)
+app = g.compile()
+app.stream_events({})                       # 缺省 v3 ⇒ 可用
+app.stream_events({}, version="v3")         # 与缺省等价
+for bad in ("v1", "v2"):
+    try: app.stream_events({}, version=bad); print("NO ERROR", bad)
+    except ValueError as e: assert "v3" in str(e)
+try: app.stream_events({}, version=3); print("NO ERROR")
+except TypeError: pass
+print("V25 OK")
+PY
+```
+
+**期望**：缺省 / `"v3"` 可用；`"v1"` / `"v2"` ⇒ `ValueError`（点名 v3）；非 `str` ⇒ `TypeError`。
+**对应**：FR-040 / SC-026 / D-162 / VS-14 / VS-15。
+
+### V26 · `GraphRunStream` 投影
+
+```bash
+uv run --no-project --python .venv python - <<'PY'
+import warnings
+from freegraph.graph import StateGraph, START, END
+class S(dict): pass
+def a(s): return {"x": 1}
+g = StateGraph(S); g.add_node("a", a); g.add_edge(START, "a"); g.add_edge("a", END)
+app = g.compile()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    s = app.stream_events({})
+    assert s.output == app.invoke({})        # 终态（_full_state 单点）
+    assert list(s.values)                     # 状态快照流
+    assert list(s.messages) == []             # 恒空（FR-018）
+    assert s.interrupted is False and s.interrupts == ()
+    assert list(s.subgraphs) == [] and dict(s.extensions) == {}
+assert any(issubclass(x.category, UserWarning) for x in w)  # beta 警告
+print("V26 OK")
+PY
+```
+
+**期望**：`.output == invoke` 终态；`.messages` / `.subgraphs` 恒空；`.interrupted` /
+`.interrupts` 无中断为空；beta 警告为 `UserWarning` 子类（私有）；多投影互不消耗。
+**对应**：FR-040 / SC-026 / IS-30。
+
+### V27 · 导出链三判据 + v1 零回归
+
+- **① JSON**：无中断运行的全部 v2 事件 `json.dumps` 通过（V22 已含）。
+- **② id 共享**：同一次运行的 stream 事件 `run_id` / `thread_id` == `TraceSink` span 的
+  同一对 id（可按 id 合并时间线）。**对应**：FR-204 ② / D-3。
+- **③ fan-out 5 键**：构造 fan-out 图（`Send`），事件流（join 键 + task 身份）⊕ trace 侧
+  （`TaskTraceMeta.fanout`）按 `run_id` / `thread_id` join ⇒ 可重建
+  `producer_task_id` / `target` / `send_index` / `timeout` / `arg`。**对应**：FR-041 / SC-027 / D-20。
+- **零回归**：V1…V21 复跑全绿 + `tests/differential/` D-121…D-136 全绿 +
+  `acceptance.py` 既有项全绿。**对应**：FR-042 / SC-028 / IS-29。
+
+---
+
 ## 失败排查
 
 | 现象 | 可能原因 | 处置 |
@@ -499,3 +624,9 @@ PY
 | 递归上限多跑一轮 / 误抛 | `_stream_tick` 未在执行前判「触发集非空」 | 检查 `_stream_tick` 是否复用 `_determine_triggers` |
 | 上游差分 skip | 未装 `differential` 组 | `uv pip install --group differential` |
 | 快照红 | 未更新 API 快照 | `pytest tests/facade/test_api_snapshot.py --update-api-snapshot` |
+| **增量**：v2 事件键集不对 | `_event_v2` 未按档分支 / 漏 id 键 | 检查 D-16 的 `_event_v2`（values 含 `interrupts`） |
+| **增量**：`subgraphs=True` 不是二元组 | L3 未在 yield 处包裹 `(ns, 信封)` | 检查 D-17；确认缺省 `False` 未受影响 |
+| **增量**：`stream_events` 缺省抛错 | version 校验误把 `"v3"` 拒掉 / 缺省不是 `"v3"` | 检查 D-18 的两级校验（VS-14 / VS-15） |
+| **增量**：`.output` ≠ `invoke` 终态 | 投影未走 `_full_state` 单点 | 检查 D-19 投影映射（values `data`） |
+| **增量**：守卫测试红（R-19 / R-20） | 旧「显式失败」断言未翻转 | 按 D-21 拆分而不删（改名 + 新断言 + 注记） |
+| **增量**：G7 / V13 计数红 | `GraphRunStream` 未进 public-api.md §0 / V13 未同步 | 检查 T-8（契约 29→30）与 R-21 |

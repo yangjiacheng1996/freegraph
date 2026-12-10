@@ -6483,6 +6483,282 @@ def _run_context_increment_scenarios(keyword: str = "") -> list["ProbeResult"]:
     return results
 
 
+# ── B8F2 增量 · stream v2 统一信封 / subgraphs / stream_events 差分（D-158…D-163）──
+#
+# **独立场景组**（T091 · MUST NOT 混入既有 ``_STREAM_SCENARIOS`` · 避免扰动既有
+# 分布断言 ``test_stream_parity_verdict_distribution``）。判词：D-158 / D-159 /
+# D-160 / D-163 **SAME** · D-161 / D-162 **DIFF**（X-1 / X-7）⇒ B8F2 全量 22 条 =
+# SAME 14 / DIFF 6 / STRICTER 2（spec §3 · contracts/upstream-parity.md §4 双侧一致）。
+# 上游取证：E-19…E-24（2026-12-10 重核 · langgraph 1.2.11 + langchain-core 1.9.1）。
+# ⚠️ 输入用**非空** ``{"messages": ["seed"]}``（与 D-121 同款约定）——空输入 ``{}``
+# 下 freegraph 产初始 values 事件（归约型类型空值在位）而上游不产（既有边界 · 与
+# 本增量无关）⇒ 非空输入保证两侧事件序列对齐。
+
+
+def _fg_stream_v2_interrupt_builder() -> Any:
+    sys.path.insert(0, f"{ROOT}/src")
+    from freegraph.graph import END, START, StateGraph, interrupt
+
+    def a(state: dict) -> dict:
+        interrupt("approve?")
+        return {"messages": ["a"]}
+
+    builder = StateGraph(_InvState)
+    builder.add_node("a", a)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    return builder
+
+
+def _up_stream_v2_interrupt_builder() -> Any:
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.types import interrupt
+
+    def a(state: dict) -> dict:
+        interrupt("approve?")
+        return {"messages": ["a"]}
+
+    builder = StateGraph(_InvState)
+    builder.add_node("a", a)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    return builder
+
+
+# ── D-158 · v2 信封基础键集与数据（投影掉 id 两键）· SAME（id 键归 X-1）──
+
+
+def _fg_d158() -> dict[str, Any]:
+    app = _fg_stream_builder().compile()
+    inp = {"messages": ["seed"]}
+    out = {
+        mode: [
+            {k: v for k, v in e.items() if k not in ("run_id", "thread_id")}
+            for e in app.stream(inp, stream_mode=mode, version="v2")
+        ]
+        for mode in ("values", "updates")
+    }
+    return _ok(out)
+
+
+def _up_d158() -> dict[str, Any]:
+    app = _up_stream_builder().compile()
+    inp = {"messages": ["seed"]}
+    return _ok(
+        {
+            mode: list(app.stream(inp, stream_mode=mode, version="v2"))
+            for mode in ("values", "updates")
+        }
+    )
+
+
+# ── D-159 · v2 中断语义（values pop 进 interrupts 键 / updates 保留）· SAME ──
+
+
+def _v2_interrupt_summary(values_events: list, updates_events: list) -> dict[str, Any]:
+    last_v = values_events[-1]
+    interrupt_values = [getattr(i, "value", i) for i in last_v.get("interrupts", ())]
+    return {
+        "values_data_has_interrupt_key": "__interrupt__" in last_v["data"],
+        "values_interrupts_len": len(interrupt_values),
+        "values_interrupt_values": interrupt_values,
+        "updates_data_has_interrupt": any(
+            isinstance(e.get("data"), dict) and "__interrupt__" in e["data"]
+            for e in updates_events
+        ),
+    }
+
+
+def _fg_d159() -> dict[str, Any]:
+    app = _fg_stream_v2_interrupt_builder().compile()
+    inp = {"messages": ["seed"]}
+    vals = list(app.stream(inp, stream_mode="values", version="v2"))
+    upd = list(app.stream(inp, stream_mode="updates", version="v2"))
+    return _ok(_v2_interrupt_summary(vals, upd))
+
+
+def _up_d159() -> dict[str, Any]:
+    app = _up_stream_v2_interrupt_builder().compile()
+    inp = {"messages": ["seed"]}
+    vals = list(app.stream(inp, stream_mode="values", version="v2"))
+    upd = list(app.stream(inp, stream_mode="updates", version="v2"))
+    return _ok(_v2_interrupt_summary(vals, upd))
+
+
+# ── D-160 · subgraphs 根命名空间与载荷投影 · SAME（信封/id 差异归 X-1）──
+
+
+def _fg_d160() -> dict[str, Any]:
+    app = _fg_stream_builder().compile()
+    inp = {"messages": ["seed"]}
+    events = app.stream(inp, stream_mode="values", subgraphs=True)
+    return _ok([(ns, e["payload"]) for ns, e in events])
+
+
+def _up_d160() -> dict[str, Any]:
+    app = _up_stream_builder().compile()
+    inp = {"messages": ["seed"]}
+    return _ok(list(app.stream(inp, stream_mode="values", subgraphs=True)))
+
+
+# ── D-161 · subgraphs 多 mode 形态 · DIFF（freegraph 二元组 vs 上游三元组 · X-1）──
+
+
+def _fg_d161() -> dict[str, Any]:
+    app = _fg_stream_builder().compile()
+    inp = {"messages": ["seed"]}
+    events = list(app.stream(inp, stream_mode=["values", "updates"], subgraphs=True))
+    return _ok({"shape": f"binary_tuple_len_{len(events[0])}", "count": len(events)})
+
+
+def _up_d161() -> dict[str, Any]:
+    app = _up_stream_builder().compile()
+    inp = {"messages": ["seed"]}
+    events = list(app.stream(inp, stream_mode=["values", "updates"], subgraphs=True))
+    return _ok({"shape": f"ternary_tuple_len_{len(events[0])}", "count": len(events)})
+
+
+# ── D-162 · stream_events 版本面 · DIFF（freegraph v3-only vs 上游三态 · X-7）──
+
+
+def _stream_events_version_surface(app: Any) -> dict[str, str]:
+    import warnings
+
+    surface: dict[str, str] = {}
+    for label, kwargs in (
+        ("default", {}),
+        ("v1", {"version": "v1"}),
+        ("v2", {"version": "v2"}),
+        ("v3", {"version": "v3"}),
+    ):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                result = app.stream_events({"messages": ["seed"]}, **kwargs)
+            surface[label] = type(result).__name__
+        except BaseException as exc:  # noqa: BLE001 - 探测失败信号本身
+            surface[label] = type(exc).__name__
+    return surface
+
+
+def _fg_d162() -> dict[str, Any]:
+    app = _fg_stream_one_builder().compile()
+    return _ok({"shape": repr(sorted(_stream_events_version_surface(app).items()))})
+
+
+def _up_d162() -> dict[str, Any]:
+    app = _up_stream_one_builder().compile()
+    return _ok({"shape": repr(sorted(_stream_events_version_surface(app).items()))})
+
+
+# ── D-163 · stream_events v3 投影 .output · SAME（投影语义同款 · 归一口径同 H-1）──
+
+
+def _fg_d163() -> dict[str, Any]:
+    import warnings
+
+    app = _fg_stream_one_builder().compile()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        output = app.stream_events({"messages": ["seed"]}).output
+    return _ok({"output": output, "invoke": app.invoke({"messages": ["seed"]})})
+
+
+def _up_d163() -> dict[str, Any]:
+    import warnings
+
+    app = _up_stream_one_builder().compile()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        output = app.stream_events({"messages": ["seed"]}, version="v3").output
+    return _ok({"output": output, "invoke": app.invoke({"messages": ["seed"]})})
+
+
+_STREAM_V2_SCENARIOS: list[StreamScenario] = [
+    StreamScenario(
+        "stream-v2 D-158 v2 envelope keyset+data (minus id)",
+        "SAME",
+        "",
+        _fg_d158,
+        _up_d158,
+    ),
+    StreamScenario(
+        "stream-v2 D-159 v2 interrupt semantics", "SAME", "", _fg_d159, _up_d159
+    ),
+    StreamScenario(
+        "stream-v2 D-160 subgraphs ns+payload projection",
+        "SAME",
+        "",
+        _fg_d160,
+        _up_d160,
+    ),
+    StreamScenario(
+        "stream-v2 D-161 subgraphs multi-mode shape",
+        "DIFF",
+        "freegraph (ns,信封) 二元组；上游 (ns,mode,chunk) 三元组（X-1 · P-25 · 信封承载 mode 维度）",
+        _fg_d161,
+        _up_d161,
+    ),
+    StreamScenario(
+        "stream-v2 D-162 stream_events version surface",
+        "DIFF",
+        "freegraph v3-only（缺省 GraphRunStream · v1/v2 ValueError）；上游三态"
+        "（缺省/v1/v2 NotImplementedError · v3 GraphRunStream）（X-7 · 裁定 12）",
+        _fg_d162,
+        _up_d162,
+    ),
+    StreamScenario(
+        "stream-v2 D-163 stream_events v3 .output", "SAME", "", _fg_d163, _up_d163
+    ),
+]
+
+
+def _stream_v2_scenarios() -> list[StreamScenario]:
+    """B8F2 增量 stream v2 / subgraphs / stream_events 差分场景（上游缺席 ⇒ 空列表）。"""
+    try:
+        import langgraph  # noqa: F401
+    except Exception:
+        return []
+    return _STREAM_V2_SCENARIOS
+
+
+def _run_stream_v2_scenarios(keyword: str = "") -> list["ProbeResult"]:
+    """跑全部 **B8F2 增量 stream v2** 差分场景（D-158…D-163）⇒ 逐场景结果（不打印）。"""
+    results: list[ProbeResult] = []
+    for scenario in _stream_v2_scenarios():
+        if keyword and keyword not in scenario.name:
+            continue
+        fg = _run_invoke(scenario.fg)
+        up = _run_invoke(scenario.up)
+        if scenario.verdict == "SAME":
+            ok = fg["kind"] == up["kind"] and fg["same"] == up["same"]
+        elif scenario.verdict == "STRICTER":
+            ok = fg["kind"] == "ERROR" and up["kind"] == "OK" and bool(scenario.note)
+        else:  # DIFF
+            fgs = fg["same"] if isinstance(fg["same"], dict) else {}
+            ups = up["same"] if isinstance(up["same"], dict) else {}
+            ok = (
+                bool(scenario.note)
+                and fg["kind"] == "OK"
+                and up["kind"] == "OK"
+                and fgs.get("shape") != ups.get("shape")
+            )
+        results.append(
+            ProbeResult(
+                name=scenario.name,
+                verdict=scenario.verdict,
+                ok=ok,
+                freegraph_kind=fg["kind"],
+                upstream_kind=up["kind"],
+                detail=(
+                    f"freegraph={fg['kind']} {fg['same']!r} {fg['exc_type']} | "
+                    f"upstream={up['kind']} {up['same']!r} {up['exc_type']}"
+                ),
+            )
+        )
+    return results
+
+
 # ── B22F1 · 图导出差分（D-01…D-15）─────────────────────────────────────
 
 
@@ -6932,6 +7208,7 @@ def run_all(keyword: str = "") -> list[ProbeResult]:
     results.extend(_run_stream_scenarios(keyword))
     results.extend(_run_context_scenarios(keyword))
     results.extend(_run_context_increment_scenarios(keyword))
+    results.extend(_run_stream_v2_scenarios(keyword))
     for scenario in _scenarios():
         if keyword and keyword not in scenario.name:
             continue

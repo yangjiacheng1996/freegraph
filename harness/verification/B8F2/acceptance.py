@@ -313,8 +313,9 @@ def _public_surface() -> None:
     # ⚠️ 2026-12-06 B2F2 增量基线更新：8 → 10 · 23 → 27（R2）
     # ⚠️ 2026-12-06 B5F1 增量基线更新：runtime 23 → 32（通道面扩容 +9 · data-model §7.11）
     # ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
+    # ⚠️ 2026-12-10 B8F2 增量基线更新：contracts 29 → 30（+GraphRunStream · 裁定 14 · T-8 · 门面不转出 ⇒ 门面 10 不变）
     assert len(graph.__all__) == 10
-    assert len(contracts.__all__) == 29
+    assert len(contracts.__all__) == 30
     assert len(runtime.__all__) == 32
 
 
@@ -326,6 +327,145 @@ def _zero_deps() -> None:
     for path in source.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"^\s*(import|from)\s+(langchain|langgraph|langsmith)", text, re.M)
+
+
+# ── B8F2 增量 · 导出链验收判据（FR-204 · T093 · D-20 选项 A）──────────────────
+# ① v2 事件 JSON 可序列化 · ② 事件与 TraceSink span 共享 id · ③ fan-out 5 键导出链
+# 重建。② / ③ 需 TraceSink 接线：最小接收端 + SpanProducer + L2/L5 双绑定（与
+# tests/runtime/_span_support.py 同款 · 验收脚本独立 ⇒ 此处内联 · **不 import tests/**）。
+# ⚠️ ③ 捕获口径：fan-out 描述符在 **L2 trace payload**（build_trace_payload · B11F1
+# 已交付）；L5 ``TraceRecord.fanout`` 字段是 **B19F1 待落项**（F-15 / F-28）⇒ 此处经
+# producer 子类读取 L2 payload（B11F1 交付的「trace 侧」）· 与事件流按 ``run_id`` /
+# ``thread_id`` join 重建（D-20 · **零新增公开面** · 事件侧不加键）。
+
+
+class _ExportReceiver:
+    """最小 TraceSink 接收端：捕获 span（② id 对齐）+ 启用 trace record 捕获。"""
+
+    def __init__(self) -> None:
+        self.spans: list = []
+
+    def on_span_start(self, span) -> None:
+        self.spans.append(span)
+
+    def on_span_end(self, span) -> None:  # noqa: D102 - 接收端最小实现
+        pass
+
+    def on_trace_record(self, record) -> None:  # noqa: D102 - 启用 _wants_trace_records
+        pass
+
+
+def _capturing_producer_class():
+    """返回 ``SpanProducer`` 子类：在转发 L5 前捕获 **L2 trace payload**（含 fanout）。"""
+    from freegraph.observability import SpanProducer
+
+    class _CapturingProducer(SpanProducer):
+        def __init__(self, receiver) -> None:
+            super().__init__(receiver)
+            self.payloads: list[dict] = []
+
+        def on_trace_record(self, payload):  # type: ignore[no-untyped-def]
+            self.payloads.append(payload)
+            return super().on_trace_record(payload)
+
+    return _CapturingProducer
+
+
+from contextlib import contextmanager  # noqa: E402
+
+
+@contextmanager
+def _bind_trace(producer):
+    """L2（``bind_span_tracer``）+ L5（``bind_tracer``）双绑定（同 _span_support.bind_producer）。"""
+    from freegraph.observability._producer import bind_tracer
+    from freegraph.runtime._span_hook import bind_span_tracer
+
+    with bind_span_tracer(producer), bind_tracer(producer):
+        yield producer
+
+
+def _v2_envelope_json() -> None:
+    """① 无中断运行的 v2 事件 JSON 可序列化（FR-204 ① · tuple → array · D-20）。"""
+    import json
+
+    app = _linear()
+    events = list(app.stream({}, stream_mode="values", version="v2"))
+    assert events, "v2 values 档应产出事件"
+    for e in events:
+        s = json.dumps(e)  # ns / interrupts 元组按默认口径序列化为 JSON array
+        assert isinstance(s, str)
+
+
+def _export_chain_ids() -> None:
+    """② stream / stream_events 事件与 TraceSink span 共享 run_id/thread_id（FR-204 ② · D-3 · D-18）。"""
+    from freegraph.observability import SpanProducer
+
+    app = _linear()
+    # stream()：事件 id == span id
+    receiver = _ExportReceiver()
+    with _bind_trace(SpanProducer(receiver)):
+        events = list(
+            app.stream(
+                {}, config=RunConfig(thread_id="t-export"), stream_mode="values"
+            )
+        )
+    event_ids = {(e["run_id"], e["thread_id"]) for e in events}
+    span_ids = {(s.run_id, s.thread_id) for s in receiver.spans}
+    assert len(event_ids) == 1, "同一流事件共享同一 run_id"
+    assert span_ids == event_ids, f"span id {span_ids} != 事件 id {event_ids}"
+    # stream_events()：同口径（D-18 · run_id 每次调用生成 · FR-204 ② 适用）
+    import warnings
+
+    receiver2 = _ExportReceiver()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # beta 警告（与本判据无关）
+        with _bind_trace(SpanProducer(receiver2)):
+            run = app.stream_events({}, config=RunConfig(thread_id="t-export-se"))
+            raw = list(run)  # 原始迭代 = v2 信封（带 run_id / thread_id）
+    se_ids = {(e["run_id"], e["thread_id"]) for e in raw}
+    se_span_ids = {(s.run_id, s.thread_id) for s in receiver2.spans}
+    assert se_ids, "stream_events 原始迭代应产出 v2 信封事件"
+    assert se_span_ids == se_ids, (
+        f"stream_events span id {se_span_ids} != 事件 id {se_ids}"
+    )
+
+
+def _fanout_descriptor_export() -> None:
+    """③ fan-out 5 键经导出链重建（FR-204 ③ · D-20 · 事件 ⊕ trace 按 id join · 零新增面）。"""
+    from freegraph.graph import Send
+
+    class _FanState(TypedDict, total=False):
+        messages: Annotated[list[str], _Append.apply]
+
+    def fan(state: dict) -> list:
+        return [Send("work", {"messages": [f"w{i}"]}) for i in range(2)]
+
+    def work(state: dict) -> dict:
+        return {"messages": ["done"]}
+
+    builder = StateGraph(_FanState)
+    builder.add_node("work", work)
+    builder.add_conditional_edges(START, fan, ["work"])
+    builder.add_edge("work", END)
+    app = builder.compile()
+
+    receiver = _ExportReceiver()
+    producer = _capturing_producer_class()(receiver)
+    with _bind_trace(producer):
+        events = list(app.stream({"messages": []}, stream_mode="tasks"))
+    assert events, "fan-out 应产出 task 事件"
+    # trace 侧：L2 payload 带 fan-out 描述符（B11F1 · 5 必需键齐备）
+    fanout_payloads = [p for p in producer.payloads if p.get("fanout") is not None]
+    assert fanout_payloads, "fan-out 任务应有 fanout 描述符"
+    required = {"producer_task_id", "target", "send_index", "timeout", "arg"}
+    for p in fanout_payloads:
+        missing = required - set(p["fanout"])
+        assert not missing, f"fanout 描述符缺键：{missing}"
+    # 事件侧带 join 键 · 与 trace 侧按 run_id/thread_id 可 join（重建 5 键）
+    assert all("run_id" in e and "thread_id" in e for e in events)
+    trace_ids = {(p["run_id"], p["thread_id"]) for p in fanout_payloads}
+    event_ids = {(e["run_id"], e["thread_id"]) for e in events}
+    assert trace_ids & event_ids, "事件流与 trace 侧应按 run_id/thread_id 可 join"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -350,8 +490,12 @@ def main(argv: list[str] | None = None) -> int:
         ("V10/V11 · 中断 / 失败", _interrupt_and_failure),
         ("V21 · 递归上限", _recursion_limit),
         ("V20 · 双参路由原始 config", _route_raw_config),
-        ("V13 · 公开面 10/29/32（⚠️ 2026-12-09 B7F3 增量基线）", _public_surface),
+        ("V13 · 公开面 10/30/32（⚠️ 2026-12-10 B8F2 增量基线 · +GraphRunStream）", _public_surface),
         ("V16 · 零第三方 import", _zero_deps),
+        # ── B8F2 增量 · 导出链验收判据（FR-204 · T093）──
+        ("V22 · v2 信封 JSON 可序列化（FR-204①）", _v2_envelope_json),
+        ("V23 · 导出链 id 共享（FR-204②）", _export_chain_ids),
+        ("V24 · fan-out 5 键导出链重建（FR-204③）", _fanout_descriptor_export),
     ]
     ok = True
     for name, fn in checks:

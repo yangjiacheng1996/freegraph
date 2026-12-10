@@ -511,6 +511,12 @@ C1–C27 全部条目且无遗漏——即算独立交付。
   > `input` / `config` / `stream_mode` / `xray` / `as_node` **扩展**为再含
   > `version` / `subgraphs` / `task_id`；实现 owner：B8F2 / B15F1（+B27F1 运行期）/
   > B16F1（async 归 B30F1）；既有调用方零破坏。
+  > **⚠️ 2026-12-10 销账注记（B8F2 增量 · 拆分而不删）**：`stream` 的 `version=` /
+  > `subgraphs=` 行为实现**已交付**（v2 统一信封 E-19 · `subgraphs=True` 二元元组 ·
+  > 显式失败销账 · FR-038 / FR-039 · v1 缺省路径零回归 FR-042）；`stream_events` 已经
+  > 契约修订进入方法集（**六 → 七** · 只承载 v3 · X-7 · 返回 `GraphRunStream` · 契约层
+  > 29 → 30）；**余量**：`get_state(subgraphs=)` / `update_state(task_id=)` 仍为显式失败
+  > （owner 不变 · research D-27）；async（`astream_events` 等）→ B30F1。
 
 - **FR-006**: 系统 MUST 定义**图结构数据类** —— `Graph`（图）/ `Node`（图节点元素）/
   `Edge`（边元素）。MUST 是**纯数据类**（不可变记录 + 字段级相等语义），MUST NOT 复用
@@ -694,7 +700,7 @@ C1–C27 全部条目且无遗漏——即算独立交付。
 | FR-201 | （增量）async 契约归属 B30F1 | SC-022 / SC-023 / SC-025 | 契约断言 + 文档守卫 |
 | FR-202 | （增量）`Checkpointer` 恰为十三方法 | SC-022 | 集合相等 + 签名快照 |
 | FR-203 | （增量）`Store.batch` 签名冻结 | SC-023 | 集合相等 + 签名快照 |
-| FR-204 | （增量）`CompiledGraph` 新参数 + 导出链 | SC-024 / SC-025 | 签名快照 + 文档守卫 |
+| FR-204 | （增量）`CompiledGraph` 新参数 + 导出链 —— ✅ **2026-12-10 B8F2 增量行为实现已销账**（`stream(version=)` / `stream(subgraphs=)` 显式失败销账 · `stream_events` + `GraphRunStream` 落地 · 契约层 29 → 30 · T-8 · 余量 `get_state(subgraphs=)` / `update_state(task_id=)` 仍显式失败 → B15F1+B27F1 / B16F1 · 详见 `specs/b8f2-stream-modes/` 增量节） | SC-024 / SC-025 | 签名快照 + 文档守卫 |
 | FR-205 | （增量）G7 = 23 不变 | SC-026 | `__all__` 集合相等 |
 
 ### Key Entities

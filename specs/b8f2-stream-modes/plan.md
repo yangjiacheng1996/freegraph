@@ -428,3 +428,227 @@ harness/features/                    # ★ 下游接线（R-2）
 > ⇒ 绿基线 **1607 passed** 已记录；变红清单是
 > **预登记**（grep + spec 破面推导）⇒ **MUST NOT** 凭它追认。
 > 实施开始前 MUST 重跑基线；改动后 MUST 重跑并按 R-01…R-18 逐条归因。
+
+---
+
+# 增量计划（2026-12-10 · B8F2 增量轮 · v1.0 runtime 完整性 · COMPAT 串行步 13）
+
+> **本节性质**：对已交付核心的**增量计划**——落地 B2F1 FR-204 分派的三件余量
+> （裁定 11 = 三件同批）。依据 = spec 增量节（FR-038…FR-044 / SC-024…SC-029 /
+> 裁定 11–15）+ Session 2026-12-10 五问 + fan-out 接线裁定（选项 A）+ research §7
+> D-16…D-21。**本轮只到 plan / 设计工件 · 零源码改动**；实现与签署分属实现轮与验收轮。
+> 结构沿 B8F3 / B7F3 增量轮先例（「增量 …」节系列 · 基线节不动）。
+
+## 增量 Summary
+
+| 交付物 | 语义 | 关键规则 |
+|---|---|---|
+| **v2 统一信封** | `stream(version="v2")` 七档 `StreamPart` 信封 | 实测键集（values 四键 / 其余三键）**+ `run_id`/`thread_id`**（X-1 扩展）· values `__interrupt__` pop 进 `interrupts` 键 · `updates` 保留 · JSON 口径（tuple→array · 带中断不预转换）· 按 `version` 切换不混用 |
+| **`subgraphs=` 穿透** | `stream(subgraphs=True)` 机制就绪（裁定 13） | v1 `(ns, 四键信封)` 二元组 · 根 `ns=()` · 单/多 mode 统一；v2 `ns` 信封键；缺省 `False` 零变化；子图本体归 B27F1 |
+| **`stream_events` 方法集** | `CompiledGraph` 6 → 7 · **只承载 v3**（裁定 12） | 签名 `(input, config=None, *, version="v3")`；缺省即 v3 · 唯一合法值（其他 ⇒ `ValueError`）；上游 v3 其余参数不承载（⇒ `TypeError`）；`astream_events` ⇒ B30F1 |
+| **`GraphRunStream`** | 新 L1 公开类型（`contracts/run_stream.py`） | 七投影（`.output`/`.values`/`.messages`/`.interrupts`/`.interrupted`/`.subgraphs`/`.extensions`）+ 原始迭代（v2 信封）· 调用方驱动泵 · 无后台线程 · 惰性 · 迭代器投影单消费者 · 多投影互不消耗；契约层 **29 → 30**（T-8） |
+| **导出链判据** | FR-204 ①②③ 硬化 | ① v2 JSON 可序列化；② 事件与 span 同 `run_id`/`thread_id`；③ fan-out 5 键**导出链重建**（事件 ⊕ trace 按 id join · D-20 · 零新增面） |
+| **v1 零回归** | 缺省路径逐字不变（FR-042） | `_event` 四键不变 · L2 零改动 · 缺省参数走原路径 · D-121…D-136 复跑全绿 |
+| **差分场景** | D-158…D-163（6 条） | 全量 22 = SAME 14 / DIFF 6 / STRICTER 2 · 上游缺席即 skip |
+| **追认包** | T-6…T-8（增量轮独立额度 · 裁定 14） | 发起者「大胆地破面」· 签署一次落验收轮；基线 G-1（T-1…T-5）已签署、不动 |
+
+**技术方案（增量关键落点 · 依据 = research §7 D-16…D-21）**：
+
+| 环节 | 落点 |
+|---|---|
+| v2 信封构造 | `_stategraph.py:582` `_event` 旁新增私有 `_event_v2(mode, data, ns, run_id, thread_id, interrupts=…)`（D-16）· **L2 零改动** |
+| version 值校验 | `stream()` 调用时（非 `str` ⇒ `TypeError` · `str` ∉ {`v1`,`v2`} ⇒ `ValueError` · VS-12/13） |
+| values pop | L3 组装 v2 values 事件时 `__interrupt__` 从 `data` pop 进 `interrupts`（上游 `main.py:4221-4227`） |
+| subgraphs 包裹 | L3 主循环 yield 处：v1 包 `(ns, 信封)` · v2 `ns` 进信封键（D-17）· `ns` 恒 `()` 常量参数（B27F1 后传真实值） |
+| 管线复用 | 私有 `_stream_events` 改名 `_stream_main_loop` + 加 `version`/`subgraphs` 参数（D-18）· `stream` 与 `stream_events` 共用 |
+| `stream_events` 公开方法 | `_stategraph.py` CompiledGraph 实现 + `protocols.py` 6 → 7（T-7）· version 两级校验（VS-14/15）· 内部驱动 `modes=("values",)` · `version="v2"` |
+| `GraphRunStream` | 新模块 `contracts/run_stream.py`（D-19 · 仿 `contracts/runtime.py` 先例）· 私有投影枢纽（fan-out 分发）+ 私有 `GraphRunStreamBetaWarning(UserWarning)` |
+| 契约导出 | `contracts/__init__.py` 导出 `GraphRunStream`（29 → 30 · T-8 · G7 清单驱动） |
+| 导出链判据 | `acceptance.py` 新增项（id join + fan-out 5 键重建 · D-20）· 复用 B11F1 `TaskTraceMeta.fanout` |
+| L2 | **零改动**（`_stream.py` / `_stream_context.py` / `superstep.py` 本轮不动） |
+
+## 增量 Technical Context（与基线的差异）
+
+- **语言 / 依赖**：不变——Python ≥ 3.11 · 运行时零第三方依赖；新增使用标准库
+  `warnings`（beta 警告）；**MUST NOT** import `langchain*` / `langgraph*`（守卫扫描 ·
+  G3 / G21）。`pyproject.toml` 零改动。
+- **测试增量**（供 `/speckit.tasks` 展开）：`tests/runtime/test_compiled_graph_increment.py`
+  （翻转 R-19 / R-20 两条守卫 · 拆分而不删）· 新增 v2 信封 / subgraphs / stream_events
+  测试组（facade）· `tests/differential/parity_probe.py`（D-158…D-163）+
+  `test_parity_probe.py`（分布断言全量 22）· `acceptance.py`（V13 同步 + 增量项）·
+  `test_architecture.py` G7（清单驱动 · public-api.md §0 +`GraphRunStream` 自动跟随）。
+- **基线**：实施前 MUST 记录 `pytest -q` 真实绿基线（基线节同款要求）；改动后重跑并按
+  R-19…R-24 逐条归因。✅ **T076 实测（2026-12-10 · 实施前）**：**3102 passed / 12 skipped /
+  0 failed · 167.43s**；必红候选文件预跑确认当前**全绿**（`test_compiled_graph_increment.py`
+  + `test_architecture.py` 209 passed · `acceptance.py` PASS exit 0）⇒ R-19…R-24 收敛为
+  「实现后将红」。
+
+## 增量 Constitution Check
+
+| 宪法条款 | 门禁化落点 | 状态 |
+|---|---|---|
+| 原则 I / II（零依赖 / 零出站） | `run_stream.py` 只用标准库（`warnings` 等）；beta 警告自有等价物 · MUST NOT import langchain（守卫扫描）；零 I/O | 通过 |
+| 原则 V（人工验收） | `manual-verification.md` 增量节：v2 / subgraphs / stream_events 实测 + T-6…T-8 签署（验收轮） | 通过（计划交付） |
+| 原则 VI（判据级覆盖） | SC-024…SC-029 各挂测试任务（IG 拆解输入）；签署类 SC 的文档守卫断言安排在记录写就之后（v1.13.0） | 通过（tasks 落地） |
+| 原则 VIII（拆分而不删） | 守卫测试 / 契约行 / COMPAT 行 / spec 余量节全部「原文保留 + 增补注记」；Status / 「23 符号」旧口径已注记 | 通过（spec 已落 · 契约本批落） |
+| 原则 XI（上游优先） | v2 信封 / subgraphs 形态 / 投影语义全部照抄上游（E-19…E-24 · 锚点重核 spec 增量节 §5）；X-7 登记；三态双侧一致（clarify 已落） | 通过 |
+| 原则 XII（最优设计 / 零重复载体） | 管线复用（`_stream_main_loop` 单点）· `_full_state` 单点 · 信封构造单点 · fan-out 5 键复用 B11F1 机制（D-20 零重复载体）· `GraphRunStream` 新模块归位（非塞 types.py） | 通过 |
+| 冻结面三条 | **R-7 = T-6…T-8**（增量轮独立额度 · 裁定 14）：① 冻结断言实测化清单（R-19…R-24）② 回溯修订「保留历史 + 注记」③ 发起者签署一次（验收轮） | 通过（登记完成 · 签署待验收轮） |
+| ARCH-1 | `run_stream.py` 是 L1 · 零内部 import（构造器收迭代器 + 私有枢纽）；门面 import `contracts.run_stream`（L3 → L1 合法）；L2 反向零依赖 | 通过 |
+| 符号集 | 门面 **10** 不变 / 契约层 **29 → 30**（T-8 · G7 清单驱动）/ runtime **32** 不变 / 持有面 **12 键** 不变（方法不入 `vars()`）/ 机读段 **35 行**（行集合不变 · 只行内注记） | 通过 |
+
+### 登记项 R-7（**增量轮追认包** · T-6…T-8 共用 · 裁定 14）
+
+> 依据 = B7F3 / B8F3 增量轮先例（「增量轮 = 独立闭环 = 独立额度」· 已登记待宪法修订
+> 收编）。基线 R-1（T-1…T-5）已签署、**不动**。发起者 2026-12-10「大胆地破面」。
+> 明细表见 spec §5 增量行（T-6 守卫兑现 / T-7 方法集 6→7 / T-8 新符号 `GraphRunStream`）；
+> 此处只登记 plan 侧执行序：**先代码 + 测试 → 再冻结面注记 → 最后验收轮签署**；
+> 未签署前本增量 MUST NOT 合入。**判据未被放宽**：T-6 只兑现行为（签名不破）·
+> T-7 / T-8 只追加（原六方法 / 原 29 符号一个不删）· 守卫断言替换不弱于原断言
+> （宪法 v1.14.0）。
+
+## 增量 Project Structure（新增 / 修改 / 核对）
+
+```text
+src/freegraph/
+├── _stategraph.py                  # 改：守卫替换（T-6）+ version 校验 + _event_v2 + subgraphs 包裹
+│                                   #     + _stream_events 改名 _stream_main_loop + stream_events 公开方法
+├── contracts/
+│   ├── run_stream.py               # ★ 新增（L1）：GraphRunStream + 私有投影枢纽 + 私有 beta 警告
+│   ├── protocols.py                # 改：CompiledGraph 6 → 7（+stream_events）· docstring 注记（T-7）
+│   └── __init__.py                 # 改：导出 GraphRunStream（29 → 30 · T-8）
+└── runtime/                        # 零改动（L2 本轮不动）
+
+tests/
+├── runtime/
+│   └── test_compiled_graph_increment.py  # 改：R-19 / R-20 翻转（拆分而不删）
+├── facade/
+│   ├── test_stream_v2_envelope.py        # ★ 新增：v2 七档键集 + JSON + 中断语义
+│   ├── test_stream_subgraphs.py          # ★ 新增：subgraphs 形态 + 缺省零变化
+│   └── test_stream_events.py             # ★ 新增：版本面 + 投影 + beta 警告 + 单消费者
+├── differential/
+│   ├── parity_probe.py                   # 改：D-158…D-163
+│   └── test_parity_probe.py              # 改：分布断言（全量 22）
+└── contracts/
+    └── test_architecture.py              # 核对：G7 清单驱动（public-api.md §0 +GraphRunStream 自动跟随）
+
+specs/b2f1-contracts-protocols/
+├── contracts/public-api.md               # 改：§0 清单 +GraphRunStream（30）· §1.1 方法集 6 → 7
+└── spec.md                               # 改：FR-204 归属登记行销账注记（T-7）
+
+harness/verification/B8F2/
+├── acceptance.py                         # 改：V13 同步（10/30/32）+ 增量验收项（V22…V27 判据）
+└── manual-verification.md                # 改：增量节（实测输出 + T-6…T-8 签署 · 验收轮）
+
+COMPAT.md                                 # 改：:40（v2 信封四键订正）/ :98（步 13 状态）/ :178（六→七 + 销账）
+README.md                                 # 改：API 矩阵 stream / stream_events 行
+```
+
+**Structure Decision**：新增**一个** L1 模块 `contracts/run_stream.py`（仿 B7F3
+`contracts/runtime.py` 先例——新公开类型独立成模块，比塞 493 行的 `types.py` 清晰）；
+无新子包、无新公开模块目录；L2 零改动；`GraphRunStream` 的投影枢纽与 beta 警告均模块
+私有（前导下划线 · 不进 `__all__`）。
+
+## 增量 Phase 0: Research（摘要 · 详见 [research.md](./research.md) §7…§8）
+
+| # | 决策 | 一句话 |
+|---|---|---|
+| D-16 | v2 信封 = L3 呈现层 | `_event_v2` 兄弟构造器 · L2 零改动 · values pop · version 调用时校验 |
+| D-17 | subgraphs = ns 常量参数透传 | v1 `(ns, 信封)` 二元组 · v2 `ns` 键 · 注解保守（FR-023 先例） |
+| D-18 | stream_events 复用管线 | `_stream_events` 改名 `_stream_main_loop` + version/subgraphs 参数 · 内部 `modes=("values",)` · run_id 同款 |
+| D-19 | GraphRunStream 形态 | 新模块 `contracts/run_stream.py` · 私有投影枢纽 + 私有 beta 警告 · 原始迭代 = v2 信封 · 单消费者 |
+| D-20 | fan-out 5 键 = 导出链重建 | 零新增面 · 事件带 join 键 ⊕ trace 带描述符按 id join（D-3 自洽 · 发起者裁定 A） |
+| D-21 | v1 零回归守卫 | 缺省参数走原路径 · 守卫翻转拆分而不删 · MUST NOT 变红清单 |
+
+**上游实测增量**：E-19（七档键集）· E-20（values 首元素 + JSON）· E-21（subgraphs 形态）·
+E-22（stream_events v1/v2 抛错）· E-23（v3 GraphRunStream + beta）· E-24（v2 中断 + JSON
+边界）——全部真跑闭环（spec §2 · 探针存档 `/tmp/opencode/b8f2_probe_*.py`）。
+
+## 增量 Phase 1: Design（摘要）
+
+- **data-model.md**：增「§9 增量实体与不变量」（v2 信封键集表 · `GraphRunStream` 投影面 ·
+  version 两级校验 · IS-26…IS-32）；§8 边界加「ns 机制已交付 / 本体归 B27F1」重读注记。
+- **contracts/stream-contract.md**：增「§11 增量修订」（v2 信封 / subgraphs / stream_events /
+  导出链）+ §2 / §7（VS-12…VS-15）/ §8（IS-26… 指引）/ §10 边界的就地注记（原文保留）。
+- **quickstart.md**：增「增量验证 V22…V27」（v2 键集 / 中断 / subgraphs / 版本面 / 投影 /
+  导出链 + 零回归）+ 失败排查增量行。
+- **contracts/upstream-parity.md**：已随 clarify 轮双侧同改（P-24…P-27 / E-19…E-24 /
+  D-158…D-163 / X-7 / T-6…T-8）——本增量轮**不再动**（除非实现轮发现判词漂移）。
+
+## 增量 Green Baseline & Red List（宪法 v1.11.0 · 实测预登记 · 续 R-01…R-18）
+
+> 预登记依据 = 2026-12-10 代码 grep 实测；实施后 MUST 逐条归因。
+
+| # | 位置 | 当前事实（2026-12-10 实测） | 增量处置 |
+|---|---|---|---|
+| **R-19** | `tests/runtime/test_compiled_graph_increment.py:95-99`（`test_stream_version_non_default_raises_with_owner` · `match="B8F2"`） | `version="v2"` ⇒ `NotImplementedError` | **翻转**（拆分而不删：旧测试改名保留 + 注记「原『显式失败』断言由 T-6 销账作废」）⇒ 新断言 = v2 统一信封键集（SC-024） |
+| **R-20** | 同文件 `:101-104`（`test_stream_subgraphs_non_default_raises_with_owner` · `match="B8F2"`） | `subgraphs=True` ⇒ `NotImplementedError` | **翻转**（同上）⇒ 新断言 = `(ns, 信封)` 二元组（SC-025） |
+| **R-21** | `harness/verification/B8F2/acceptance.py:308`（`_public_surface`）/ `:353`（V13 注册项「10/29/32」） | 计数断言在位 | 同批同步：契约层 29 → **30** ⇒ V13 更新为 10/**30**/32 + 新增增量验收项（V22…V27 判据）；既有项逐字不变 |
+| **R-22** | `tests/contracts/test_architecture.py`（G7 清单驱动 · 期望 29 从 public-api.md §0 解析） | 清单驱动断言在位 | public-api.md §0 清单 +`GraphRunStream`（+ 分段注记）⇒ 断言自动跟随；**MUST NOT** 硬编码 30（弱化清单驱动） |
+| **R-23** | `src/freegraph/contracts/protocols.py` CompiledGraph docstring「6 方法」+ 成员表 | 冻结文本在位 | T-7：docstring「6 方法」→ 七方法 + 成员表 +`stream_events` 行（**只补注记** · 原文保留）；签名断言只可更严 |
+| **R-24** | `COMPAT.md` :178 机读行「六方法」+「显式失败」· spec 余量节 | 余量登记在位 | 销账注记 + 六→七（下一棒 · clarify / plan 不改 COMPAT 正文） |
+
+**MUST NOT 变红（增量核对清单）**：v1 stream 三件套（`test_stream_modes.py` /
+`test_stream_lifecycle.py` / `test_stream_writer.py`）· `test_protocols.py:269-271`
+（stream 返回注解）· IS-1…IS-25 · D-121…D-136 · `get_state` / `update_state` 守卫
+（`match="B15F1"` / `match="B16F1"` · 本轮不动）· `target.py`（只读）· G1 / G2 / G3 ·
+`freegraph.runtime.__all__` **32** · 门面 `__all__` **10** · `CompiledGraph` 持有面 **12 键**。
+
+## 增量 Implementation Sequencing（IG-0…IG-9 · 供 `/speckit.tasks` 展开）
+
+> TDD 红绿闭环：每步先写 / 翻测试（红）→ 实现（绿）。tasks 轮按此展开并落判据级追溯。
+
+| # | 步骤 | 内容 | 判据 |
+|---|---|---|---|
+| **IG-0** | 绿基线 | `pytest -q` 真实基线记录（passed / skipped / failed） | plan 基线节同款要求 |
+| **IG-1** | v2 信封 | `_event_v2` + version 两级校验 + values pop + version 切换（D-16 · FR-038） | SC-024 · IS-26 / IS-27 · V22 / V23 |
+| **IG-2** | subgraphs 穿透 | ns 常量参数 + `(ns, 信封)` 包裹 + v2 `ns` 键（D-17 · FR-039） | SC-025 · IS-28 · V24 |
+| **IG-3** | `GraphRunStream` | `contracts/run_stream.py`（公开类 + 私有投影枢纽 + 私有 beta 警告 · D-19） | SC-026（投影面）· V26 |
+| **IG-4** | `stream_events` 公开方法 | `protocols.py` 6 → 7 + `_stategraph.py` 实现 + `_stream_events` 改名 + 管线复用（D-18 · T-7 · FR-040） | SC-026（版本面 + 方法数）· V25 |
+| **IG-5** | 守卫翻转 + 计数销账 | R-19 / R-20 翻转 + `acceptance.py` V13 同步 + public-api.md §0 +`GraphRunStream` + G7 核对（T-6 / T-8） | SC-029 · R-21 / R-22 绿 |
+| **IG-6** | 差分 D-158…D-163 | `parity_probe.py` 新增六场景 + `test_parity_probe.py` 分布断言（全量 22） | SC-015 增量口径 · 判词分布与 spec §3 一致 |
+| **IG-7** | 导出链验收项 | `acceptance.py` 新增 id join + fan-out 5 键重建断言（D-20 · FR-041） | SC-027 · V27 |
+| **IG-8** | 契约与文档同步 | COMPAT :40 / :98 / :178 销账 + B2F1 public-api §0/§1.1 + README 矩阵（拆分而不删） | R-24 · 判据只收紧 |
+| **IG-9** | 验收登记面 | `acceptance.py` 全量 + `manual-verification.md` 增量节（实测输出占位 + T-6…T-8 签署留验收轮） | SC-019 / SC-029 · 签署待发起者 |
+
+## 增量 Risks & Mitigations（KR-#）
+
+| # | 风险 | 缓解 |
+|---|---|---|
+| **KR-1** | 信封切换触碰主循环 ⇒ v1 缺省路径回归 | D-21：缺省参数走原路径（构造性证明）+ v1 三件套全绿 + D-121…D-136 复跑；IG-1 / IG-2 各带零回归断言 |
+| **KR-2** | `GraphRunStream` 泵语义（多投影不互耗 / 单消费者 / 惰性）易错 | 契约 §11.3 + data-model §9.2 固化语义 + 专门投影测试组（IG-3）+ 上游对拍（E-23）；泵枢纽是本轮主复杂度（见 Complexity Tracking） |
+| **KR-3** | fan-out 5 键重建依赖 trace 侧（B19F1 / B20 已交付面） | 验收判据 = id-join 断言（事件 ⊕ trace）；trace 侧缺席 ⇒ `pytest.skip` + owner 登记（B5F2 纪律）；D-20 已固化 join 配方 |
+| **KR-4** | G7 / V13 计数销账遗漏 | 预登记 R-21 / R-22 + IG-5 核对项 + MUST NOT 变红清单明示；清单驱动（MUST NOT 硬编码） |
+| **KR-5** | `_stream_events` 改名漏调用点 | 全仓 grep 扫描（私有名 · 零冻结面 · 调用点仅 `_stategraph.py:865`）+ 改名后全绿验证 |
+| **KR-6** | `subgraphs=True` 元组形态 vs 协议注解（保守）误导静态检查 | 契约 §11.2 写明 + `protocols.py` docstring 注记 + SC-025 运行期断言（沿 FR-023 input 保守注记先例） |
+
+## 增量 Complexity Tracking
+
+| 复杂度 | 为什么需要 | 更简单的替代为什么被拒绝 |
+|---|---|---|
+| `GraphRunStream` 投影枢纽（多投影单源 fan-out） | FR-040 冻结投影面 + 上游同款语义（多消费方并发读同一事件源 · 调用方驱动泵） | 多迭代器快照（事件重复 + 顺序漂移）· 只实现单投影（破冻结投影面）· 后台线程泵（违反「无后台线程」+ 泄漏面） |
+| fan-out 5 键走导出链 id-join（而非事件面扩展） | D-3 冻结「MUST NOT 把 trace 数据塞进信封」+ 描述符规范构造点唯一（`_describe_fanout`）+ 上游 tasks 事件亦仅执行数据 | 事件塞第 6 键（破上游信封形态）· PregelTask 加字段（破 7 字段冻结）· 事件侧重复构造（重复载体 + 漂移）——均违反原则 XII |
+| v2 信封切换在 L3（而非 L2） | 信封是「呈现」非「执行」；L2 只产稀疏状态（IS-1 / H-1 层纪律） | L2 加 version 参数（信封逻辑渗入执行内核 · 职责混淆） |
+
+## 增量 Notes（覆盖基线 Notes 的对应条）
+
+1. 基线 Summary「**零新增**：…公开 L2 符号（`runtime.__all__` 仍 23）」按增量**重读**：
+   本轮契约层 **29 → 30**（`GraphRunStream` · T-8）；门面 **10** / runtime **32** 不变。
+2. 基线「**破冻结面 5 类**（T-1…T-5）并入**唯一一次**追认」按增量**重读**：本轮 =
+   **T-6…T-8**（增量轮独立额度 · 裁定 14 · 验收轮签署）；基线 R-1（T-1…T-5）已签署、不动。
+3. 基线 Red List R-01…R-18 与 Phase A…E 属**已交付核心**——本轮**不动**；增量只走
+   R-19…R-24 与 IG-0…IG-9（`/speckit.tasks` 展开）。
+4. 基线 Technical Context 约束表「公开面 == 门面 8 / 契约 22 / runtime 23」为 B8F2 核心轮
+   时点口径；现行 = 门面 **10** / 契约 **29** / runtime **32**（B2F2 / B5F1 / B7F3 增量）
+   ⇒ 本轮契约 **30**。
+5. 本轮**只到 plan / 设计工件**（零源码改动）；实现与签署分属实现轮与验收轮
+   （T-6…T-8 未签署前 MUST NOT 合入）。
+
+## spec 回修登记（plan 阶段 · S-1…S-4 · 已回写 spec）
+
+| # | 原表述 | 精确化 | 处置 |
+|---|---|---|---|
+| **S-1** | FR-041 ③ / SC-027 ③「fan-out 5 键可从事件流重建」 | v1 判据 = **导出链重建**（事件 ⊕ trace 按 `run_id`/`thread_id` join · D-20）；事件单独重建 = 遗留登记（B34F1 ⇒ 契约修订） | spec FR-041 ③ 加注记（拆分而不删） |
+| **S-2** | FR-040「`"v1"` / `"v2"` / 其他 ⇒ `ValueError`」 | **两级信号**：非 `str` ⇒ `TypeError`；`str` ≠ `"v3"` ⇒ `ValueError`（VS-1 同族） | spec FR-040 加注记 + 契约 §11.3 / VS-14 / VS-15 |
+| **S-3** | FR-038「`version ∉ {"v1","v2"}` ⇒ `ValueError`」 | **两级信号**：非 `str` ⇒ `TypeError`；`str` ∉ ⇒ `ValueError`（VS-12 / VS-13） | spec FR-038 加注记 + 契约 §7 |
+| **S-4** | FR-039 未提协议注解 | L1 返回注解保持 `Iterator[dict[str, Any]]`（B2F1 冻结面 · 有意保守——FR-023 先例）；`subgraphs=True` 运行期形态 = `(ns, 信封)` | spec FR-039 加注记 + 契约 §11.2 |

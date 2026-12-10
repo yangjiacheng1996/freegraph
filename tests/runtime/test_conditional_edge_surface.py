@@ -71,9 +71,11 @@ def test_the_runtime_export_face_is_unchanged() -> None:
 
 
 def test_the_contract_layer_exports_exactly_twenty_nine_symbols() -> None:
-    """③ 契约层 ``freegraph.contracts.__all__`` == **29** 个符号（⚠️ 2026-12-09 B7F3
-    增量 +2 · 裁定 20 ① / DD-13；此前 2026-12-06 B2F2 增量 +4 · R2 · 23）。"""
-    assert len(contracts.__all__) == 29
+    """③ 契约层 ``freegraph.contracts.__all__`` == **30** 个符号（⚠️ 2026-12-10 B8F2
+    增量 +1 · 裁定 14 / T-8；此前 2026-12-09 B7F3 增量 +2 · 裁定 20 ① / DD-13；
+    2026-12-06 B2F2 增量 +4 · R2 · 23）。测试名为历史标签（B2F2 时点「29」）；
+    计数以本断言与本 docstring 为准（拆分而不删）。"""
+    assert len(contracts.__all__) == 30
 
 
 def test_the_compiled_product_still_holds_eleven_keys() -> None:

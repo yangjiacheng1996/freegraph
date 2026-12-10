@@ -35,6 +35,12 @@ def stream(
 - **`input` 注解**沿用 `StateDict`；`Command` / `None` 的恢复路径**不属本 feature**
   （`Command` ⇒ 第一次迭代抛 `TypeError`；`None` 视为「无输入写入」）。
 
+> ⚠️ **增量重读（2026-12-10 · 拆分而不删）**：上方签名块为 **B8F2 核心轮时点**签名。
+> 现行 `CompiledGraph.stream` 签名已含 **`version: str = "v1"` / `subgraphs: bool =
+> False`**（B2F1 增量冻结）与 **`context: Any = None`**（B8F3 增量）——以
+> `src/freegraph/contracts/protocols.py:356-365` 为准；`version="v2"` / `subgraphs=True`
+> 的行为见 §11.1 / §11.2（本轮已兑现 · 不再 `NotImplementedError`）。原签名块保留为历史。
+
 ### 1.2 L2 私有落点
 
 | 文件 | 角色 | 导出 |
@@ -50,6 +56,10 @@ def stream(
 ---
 
 ## 2. 事件信封（**唯一形态**）
+
+> ⚠️ **增量注记（2026-12-10 · 拆分而不删）**：本节是 **v1（缺省）四键信封**；
+> `version="v2"` 的统一信封（`StreamPart` 形态）见 **§11.1**；`subgraphs=True` 的
+> `(ns, 信封)` 形态见 **§11.2**。缺省路径（不传 `version` / `subgraphs`）**逐字不变**。
 
 ```python
 {
@@ -228,7 +238,7 @@ finally：复原 contextvar token；零悬挂线程
 
 ---
 
-## 7. 校验规则（VS-1…VS-11）
+## 7. 校验规则（VS-1…VS-15）
 
 | # | 场景 | 失败信号 |
 |---|---|---|
@@ -244,6 +254,10 @@ finally：复原 contextvar token；零悬挂线程
 | VS-9 | 无流 `get_stream_writer()` | no-op（不失败） |
 | VS-10 | 失败 / 中断 | 见 §6 |
 | VS-11 | `input=None` | 允许 = 无输入写入；`Command` ⇒ `TypeError` |
+| **VS-12** | `stream(version=)` 非 `str`（增量 2026-12-10） | `TypeError`（VS-1 同族） |
+| **VS-13** | `stream(version=)` 为 `str` 但 ∉ {`"v1"`,`"v2"`}（增量） | `ValueError`（点名合法值域） |
+| **VS-14** | `stream_events(version=)` 非 `str`（增量） | `TypeError`（VS-1 同族） |
+| **VS-15** | `stream_events(version=)` 为 `str` 但 ≠ `"v3"`（增量 · 裁定 12） | `ValueError`（点名「只承载 v3 协议」） |
 
 ---
 
@@ -251,7 +265,7 @@ finally：复原 contextvar token；零悬挂线程
 
 | # | 不变量 |
 |---|---|
-| IS-1 | 每条事件键集恰为四键 |
+| IS-1 | 每条事件键集恰为四键（**v1 缺省路径**口径；v2 统一信封 / `subgraphs` 元组形态见 §11 · IS-26…IS-32 见 data-model §9.4） |
 | IS-2 | 同一流共享 `run_id`；跨流不同 |
 | IS-3 | `thread_id` 与 `config` 一致 |
 | IS-4 | `values` 最后一条 `payload` == `invoke` 终态（限定） |
@@ -277,6 +291,10 @@ finally：复原 contextvar token；零悬挂线程
 | IS-24 | 条件边图在 `stream` 下的路由目标序列与 `invoke` 一致（复用同一实现）；**双参路由第二参 == 原始 `config`** |
 | IS-25 | `_STREAM_RUN_ID` / `_STREAM_THREAD_ID` 与本流全部事件的 `run_id` / `thread_id` 一致；B18F1 / L2 读取同一对值，B19F1 继承 |
 
+> ⚠️ **增量不变量（2026-12-10）**：IS-26…IS-32 见 [data-model.md](../data-model.md) §9.4
+> （v2 信封键集 / values pop / subgraphs 形态 / v1 零回归 / stream_events 等价 / fan-out
+> 导出链重建 / 公开面计数）。IS-1…IS-25 逐字不变（FR-042 零回归）。
+
 ---
 
 ## 9. 破冻结面与回溯修订（T-1…T-5）
@@ -296,9 +314,81 @@ finally：复原 contextvar token；零悬挂线程
 
 ## 10. 边界（本契约不规定的事）
 
-- `astream` / 异步流（v2）。
+- `astream` / 异步流（v2）。⚠️ **增量重读（2026-12-10）**：「v2」按 v1 圆满清单重读——
+  async 家族归 **B30F1**（v1 · 串行第 29 步 · COMPAT :62）；`astream_events`
+  （上游 `main.py:3720`）登记 B30F1 不实现。
 - trace span 生产 / `TraceSink` 接入（B18F1 / B19F1）。
 - `checkpoints` 真实源（B14F1）与消费端（B15F1，✅ 已交付/计划交付）· `messages` LangChain 抽取（freechain）。
 - 会话连续 / `Command` 恢复 / checkpoint 持久化（B14F1 / B15F1 / B16F1）。
 - 静态断点（`interrupt_before` / `interrupt_after`）在 `stream()` 下的行为（v1 显式拒绝 · V-26 口径）。
 - 节点别名解析（B8F3）· 图导出（B22F1 / B23F1）· 前端 UI（B26）。
+- **增量追加（2026-12-10）**：子图运行期本体（`checkpoint_ns` · **B27F1**）·
+  `stream_events` v3 控制面（`abort` / `interleave` / `lifecycle`）与上游 v3 附加参数
+  （**显式不承载** · §11.3）· SDK / RPA 产品化（**B34F1**）· OTLP / LangFuse 第三方
+  适配（**B35F1** · 裁定 15）· `get_state(subgraphs=)`（B15F1+B27F1）/
+  `update_state(task_id=)`（B16F1）。
+
+---
+
+## 11. 增量修订（2026-12-10 · v1.0 runtime 完整性 · COMPAT 串行步 13）
+
+> 本节是增量轮（spec FR-038…FR-044 · research §7 D-16…D-21 · 裁定 11–15）的
+> 「是什么」权威增补。**实现归下一棒**；本节先固化形态与判据。上游取证 E-19…E-24
+> （spec §2）。**v1 缺省路径逐字不变**（FR-042 · IS-29）。
+
+### 11.1 `stream(version="v2")` 统一信封（FR-038）
+
+事件元素 = 统一信封（纯数据字典 · `StreamPart` 形态）：
+
+| 档 | 键集（E-19 实测 + freegraph id） |
+|---|---|
+| `values` | `{type, ns, data, interrupts}` + `run_id` + `thread_id`（六键） |
+| 其余六档 | `{type, ns, data}` + `run_id` + `thread_id`（五键） |
+
+- `type` = mode 名（类型收窄键）；`ns` = 命名空间元组（根图 `()`）。
+- `values` 收尾：`__interrupt__` 从 `data` **pop 进 `interrupts` 键**（上游同款 ·
+  `main.py:4221-4227` · E-24）；`updates` 档 `data` **保留** `__interrupt__`。
+- `values` 档 `data` 复用 `_full_state` **单点**（H-1 / D-1 · MUST NOT 另写归一）。
+- 与 v1 四键信封**按 `version` 切换 · 不混用**；多 mode 轮内顺序沿用 FR-014。
+- `version` 校验：VS-12 / VS-13（§7）。
+- **JSON 口径**（FR-204 ①）：结构字段 + JSON 载荷档 MUST 过 `json.dumps`（tuple →
+  array）；带中断事件承载框架载体（`Interrupt` / `PregelTask`）——上游同款整体不可
+  序列化（E-24）⇒ **不预转换**；消费端序列化约定归 B34F1 / B35F1。
+
+### 11.2 `stream(subgraphs=True)` 事件穿透（FR-039 · 机制就绪）
+
+- v1 + `subgraphs=True`：事件元素 = `(ns, 四键信封)` **二元组**（根图 `ns = ()`；
+  单 / 多 mode **统一二元组**——信封自带 `stream_mode`）。
+- v2 + `subgraphs=True`：**普通 v2 信封**（`ns` 在信封键内 · 不包裹 · 上游同款）。
+- 缺省 `False`：逐字不变。子图运行期本体（`checkpoint_ns`）= **B27F1**（落地时穿透
+  自动生效 · `ns` 承载命名空间 · FR-204 ④）。
+- **L1 协议返回注解保持 `Iterator[dict[str, Any]]`**（B2F1 冻结面 · 有意保守——
+  FR-023 input 注解同先例）；`subgraphs=True` 运行期形态如上，静态检查需收窄。
+
+### 11.3 `stream_events`（FR-040 · 只承载 v3 · 裁定 12）
+
+- 签名：`stream_events(input, config=None, *, version="v3") -> GraphRunStream`。
+- `version`：缺省 `"v3"` 且**唯一合法值**；VS-14 / VS-15（§7）。
+- 上游 v3 其余参数（`interrupt_before` / `interrupt_after` / `control` /
+  `transformers`）与转发 kwargs **v1 不承载**——传入 ⇒ 显式 `TypeError`（点名参数 +
+  「v1 不承载 · 走契约修订」· MUST NOT 静默接受）。
+- `input` 口径同 `stream`（`StateDict`；`Command` ⇒ 首次迭代 `TypeError`）。
+- 返回 = `GraphRunStream`（L1 `contracts/run_stream.py` · 公开类型 · T-8）；投影面与
+  语义 = data-model §9.2；**原始迭代 = v2 统一信封事件流**（values 档 · freegraph 自有
+  载体 · **与上游 v3 wire 协议（content-block）不同** · 投影面 `.output` / `.values` 等
+  才是同款契约面）。
+- beta 警告 = freegraph 自有**私有** `GraphRunStreamBetaWarning(UserWarning)`（不进
+  `__all__` · 用户经 `UserWarning` / 消息捕获 · **在 `stream_events()` 调用时发出** ·
+  对齐上游 E-23）。
+- `astream_events` ⇒ **B30F1**（登记不实现）。
+- ⚠️ 命名撞车：既有私有 `_stream_events`（L3 主循环）改名 `_stream_main_loop`（D-18）。
+
+### 11.4 导出链验收判据（FR-041 · 数据可导出）
+
+- ① v2 事件 JSON 可序列化（口径见 §11.1）。
+- ② 事件与 `TraceSink` span **共享同一 `run_id` / `thread_id`**（按 id 合并时间线）。
+- ③ fan-out 导出描述符 **5 键**（`producer_task_id` / `target` / `send_index` /
+  `timeout` / `arg` + 可选 `producer_node`）经**导出链重建**：事件流（带 join 键 +
+  task 身份）⊕ trace 侧（`TaskTraceMeta.fanout` · B11F1 `_describe_fanout`）按
+  `run_id` / `thread_id` join（D-3 / FR-204 ②）。**事件单独重建 = 遗留登记**（B34F1
+  若需 ⇒ 契约修订）。GAP-4 ⇒ B34F1 · GAP-5 ⇒ B35F1。

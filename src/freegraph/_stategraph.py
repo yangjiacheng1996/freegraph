@@ -52,6 +52,7 @@ from .contracts import (
     Node,
     CompiledGraph as CompiledGraphProtocol,
     GraphInterrupt,
+    GraphRunStream,
     RunConfig,
     Runtime,
     StateDict,
@@ -59,6 +60,7 @@ from .contracts import (
     Store,
     StreamWriter,
 )
+from .contracts.run_stream import GraphRunStreamBetaWarning
 from .runtime import (
     Channel,
     EphemeralValue,
@@ -594,6 +596,33 @@ def _event(
     }
 
 
+def _v2_envelope(event: dict[str, Any]) -> dict[str, Any]:
+    """把 v1 四键信封转换为 **v2 统一信封**（FR-038 · D-16 · 契约 §11.1）。
+
+    键集以 **E-19 实测为准**（2026-12-10 · `langgraph 1.2.11`）：
+
+    * ``values`` ⇒ ``{type, ns, data, interrupts}`` + ``run_id`` + ``thread_id``（六键）；
+      收尾 ``__interrupt__`` 从 ``data`` **pop 进 ``interrupts`` 键**（上游同款
+      ``main.py:4221-4227`` · E-24）——``payload`` 是 ``_full_state`` 的新 dict，pop 安全；
+    * 其余六档 ⇒ ``{type, ns, data}`` + ``run_id`` + ``thread_id``（五键）；``updates`` 档
+      ``data`` **保留** ``__interrupt__``（上游同款 · 不 pop）。
+
+    ``ns`` 在 v1 恒 ``()``（根图 · 子图命名空间归 B27F1 · FR-204 ④）。**按 ``version``
+    切换形态 · 不混用**（上游同款）；本函数只改信封形态，**不改事件产生顺序**（FR-014）。
+    """
+    mode = event["stream_mode"]
+    data = event["payload"]
+    out: dict[str, Any] = {"type": mode, "ns": (), "data": data}
+    if mode == "values":
+        if isinstance(data, dict) and "__interrupt__" in data:
+            out["interrupts"] = data.pop("__interrupt__")
+        else:
+            out["interrupts"] = ()
+    out["run_id"] = event["run_id"]
+    out["thread_id"] = event["thread_id"]
+    return out
+
+
 def _debug_event(
     step: int,
     task: Any,
@@ -839,32 +868,121 @@ class CompiledGraph:
         subgraphs: bool = False,
         context: Any = None,
     ) -> Iterator[dict[str, Any]]:
-        """流式执行（**B8F2**）—— 惰性返回四键事件迭代器。
+        """流式执行（**B8F2**）—— 惰性返回事件迭代器。
 
         ⚠️ **2026-12-04 增量参数（spec FR-204 · research D-27）**：``version`` /
         ``subgraphs`` 为 **additive 关键字参数**（协议 ≡ 运行期一致）——
-        **缺省调用行为零变化**；传**非缺省值**显式 ``NotImplementedError``
-        （``version="v2"`` 统一信封 / ``subgraphs=True`` 子图事件穿透的**行为实现**
-        归 **B8F2** · 子图运行期关联 **B27F1**）。
+        **缺省调用行为零变化**。
+
+        ⚠️ **2026-12-10 增量实现（FR-038 · 裁定 11 · T-6 兑现）**：``version="v2"``
+        **已实现**——事件切换为统一信封 ``{type, ns, data[, interrupts]} + run_id +
+        thread_id``（键集以 E-19 实测为准 · **按 ``version`` 切换 · 不混用** · D-16）；
+        ``version`` **两级校验**（非 ``str`` ⇒ ``TypeError`` · ``str`` ∉ {``v1``,``v2``}
+        ⇒ ``ValueError`` · VS-12 / VS-13）。
+
+        ⚠️ **2026-12-10 增量实现（FR-039 · 裁定 13 · 机制就绪）**：``subgraphs=True``
+        **已实现穿透管道**——v1 事件包成 ``(ns, 四键信封)`` 二元组（根图 ``ns = ()`` ·
+        单/多 mode 统一 · 上游多 mode 三元组差异归 X-1）；v2 ``ns`` 在信封键内（不包裹）。
+        **子图运行期本体（``checkpoint_ns``）归 B27F1**——子图落地时穿透自动生效；
+        v1 无子图 ⇒ 无子图事件。**L1 返回注解保持 ``Iterator[dict[str, Any]]``**
+        （B2F1 冻结面 · 有意保守 · FR-023 先例 · S-4）。
 
         ⚠️ **2026-12-10 增量参数（L-7 · FR-024 · 裁定 7）**：``context`` 为
         **keyword-only** additive 参数（上游同款 ``main.py:2616-2660``）——
         缺省调用行为零变化；接管路径见 ``_takeover_context_config``。
         """
-        if version != "v1" or subgraphs:
-            raise NotImplementedError(
-                "stream(version=..., subgraphs=...) is not implemented; "
-                "owner: B8F2 (version=\"v2\" 统一信封 / subgraphs 子图事件穿透 · "
-                "子图运行期关联 B27F1) —— B2F1 增量只冻结签名（spec FR-204）"
+        # 2026-12-10 增量（FR-038 · VS-12 / VS-13 · S-3）：version 两级校验（调用时）。
+        if not isinstance(version, str):
+            raise TypeError(
+                f"stream(version=...) must be str; got {type(version).__name__}"
+            )
+        if version not in ("v1", "v2"):
+            raise ValueError(
+                f"invalid version {version!r}; legal values: ['v1', 'v2']"
             )
         # 2026-12-10 增量（L-7 · FR-024）：接管在 ``StreamSession`` 构造之前完成
         # ⇒ coerce 失败先于任何运行现场（IR-4 · 无绑定残留）。
         config = self._takeover_context_config(config, context)
         modes = _normalize_stream_modes(stream_mode)
         run_id = uuid.uuid4().hex
-        return self._stream_events(input, config, modes, run_id)
+        inner = self._stream_main_loop(input, config, modes, run_id)
+        if version == "v2":
+            # FR-038 · D-16：统一信封（ns 在信封键内 · subgraphs 不包裹 · 上游同款
+            # E-21 · 只改信封形态、不改事件产生顺序 · FR-014）。
+            return (_v2_envelope(e) for e in inner)
+        if subgraphs:
+            # FR-039 · D-17：v1 + subgraphs ⇒ (ns, 信封) 二元组（根 ns=() · 单/多 mode
+            # 统一——信封自带 stream_mode · 上游多 mode 三元组差异归 X-1 · P-25）。
+            return (((), e) for e in inner)
+        return inner
 
-    def _stream_events(
+    def stream_events(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        version: str = "v3",
+        **kwargs: Any,
+    ) -> GraphRunStream:
+        """事件流式（**B8F2 增量** · FR-040 · 裁定 12）—— **只承载 v3**（X-7）。
+
+        ⚠️ **2026-12-10 增量（FR-040 · 裁定 12 · T-7 · 方法集 6 → 7）**：
+        ``stream_events`` 进入 ``CompiledGraph`` 方法集。**只承载 v3**：缺省
+        ``version="v3"`` 且为**唯一合法值**（``"v1"`` / ``"v2"`` / 其他 ⇒ **调用时**
+        ``ValueError`` 点名「只承载 v3」· 非 ``str`` ⇒ ``TypeError`` · VS-14 / VS-15 ·
+        S-2）；返回 :class:`GraphRunStream` 类型化投影（``contracts/run_stream.py`` ·
+        上游 ``GraphRunStream`` 同款命名 · 内容照抄 + 形态去版本 baggage · 原则 XII）。
+
+        上游 v3 的其余参数（``interrupt_before`` / ``interrupt_after`` / ``control`` /
+        ``transformers``）与转发 kwargs **v1 不承载**——传入 ⇒ 显式 ``TypeError``
+        （MUST NOT 静默接受；扩签名须走**契约修订**）。``input`` 口径同 ``stream``
+        （``StateDict``；``Command`` ⇒ **首次驱动** ``TypeError`` · B14F1 / B15F1 承接）。
+
+        **内部复用** ``_stream_main_loop``（``modes=("values",)`` · ``version="v2"``
+        统一信封 · D-18 · 零重复载体）；``run_id`` 每次调用生成（与 ``stream()`` 同款 ·
+        FR-204 ② 对 stream_events 运行同样适用）。**惰性**（构造不执行图 · 首次投影
+        访问 / 迭代才驱动 · 无后台线程）。beta 警告在**调用时**发出
+        （``GraphRunStreamBetaWarning`` · freegraph 自有等价物 · MUST NOT import
+        langchain-core）。``astream_events`` ⇒ **B30F1**（登记不实现）。
+
+        ⚠️ **命名撞车**：本公开方法与 L3 私有 ``_stream_main_loop``（原 ``_stream_events``
+        · ``stream`` 主循环实现）是两回事（D-18 改名消歧）。
+        """
+        # version 两级校验（VS-14 / VS-15 · S-2 · 调用时）。
+        if not isinstance(version, str):
+            raise TypeError(
+                f"stream_events(version=...) must be str; got {type(version).__name__}"
+            )
+        if version != "v3":
+            raise ValueError(
+                "stream_events only carries version='v3' "
+                f"(freegraph v1 只承载 v3 协议 · 裁定 12); got {version!r}"
+            )
+        # 不承载参数显式拒绝（MUST NOT 静默接受 · 扩签名走契约修订）。
+        if kwargs:
+            unsupported = ", ".join(sorted(kwargs))
+            raise TypeError(
+                f"stream_events() v1 does not carry the parameter(s) {unsupported} "
+                "(上游 v3 的 interrupt_before / interrupt_after / control / "
+                "transformers 等 v1 不承载 · 扩签名须走契约修订)"
+            )
+        # beta 警告（调用时发出 · 对齐上游 E-23 · freegraph 自有等价物 · X-7）。
+        warnings.warn(
+            "The v3 streaming protocol (stream_events) on freegraph is experimental "
+            "(beta); 投影面是契约面，原始事件流为 v2 统一信封（freegraph 自有载体 · "
+            "与上游 v3 wire 协议不同）。",
+            GraphRunStreamBetaWarning,
+            stacklevel=2,
+        )
+        # context 接管（与 stream() 同款 · 无 context 关键字 ⇒ RunConfig.context 兜底）。
+        config = self._takeover_context_config(config, None)
+        run_id = uuid.uuid4().hex
+        # 内部驱动 values 档 · v2 统一信封（D-18 · 支撑全部 v1 投影的最小集）。
+        inner = self._stream_main_loop(input, config, ("values",), run_id)
+        v2_events = (_v2_envelope(e) for e in inner)
+        return GraphRunStream(v2_events)
+
+    def _stream_main_loop(
         self,
         input: StateDict,
         config: RunConfig | Mapping[str, Any] | None,

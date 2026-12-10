@@ -27,6 +27,7 @@ from typing import Any, Protocol, runtime_checkable
 from ._checkpoint_tuple import CheckpointTupleShape
 from ._delta import DeltaChannelHistory
 from .graph import Graph
+from .run_stream import GraphRunStream
 from .trace import Span
 from .types import Command, RunConfig, Send, StateDict, StateSnapshot
 
@@ -296,7 +297,7 @@ class Store(Protocol):
 
 @runtime_checkable
 class CompiledGraph(Protocol):
-    """**编译产物协议** —— 图编译后可执行对象的**能力面**（6 方法）。
+    """**编译产物协议** —— 图编译后可执行对象的**能力面**（7 方法）。
 
     =================== ================================================== ==========================
     成员                 签名                                                返回类别
@@ -306,6 +307,8 @@ class CompiledGraph(Protocol):
                          · ``config: RunConfig | Mapping[str, Any] | None``）
     ``stream``           ``(input, config=None, *, stream_mode="values", version="v1", subgraphs=False)``   **事件迭代器**
                          ``-> Iterator[dict[str, Any]]``
+    ``stream_events``    ``(input, config=None, *, version="v3")``            **v3 类型化投影**
+                         ``-> GraphRunStream`` ⚠️ **自 B8F2 增量起**（只承载 v3 · 裁定 12 · X-7）
     ``get_graph``        ``(*, xray=False) -> Graph``                        **图结构**
     ``get_state``        ``(config) -> StateSnapshot | None``                **状态快照**
     ``get_state_history`` ``(config) -> Iterator[StateSnapshot]``            **状态快照迭代器**
@@ -314,7 +317,7 @@ class CompiledGraph(Protocol):
                          · 返回类别由 ``StateSnapshot`` 改为 ``RunConfig``
     =================== ================================================== ==========================
 
-    **已冻结**：六个方法的**返回类别** + **参数名**（占位名，见下注）
+    **已冻结**：七个方法的**返回类别** + **参数名**（占位名，见下注）
     + ``get_state`` 的**空值语义**（**查不到返回空值**，MUST NOT 抛异常）。
 
     ⚠️ **2026-12-04 v1.0 契约完整性增量**（spec FR-204 · Q4 裁定 = A · 上游同款 ·
@@ -326,6 +329,18 @@ class CompiledGraph(Protocol):
     **方法集保持六**（``stream_events`` 由 B8F2 经契约修订进入 · research D-25）；
     运行期实现类同批补**同名缺省参数**、传非缺省值**显式 ``NotImplementedError``**
     指向 owner（research D-27）；行为实现归 **B8F2 / B15F1（+B27F1）/ B16F1**。
+
+    ⚠️ **2026-12-10 B8F2 增量（spec FR-040 · 裁定 12 · T-7 · 拆分而不删）**：
+    **方法集 6 → 7**——``stream_events(input, config=None, *, version="v3") ->
+    GraphRunStream`` 经契约修订**已进入**（上行「方法集保持六」为 B2F1 增量时点历史
+    口径）。**只承载 v3**（缺省 ``"v3"`` · 唯一合法值 · ``"v1"``/``"v2"``/其他 ⇒
+    调用时 ``ValueError`` · 非 ``str`` ⇒ ``TypeError`` · X-7 · 裁定 12）；上游 v3
+    其余参数（``interrupt_before``/``interrupt_after``/``control``/``transformers``）
+    v1 **不承载**（传入 ⇒ 显式 ``TypeError``）。同时 ``stream`` 的 ``version="v2"``
+    统一信封（FR-038）与 ``subgraphs=True`` 穿透（FR-039）**已兑现**——上行
+    「传非缺省值显式 ``NotImplementedError``」对 ``stream`` 的这两个参数**已销账**
+    （T-6）；``get_state(subgraphs=)`` / ``update_state(task_id=)`` 仍指向
+    B15F1(+B27F1) / B16F1（不变）。
 
     **``stream`` 的元素类型 = ``dict[str, Any]``**（**纯数据字典**，非 ``Any``）；
     ``stream_mode`` 的取值是**字符串**，**mode 枚举全集挂起 B8F2**。
@@ -363,6 +378,14 @@ class CompiledGraph(Protocol):
         subgraphs: bool = False,
         context: Any = None,
     ) -> Iterator[dict[str, Any]]: ...
+
+    def stream_events(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        version: str = "v3",
+    ) -> GraphRunStream: ...
 
     def get_graph(self, *, xray: bool = False) -> Graph: ...
 

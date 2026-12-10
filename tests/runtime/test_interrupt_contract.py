@@ -102,6 +102,8 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         # ── 2026-12-09 B7F3 增量（G7 27 → 29 · 裁定 20 ① · DD-13 · 只增不改）──
         "Runtime",
         "ExecutionInfo",
+        # ── 2026-12-10 B8F2 增量（G7 29 → 30 · 裁定 14 · T-8 · 只增不改）──
+        "GraphRunStream",
     }
     assert set(contracts.__all__) == expected_l1
 

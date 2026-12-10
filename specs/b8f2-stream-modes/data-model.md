@@ -257,7 +257,7 @@ StateGraph.compile()
 
 | # | 不变量 | 判据 |
 |---|---|---|
-| **IS-1** | 每条事件是 `dict` 且键集恰为 `{stream_mode, payload, run_id, thread_id}` | `set(e) == {...}` |
+| **IS-1** | 每条事件是 `dict` 且键集恰为 `{stream_mode, payload, run_id, thread_id}`（**v1 缺省路径**口径；v2 统一信封 / `subgraphs` 元组形态见 §9.1 / §9.4 · 拆分而不删） | `set(e) == {...}` |
 | **IS-2** | 同一 `stream()` 的全部事件共享同一 `run_id`；两次流不同 | 集合基数 == 1 / 2 |
 | **IS-3** | `thread_id` 与 `config` 一致 | 等值 |
 | **IS-4** | `values` 事件数 == `1 + 执行步数`；最后一条 `payload` == `invoke` 终态（限定） | 等值 |
@@ -272,9 +272,9 @@ StateGraph.compile()
 | **IS-13** | 中断 ⇒ `tasks` / `debug` 为被中断 task 补发一条；`values` / `updates` 含 `__interrupt__`；流正常结束 | 断言 |
 | **IS-14** | 失败 ⇒ custom 先产出；原异常原样重抛；失败轮 values/updates/tasks/debug 不产出 | 断言 |
 | **IS-15** | `run_super_step` / `run_super_steps` 签名逐字不变 | `inspect.signature` |
-| **IS-16** | `freegraph.runtime.__all__` == 23；`freegraph.graph.__all__` == 8；`freegraph.contracts.__all__` == 22 | 计数 |
+| **IS-16** | `freegraph.runtime.__all__` == 23；`freegraph.graph.__all__` == 8；`freegraph.contracts.__all__` == 22（⚠️ **2026-12-10 重读 · 拆分而不删**：计数已被后续增量改变——B2F2 / B5F1 / B7F3 / B8F3——现行 runtime **32** / graph **10** / contracts **29 → 30**（本增量后 · `GraphRunStream`）；以 §9.4 IS-32 + acceptance V13 为准） | 计数 |
 | **IS-17** | `SuperStepResult` 字段 = 原 4 个 + `tasks`（末尾）；`InterruptResult` 仍 4 个 | `dataclasses.fields` |
-| **IS-18** | `vars(compiled)` 仍 == 11 键 | 计数 |
+| **IS-18** | `vars(compiled)` 仍 == 11 键（⚠️ **2026-12-10 重读 · 拆分而不删**：现行 = **12 键**——第 12 键 `_tracer` 由 **B19F1**（TraceSink 接入 · 2026-11-21）引入；`_context_schema` 在 **StateGraph** 侧而非 CompiledGraph；以 §9.4 IS-32 为准） | 计数 |
 | **IS-19** | 零新增第三方依赖 / 零出站 / 零环境变量 | 门禁 |
 | **IS-20** | 轮循环超 `recursion_limit` **且触发集非空** ⇒ `GraphRecursionError`（与 `invoke` 同款）；**执行前**抛；恰好收敛于上限 ⇒ 不抛 | `pytest.raises` + 节点调用计数 |
 | **IS-21** | `max_concurrency` 从 `config`（`RunConfig.max_concurrency` 或普通映射同名字段）解析并传给 L2 单轮入口；`stream()` 不新增该关键字 | 计数 / 行为断言 |
@@ -309,3 +309,69 @@ StateGraph.compile()
   ⚠️ **B15F1 起（✅ 已交付）** `checkpoints` 档 carve-out 例外（由 B15F1 的 `StreamCheckpointWriter` 写盘）。
 - trace span 的生产 / `TraceSink` 接入（B18F1 / B19F1）。
 - 前端 / UI 消费（B26）。
+
+> ⚠️ **增量重读（2026-12-10 · 拆分而不删）**：首条「子图命名空间 `ns`（v2 · C26）」
+> 按 v1 圆满清单重读——`ns` **机制**自本增量起交付（FR-039 · `(ns, 信封)` 二元组 +
+> v2 `ns` 信封键 · 根图 `ns = ()`）；子图**运行期本体**（`checkpoint_ns` 贯穿）归
+> **B27F1**（v1 · 串行第 22 步）。§7「`vars(compiled)` 仍 11」为 B8F2 核心轮时点
+> 口径；现行 = **12 键**（第 12 键 `_tracer` 由 **B19F1** TraceSink 接入引入 ·
+> 2026-12-10 实测；`_context_schema` 在 StateGraph 侧而非 CompiledGraph）——
+> 本增量**零新增**持有面键（`stream_events` 是方法、不入 `vars()`）。
+
+---
+
+## 9. 增量实体与不变量（2026-12-10 · B8F2 增量轮）
+
+### 9.1 v2 统一信封（`StreamPart` 形态 · FR-038）
+
+| 档 | 上游键集（E-19 实测） | freegraph 键集 |
+|---|---|---|
+| `values` | `{type, ns, data, interrupts}`（四键） | 上游键集 **+ `run_id` + `thread_id`**（六键） |
+| `updates` / `messages` / `custom` / `checkpoints` / `tasks` / `debug` | `{type, ns, data}`（三键） | 上游键集 **+ `run_id` + `thread_id`**（五键） |
+
+- `type` = mode 名（七值闭集 · 类型收窄键）；`ns` = 命名空间元组（根图 `()`）。
+- `values` 收尾：`__interrupt__` 从 `data` **pop 进 `interrupts` 键**（上游同款 ·
+  E-24）；`updates` 档 `data` **保留** `__interrupt__`。
+- **JSON 口径**（FR-204 ①）：信封结构字段 + JSON 可序列化载荷 MUST 过 `json.dumps`
+  （tuple → JSON **array**）；带中断事件承载框架载体（`Interrupt` / `PregelTask`）——
+  上游同款整体不可序列化（E-24）⇒ **不预转换**；消费端序列化约定归 B34F1 / B35F1。
+- 与 v1 四键信封**按 `version` 切换 · 不混用**；多 mode 轮内顺序沿用 FR-014。
+
+### 9.2 `GraphRunStream` 等价投影（FR-040 · 新公开类型 · T-8）
+
+| 成员 | 形态 | 语义（自 v2 values 事件） |
+|---|---|---|
+| `.output` | 值投影（幂等） | 最后一条 values 事件 `data`（终态形态 · `_full_state` 单点） |
+| `.values` | 迭代器投影（**单消费者**） | 各 values 事件 `data` 序列 |
+| `.messages` | 迭代器投影（恒空） | FR-018 边界（无 LLM 源 · freechain） |
+| `.interrupts` | 值投影（幂等） | 收尾事件 `interrupts` 键的 Interrupt 元素元组（无中断空） |
+| `.interrupted` | 值投影（幂等） | bool（运行是否因中断暂停 · B10F1 语义） |
+| `.subgraphs` | 迭代器投影（恒空） | B27F1 承接 |
+| `.extensions` | Mapping（恒空） | 无用户 transformer |
+| 原始 `__iter__` | 迭代器（**单消费者**） | v2 统一信封事件流（values 档 · 判据写回契约 §11） |
+
+- **调用方驱动泵**：无后台线程 · 惰性（构造不执行图 · 首次迭代 / 投影访问才驱动）。
+- **多投影同源并发读**：读一个投影 MUST NOT 消耗另一投影的事件（上游同款 fan-out）。
+- **失败** = 原异常重抛（FR-026 同款）；`run_id` / `thread_id` 与 `stream()` 同款生成
+  （FR-204 ② 对 stream_events 运行同样适用）。
+- **beta 警告**：`GraphRunStreamBetaWarning(UserWarning)`（私有 · 不进 `__all__`）在
+  `stream_events()` **调用时**发出（对齐上游 E-23 · MUST NOT import langchain-core）。
+
+### 9.3 `version` 值校验（两级信号 · VS-1 同族）
+
+| 入口 | 非 `str` | `str` 但非法 |
+|---|---|---|
+| `stream(version=)` | `TypeError` | ∉ {`"v1"`,`"v2"`} ⇒ `ValueError`（点名合法值域） |
+| `stream_events(version=)` | `TypeError` | ≠ `"v3"` ⇒ `ValueError`（点名「只承载 v3 协议」· 裁定 12） |
+
+### 9.4 增量不变量（续 §6 · IS-26 起）
+
+| # | 不变量 |
+|---|---|
+| IS-26 | v2 信封键集 == E-19 实测键集 + `run_id` / `thread_id`（values 六键 / 其余五键） |
+| IS-27 | v2 `values` 收尾 `data` 不含 `__interrupt__`（在 `interrupts` 键）；`updates` 档 `data` 含 `__interrupt__` |
+| IS-28 | `subgraphs=True`（v1）每条事件为 `(ns, 信封)` 二元组且信封键集恰四键、根 `ns == ()`；v2 不包裹 |
+| IS-29 | `version` / `subgraphs` 缺省（不传）⇒ 全部可观察行为与增量前逐字节一致（FR-042） |
+| IS-30 | `stream_events` 缺省与显式 `version="v3"` 等价；`.output` == `invoke` 终态（非中断图） |
+| IS-31 | fan-out 5 键经导出链（事件 ⊕ trace 按 `run_id`/`thread_id` join）可重建（D-20） |
+| IS-32 | 公开面 == 门面 10 / 契约 **30** / runtime 32 / 持有面 12 键（`GraphRunStream` 仅契约 +1） |

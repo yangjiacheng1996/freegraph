@@ -511,3 +511,368 @@ Task: "T068 README API matrix"
 > SC-021 → T060 / T061 / T071 / T072
 > SC-022 → T073 / **T075**
 > SC-023 → T074 / **T075**
+
+---
+
+# 2026-12-10 增量：`stream` v2 统一信封 + `subgraphs=` 事件穿透 + `stream_events` 方法集（6 → 7）· v1.0 runtime 完整性（COMPAT 串行步 13）
+
+> **性质**：**增量修订**（拆分而不删）—— 基线 T001…T075 **全部保留且已完成**（核心已交付 ·
+> 追认 2026-11-20 已签署 = G-1 / T-1…T-5）；本节只**新增** T076…T100。
+> **冲突时以 spec 的 Session 2026-12-10 + 增量裁定 11–15 为准**
+> （FR-038…FR-044 · SC-024…SC-029 · D-158…D-163 · X-7 · T-6…T-8 · P-24…P-27 ·
+> VS-12…VS-15 · IS-26…IS-32）与 plan 增量节（IG-0…IG-9 · R-19…R-24 · KR-1…KR-6）与
+> research §7（D-16…D-21）为准。
+> **编号防撞名**：任务号续 **T076…**；phase 续 **Phase 10…**；红点续 **R-19…R-24**
+> （plan 增量 Red List）；追认包 = **R-7 / T-6…T-8**（增量轮独立额度 · 裁定 14 ·
+> 发起者「大胆地破面」· 签署在验收轮；基线 G-1 已签署、**不动**）。
+> **Tests 必做**（增量口径）：SC-024…SC-029 / D-158…D-163 为判据级要求 ⇒ 先写测试、
+> 先失败，再实现（基线同款纪律 · 宪法原则 VI 判据级覆盖）。
+> **fan-out 接线 = 选项 A（导出链重建 · D-20 · 发起者 2026-12-10 拍板）**：零新增公开面 ·
+> 事件 ⊕ trace 按 `run_id`/`thread_id` join · B8F2 只保证 join 键 + 固化配方；
+> **事件单独重建 = 遗留登记**（B34F1 若需 ⇒ 契约修订）。
+
+## 增量 FR ⇄ 既有 US 映射（追溯用 · 不改故事结构）
+
+| 增量 FR | 服务的既有 US | 说明 |
+|---|---|---|
+| FR-038（v2 统一信封） | US4（七种 mode 都被接受） | v2 信封 = 七档统一输出形态（E-19 七档键集 + id 两键 · X-1 范围扩展） |
+| FR-039（subgraphs 穿透） | US1（观察状态演进） | `ns` 机制就绪 · 状态观察通道扩展（子图本体归 B27F1 · 裁定 13） |
+| FR-040（stream_events） | ——（新能力 · SDK 钩子层） | 无对应核心 US；`GraphRunStream` 投影 = 「可被调用」钩子（裁定 12 · 只承载 v3） |
+| FR-041（导出链） | ——（新能力 · 数据可导出） | FR-204 ①②③ 硬化 · fan-out 5 键导出链重建（D-20） |
+| FR-042（v1 零回归） | US6（流式消费不改变执行语义） | 横切义务 · 缺省路径逐字不变（验证任务 T094 为**横切收口** · 无 `[US6]` 标签） |
+| FR-043 / FR-044（追认包 / 登记不实现） | ——（治理 / 边界） | 无故事标签（B8F3 T-8…T-10 破面行同款） |
+
+## 增量追溯表（FR / SC / D / T / R → 任务）
+
+| 维度 | 编号 | 任务 |
+|---|---|---|
+| FR | FR-038 | T078 / T079 |
+| FR | FR-039 | T080 / T081 |
+| FR | FR-040 | T082 / T083 / T084 / T085 / T086 |
+| FR | FR-041 | T093 |
+| FR | FR-042 | T079 / T081（缺省不变）+ T094（验证） |
+| FR | FR-043 | T087 / T088 / T089 / T090 + T098（追认包）+ T100（文档守卫） |
+| FR | FR-044 | 边界条款（无实现任务 · Out of Scope 评审 + T097 README 注记） |
+| SC | SC-024 | T078 / T079 |
+| SC | SC-025 | T080 / T081 |
+| SC | SC-026 | T082 / T083 / T085 |
+| SC | SC-027 | T093 |
+| SC | SC-028 | T094 |
+| SC | SC-029 | T087 / T088 / T089 / T090 / T098 / T100 |
+| D | D-158…D-163 | T091 / T092 |
+| T（破面） | T-6（守卫兑现） | T079 / T081（行为）+ T087（守卫翻转）+ T090（docstring 销账） |
+| T（破面） | T-7（方法集 6→7） | T085 / T086 |
+| T（破面） | T-8（新符号 GraphRunStream） | T083 / T084 / T088 |
+| R（红点） | R-19 / R-20 | T087 |
+| R（红点） | R-21 | T089 |
+| R（红点） | R-22 | T088 / T089 |
+| R（红点） | R-23 | T086 / T090 |
+| R（红点） | R-24 | T095 |
+
+## 增量基线与红点（实施前先读 · 2026-12-10 实测）
+
+- **绿基线**：T076 重跑全量 `pytest -q` 记录真实 passed / skipped / failed（MUST NOT 以
+  旧收集数替代）。
+- **必红候选（预登记 · 实施后 MUST 逐条归因）**：**R-19**（`tests/runtime/test_compiled_graph_increment.py:95-99`
+  `version="v2"` 守卫 `match="B8F2"` · 裁定 11 / T-6 ⇒ T087 翻转）· **R-20**（同文件
+  `:101-104` `subgraphs=True` 守卫 ⇒ T087 翻转）· **R-21**（`harness/verification/B8F2/acceptance.py:308`
+  `_public_surface` / `:353` V13「10/29/32」⇒ T089 同步 10/30/32）· **R-22**
+  （`tests/contracts/test_architecture.py` G7 清单驱动 · `public-api.md` §0 +`GraphRunStream`
+  ⇒ T088 自动跟随）· **R-23**（`protocols.py` CompiledGraph docstring「6 方法」⇒ T086 / T090）·
+  **R-24**（`COMPAT.md` :178「六方法」+「显式失败」⇒ T095 销账）。
+- **MUST NOT 变红**：v1 stream 三件套（`tests/facade/test_stream_modes.py` /
+  `test_stream_lifecycle.py` / `test_stream_writer.py`）· `tests/contracts/test_protocols.py:269-271`
+  （stream 返回注解 `Iterator[dict[str, Any]]`）· IS-1…IS-25 · D-121…D-136 ·
+  `get_state` / `update_state` 守卫（`match="B15F1"` / `match="B16F1"` · 本轮**不动**）·
+  `harness/demo/target.py`（只读）· G1 / G2 / G3 · `freegraph.runtime.__all__` **32** ·
+  门面 `freegraph.graph.__all__` **10** · `CompiledGraph` 持有面 **12 键**（方法不入 `vars()`）。
+
+## Phase 10: 增量 Setup · 基线复核与锚点重核（plan **IG-0**）
+
+- [X] T076 重跑全量 `.venv/bin/python -m pytest -q tests/` 记录真实绿基线（passed /
+  skipped / failed / elapsed）；预跑必红候选清单涉及文件（`tests/runtime/test_compiled_graph_increment.py`
+  · `harness/verification/B8F2/acceptance.py` · `tests/contracts/test_architecture.py`）确认
+  当前**全绿**，把「候选」收敛为「实现后将红」清单回写 `specs/b8f2-stream-modes/plan.md`
+  增量 Red List（拆分而不删）
+- [X] T077 [P] 上游锚点复核（实现轮时点 · 宪法原则 XI 纪律③）：`langgraph 1.2.11` 的
+  `pregel/main.py:2616-2660`（stream）/ `:4220-4234`（v2 发射）/ `:4235-4243`（subgraphs 形态）/
+  `:3615-3660`（stream_events）/ `:3720`（astream_events）· `types.py:264-341` / `:343` /
+  `:57-64`（StreamPart 家族）· `langchain_core/runnables/base.py:1824`（`langchain-core`
+  **1.9.1** 漂移注记复核）；仅漂移时回写 `specs/b8f2-stream-modes/research.md` §8（否则不动）
+
+## Phase 11: v2 统一信封（plan **IG-1** · FR-038 · SC-024 · D-16）
+
+- [X] T078 [P] [US4] 先写测试（先失败）：新建 `tests/facade/test_stream_v2_envelope.py`
+  （**带署名头**：首行 `# Copyright (c) 2026 杨家成 · MIT License · …`）——① 七档键集：
+  `values` 六键 `{type,ns,data,interrupts,run_id,thread_id}` / 其余五键
+  `{type,ns,data,run_id,thread_id}`（V22 · IS-26 · E-19 实测 + id 两键）；② `type == mode` ·
+  `ns == ()`；③ 无中断运行的全部 v2 事件过 `json.dumps`（tuple → array · FR-038 JSON 口径）；
+  ④ 中断：`values` 收尾 `data` 不含 `__interrupt__`、`interrupts` 键非空 · `updates` 档 `data`
+  含 `__interrupt__`（V23 · IS-27 · E-24）；⑤ version 两级：非 `str` ⇒ `TypeError` ·
+  `str` ∉ {`v1`,`v2`} ⇒ `ValueError`（VS-12 / VS-13 · S-3）；⑥ version 切换不混用 +
+  FR-014 跨档顺序不变（`custom → updates → tasks → debug → values`）
+- [X] T079 [US4] 实现（依赖 T078）：`src/freegraph/_stategraph.py` —— `_event`（`:582`）旁
+  新增私有 `_event_v2(mode, data, ns, run_id, thread_id, interrupts=…)`（D-16）；`stream`
+  （`:832`）调用时 version 两级校验；v2 `values` 组装时 `__interrupt__` 从 `data` pop 进
+  `interrupts` 键（上游 `main.py:4221-4227`）；`version="v1"` 缺省路径**逐字不变**
+  （FR-042 · **L2 零改动**）· per FR-038 / research D-16
+
+## Phase 12: `subgraphs` 事件穿透（plan **IG-2** · FR-039 · SC-025 · D-17）
+
+- [X] T080 [P] [US1] 先写测试（先失败）：新建 `tests/facade/test_stream_subgraphs.py`
+  （**带署名头**）——① v1 + `subgraphs=True`：每条 `(ns, 信封)` 二元组 · 根 `ns == ()` ·
+  信封键集恰四键（V24 · IS-28）；② v2 + `subgraphs=True`：普通 v2 信封（`ns` 在键内 ·
+  不包裹 · 上游同款）；③ 缺省 `False`：与增量前逐字一致（FR-042）；④ 无子图事件
+  （v1 无子图 · 裁定 13 机制就绪 · B27F1 承接）
+- [X] T081 [US1] 实现（依赖 T080 · **与 T079 同文件串行**）：`src/freegraph/_stategraph.py`
+  —— ns 常量参数（恒 `()` · B27F1 后传真实值）透传 L3 主循环；v1 在 yield 处包
+  `(ns, 信封)`；v2 `ns` 进信封键；**L1 协议返回注解保持 `Iterator[dict[str, Any]]`**
+  （B2F1 冻结面 · FR-023 input 注解同先例 · S-4）· L2 零改动 · per FR-039 / research D-17
+
+## Phase 13: `GraphRunStream` 类型 + `stream_events` 方法集（plan **IG-3 + IG-4** · FR-040 · SC-026 · D-18 / D-19 · T-7 / T-8）
+
+- [X] T082 [P] 先写测试（先失败）：新建 `tests/facade/test_stream_events.py`（**带署名头**）
+  ——① 版本面：缺省 == 显式 `version="v3"` · `"v1"` / `"v2"` / 其他 ⇒ `ValueError`（点名
+  「只承载 v3」）· 非 `str` ⇒ `TypeError`（V25 · VS-14 / VS-15 · S-2）；② 投影面：
+  `.output == invoke` 终态 · `.values` 状态快照流 · `.messages` / `.subgraphs` 恒空 ·
+  `.interrupts` / `.interrupted` 无中断空 · 多投影互不消耗 · 迭代器投影单消费者（V26 ·
+  IS-30 · data-model §9.2）；③ beta 警告 = `UserWarning` 子类（私有 · 不进 `__all__`）；
+  ④ `CompiledGraph` 公开方法数 == **7**；⑤ 原始迭代 = v2 统一信封事件（values 档）；
+  ⑥ 不承载参数（`interrupt_before` / `control` / `transformers` 等）⇒ `TypeError`；
+  ⑦ `stream_events(Command(...))` 首次迭代 ⇒ `TypeError`（FR-040 `input` 口径同 `stream` ·
+  IS-23 同款）
+- [X] T083 实现 `GraphRunStream`（依赖 T082）：新建 `src/freegraph/contracts/run_stream.py`
+  —— 公开类 `GraphRunStream`（命名逐字对齐上游）+ 私有投影枢纽（单事件源 · 多投影 fan-out
+  分发 · 调用方驱动泵 · **无后台线程** · 惰性）+ 私有 `GraphRunStreamBetaWarning(UserWarning)`；
+  投影映射 per data-model §9.2（`.output` = 最后 values `data` · `_full_state` 单点）；
+  **只用标准库 · 零内部 import**（ARCH-1 · D-19）· **带署名头**
+- [X] T084 [P] contracts 导出（依赖 T083）：`src/freegraph/contracts/__init__.py` `__all__`
+  增 `GraphRunStream`（29 → **30** · T-8）；`specs/b2f1-contracts-protocols/contracts/public-api.md`
+  §0 清单同批加 `GraphRunStream`（+ 分段注记 · G7 清单驱动 · R-22）
+- [X] T085 实现 `stream_events` 公开方法（依赖 T082 / T084 · **与 T079 / T081 同文件串行**）：
+  `src/freegraph/_stategraph.py` —— `CompiledGraph` 增
+  `stream_events(input, config=None, *, version="v3")`；version 两级校验；私有 `_stream_events`
+  （`:867`）**改名 `_stream_main_loop`** + 加 `version` / `subgraphs` 参数（D-18 · KR-5 全仓
+  grep 核对调用点）；内部驱动 `_stream_main_loop(modes=("values",), version="v2",
+  subgraphs=False)` 并包进 `GraphRunStream`；`run_id` 每次调用生成（与 `stream()` 同款 ·
+  StreamSession contextvar 绑定 ⇒ FR-204 ② 适用）· per FR-040 / T-7
+- [X] T086 [P] L1 协议扩展（依赖 T085）：`src/freegraph/contracts/protocols.py` CompiledGraph
+  增 `stream_events`（方法集 6 → 7 · T-7 · **返回注解 = `GraphRunStream`（L1 公开类型 ·
+  非 `Iterator[...]`）**）+ docstring「6 方法」→ 七方法 + 成员表 +
+  `stream_events` 行（**拆分而不删** · 原文保留 + 注记 · R-23）
+
+## Phase 14: 冻结面兑现与计数销账（plan **IG-5** · T-6 / T-8 · R-19…R-23 · SC-029）
+
+- [X] T087 [P] R-19 / R-20 守卫翻转：`tests/runtime/test_compiled_graph_increment.py:95-104`
+  —— **拆分而不删**（旧测试改名保留 + 注记「原『显式失败』断言由 T-6 销账作废」+ 新行为
+  断言）：`version="v2"` ⇒ v2 统一信封键集（SC-024）· `subgraphs=True` ⇒ `(ns, 信封)` 二元组
+  （SC-025）；`get_state` / `update_state` 守卫（`match="B15F1"` / `match="B16F1"`）**不动**
+- [X] T088 [P] 计数销账：`specs/b2f1-contracts-protocols/contracts/public-api.md` §0 清单
+  加 `GraphRunStream`（29 → 30 · 新分段注记 · G7 清单驱动 · R-22 · **MUST NOT 硬编码 30**）
+- [X] T089 acceptance.py V13 计数同步（依赖 T088）：`harness/verification/B8F2/acceptance.py:308`
+  `_public_surface` / `:353` 注册项 —— 10/29/32 → 10/**30**/32（R-21）；既有项**逐字不变**；
+  跑 `tests/contracts/test_architecture.py` G7 确认绿（R-22）
+- [X] T090 [P] T-6 兑现销账注记（依赖 T086 · 同文件在 T086 后）：`src/freegraph/_stategraph.py`
+  stream docstring + `src/freegraph/contracts/protocols.py` CompiledGraph docstring 的
+  「传非缺省值**显式 `NotImplementedError`** 指向 owner」文字 —— **拆分而不删**（原文保留 +
+  追加销账注记指向 FR-038 / FR-039 · R-23）
+
+## Phase 15: 差分场景（plan **IG-6** · D-158…D-163 · SC-015 增量口径）
+
+- [X] T091 [US4] `tests/differential/parity_probe.py` —— **新增独立场景组** D-158…D-163
+  （**MUST NOT 混入既有组** · 上游缺席即 skip · 既有纪律）：D-158 v2 信封基础键集投影
+  （投影掉 id 两键逐字相等 · SAME · X-1）/ D-159 v2 中断语义（values pop · updates 保留 ·
+  SAME）/ D-160 subgraphs 根 `ns` + 载荷投影（SAME）/ D-161 subgraphs 多 mode 形态
+  （freegraph 二元组 vs 上游三元组 · DIFF · X-1）/ D-162 stream_events 版本面
+  （DIFF · X-7）/ D-163 v3 投影 `.output`（SAME）
+- [X] T092 [US4]（依赖 T091）：`tests/differential/test_parity_probe.py` —— 分布断言更新
+  （**全量 22 = SAME 14 / DIFF 6 / STRICTER 2** · 与 spec §3 / `contracts/upstream-parity.md`
+  §4 一致）+ D-158…D-163 组判词测试（非 SAME 带非空 note）
+
+## Phase 16: 导出链判据 + 验收同步 + v1 零回归（plan **IG-7** · FR-041 / FR-042 · SC-027 / SC-028 · D-20）
+
+- [X] T093 acceptance.py 导出链判据新增项（依赖 T089 · D-20 · 选项 A）：
+  `harness/verification/B8F2/acceptance.py` —— ① 无中断运行的 v2 事件 `json.dumps` 通过；
+  ② stream 事件 `run_id` / `thread_id` == `TraceSink` span 同一对 id（可按 id 合并时间线）
+  · **`stream_events` 运行同口径**（FR-204② / research D-18 · run_id 每次调用生成）；
+  ③ fan-out 5 键：构造 fan-out 图（`Send`）· 事件流 ⊕ trace 侧（`TaskTraceMeta.fanout` ·
+  B11F1）按 `run_id` / `thread_id` join 重建 `producer_task_id` / `target` / `send_index` /
+  `timeout` / `arg`（V27 · SC-027）；**零新增公开面**（事件侧不加键 · D-20）；既有项**逐字不变**
+- [X] T094 v1 零回归验证（FR-042 · SC-028 · 横切收口）：复跑 D-121…D-136 全绿 + v1 stream
+  三件套全绿 + `acceptance.py` 既有项（V1…V21）全绿 + IS-1…IS-25 不变 +
+  `test_protocols.py:269-271` 绿；任一红 ⇒ 归因到对应 IG 任务修复（**MUST NOT 弱化判据**）
+
+## Phase 17: 契约 / 文档销账 + 验收登记 + 追认包（plan **IG-8 + IG-9** · R-24 · SC-019 · FR-043）
+
+- [X] T095 [P] COMPAT 销账（R-24 · 拆分而不删）：`COMPAT.md` :40（B8F2 行 v2 信封「三键
+  `{type, ns, data}`」⇒ **实测订正**：values 四键含 `interrupts` · 注记式）+ :98（串行步 13
+  状态更新）+ :178（机读行 `CompiledGraph`「六方法」→ 七方法 + 「显式失败」销账注记指向
+  FR-038 / FR-039）
+- [X] T096 [P] B2F1 / B2F2 契约销账：`specs/b2f1-contracts-protocols/spec.md` FR-204 归属
+  登记行销账注记 + `contracts/public-api.md` §1.1 方法集 6 → 7；`specs/b2f2-public-api-facade/`
+  facade 契约「显式失败」行如同文 ⇒ 销账注记（F-5 已核：门面快照面不含 `CompiledGraph`
+  ⇒ 仅确认 · `tests/facade/test_api_snapshot.py` 不受影响）
+- [X] T097 [P] `README.md` API 兼容矩阵：`stream` 行（`version=` / `subgraphs=` · v2 信封）/
+  `stream_events` 行（只承载 v3 · `GraphRunStream` 投影）更新 + FR-044 边界注记（async /
+  子图本体 / SDK / LangFuse 归 owner）
+- [X] T098 `harness/verification/B8F2/manual-verification.md` **增量节**：验证环境 / 步骤 /
+  实际输出（v2 信封 / subgraphs / stream_events / 导出链 / 零回归 / 零出站证据——socket 监测
+  夹具 + G27 归因 · 宪法原则 V 现行口径）/ 结论 / 遗留问题；**T-6…T-8 追认文字区**——
+  ⚠️ **签署 MUST 由发起者本人作出（验收轮）**；本任务只留待签区与实测证据；**未签署前
+  MUST NOT 合入**（R-7 · 裁定 14）；登记「追认额度解释（增量轮 = 独立闭环 = 独立额度 ·
+  B7F3 / B8F3 先例 · 发起者 2026-12-10 拍板 · 待宪法修订收编）」一行
+- [X] T100 [P] 增量节文档守卫（**宪法 v1.13.0** · SC-029 人工门禁类判据级覆盖 · 依赖 T098）：
+  扩展 `tests/runtime/test_stream_manual_record_guard.py` —— 增「2026-12-10 增量节守卫」
+  断言：① `harness/verification/B8F2/manual-verification.md` 含增量节；② 该节含 v2 信封 /
+  subgraphs / stream_events / 导出链 / v1 零回归的**实测输出**（非空 · 「符合预期」之类不算 ·
+  v1.13.0）；③ 含 **T-6…T-8 追认文字区**（发起者确认 + 日期占位在 · 签署状态 = 待验收轮）。
+  ⚠️ 物理位置在 T098 **之后**（守卫 MUST 在记录写就之后启用 · MUST NOT 永久红 CI ·
+  v1.13.0）；签署完整性断言留验收轮人工门禁（本守卫只断言记录 + 实测输出 + 区在位）；
+  既有核心轮守卫断言（五段式 + T-1…T-5 + R-5 / R-6）**逐字不变**
+- [X] T099 收口回归：全量 `.venv/bin/python -m pytest -q tests/` 全绿（对照 T076 基线不回退）
+  + `acceptance.py` 打印 `B8F2 acceptance: PASS` + G7 / G24 / G26 / G27 门禁 + 符号集复核
+  （门面 **10** / 契约层 **30** / runtime **32** / 持有面 **12** 键 / 机读段 ~~**35**~~ **36** 行
+  ——⚠️ 2026-12-10 增量执行期订正：`GraphRunStream` 行（T087…T090 落位）⇒ 35 → **36** ·
+  B24F1 acceptance 机读段判据同批更新）+
+  必红候选 R-19…R-24 逐条归因完毕 + `harness/demo/target.py` 零改动（`git diff --exit-code`）+
+  在本文件追加 `## 执行记录 · 2026-12-10 增量`（T076…T100 完成状态 / 红点归因 / 偏差登记 ·
+  追认签署状态一栏 = 待发起者）
+
+## 增量 Dependencies & Execution Order
+
+```text
+T076（基线）──┬─→ T078（v2 测试）───→ T079（v2 实现 · _stategraph.py）
+T077 [P]      ├─→ T080（subgraphs 测试）→ T081（subgraphs 实现 · 同文件串行）
+              └─→ T082（stream_events 测试）→ T083（run_stream.py）→ T084（导出）
+                       └─→ T085（stream_events 实现 · 同文件串行）→ T086（protocols.py）
+T079 + T081 + T086 ─→ T087 / T088 / T090 [P]（守卫翻转 / 计数 / docstring 销账 · 不同文件可并行）
+T088 ─→ T089（acceptance V13）
+T085 ─→ T091 ─→ T092（差分 · 串行）
+T089 ─→ T093（导出链判据）─→ T094（v1 零回归 · 横切收口兜底）
+T087…T094 ─→ T095 / T096 / T097 [P]（契约 / 文档销账 · 不同文件可并行）─→ T098（验收登记）
+T098 ─→ T100 [P]（增量节守卫 · 依赖 T098 记录写就 · 宪法 v1.13.0）─→ T099（收口 · 全量 pytest 含 T100 守卫）
+```
+
+> ⚠️ **传递依赖注记**：T091（差分 D-158…D-163）全绿同时依赖 **T079 + T081 +
+> T085** 就位（D-158/159 需 v2 信封 · D-160/161 需 subgraphs · D-162/163 需 stream_events）；
+> 依赖图主链只画 T085 ─→ T091，全绿判据由 T092 / T099 收口兜底。
+> ⚠️ **执行顺序按 phase 内位置，不按 ID 数值**（T100 物理位于 T098 与 T099 之间 · 核心轮
+> T071–T075 同款纪律）。
+
+- **测试先行**：T078 / T080 / T082 MUST 先写、先失败（红），对应实现（T079 / T081 /
+  T083–T085）落地后转绿；MUST NOT 造成永久红（实现与测试同批合入）。
+- **同文件串行**：T079 / T081 / T085（`_stategraph.py`）· T086 / T090（`protocols.py`）·
+  T089 / T093（`acceptance.py`）⇒ 各自按依赖序串行，MUST NOT 并行编辑同一文件。
+- **合入前置（R-7）**：T098 的追认文字区由**发起者本人签署**（验收轮）；未签署前
+  MUST NOT 合入（裁定 14 · B8F3 G-2 同款纪律）。
+
+## 增量并行示例
+
+```bash
+# Phase 10（不同只读面 · 可并行）：
+Task: "T076 baseline pytest -q + 必红候选预跑"
+Task: "T077 upstream anchor re-check (langgraph 1.2.11 + langchain-core 1.9.1)"
+
+# Phase 13（不同文件 · T082 完成后可并行）：
+Task: "T083 contracts/run_stream.py (GraphRunStream)"
+Task: "T084 contracts/__init__.py + public-api.md §0 export"
+
+# Phase 14（三个不同文件 · T086 完成后可全并行）：
+Task: "T087 test_compiled_graph_increment.py guard flip (R-19/R-20)"
+Task: "T088 public-api.md §0 count (R-22)"
+Task: "T090 _stategraph.py + protocols.py docstring 销账 (R-23)"
+
+# Phase 17（三个不同文件 · 可全并行）：
+Task: "T095 COMPAT.md :40/:98/:178 销账"
+Task: "T096 B2F1/B2F2 契约销账"
+Task: "T097 README.md API 矩阵"
+```
+
+## 增量 Implementation Strategy
+
+### MVP First（单能力可独立验证）
+
+1. 完成 Phase 10（基线 + 锚点）。
+2. 完成 Phase 11（v2 信封）→ **STOP and VALIDATE**：`test_stream_v2_envelope.py` 独立绿 +
+   V22 / V23 真跑（MVP = v2 统一信封 · 单独可交付）。
+3. 叠加 Phase 12（subgraphs）→ 独立验证 V24。
+4. 叠加 Phase 13（stream_events + GraphRunStream）→ 独立验证 V25 / V26。
+5. 叠加 Phase 14–17（销账 / 差分 / 导出链 / 验收）→ 全量收口 T099。
+
+### 关键纪律
+
+- **判据只可更严不可放宽**：v1 缺省事件形态 / D-121…D-136 判词 / FR-012 / FR-015 /
+  FR-010 / X-6 等既有判据**逐字不变**；新增判据（v2 信封 / `ns` / `stream_events`）
+  MUST NOT 弱化任何既有断言（spec §7.3）。
+- **拆分而不删**：所有被翻转 / 兑现的旧文字（守卫测试 / 契约行 / COMPAT 行 / docstring）
+  原文保留 + 追加注记（宪法原则 VIII · v1.14.0「替换不弱于原断言」）。
+- **零越界**（FR-044）：async 家族（B30F1）· 子图运行期（B27F1）· SDK 产品化（B34F1）·
+  OTLP / LangFuse 对接（B35F1）· `get_state(subgraphs=)` / `update_state(task_id=)`
+  （B15F1+B27F1 / B16F1）—— MUST NOT 在本增量实现。
+
+---
+
+## 执行记录 · 2026-12-10 增量
+
+> 增量轮（T076…T100 · 裁定 11–15）收口记录。核心轮 T001…T075 记录不受本节影响。
+
+### 完成状态
+
+| 任务 | 状态 | 落点摘要 |
+|---|---|---|
+| T076 / T077 | ✅ | 绿基线 **3102 passed / 12 skipped / 0 failed**（167.43s）；锚点重核零漂移 |
+| T078 / T079 | ✅ | `_v2_envelope()`（`_stategraph.py` · `_event` 旁）+ `stream()` version 两级校验 + v2 包裹；`tests/facade/test_stream_v2_envelope.py` **29 passed** |
+| T080 / T081 | ✅ | v1+subgraphs → `(((), e) ...)` 二元元组；v2 → `ns` 入信封；`tests/facade/test_stream_subgraphs.py` **8 passed** |
+| T082–T086 | ✅ | `contracts/run_stream.py`（`GraphRunStream` + 私有 `GraphRunStreamBetaWarning` + `_single_consumer`）；`_stream_events` → `_stream_main_loop` 改名；`stream_events` 方法（`_stategraph.py` + `protocols.py` 6 → 7）；导出 29 → **30**（T-8）；`tests/facade/test_stream_events.py` **32 passed** |
+| T087–T090 | ✅ | R-19 / R-20 守卫翻转（拆分而不删）；public-api.md §0 清单 +`GraphRunStream`；test_architecture.py 解析器 canary（B8F2 桶 · 清单驱动不变）；COMPAT 机读行 +`GraphRunStream`（`run_stream.py:37` 锚）；docstring 销账 |
+| T091 / T092 | ✅ | `_STREAM_V2_SCENARIOS`（D-158…D-163 · SAME 4 / DIFF 2）+ 判词分布断言；`tests/differential/` **219 passed / 3 skipped** |
+| T093 | ✅ | acceptance 新增 **V22**（v2 JSON）/ **V23**（id 共享含 stream_events）/ **V24**（fan-out 5 键导出链重建 · L2 payload 口径）；V13 标签 10/29/32 → 10/**30**/32 |
+| T094 | ✅ | v1 零回归：D-121…D-136 + v1 stream 三件套 + acceptance 既有项 + `test_protocols.py` 全绿；连锁基线同步 13 处（契约 29 → 30 计数族 + COMPAT 机读段 35 → 36 行族 · B7F3「连锁基线更新」先例） |
+| T095 | ✅ | COMPAT 销账：:40 B8F2 行交付注记 + **实测订正**（values 四键含 `interrupts` · 注记式）；:98 串行步 13 状态；:178 机读行六 → **七**方法 + `version=` / `subgraphs=` 显式失败销账（指向 FR-038 / FR-039） |
+| T096 | ✅ | B2F1：spec FR-204 归属行销账注记 + FR-204 增量修订注记；public-api.md §1.1 方法集 6 → 7 + C10 行注记。B2F2：**F-5 已核**——门面快照面不含 `CompiledGraph`、无同文「显式失败」行 ⇒ 仅确认（`tests/facade/test_api_snapshot.py` 不受影响） |
+| T097 | ✅ | README「运行期语义与已知边界」+ `stream()` / `stream_events()` 边界注记（FR-044 归 owner）；API 兼容矩阵节 + 2026-12-10 指针注记（`GraphRunStream` 入 COMPAT · 契约层 30） |
+| T098 | ✅ | manual-verification.md **§6 增量节**（6.1–6.10）：环境 / v2 信封 / subgraphs / stream_events / 导出链 / v1 零回归 / 零出站 / 符号面 / 结论遗留 / **T-6…T-8 待签区**（含追认额度解释登记行） |
+| T100 | ✅ | `test_stream_manual_record_guard.py` +2 守卫（增量节在位 + 实测输出非空泛 + 追认待签区在位）；核心轮守卫**逐字不变**；**3 passed** |
+| T099 | ✅ | 收口回归见下节 |
+
+### 收口实测（T099 · 2026-12-10）
+
+- 全量 `.venv/bin/python -m pytest -q tests/`：**3176 passed / 12 skipped / 0 failed**（155.13s · 对照 T076 基线 3102 零回退 · **+74** 为增量新增用例：v2 信封 29 + subgraphs 8 + stream_events 32 + 差分判词 2 + 架构拆分 canary 1 + 增量节守卫 2）。
+- `harness/verification/B8F2/acceptance.py`：**`B8F2 acceptance: PASS`**（V1…V24 · exit 0）。
+- 门禁：`tests/gates/` **43 passed**（全量）；其中 G7（`TestPublicSymbolSurface` 3 passed）/ G24（3 passed）/ G26（1 passed）/ G27（`test_egress_attribution_four_stack_shapes` passed）。
+- 符号集：门面 **10** / 契约层 **30** / runtime **32** / 持有面 **12** 键 / COMPAT 机读段 **36** 行（`_compat_rows` 口径）。
+- `harness/demo/target.py`：`git diff --exit-code` **零改动** ✓。
+- 零出站：增量全路径 socket 监测出站记录数 = **0**；增量源码零 `socket` / `urllib` / `http` / `subprocess` / `langchain*` / `langgraph*` / `langsmith*` 真 import（行首锚定口径）。
+
+### 红点归因（R-19…R-24 逐条）
+
+| 红点 | 归因 / 兑现 |
+|---|---|
+| **R-19**（`version="v2"` 显式失败守卫） | **兑现**（T-6 · T087 翻转 · 拆分而不删）：新断言 = v2 统一信封键集（SC-024 · `test_stream_v2_envelope.py` 29 用例） |
+| **R-20**（`subgraphs=True` 显式失败守卫） | **兑现**（T-6 · T087 翻转 · 拆分而不删）：新断言 = `(ns, 信封)` 二元组（SC-025 · `test_stream_subgraphs.py` 8 用例） |
+| **R-21**（acceptance `_public_surface` / V13 计数） | **同步**（T089 / T093）：V13 = 10/**30**/32；新增 V22 / V23 / V24 三项（FR-204①②③）；既有项 V1…V21 逐字不变 |
+| **R-22**（G7 清单驱动） | **清单驱动保持**（T088）：public-api.md §0 +`GraphRunStream` ⇒ 解析器断言自动跟随；`set(contracts.__all__) == manifest` 断言未硬编码化 |
+| **R-23**（protocols.py docstring「6 方法」） | **销账**（T-7 · T090）：docstring 六 → 七 + 成员表 +`stream_events` 行（只补注记 · 原文保留）；签名断言只可更严（`test_protocols.py` 57 passed） |
+| **R-24**（COMPAT :178「六方法」+「显式失败」） | **销账**（T095）：六 → 七方法注记 + `version=` / `subgraphs=` 显式失败销账指向 FR-038 / FR-039（拆分而不删） |
+
+### 偏差登记
+
+1. **acceptance 增量项编号**：plan / quickstart 预案为「V22…V27」六场景（quickstart §增量验证
+   V22…V27 = **人工验证场景**文档 · 保留）；acceptance.py 实交付 **V22 / V23 / V24 三项自动化
+   判据**（覆盖 FR-204①②③ 导出链 · D-20 选项 A；编号与 quickstart 场景**不同义**——
+   acceptance V22 = JSON 口径 · V23 = id 共享 · V24 = fan-out 重建）；SC-026（投影面 /
+   方法数 / 版本面）判据由测试套件承担（`test_stream_events.py` 32 + `test_protocols.py` 57）
+   而非 acceptance 项——判据覆盖面不减、编号收敛。
+2. **fan-out ③ 捕获口径**：L5 `TraceRecord.fanout` 字段为 **B19F1 待落项**（F-15 / F-28）⇒ V24 经 producer 子类读取 **L2 trace payload**（B11F1 已交付的「trace 侧」）；「事件单独重建」按 D-20 登记遗留（§6.9 遗留 ①）。
+3. **机读段行数**：tasks.md T099 原文「35 行」为 `GraphRunStream` 行落位（T087…T090）前的口径 ⇒ 执行期订正为 **36 行**（B24F1 acceptance 机读段判据同批更新 · 拆分而不删注记在 T099 原文内）。
+4. **连锁基线同步**（T094 · B7F3 先例「连锁基线更新」）：契约层计数 29 → 30 波及 12 个测试文件 + 3 个跨 feature acceptance 脚本（B8F1 A8 / B2F2 SC015+SC206+SC207 / B24F1 A2 行数）——全部为**计数同步**，判据零放宽。
+
+### 追认签署状态
+
+| 项 | 状态 |
+|---|---|
+| G-1（核心轮 T-1…T-5） | **已签署**（2026-11-20 · manual-verification §5 · 不动） |
+| **T-6 / T-7 / T-8**（增量轮追认包 · R-7 / 裁定 14） | ✅ **已签署**（2026-12-10 验收轮 · 发起者杨家成确认「人工验收通过」并指示签署 · 签署段 = manual-verification §6.10 · 合入闸口解除） |
+
+> 追认额度解释已登记（manual-verification §6.10）：增量轮 = 独立闭环 = 独立额度
+> （B7F3 / B8F3 先例 · 发起者 2026-12-10 拍板 · 待宪法修订收编）。
