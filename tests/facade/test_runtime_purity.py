@@ -93,10 +93,12 @@ class TestRuntimePathZeroDependency:
                     assert node.level > 0 or node.module.split(".")[0] == "freegraph", (
                         f"跨包 import：{node.module}（level={node.level}）"
                     )
-        # 具名复核：Runtime / get_execution_info / get_context 的 import 源
+        # 具名复核：Runtime / get_execution_info / get_context / coerce_context
+        # 的 import 源（2026-12-10 增量 RD-23：``_context`` 行增加具名
+        # ``coerce_context``——只可更严：具名清单扩展 · 不弱化为前缀匹配）。
         assert "from .contracts import" in source  # Runtime 经包内 contracts
         assert "from .runtime._execution_info import get_execution_info" in source
-        assert "from .runtime._context import get_context" in source
+        assert "from .runtime._context import coerce_context, get_context" in source
 
     def test_sys_modules_snapshot_after_runtime_injection(self) -> None:
         """注入路径实跑后 ``sys.modules`` **零**新增第三方家族（同 SC-012 判法）。"""

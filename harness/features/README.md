@@ -51,7 +51,7 @@
 | 19 | **B8F2** | [B8F2_stream多模式流式.md](B8F2_stream多模式流式.md) | L2 | M2 | B7F3 | 1,180 | 多模式流式输出 | |
 | 20 | **B22F1** | [B22F1_get_graph与draw_mermaid.md](B22F1_get_graph与draw_mermaid.md) | L3 | M2 | B7F2 | 1,140 | `draw_mermaid()` 离线必然成功、零出站 | ★ |
 | 21 | **B23F1** | [B23F1_draw_mermaid_png离线不阻断.md](B23F1_draw_mermaid_png离线不阻断.md) | L3 | M2 | B22F1 | 1,080 | PNG 路径离线不抛阻断性异常 | ★ · ⏳ **占位版已交付；真实渲染待补（B33F1 已交付）** |
-| 22 | **B8F3** | [B8F3_节点别名与context通道.md](B8F3_节点别名与context通道.md) | L3 | M2 | B7F3 | 580 | C21（`context` 通道）/ C22（`RunConfig` 标识）落地；**C25 已于 2026-11-20 正式作废、alias 移除**（历史提示词保留，当前以 spec 为准） | ✅ **已交付（2026-11-20）** |
+| 22 | **B8F3** | [B8F3_节点别名与context通道.md](B8F3_节点别名与context通道.md) | L3 | M2 | B7F3 | 580 | C21（`context` 通道）/ C22（`RunConfig` 标识）落地；**C25 已于 2026-11-20 正式作废、alias 移除**（历史提示词保留，当前以 spec 为准）；**2026-12-10 增量已交付**：`context=` 关键字（invoke / stream）+ `context_schema` coerce + 优先级合并（L-7 / L-8 · G-2 已签署） | ✅ **已交付（2026-11-20 · 增量 2026-12-10）** |
 | 23 | **B18F1** | [B18F1_Span数据类生产.md](B18F1_Span数据类生产.md) | L5 | M3 | B7F3 | 1,140 | span 属性命名符合 OTel GenAI semconv；未注入 tracer 时零副作用、零开销 | ✅ **已交付（2026-11-21）** |
 | 24 | **B19F1** | [B19F1_TraceSink与current_span.md](B19F1_TraceSink与current_span.md) | L5 | M3 | B18F1 | 840（历史；承接义务上浮，实施实测回填） | 嵌套 span 父子关系正确；不注入 tracer 时零副作用；补充记录与节点 span 一一对齐 | ✅ **已交付（2026-11-21）** |
 | 25 | **B20F1** | [B20F1_本地Trace存储JSONL.md](B20F1_本地Trace存储JSONL.md) | L5 | M3 | B19F1 | 820 | trace 落盘，零出站 | ✅ **已交付（2026-11-21）** |
@@ -156,7 +156,9 @@
 > **B31F1 / B34F1**（`Runtime` 平台向三字段 `heartbeat` / `server_info` / `control` ·
 > **X-7** 能力边界 · 平台化立项时核对承接 · 不留 v2 措辞）·
 > **B8F3**（`invoke(..., context=)` 关键字 + `context_schema` 校验 / coerce · **L-7 / L-8** ·
-> `Runtime` 本体已交付 ⇒ 只剩此二件 · 见 `specs/b8f3-node-alias-context/spec.md` 边界注记）·
+> `Runtime` 本体已交付 ⇒ 只剩此二件 · 见 `specs/b8f3-node-alias-context/spec.md` 边界注记）
+> —— ✅ **2026-12-10 已交付**（关键字 + coerce + 优先级合并 · 全量 3102 passed ·
+> acceptance 8/8 · G-2 已签署 ⇒ L-7 / L-8 销账 · B7F3 §6 回登）·
 > **B27F1**（`checkpoint_ns` 载体 ⇒ **L-1 生效** · 由常量 `""` 升真实值）。
 >
 > **状态更新（2026-12-08 · B15F1 SqliteSaver 十三法真实现 + 序列化面增量已交付）**：

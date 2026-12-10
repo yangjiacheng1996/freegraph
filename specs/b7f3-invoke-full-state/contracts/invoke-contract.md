@@ -17,8 +17,8 @@
 | 项 | 契约 |
 |---|---|
 | 宿主 | 编译产物 `CompiledGraph` 的方法（实现体在 L3 私有模块 `src/freegraph/_stategraph.py` · **零新增源文件**） |
-| 签名 | `invoke(input: StateDict \| Command \| None, config: RunConfig \| Mapping[str, Any] \| None = None) -> StateDict`（**`input` 必填位置参数** · `config` 缺省 `None`） |
-| L1 协议 | `freegraph.contracts.protocols.CompiledGraph.invoke` 的注解 **自 B7F3 起** = 上述签名（**破 L1 冻结面** ⇒ 走「登记 + 回溯修订 + 发起者追认」三条） |
+| 签名 | `invoke(input: StateDict \| Command \| None, config: RunConfig \| Mapping[str, Any] \| None = None) -> StateDict`（**`input` 必填位置参数** · `config` 缺省 `None`） ⚠️ **2026-12-10 增量增补（B8F3 · L-7 · 裁定 11 追认 · 拆分而不删）**：additive keyword-only `context: Any = None`（上游同款 `langgraph/pregel/main.py:3783-3843`）——**既有参数与终态形状逐字不变**；见 `specs/b8f3-node-alias-context/spec.md` §5-增量 T-8 与 `contracts/context-channel-contract.md` §9 |
+| L1 协议 | `freegraph.contracts.protocols.CompiledGraph.invoke` 的注解 **自 B7F3 起** = 上述签名（**破 L1 冻结面** ⇒ 走「登记 + 回溯修订 + 发起者追认」三条） ⚠️ **2026-12-10 增补**：注解同批 additive 扩展 `context` 关键字（T-8 · `stream` 注解同款） |
 | `input` 的三种形态 | ① **状态字典**（部分 key 即可）⇒ 初始状态 ② **`Command`** ⇒ 恢复路径 ③ **`None`** ⇒ 会话连续 / 首轮不写任何通道 |
 | `config` 的两种形态 | ① **`RunConfig`** 实例 ② **普通映射**（如 `{"recursion_limit": 3}`）⇒ **原样**交给 L2（**MUST NOT** 在门面层翻译） |
 | 返回 | **普通 `dict`**（`type(out) is dict`）· **完整状态**（见 §3） |

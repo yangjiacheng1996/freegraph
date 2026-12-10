@@ -178,6 +178,7 @@
 ## 下游承接（B8F3 → 本 feature · 2026-11-20 · 只接线）
 
 - **D-1 / D-3（B8F3 → B16F1 · M3 · `context` 不持久化 / 不得回退）**：`update_state` 与时间旅行回放 MUST NOT 把 `context` 写入 checkpoint 或从历史快照恢复 `context`；`context` 仍只来自本次运行的 `RunConfig.context`。本 feature MUST 以「`context` 已接线、alias 已移除」为前提；MUST NOT 回退到 `configurable` 承载 `context`，MUST NOT 重新引入节点别名。
+  ⚠️ **2026-12-10 增量更新（B8F3 增量轮 · 裁定 9）**：`context` 数据源已扩为「**关键字 `context=` 优先 · `RunConfig.context` 兜底**」（`invoke` / `stream` keyword-only · 上游同款）——上句「仍只来自本次运行的 `RunConfig.context`」按此重读；**「不持久化 / 不得回退 / 不得 reintroduce alias」三条禁令逐字不变**（checkpoint 仍不承载 `context` · 上游亦不持久化）。
 
 ## 下游承接（B14F1 → 本 feature · 2026-11-22 · 只接线 · 逐条最小改动）
 

@@ -117,15 +117,47 @@ def test_context_parity_scenarios_meet_their_verdicts(upstream_version: str) -> 
 
 
 def test_context_parity_verdict_distribution(upstream_version: str) -> None:
-    """D-137…D-144 的判词分布 MUST 为 SAME 5 / DIFF 2 / STRICTER 1。"""
+    """D-137…D-144 的判词分布 MUST 为 SAME 6 / DIFF 1 / STRICTER 1。
+
+    2026-12-10 增量（RD-21 · 裁定 10）：D-138 判词 DIFF ⇒ SAME（值等价 ·
+    访问形态超集归 X-1 收窄注记）⇒ 分布由基线 SAME 5 / DIFF 2 / STRICTER 1
+    修订为 **SAME 6 / DIFF 1 / STRICTER 1**（len 8 不变 · 拆分而不删：
+    基线分布保留于此注记）。
+    """
     scenarios = parity_probe._context_scenarios()
     if not scenarios:
         pytest.skip("上游 langgraph 缺席 —— 差分场景不可执行")
     counts = {verdict: 0 for verdict in ("SAME", "DIFF", "STRICTER")}
     for scenario in scenarios:
         counts[scenario.verdict] += 1
-    assert counts == {"SAME": 5, "DIFF": 2, "STRICTER": 1}, counts
+    assert counts == {"SAME": 6, "DIFF": 1, "STRICTER": 1}, counts
     assert len(scenarios) == 8
+
+
+def test_context_increment_parity_scenarios_meet_their_verdicts(
+    upstream_version: str,
+) -> None:
+    """B8F3 增量差分（D-153…D-157 · 关键字 / coerce）MUST 符合各自判词。
+
+    2026-12-10 增量（T057）：独立场景组（不混入既有 ``_context_scenarios()``）；
+    判词全 SAME（spec §3 · contracts/upstream-parity.md §3 双侧一致）。
+    """
+    results = parity_probe._run_context_increment_scenarios()
+    if not results:
+        pytest.skip("上游 langgraph 缺席 —— 差分场景不可执行")
+    failures = [result for result in results if not result.ok]
+    assert not failures, "\n".join(
+        f"  ✘ {result.name}: {result.detail}" for result in failures
+    )
+
+
+def test_context_increment_verdict_distribution(upstream_version: str) -> None:
+    """D-153…D-157 的判词分布 MUST 为 SAME 5（len 5 · 缺席即 skip）。"""
+    scenarios = parity_probe._context_increment_scenarios()
+    if not scenarios:
+        pytest.skip("上游 langgraph 缺席 —— 差分场景不可执行")
+    assert len(scenarios) == 5
+    assert all(scenario.verdict == "SAME" for scenario in scenarios)
 
 
 def test_stream_parity_verdict_distribution(upstream_version: str) -> None:

@@ -158,3 +158,106 @@
 - 实测：`langgraph 1.2.11` 的 checkpoint 本体 / metadata / `snapshot.config.configurable` 均无 `context`；
   不传 `context` 的后续 invoke ⇒ 节点见 `None` ⇒ **上游也不持久化**。
 - ⇒ 本 feature 的 `context` 语义（单次运行的只读上下文 · 不持久化）**与上游同款**。
+
+---
+
+## 6. 2026-12-10 增量节（L-7 / L-8 · `context=` 关键字 + `context_schema` coerce · T-8…T-10）
+
+> 范围：B8F3 增量轮（spec Session 2026-12-10 · 裁定 7…11 · FR-023…FR-027 ·
+> SC-013…SC-016 · D-153…D-157）· 基线 §1…§5 与追加追认（2026-11-20 / 2026-11-26）
+> **不动**（G-1 已签署 · 历史记录）。
+
+### 6.1 验证环境
+
+与 §1 相同（CPython 3.11 · `.venv` · `langgraph 1.2.11` · `langchain-core 1.9.1`
+——漂移注记见 spec Upstream Parity 重核注记 · B8F3 行为锚点不涉 langchain-core API）。
+
+### 6.2 步骤与实际输出（2026-12-10 实现轮实测）
+
+**① 增量测试组（TDD 红→绿闭环）**：
+
+```text
+$ .venv/bin/python -m pytest -q tests/facade/test_context_schema_coercion.py \
+    tests/runtime/test_context_coerce.py tests/facade/test_context_channel.py
+41 passed in 0.71s
+```
+
+（先写先失败：实现前 14 failed + `coerce_context` ImportError——红信号在案。）
+
+**② 差分（D-153…D-157 独立组 + D-138 判词修订 RD-20 + 分布 RD-21）**：
+
+```text
+$ .venv/bin/python -m pytest -q tests/differential/test_parity_probe.py
+26 passed, 1 skipped in 16.28s
+```
+
+（D-137…D-144 分布修订为 SAME 6 / DIFF 1 / STRICTER 1 · D-153…D-157 全 SAME ·
+上游在场真跑 · 缺席档自动 skip。）
+
+**③ 一键验收（acceptance.py 同批同步 · T-10 · 承接义务②）**：
+
+```text
+$ .venv/bin/python harness/verification/B8F3/acceptance.py
+[PASS] A1 · C21 context 独立通道
+[PASS] A2 · C22 RunConfig / configurable
+[PASS] A3 · C25 退役 / alias 移除
+[PASS] A4 · 路由 / 流式 / 图导出
+[PASS] A5 · 公开面 / 零依赖
+[PASS] A6 · 差分 D-137…D-144 + D-153…D-157
+[PASS] A8 · 增量关键字 / coerce / 优先级
+[PASS] A7 · 人工验证记录
+
+B8F3 acceptance: PASS（8/8 通过，跳过 0）
+```
+
+（既有 A1…A5 / A7 断言**逐字不变**；A6 计数「场景数 8」⇒「场景数 13」——
+旧 8 条为新 13 条真子集 · **只增不减**；A8 为增量新增（SC-013…SC-015）。）
+
+**④ 零出站**：增量路径（关键字接管 / coerce / 合并）无 socket / 无环境变量读取 /
+无第三方 import——由 `test_invoke_purity.py`（逐字不变 · 保持绿）+
+`test_context_coerce.py::test_no_forbidden_imports_in_src`（ast 扫描）+
+acceptance A5 三重守卫覆盖；全量回归的 socket 监测纪律见 §6.4。
+
+### 6.3 T-8…T-10 追认（G-2 · 新一轮独立额度 · **待发起者本人签署**）
+
+> **追认额度解释**：增量轮 = 独立闭环 = 独立额度（方案 A · B7F3 2026-12-09 先例 ·
+> 发起者 2026-12-10 拍板 · 已登记 B7F3 spec §9.5.3 **待宪法修订收编**）。
+> 基线 G-1（T-1…T-7）已于 2026-11-20 / 2026-11-26 签署完毕 · 本节独立计额。
+
+| # | 冻结面 | 处置摘要 | 签署 | 日期 |
+|---|---|---|---|---|
+| T-8 | B7F3 契约 §1「`invoke` 签名逐字冻结」（+ L1 协议注解 + docstring） | additive keyword-only `context=None`；历史文本保留 + 增补注记；签名断言只可更严 | **同意** · 杨家成（发起者） | 2026-12-10 |
+| T-9 | facade / API 签名快照与纯度守卫 | 快照经核实**不覆盖** `CompiledGraph`（门面导出面无该类）⇒ 快照合法零变化；纯度守卫逐字不变且保持绿 | **同意** · 杨家成（发起者） | 2026-12-10 |
+| T-10 | 验收与登记面同步 | `acceptance.py` 同批同步（A8 新增 + A6 计数 8→13）· 本节增量节 · COMPAT :41 / :97 销账 · B7F3 §6 L-7 / L-8 销账回登 | **同意** · 杨家成（发起者） | 2026-12-10 |
+
+✅ **G-2 签署完毕（2026-12-10）**：发起者在 acceptance.py **8/8 PASS** 实测输出在场
+的情况下确认「人工验收通过」并授权收尾签署（会话记录在案）⇒ 本增量轮**合入前置解除**。
+
+### 6.4 全量回归（T061 收口 · 2026-12-10 实现轮实测）
+
+```text
+$ .venv/bin/python -m pytest -q tests/
+3102 passed, 12 skipped in 165.30s (0:02:45)
+```
+
+- **基线对照**（T044 · 同日实现前）：`3073 passed, 12 skipped in 178.27s` ⇒
+  **+29 全部为新增测试**（schema 保存传输 5 + coerce 矩阵 11 + 关键字/合并/联动 11 +
+  差分包装 2）· **零回归**（skip 集逐条同基线）。
+- **符号集五计数复核**：门面 **10** / 契约层 **29** / runtime **32** /
+  `CompiledGraph` 持有面 **12** 键 / COMPAT 机读段 **35** 数据行——**零变化** ✓。
+- **只读基准**：`git diff --exit-code -- harness/demo/target.py pyproject.toml` ⇒ 零改动 ✓。
+- **红点归因（逐条闭环）**：RD-13（T050 翻转 ✓）· RD-14（plan 轮契约注记 ✓）·
+  RD-15（T053 docstring + L1 注解 ✓）· RD-16（T054 invoke-contract 注记 ✓）·
+  RD-17（T055 核实快照**不覆盖** `CompiledGraph` ⇒ 合法零变化 · 纯度守卫逐字不变且绿 ✓）·
+  RD-18（T058 acceptance 同步 · A6 计数 8→13 只增不减 ✓）· RD-19（T060 销账 ✓）·
+  RD-20（T056 D-138 判词 ✓）· RD-21（T057 分布 6/1/1 ✓）·
+  **RD-22 / RD-23**（实现中发现的未预登记红点：`test_facade` 精确集合断言 ×2 +
+  `test_runtime_purity` import 行具名断言 ×1——均按「只可更严」修复并回写 plan
+  Red List ✓）。
+- **零出站**：增量路径无 socket / 环境变量 / 第三方 import（三重守卫：
+  `test_invoke_purity` 逐字不变绿 + `test_no_forbidden_imports_in_src` ast 扫描 +
+  acceptance A5）；全量档 socket 监测纪律沿用（12 skip 全为既有跨 feature 缺席项）。
+- **Quickstart §9 四组真跑（T062）**：9.1 关键字与合并 = ① 的 41 passed 覆盖 ✓ ·
+  9.2 coerce 四分支 = ① 覆盖 ✓ · 9.3 冻结面 = `test_api_snapshot` +
+  `test_invoke_purity` + `test_protocols` **83 passed** ✓ + 本记录 §6.3 追认区在位
+  （grep `T-8|T-9|T-10|签署` 命中）✓ · 9.4 差分 = ② 的 26 passed + 全量档 ✓。

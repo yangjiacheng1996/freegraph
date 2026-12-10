@@ -178,3 +178,59 @@ mkdir -p harness/verification/B8F3
 | `Send.arg` 非 dict 被包装 | 无条件包装 fan-out 入参 | 仅 `isinstance(arg, dict)` 时包装 |
 | `add_node(alias=...)` 未报错 | 保留了 no-op 关键字 | 删除 `alias` 参数；让 Python 抛 `TypeError` |
 | C25 悬空引用导致测试红 | demo / README / acceptance 未同步 | 按 T022 / T023 / T024 清理 |
+
+---
+
+## 9. 增量验证（2026-12-10 · `context=` 关键字 + `context_schema` coerce）
+
+> ⚠️ §1 的「`invoke(..., context=...)` ⇒ `TypeError`」预期已被 L-7 **翻转**（裁定 7）；
+> 本节取代该条。§0…§8 其余各项**继续有效**（零回归判据）。
+
+### 9.1 关键字与合并（facade · SC-013 / SC-015）
+
+```bash
+.venv/bin/python -m pytest tests/facade/test_context_channel.py -q
+```
+
+预期（增量后）：
+- `invoke({"x": 0}, context={"user": "u1"})` / `stream(..., context=...)` ⇒ 节点经
+  `state.context` / `Runtime.context` 读到同一对象；终态键集与 `values` 载荷不含
+  `context`。
+- 关键字与 `RunConfig.context` 同提供且不等 ⇒ **关键字胜出、不报错**。
+- 仅 `RunConfig(context=...)` ⇒ 兜底值到达（旧口径回归）。
+- **缺省调用（不传 `context=` 且图无 `context_schema`）⇒ 全部可观察行为逐字不变**
+  （C4 / 终态键集 / 路由 / 流式）。
+
+### 9.2 coerce 四分支（SC-014）
+
+```bash
+.venv/bin/python -m pytest tests/facade/test_context_schema_coercion.py -q
+```
+
+预期（对照上游实测 E-06…E-08b · research §8.3）：
+- dataclass schema + `dict` ⇒ 节点读到 `schema(**dict)` **实例**。
+- schema `None` / `context` 非 `dict` / TypedDict schema ⇒ **原样透传**。
+- `dict` 缺必填键 ⇒ schema 自身构造异常**原类型原消息直达**（无包装）。
+- `StateGraph(S, Ctx)` 第二位置参数生效；`config_schema=` 不被接受（无弃用兼容）。
+- 源码 import 扫描：无 `pydantic` / `langchain*`（守卫测试）。
+
+### 9.3 冻结面与追认状态（T-8…T-10 · SC-016）
+
+```bash
+.venv/bin/python -m pytest tests/facade/test_api_snapshot.py tests/facade/test_invoke_purity.py -q
+grep -n "T-8\|T-9\|T-10\|签署" harness/verification/B8F3/manual-verification.md
+```
+
+预期：
+- 签名快照已含 `context` 关键字（更新入口机制）；纯度守卫三断言**逐字不变**且绿。
+- `manual-verification.md` 增量节存在；**T-8…T-10 签署文字在验收轮由发起者本人落**
+  （未签署前 MUST NOT 合入 · G-2）。
+
+### 9.4 差分场景（D-153…D-157 · 上游缺席即 skip）
+
+```bash
+.venv/bin/python -m pytest tests/differential/ -q
+```
+
+预期：D-153…D-157 全 SAME（值等价 × 2 + coerce × 3）；差分总分布 13 条 =
+SAME 11 / DIFF 1 / STRICTER 1（与 spec §3 / contracts/upstream-parity.md §3 一致）。

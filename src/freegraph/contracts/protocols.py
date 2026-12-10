@@ -349,6 +349,8 @@ class CompiledGraph(Protocol):
         self,
         input: StateDict | Command | None,
         config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        context: Any = None,
     ) -> StateDict: ...
 
     def stream(
@@ -359,6 +361,7 @@ class CompiledGraph(Protocol):
         stream_mode: str | Sequence[str] | None = None,
         version: str = "v1",
         subgraphs: bool = False,
+        context: Any = None,
     ) -> Iterator[dict[str, Any]]: ...
 
     def get_graph(self, *, xray: bool = False) -> Graph: ...

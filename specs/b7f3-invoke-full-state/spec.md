@@ -1227,8 +1227,8 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
 | **L-4** | `Runtime.previous` 恒 `None`（上游语义 = functional API 专用 · U-3 ⇒ StateGraph 侧两侧同款 `None`） | 能力边界：freegraph v1 无 functional API（上游亦仅该场景非 `None`）⇒ **非缺口** · functional API 若立项则随其接线 | —（两侧同款即终态） |
 | **L-5** | `heartbeat` / `server_info` / `control` 不交付（X-7 · 平台向 /「付费专用」字段 · 全免费宗旨 · 裁定 18） | **B31F1 / B34F1**（覆盖表 :142「B7F3 + B8F3 → B31F1 / B34F1」参照 · 平台化场景立项时核对承接）· **不留 v2 措辞** | 平台层立项时按需评估（freegraph 宗旨下大概率终态不交付 ⇒ 形状差异如实登记 X-7） |
 | **L-6** | `consume()` 运行期消费未实现（B14F1 I-9 · DR-3 余量） | **B7F3 后续增量**（owner 保持指名人）· **生效条件 = B28F1（步 16）给出 `finished` 语义消费口径后接线并核对关系**；B28F1 立项核对表登记该承接注记 | `consume()` 判据化（消费 `finished` 载荷的运行期行为） |
-| **L-7** | `invoke(..., context=...)` 关键字未提供（`Runtime.context` 现走 `RunConfig.context` 透传 · 裁定 20 ③） | **B8F3**（步 12 · additive 签名扩展 + `context_schema` 校验 / coerce 同批接线） | 关键字落地后 `Runtime.context` 数据源自动扩为「关键字优先 · `RunConfig.context` 兜底」 |
-| **L-8** | `context_schema` 校验 / coerce 不在本增量（越界步 12） | **B8F3**（COMPAT :41/:97 · 边界注记回填其 spec） | B8F3 落地后 `Runtime.context` 接 schema 校验（接线注记登记） |
+| **L-7** | `invoke(..., context=...)` 关键字未提供（`Runtime.context` 现走 `RunConfig.context` 透传 · 裁定 20 ③） | **B8F3**（步 12 · additive 签名扩展 + `context_schema` 校验 / coerce 同批接线） ✅ **2026-12-10 B8F3 增量已销账（G-2 已签署 2026-12-10）**：keyword-only `context=` 已落地（invoke + stream 同批 · 裁定 7） | 关键字落地后 `Runtime.context` 数据源自动扩为「关键字优先 · `RunConfig.context` 兜底」 ✅ **生效条件已兑现**（B8F3 FR-023 / FR-024 / FR-027 · 接线注记回登于此） |
+| **L-8** | `context_schema` 校验 / coerce 不在本增量（越界步 12） | **B8F3**（COMPAT :41/:97 · 边界注记回填其 spec） ✅ **2026-12-10 B8F3 增量已销账（G-2 已签署 2026-12-10）** | B8F3 落地后 `Runtime.context` 接 schema 校验（接线注记登记） ✅ **已接线**：coerce 四分支落地（B8F3 FR-025 / FR-026 · 裁定 8 · 鸭子类型检测守零依赖红线 · 运行入口 coerce · 失败原异常直达） |
 
 ### §7 增量成功判据（SC-021 … SC-028 · 续接 SC-020）
 

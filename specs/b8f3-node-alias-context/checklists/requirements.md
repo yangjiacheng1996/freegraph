@@ -45,8 +45,11 @@
   形态是已冻结的自研差异（X-1），不再问询。
 - 已识别的关键边界：`context` 不进 `configurable` / 状态 / 终态 / checkpoint；
   `context is None` 与 `context = {}` 的类型差异；alias 移除后 `add_node(alias=...)`
-  必须抛 `TypeError`，不得静默忽略；不新增 `invoke/stream(context=...)` 关键字；
-  条件边第二参 `config` 可携带 `RunConfig.context`，但 fresh 状态视图仍无 context。
+  必须抛 `TypeError`，不得静默忽略；不新增 `invoke/stream(context=...)` 关键字
+  （⚠️ **2026-12-10 增量翻转**：此条已被 B7F3 §6 L-7 重新指派给 B8F3 增量轮 ⇒
+  keyword-only `context=` 已实现 · 见该 spec FR-023 / FR-024 与裁定 7；本注记为
+  clarify 轮遗留 · 实现轮 T060 同步）；条件边第二参 `config` 可携带 `RunConfig.context`，
+  但 fresh 状态视图仍无 context。
 - 待 `/speckit.plan` 落地：`context` 的 run-scoped 私有载体、C4 的 `dict` 子类视图、
   T-1…T-7 的契约回溯修订、`harness/demo/graph_core.py` 的 C25 用例移除与 C21 软断言升级。
 - 受影响的下游契约：C25 / Q8 active 清单 / 宪法原则 VII / 立项书 §5.2 / §5.3 / §9.2、

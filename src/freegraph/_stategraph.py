@@ -41,7 +41,7 @@ import uuid
 import warnings
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, Self, Union, get_args, get_origin, get_type_hints
 
 from .contracts import (
@@ -73,7 +73,7 @@ from .runtime import (
 from .runtime import _state_read
 from .runtime import _time_travel
 from .runtime._checkpoint import bind_error_interrupts, reset_error_interrupts
-from .runtime._context import get_context
+from .runtime._context import coerce_context, get_context
 from .runtime._execution_info import get_execution_info
 from .runtime._stream import StreamSession
 from .runtime._stream_checkpoint import StreamCheckpointWriter
@@ -167,6 +167,10 @@ class _BuilderSpec:
     node_records: dict[str, _NodeRecord]
     edges: dict[str | tuple[str, ...], tuple[str, ...]]
     conditional_edges: tuple[_ConditionalEdgeSpec, ...]
+    # 2026-12-10 增量（L-8 · FR-025 · D-13）：``context_schema`` 的传输位
+    # （additive 带缺省 ⇒ 既有构造调用点零改动；``CompiledGraph`` 持有面
+    # 12 键冻结不动——schema 经本字段而非新实例属性到达运行入口）。
+    context_schema: Any = None
 
 
 @dataclass(frozen=True)
@@ -724,10 +728,35 @@ class CompiledGraph:
         self.interrupt_after_nodes = interrupt_after_nodes
         self._tracer = tracer
 
+    def _takeover_context_config(self, config: Any, context: Any) -> Any:
+        """**2026-12-10 增量**（L-7 / L-8 · 裁定 7…9 · research D-12 / D-15 / D-16）。
+
+        数据源合并 + coerce + config 替换（门面层单点 · **L2 零改动**）：
+
+        * **接管条件**（D-15）= ``context is not None or schema is not None``；
+          皆假 ⇒ 返回 config **逐字节原样**（SC-013 零回归的构造性证明）；
+        * 接管时：``resolve_config(config)``（只读合并 · D-16：与 L2 同一函数 ⇒
+          失败信号同类型同消息）→ **关键字优先 · ``RunConfig.context`` 兜底 ·
+          不报错**（裁定 9）→ ``coerce_context(schema, merged)``（FR-026 四分支）
+          → ``dataclasses.replace`` 替换 config；
+        * 之后 L2 既有的 ``bind_context(run_config.context)``（``run_graph`` /
+          ``StreamSession``）**自动拾取合并值** ⇒ MUST NOT 新增第二条运行期通道、
+          MUST NOT 改 ``run_graph`` / ``run_super_step*`` 签名（FR-010 延续）。
+        """
+        schema = self._builder_spec.context_schema
+        if context is None and schema is None:
+            return config
+        run_config = resolve_config(config)
+        merged = context if context is not None else run_config.context
+        coerced = coerce_context(schema, merged)
+        return replace(run_config, context=coerced)
+
     def invoke(
         self,
         input: StateDict | Command | None,
         config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        context: Any = None,
     ) -> StateDict:
         """执行整张图并返回**完整状态**（**B7F3 已交付** · 契约 §1 / §3）。
 
@@ -735,6 +764,18 @@ class CompiledGraph:
 
             invoke(self, input: StateDict | Command | None,
                    config: RunConfig | Mapping[str, Any] | None = None) -> StateDict
+
+        ⚠️ **2026-12-10 增量扩展（L-7 · FR-023 · 裁定 11 追认 · 拆分而不删）**::
+
+            invoke(self, input, config=None, *, context: Any = None) -> StateDict
+
+        keyword-only ``context`` 为 **additive** 扩展（上游同款
+        ``langgraph/pregel/main.py:3783-3843``）——上方冻结签名的**既有参数与
+        终态形状逐字不变**；``context`` 经接管路径（``_takeover_context_config`` ·
+        关键字优先 · ``RunConfig.context`` 兜底 · coerce）落既有 run-scoped 载体。
+        因此下方「MUST NOT 在门面层把映射翻译成 ``RunConfig``」的既有纪律**仅约束
+        缺省路径**（接管条件皆假时 config 仍逐字节原样下传）；接管路径的
+        ``resolve_config`` + ``replace`` 是 L-7 的**已追认例外**（契约 §9）。
 
         * ``input`` —— **状态字典**（**部分**键值对即可）/ ``Command``（恢复路径）
           / ``None``（会话连续 · 照常跑 · **不**写任何通道）⇒ ⇒ **上游同款**
@@ -756,6 +797,9 @@ class CompiledGraph:
         / ``InterruptError`` / 节点的真异常）**原类型 + 原消息**直达调用方 ⇒ ⇒
         **MUST NOT** 包装 / 吞掉（契约 §4）。
         """
+        # 2026-12-10 增量（L-7 · FR-023）：keyword-only ``context`` 的接管路径
+        # （皆缺省 ⇒ 逐字节原样 · 零回归；细节见 ``_takeover_context_config``）。
+        config = self._takeover_context_config(config, context)
         mode = _trace_mode(self._tracer)
         if mode == _TRACE_OWN:
             run_id = uuid.uuid4().hex
@@ -793,6 +837,7 @@ class CompiledGraph:
         stream_mode: str | Sequence[str] | None = None,
         version: str = "v1",
         subgraphs: bool = False,
+        context: Any = None,
     ) -> Iterator[dict[str, Any]]:
         """流式执行（**B8F2**）—— 惰性返回四键事件迭代器。
 
@@ -801,6 +846,10 @@ class CompiledGraph:
         **缺省调用行为零变化**；传**非缺省值**显式 ``NotImplementedError``
         （``version="v2"`` 统一信封 / ``subgraphs=True`` 子图事件穿透的**行为实现**
         归 **B8F2** · 子图运行期关联 **B27F1**）。
+
+        ⚠️ **2026-12-10 增量参数（L-7 · FR-024 · 裁定 7）**：``context`` 为
+        **keyword-only** additive 参数（上游同款 ``main.py:2616-2660``）——
+        缺省调用行为零变化；接管路径见 ``_takeover_context_config``。
         """
         if version != "v1" or subgraphs:
             raise NotImplementedError(
@@ -808,6 +857,9 @@ class CompiledGraph:
                 "owner: B8F2 (version=\"v2\" 统一信封 / subgraphs 子图事件穿透 · "
                 "子图运行期关联 B27F1) —— B2F1 增量只冻结签名（spec FR-204）"
             )
+        # 2026-12-10 增量（L-7 · FR-024）：接管在 ``StreamSession`` 构造之前完成
+        # ⇒ coerce 失败先于任何运行现场（IR-4 · 无绑定残留）。
+        config = self._takeover_context_config(config, context)
         modes = _normalize_stream_modes(stream_mode)
         run_id = uuid.uuid4().hex
         return self._stream_events(input, config, modes, run_id)
@@ -1100,6 +1152,9 @@ class StateGraph:
     ) -> None:
         """只保存 ``state_schema`` 并初始化空容器（零 schema 解析 / 零副作用）。"""
         self._schema = state_schema
+        # 2026-12-10 增量（L-8 · FR-025）：``context_schema`` 从「接受即丢弃」变
+        # **active**——保存后经 ``_BuilderSpec`` 传输至运行入口（coerce 用）。
+        self._context_schema = context_schema
         self._nodes: dict[str, _NodeRecord] = {}
         self._edges: dict[str | tuple[str, ...], list[str]] = {}
         self._conditional_edges: list[_ConditionalEdgeDraft] = []
@@ -1430,6 +1485,7 @@ class StateGraph:
             node_records=node_records,
             edges=edges,
             conditional_edges=tuple(conditional_edges),
+            context_schema=self._context_schema,
         )
 
     def compile(

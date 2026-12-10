@@ -43,6 +43,7 @@ import pathlib
 import re
 import socket
 import sys
+from dataclasses import dataclass
 import threading
 import time
 import warnings
@@ -5944,7 +5945,10 @@ def _fg_d138() -> dict[str, Any]:
     builder.add_edge(START, "a")
     builder.add_edge("a", END)
     out = builder.compile().invoke({}, RunConfig(context={"user": "u1"}))
-    return _ok({"shape": "state-context", "messages": list(out.get("messages") or [])})
+    # RD-20（2026-12-10 · 裁定 10）：判词 DIFF ⇒ SAME（值等价）⇒ 载荷**去掉
+    # ``shape`` 不对称键**（原 ``"shape": "state-context"`` 随判词退役 · 历史注记
+    # 保留于场景条目的 note）；访问形态超集归 X-1 收窄注记。
+    return _ok({"messages": list(out.get("messages") or [])})
 
 
 def _up_d138() -> dict[str, Any]:
@@ -5959,9 +5963,8 @@ def _up_d138() -> dict[str, Any]:
     builder.add_edge(START, "a")
     builder.add_edge("a", END)
     out = builder.compile().invoke({}, context={"user": "u1"})
-    return _ok(
-        {"shape": "runtime-context", "messages": list(out.get("messages") or [])}
-    )
+    # RD-20：同 ``_fg_d138``（原 ``"shape": "runtime-context"`` 退役）。
+    return _ok({"messages": list(out.get("messages") or [])})
 
 
 def _fg_d139() -> dict[str, Any]:
@@ -6118,8 +6121,10 @@ _CONTEXT_SCENARIOS: list[StreamScenario] = [
     StreamScenario("context D-137 no context in final state", "SAME", "", _fg_d137, _up_d137),
     StreamScenario(
         "context D-138 node reads context",
-        "DIFF",
-        "上游经 Runtime.context；freegraph 经 state.context（X-1）",
+        "SAME",
+        "值等价（裁定 10 · 2026-12-10 · RD-20）· 访问形态超集归 X-1 收窄注记"
+        "（旧判词 DIFF（X-1，仅访问形态）· 旧 note「上游经 Runtime.context；"
+        "freegraph 经 state.context（X-1）」随修订退役 · 历史保留于此）",
         _fg_d138,
         _up_d138,
     ),
@@ -6172,6 +6177,287 @@ def _run_context_scenarios(keyword: str = "") -> list["ProbeResult"]:
                 ok = bool(scenario.note) and bool(fgs.get("stricter")) and not bool(
                     ups.get("stricter")
                 )
+        else:  # DIFF
+            fgs = fg["same"] if isinstance(fg["same"], dict) else {}
+            ups = up["same"] if isinstance(up["same"], dict) else {}
+            ok = (
+                bool(scenario.note)
+                and fg["kind"] == "OK"
+                and up["kind"] == "OK"
+                and fgs.get("shape") != ups.get("shape")
+            )
+        results.append(
+            ProbeResult(
+                name=scenario.name,
+                verdict=scenario.verdict,
+                ok=ok,
+                freegraph_kind=fg["kind"],
+                upstream_kind=up["kind"],
+                detail=(
+                    f"freegraph={fg['kind']} {fg['same']!r} {fg['exc_type']} | "
+                    f"upstream={up['kind']} {up['same']!r} {up['exc_type']}"
+                ),
+            )
+        )
+    return results
+
+
+# ── B8F3 · 2026-12-10 增量 · context 关键字 / coerce 差分（D-153…D-157）────
+# spec §3（D-153…D-157 · 判词全 SAME）· contracts/context-channel-contract.md §9 ·
+# **独立场景组**（MUST NOT 混入既有 ``_context_scenarios()``——避免扰动既有分布
+# 断言 · T056）；上游对照实测基线 = research.md §8.3（E-06…E-08b）。
+
+
+@dataclass
+class _ParityCtx:
+    """**模块级共享** schema（D-155 / D-157 两侧共用同一类对象）。
+
+    局部类会把 ``<locals>.`` 前缀带进 dataclass repr 与构造异常消息
+    （两侧函数名不同 ⇒ 假阴性）；模块级 ⇒ qualname 恒 ``_ParityCtx`` ⇒
+    repr / exc_msg 两侧逐字一致（SAME 判词可比）。
+    """
+
+    user: str
+    n: int = 1
+
+
+@dataclass
+class _ParityCtxRequired:
+    """D-157 专用：仅必填字段（缺 ``user`` ⇒ 构造失败 · 消息两侧逐字一致）。"""
+
+    user: str
+
+
+def _fg_d153() -> dict[str, Any]:
+    from freegraph.graph import END, START, StateGraph
+
+    def node(state: dict) -> dict:
+        return {"messages": [repr(getattr(state, "context", None))]}
+
+    builder = StateGraph(_InvState)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    out = builder.compile().invoke({}, context={"user": "u1"})
+    return _ok({"messages": list(out.get("messages") or [])})
+
+
+def _up_d153() -> dict[str, Any]:
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.runtime import Runtime
+
+    def node(state: dict, runtime: Runtime) -> dict:
+        return {"messages": [repr(runtime.context)]}
+
+    builder = StateGraph(_InvState)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    out = builder.compile().invoke({}, context={"user": "u1"})
+    return _ok({"messages": list(out.get("messages") or [])})
+
+
+def _fg_d154() -> dict[str, Any]:
+    from freegraph.graph import END, START, StateGraph
+
+    seen: dict[str, Any] = {}
+
+    def node(state: dict) -> dict:
+        seen["ctx"] = getattr(state, "context", None)
+        return {}
+
+    builder = StateGraph(_InvState)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    app = builder.compile()
+    # 顺序：先无关键字、后有关键字 ⇒ ``seen`` 终值 = 关键字轮（避免覆盖）。
+    events_without = list(app.stream({}, stream_mode="values"))
+    events_with = list(app.stream({}, context={"user": "u1"}, stream_mode="values"))
+    # spec D-154：「流事件序列 / 键集与不传时一致」⇒ fg 侧内检（违例 ⇒ 红）。
+    if [sorted(e["payload"]) for e in events_with] != [
+        sorted(e["payload"]) for e in events_without
+    ]:
+        raise AssertionError("D-154: values 载荷键集随关键字传参漂移")
+    return _ok({"ctx_repr": repr(seen["ctx"])})
+
+
+def _up_d154() -> dict[str, Any]:
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.runtime import Runtime
+
+    seen: dict[str, Any] = {}
+
+    def node(state: dict, runtime: Runtime) -> dict:
+        seen["ctx"] = runtime.context
+        return {}
+
+    builder = StateGraph(_InvState)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    list(builder.compile().stream({}, context={"user": "u1"}, stream_mode="values"))
+    return _ok({"ctx_repr": repr(seen["ctx"])})
+
+
+def _fg_d155() -> dict[str, Any]:
+    from freegraph.graph import END, START, StateGraph
+
+    seen: dict[str, Any] = {}
+
+    def node(state: dict) -> dict:
+        seen["ctx"] = getattr(state, "context", None)
+        return {}
+
+    builder = StateGraph(_InvState, _ParityCtx)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    builder.compile().invoke({}, context={"user": "u1", "n": 2})
+    # E-06 同构：dict + dataclass schema ⇒ 节点读**实例**（repr 两侧一致）。
+    return _ok({"ctx_repr": repr(seen["ctx"])})
+
+
+def _up_d155() -> dict[str, Any]:
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.runtime import Runtime
+
+    seen: dict[str, Any] = {}
+
+    def node(state: dict, runtime: Runtime) -> dict:
+        seen["ctx"] = runtime.context
+        return {}
+
+    builder = StateGraph(_InvState, _ParityCtx)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    builder.compile().invoke({}, context={"user": "u1", "n": 2})
+    return _ok({"ctx_repr": repr(seen["ctx"])})
+
+
+def _fg_d156() -> dict[str, Any]:
+    from typing import TypedDict
+
+    from freegraph.graph import END, START, StateGraph
+
+    class Ctx(TypedDict):
+        user: str
+
+    seen: dict[str, Any] = {}
+
+    def node(state: dict) -> dict:
+        seen["ctx"] = getattr(state, "context", None)
+        return {}
+
+    builder = StateGraph(_InvState, Ctx)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    builder.compile().invoke({}, context={"user": "u1"})
+    # E-08 同构：TypedDict schema ⇒ **原样透传**（节点读 dict 而非实例）。
+    return _ok({"ctx_repr": repr(seen["ctx"])})
+
+
+def _up_d156() -> dict[str, Any]:
+    from typing import TypedDict
+
+    from langgraph.graph import END, START, StateGraph
+    from langgraph.runtime import Runtime
+
+    class Ctx(TypedDict):
+        user: str
+
+    seen: dict[str, Any] = {}
+
+    def node(state: dict, runtime: Runtime) -> dict:
+        seen["ctx"] = runtime.context
+        return {}
+
+    builder = StateGraph(_InvState, Ctx)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    builder.compile().invoke({}, context={"user": "u1"})
+    return _ok({"ctx_repr": repr(seen["ctx"])})
+
+
+def _fg_d157() -> dict[str, Any]:
+    from freegraph.graph import END, START, StateGraph
+
+    def node(state: dict) -> dict:
+        return {}
+
+    builder = StateGraph(_InvState, _ParityCtxRequired)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    try:
+        builder.compile().invoke({}, context={"n": 5})
+    except Exception as exc:  # noqa: BLE001
+        # E-07 同构：缺必填 ⇒ schema 自身构造异常**原类型原消息直达**
+        # （消息进 ``same`` ⇒ SAME 判词同时比对类型与消息）。
+        return _err(exc, same={"exc_type": type(exc).__name__, "exc_msg": str(exc)})
+    return _ok({"no_error": True})
+
+
+def _up_d157() -> dict[str, Any]:
+    from langgraph.graph import END, START, StateGraph
+
+    def node(state: dict) -> dict:
+        return {}
+
+    builder = StateGraph(_InvState, _ParityCtxRequired)
+    builder.add_node("a", node)
+    builder.add_edge(START, "a")
+    builder.add_edge("a", END)
+    try:
+        builder.compile().invoke({}, context={"n": 5})
+    except Exception as exc:  # noqa: BLE001
+        return _err(exc, same={"exc_type": type(exc).__name__, "exc_msg": str(exc)})
+    return _ok({"no_error": True})
+
+
+_CONTEXT_INCREMENT_SCENARIOS: list[StreamScenario] = [
+    StreamScenario(
+        "context D-153 invoke keyword value parity", "SAME", "", _fg_d153, _up_d153
+    ),
+    StreamScenario(
+        "context D-154 stream keyword value parity", "SAME", "", _fg_d154, _up_d154
+    ),
+    StreamScenario(
+        "context D-155 dataclass coerce parity", "SAME", "", _fg_d155, _up_d155
+    ),
+    StreamScenario(
+        "context D-156 coerce passthrough parity", "SAME", "", _fg_d156, _up_d156
+    ),
+    StreamScenario(
+        "context D-157 coerce failure signal parity", "SAME", "", _fg_d157, _up_d157
+    ),
+]
+
+
+def _context_increment_scenarios() -> list[StreamScenario]:
+    """B8F3 增量 context 关键字 / coerce 差分场景（上游缺席 ⇒ 空列表）。"""
+    try:
+        import langgraph  # noqa: F401
+    except Exception:
+        return []
+    return _CONTEXT_INCREMENT_SCENARIOS
+
+
+def _run_context_increment_scenarios(keyword: str = "") -> list["ProbeResult"]:
+    """跑全部**增量 context** 差分场景（D-153…D-157）⇒ 逐场景结果（不打印）。"""
+    results: list[ProbeResult] = []
+    for scenario in _context_increment_scenarios():
+        if keyword and keyword not in scenario.name:
+            continue
+        fg = _run_invoke(scenario.fg)
+        up = _run_invoke(scenario.up)
+        if scenario.verdict == "SAME":
+            ok = fg["kind"] == up["kind"] and fg["same"] == up["same"]
+        elif scenario.verdict == "STRICTER":
+            ok = fg["kind"] == "ERROR" and up["kind"] == "OK" and bool(scenario.note)
         else:  # DIFF
             fgs = fg["same"] if isinstance(fg["same"], dict) else {}
             ups = up["same"] if isinstance(up["same"], dict) else {}
@@ -6645,6 +6931,7 @@ def run_all(keyword: str = "") -> list[ProbeResult]:
     results.extend(_run_invoke_scenarios(keyword))
     results.extend(_run_stream_scenarios(keyword))
     results.extend(_run_context_scenarios(keyword))
+    results.extend(_run_context_increment_scenarios(keyword))
     for scenario in _scenarios():
         if keyword and keyword not in scenario.name:
             continue

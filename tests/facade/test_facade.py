@@ -149,8 +149,11 @@ class TestExportSurfaceSubset:
         """构造**零副作用**——只保存 schema 与空私有容器，不暴露公开属性。"""
         schema = {"count": 0}
         graph = facade.StateGraph(schema)  # type: ignore[attr-defined]
+        # 2026-12-10 增量（RD-22 · 只可更严）：集合**增加**一个已知 additive
+        # 私有属性 ``_context_schema``（FR-025 保存位）；精确集合断言保持不弱化。
         assert set(vars(graph)) == {
             "_schema",
+            "_context_schema",
             "_nodes",
             "_edges",
             "_conditional_edges",
@@ -210,8 +213,11 @@ class TestCompileIsWired:
         """``compile()`` MUST NOT 改变构建器状态（可重复调用）。"""
         graph = _valid_graph(facade)
         before = set(vars(graph))
+        # 2026-12-10 增量（RD-22 · 只可更严）：同 ``test_constructor_has_no_side_effect``
+        # ——增加已知 additive 属性 ``_context_schema``；断言强度不弱化。
         assert before == {
             "_schema",
+            "_context_schema",
             "_nodes",
             "_edges",
             "_conditional_edges",

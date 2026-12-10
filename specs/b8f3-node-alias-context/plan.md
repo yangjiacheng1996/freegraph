@@ -1,5 +1,9 @@
 # Implementation Plan: B8F3 · `context` 独立通道 + `RunConfig` 运行期接线（alias 已移除）
 
+> ⚠️ **2026-12-10 增量**：本 plan 已含增量修订节 **`# 2026-12-10 增量：context= 关键字
+> 接线 + context_schema 校验 / coerce（L-7 / L-8）`**（文末）——增量轮以该节 + spec 的
+> Session 2026-12-10 / 裁定 7…11 为准；基线节全部保留（拆分而不删）。
+
 **Branch**: `b8f3-node-alias-context`（**未创建分支** —— 本仓库无 `.specify/extensions.yml`
 ⇒ 无 `before_plan` 钩子；既有 feature 同样在 `main` 上开发）
 | **Date**: 2026-11-20 | **Spec**: [spec.md](./spec.md)
@@ -395,3 +399,211 @@ E-04（图导出内部名）· E-05（路由视图无 context）。详见 [resea
 | XII（最优设计） | 单一 contextvar + 单一视图；不重复载体 |
 | ARCH-1 | L3 → L2 → L1；`_context.py` 私有 |
 | 冻结面 | T-1…T-7 已登记，唯一一次追认 |
+
+---
+
+# 2026-12-10 增量：`context=` 关键字接线 + `context_schema` 校验 / coerce（L-7 / L-8 · 串行步 12）
+
+> **性质**：**增量修订**（拆分而不删）—— 上文 2026-11-20 基线**全部保留**（核心已交付：
+> C21 / C22 · tasks 43/43 · 追认 2026-11-20 / 2026-11-26 已签署）；本节只**新增 / 订正**
+> 增量部分。**冲突时以 spec 的 Session 2026-12-10 + 增量裁定 7…11 为准**
+> （FR-023…FR-027 / SC-013…SC-016 / D-153…D-157 / T-8…T-10 · P-12 / P-13）。
+> **编号防撞名**：增量红点 = **RD-13…RD-21**（续基线 RD-01…RD-12 · RD-20 / RD-21 为
+> tasks 轮补登记 · 2026-12-10 analyze）· 增量任务分组 = **Phase 9…16**（= IF-0…IF-8
+> 的 tasks 展开 · 2026-12-10 analyze 订正；早期草稿曾称 "Phase F…H"）· 增量追认包 =
+> **G-2**（基线 G-1 已签署、不动）· 增量风险 = **IR-#**（基线风险表不动）。
+
+## 增量 Summary
+
+| 交付物 | 语义 | 关键规则 |
+|---|---|---|
+| **`context=` 关键字** | `invoke` / `stream` 各加 keyword-only `context=None`（裁定 7 · 上游同款 `main.py:3783-3843` / `:2616-2660`） | additive · 既有调用零变化；落**既有** run-scoped 载体；FR-003 / 007 / 008 / 010 判据逐字不变 |
+| **数据源合并** | **关键字优先 · `RunConfig.context` 兜底 · 不报错**（裁定 9 · L-7 生效条件原文） | 门面层 `resolve_config`（只读）+ `dataclasses.replace` 替换 config；L2 零改动 |
+| **`context_schema` 激活** | `StateGraph.__init__` 第二位置参数从「接受即丢弃」变 active（FR-025 · 上游同款 `graph/state.py:216-224`） | 传输 = `_BuilderSpec` 增字段（`CompiledGraph` 持有面 12 键不动）；`config_schema` 弃用兼容**不接** |
+| **coerce 四分支** | 运行入口「先合并 → 再 coerce → 落既有 `bind_context`」（FR-026 · 上游 `_coerce_context` `:4337-4365` 逐条对齐） | BaseModel **鸭子类型**检测（`model_fields` · 裁定 8）· dataclass `is_dataclass` · TypedDict / 非 dict 透传 · **失败 = 原异常直达**（E-07 实测） |
+| **零回归** | 接管条件 = `context is not None or schema is not None`；皆假 ⇒ config 逐字节原样（D-15） | SC-013 零回归判据的**构造性证明**；既有测试（无 schema 图）不接触新路径 |
+| **零新增面** | 符号集零变化：门面 10 / 契约层 29 / runtime 32 / 持有面 12 键 / 机读段 35 行 | `coerce_context` 是 `_context.py` 私有函数（`__all__` 仍 `[]`）；`context=` 是参数不是符号 |
+| **追认包 G-2** | T-8…T-10（B7F3 契约 §1 签名冻结 / facade 快照与纯度守卫 / 验收登记面）| **新一轮独立额度**（B7F3 增量轮先例 · 裁定 11）· 发起者签署一次 · 落验收轮 |
+| **差分场景** | D-153…D-157（值等价 × 2 + coerce × 3）| 判词全 SAME ⇒ 总分布 13 条 = SAME 11 / DIFF 1 / STRICTER 1 |
+
+**技术方案（增量关键落点 · 依据 = [research.md](./research.md) §7 D-11…D-16）**：
+
+| 环节 | 落点 |
+|---|---|
+| 关键字形参 | `_stategraph.py:727`（invoke）/ `:788`（stream）各加 `*, ..., context=None` |
+| 合并 + coerce + 替换 | 门面 `_stategraph.py`：接管条件成立时 `rc = resolve_config(config)` → `merged = coerce_context(schema, 关键字 or rc.context)` → `config = dataclasses.replace(rc, context=merged)`；否则原样 |
+| schema 保存 / 传输 | `StateGraph.__init__`（`:1094-1105`）保存 → `_BuilderSpec`（`:162-169`）增 `context_schema: Any = None` → `_build_spec`（`:1375-`）写入 → `CompiledGraph` 经 `_builder_spec` 读取 |
+| coerce 纯函数 | `runtime/_context.py` 新增 `coerce_context(schema, value)`（私有 · `__all__` 仍 `[]` · 门面 import 有先例：`observability._inject`） |
+| L1 协议注解 | `contracts/protocols.py:348-361` 增 `context` 关键字（T-8 · additive） |
+| L2 执行内核 | **零改动**——`run_graph`（`superstep.py:2661`）/ `StreamSession`（`_stream.py:105`）的 `bind_context(run_config.context)` 自动拾取合并值；`GraphSpec`（构造签名冻结）/ `StreamSession` / `bind_context` 全部不动 |
+| RunConfig / 载体 / 视图 | **零改动**（`_CONTEXT` / `_ContextState` / `with_context` 原样服务合并后的值） |
+
+## 增量 Technical Context（与基线的差异）
+
+- **语言 / 依赖**：不变——Python ≥ 3.11 · 运行时零第三方依赖；新增使用
+  `dataclasses.is_dataclass` / `dataclasses.replace`（均标准库）；**MUST NOT** import
+  pydantic（鸭子类型检测 · 裁定 8 · 守卫测试扫源码）。
+- **测试增量**（⚠️ 2026-12-10 analyze 轮订正 · 以 tasks 为准）：
+  `tests/facade/test_context_channel.py`（**翻转 1 个既有测试** RD-13 + 新增关键字 /
+  合并 / 优先级组 · T050）· `tests/facade/test_context_schema_coercion.py`（新增：
+  schema **保存与传输**组 · T046）· `tests/runtime/test_context_coerce.py`（新增：
+  coerce **四分支 + 失败信号 + import 扫描守卫** · T048）·
+  `tests/differential/parity_probe.py`（D-153…D-157 独立场景组 + D-138 判词修订
+  RD-20 · T056）· `tests/differential/test_parity_probe.py`（分布断言更新 RD-21 +
+  新组判词测试 · T057）· `tests/facade/test_api_snapshot.py`（快照更新 · T-9 · T055）。
+- **基线**：实施前 MUST 记录 `pytest -q` 真实绿基线（基线节同款要求）。
+
+## 增量 Constitution Check
+
+| 宪法条款 | 门禁化落点 | 状态 |
+|---|---|---|
+| 原则 I / II（零依赖 / 零出站） | `coerce_context` 只用标准库（`dataclasses.is_dataclass`）；pydantic 仅鸭子检测、MUST NOT import（守卫扫描）；关键字路径零 I/O | 通过 |
+| 原则 V（人工验收） | manual-verification **增量节**：关键字 / coerce / 优先级实测 + T-8…T-10 签署（验收轮） | 通过（计划交付） |
+| 原则 VI（判据级覆盖） | SC-013…SC-016 各挂测试任务（Phase 9…16 拆解输入）；SC-016 的文档守卫断言安排在记录写就之后（v1.13.0） | 通过（tasks 落地） |
+| 原则 VIII（拆分而不删） | FR-002 / FR-009 / H-1 / Assumptions / Out of Scope / 契约 §0/§1.1/§6/§8 / invoke docstring 全部「原文保留 + 增补注记」 | 通过（spec 已落 · 契约本批落） |
+| 原则 XI（上游优先） | 关键字形态 / coerce 四分支 / 失败信号 / 参数位置全部照抄上游（`:3783-3843` / `:2616-2660` / `:4337-4365` / `:216-224` · 2026-12-10 重核 · E-06…E-08b 实测）；三态标注双侧一致（P-03 / P-12 / P-13 / D-138 / D-153…157） | 通过 |
+| 原则 XII（最优设计 / 零重复载体） | 单一 `ContextVar` 载体不变；coerce 归位唯一载体模块 `_context.py`；合并经既有 `RunConfig.context` 字段、**不新增旗标 / 第二条通道**（D-12 被否备选的判据） | 通过 |
+| 冻结面三条 | **G-2 = T-8…T-10**（新一轮 · 独立额度 · 裁定 11）：① 冻结断言实测化清单（research §8.4 + 下节 RD-13…RD-21）② 回溯修订「保留历史 + 注记」③ 发起者签署一次（验收轮） | 通过（登记完成 · 签署待验收轮） |
+| ARCH-1 | 门面 import `runtime._context`（私有跨层有先例 `observability._inject`）；L2 反向零依赖门面 | 通过 |
+| 符号集零变化 | 门面 10 / 契约层 29 / runtime 32 / 持有面 12 键 / 机读段 35 行——全部不动（义务 ③ 已重核 ✓）；若实现轮发现需新增公开符号 ⇒ MUST 升级问发起者 | 通过 |
+
+### 登记项 G-2（**新一轮追认** · T-8…T-10 共用 · 裁定 11）
+
+> 依据 = B7F3 增量轮先例（2026-12-09 · 方案 A · 「增量轮 = 独立闭环 = 独立额度」·
+> 已登记其 §9.5.3 待宪法修订）。基线 G-1（T-1…T-7）已签署、**不动**。
+> 明细表见 spec §5-增量；此处只登记 plan 侧执行序：**先代码 + 测试 → 再冻结面注记 →
+> 最后验收轮签署**；未签署前 MUST NOT 合入。
+
+## 增量 Project Structure（新增 / 修改 / 核对）
+
+```text
+src/freegraph/
+├── _stategraph.py                  # 改：invoke/stream 关键字 + 接管路径；StateGraph 保存
+│                                   #     schema；_BuilderSpec 增字段；docstring 注记（T-8）
+├── contracts/
+│   ├── protocols.py                # 改：L1 invoke/stream 注解增 context（T-8 · additive）
+│   └── types.py                    # 核对：RunConfig 零改动
+└── runtime/
+    └── _context.py                 # 改：新增私有纯函数 coerce_context（__all__ 仍 []）
+
+tests/
+├── facade/
+│   ├── test_context_channel.py     # 改：翻转 RD-13 + 新增关键字 / 合并 / 优先级组（T050）
+│   ├── test_context_schema_coercion.py  # 新增：schema 保存与传输组（T046 · 带署名头）
+│   ├── test_api_snapshot.py        # 改：快照更新入口（T-9 · T055）
+│   └── test_invoke_purity.py       # 核对：逐字不变且保持绿（T-9）
+├── runtime/
+│   └── test_context_coerce.py      # 新增：coerce 四分支 + 失败信号 + import 守卫（T048 · 带署名头）
+└── differential/
+    ├── parity_probe.py             # 改：D-153…D-157 独立组 + D-138 判词修订（T056 · RD-20）
+    └── test_parity_probe.py        # 改：分布断言更新（T057 · RD-21）+ 新组判词测试
+
+specs/b7f3-invoke-full-state/
+├── contracts/invoke-contract.md    # 改：§1 签名行增补注记（T-8 · 历史保留）
+└── spec.md                         # 改：§6 L-7 / L-8 销账 + 接线注记回登（T-10）
+
+harness/verification/B8F3/
+├── acceptance.py                   # 改：同批同步（关键字 / coerce / 优先级断言 · T-10）
+└── manual-verification.md          # 改：增量节（实测输出 + T-8…T-10 签署 · 验收轮）
+
+COMPAT.md                           # 改：:41 / :97 销账注记（T-10 · 机读段行集合不变）
+```
+
+**Structure Decision**：无新文件（`src/` 侧）；无新子包；无新公开模块；
+`_context.py` 仍 L2 私有。
+
+## 增量 Phase 0: Research（摘要 · 详见 [research.md](./research.md) §7…§9）
+
+| # | 决策 | 一句话 |
+|---|---|---|
+| D-11 | 关键字形态 | `invoke` / `stream` 各加 keyword-only `context=None`（两入口同批 · 裁定 7） |
+| D-12 | 传输架构 | 门面「合并 + coerce + `dataclasses.replace` 替换 config」；**L2 零改动**；否掉外层绑定（contextvar None/未绑定不可区分）/ `GraphSpec` 字段（构造签名冻结）/ `StreamSession` kwarg（不对称） |
+| D-13 | schema 传输 | `_BuilderSpec` 增 `context_schema: Any = None`（持有面 12 键不动） |
+| D-14 | coerce 实现 | `_context.py` 私有纯函数 `coerce_context` 四分支 · BaseModel 鸭子检测 · 裸调用原异常直达 |
+| D-15 | 接管条件 | `context is not None or schema is not None` 才接管；皆假 ⇒ 逐字节原样（零回归构造性证明） |
+| D-16 | 失败顺序 | 接管路径 `resolve_config` 前移（同函数同信号）；缺省路径逐字不变 |
+
+**上游实测增量**：E-06（dataclass coerce 成实例）· E-07（缺必填 ⇒ `TypeError` 原样
+直达）· E-08（TypedDict 透传）· E-08b（非 dict 透传）——四分支 + 失败信号全部真跑闭环。
+
+## 增量 Phase 1: Design（摘要）
+
+- **data-model.md**：增「§8 2026-12-10 增量实体与不变量」（`context_schema` 实体化 ·
+  合并生命周期 · `coerce_context` 契约面 · 接管条件不变量）。
+- **contracts/context-channel-contract.md**：增「§9 增量修订（2026-12-10）」+ 对被翻转
+  行（§0 表 2 行 / §1.1 第 3 条 / §6「TypeError」行 / §8 第 3 条）的**就地注记**
+  （原文保留）。
+- **quickstart.md**：增「§9 增量验证（2026-12-10）」——关键字 / coerce / 优先级 /
+  零回归 / 追认状态五组可执行验证。
+- **contracts/upstream-parity.md**：已随 clarify 轮双侧同改（裁定 10）——本增量轮
+  **不再动**（除非实现轮发现判词漂移）。
+
+## 增量 Green Baseline & Red List（宪法 v1.11.0 · 实测预登记 · 续 RD-01…RD-12）
+
+> 预登记依据 = 2026-12-10 代码 grep 实测；实施后 MUST 逐条归因。
+
+| # | 位置 | 当前事实（2026-12-10 实测） | 增量处置 |
+|---|---|---|---|
+| **RD-13** | `tests/facade/test_context_channel.py:100-108` | `test_context_keyword_is_not_an_invoke_or_stream_parameter` 断言 `invoke/stream(context=...)` ⇒ `TypeError` | **翻转**（拆分而不删：旧测试改名保留为「历史断言已翻转」注记或就地改写 + 注记）⇒ 新断言 = 关键字可达、节点读到值 |
+| **RD-14** | `contracts/context-channel-contract.md` §0:14-15 / §1.1:39 / §6:165 / §8:3 | 「不新增 `context=` 关键字」× 4 处 | 就地注记 + §9 增量节（本 plan 同批已落） |
+| **RD-15** | `src/freegraph/_stategraph.py:727-735`（invoke docstring「签名（逐字冻结 · 契约 §1）」）+ `protocols.py:348-361`（L1 注解） | 冻结文本 / 注解在位 | T-8：additive 扩展 + 增补注记（历史文本保留）；签名断言**只可更严** |
+| **RD-16** | `specs/b7f3-invoke-full-state/contracts/invoke-contract.md:20-21` | §1 签名行「逐字冻结」 | T-8：追加增补注记（历史签名列保留） |
+| **RD-17** | `tests/facade/test_api_snapshot.py` | 签名快照比对 / 更新入口在位 | T-9：按既有更新入口机制同批更新（`context` 入快照）；纯度守卫 `test_invoke_purity.py` **逐字不变**且保持绿 |
+| **RD-18** | `harness/verification/B8F3/acceptance.py`（302 行 · A1…A4） | 既有断言在位 | T-10：同批**新增**关键字 / coerce / 优先级断言（SC-013…SC-015）；既有 A1…A4 **逐字不变** |
+| **RD-19** | `COMPAT.md` :41 / :97 · `specs/b7f3-invoke-full-state/spec.md` §6 L-7 / L-8 | 余量登记在位 | T-10：销账注记 + 接线注记回登（机读段行集合不变） |
+| **RD-20**（tasks 轮补登记 · 2026-12-10 analyze） | `tests/differential/parity_probe.py:6119-6125` | D-138 判词条目 `DIFF`（X-1 旧口径） | 裁定 10：修订为 `SAME`（值等价）+ note 更新；原 note 保留（拆分而不删）· T056 |
+| **RD-21**（tasks 轮补登记 · 2026-12-10 analyze） | `tests/differential/test_parity_probe.py:119-127` | 分布断言 `SAME 5 / DIFF 2 / STRICTER 1`（len 8） | D-138 并入 SAME ⇒ `SAME 6 / DIFF 1 / STRICTER 1`（len 8 不变）· 就地更新 + 注记 · T057 |
+| **RD-22**（实现轮回写 · T044 义务 · 2026-12-10） | `tests/facade/test_facade.py`（`test_constructor_has_no_side_effect` + `test_compile_does_not_mutate_the_builder` 的 `vars(graph)` 精确集合断言） | 预跑时绿；实现后**实测将红**（`StateGraph` 新增私有属性 `_context_schema`） | 已修：两处期望集合各**增加** `"_context_schema"`（只可更严 · 精确集合不弱化）+ 注记 · 归因完毕 |
+| **RD-23**（实现轮回写 · T044 义务 · 2026-12-10） | `tests/facade/test_runtime_purity.py:99`（`_context` import 行具名复核断言） | 预跑时绿；实现后**实测将红**（import 行变为 `coerce_context, get_context`） | 已修：断言更新为新行全文（具名清单**扩展** · 不弱化为前缀匹配）+ 注记 · 归因完毕 |
+
+**MUST NOT 变红（增量核对清单）**：`test_invoke_purity.py` 三守卫 · C4 / I-1
+（`test_superstep_contract.py`）· 路由视图断言 · `RunConfig` 九字段测试 ·
+`freegraph.runtime.__all__` **32** · `freegraph.contracts.__all__` **29** ·
+门面 `__all__` **10** · `CompiledGraph` 持有面 **12 键** · `GraphSpec` 构造签名 ·
+`harness/demo/target.py`（只读）· 基线 RD-09…RD-12。
+
+## 增量 Implementation Sequencing（IF-0…IF-8 · 供 `/speckit.tasks` 展开）
+
+| # | 步骤 | 内容 | 判据 |
+|---|---|---|---|
+| **IF-0** | 绿基线 | `pytest -q` 真实基线记录（passed / skipped / failed） | plan 基线节同款要求 |
+| **IF-1** | schema 保存与传输 | `StateGraph.__init__` 保存 → `_BuilderSpec` 增字段 → `_build_spec` 写入（FR-025） | 单测：`StateGraph(S, Ctx)` 后 compiled 可读回 schema；无 schema 缺省 `None` |
+| **IF-2** | `coerce_context` 纯函数 | `_context.py` 新增（四分支 · 鸭子检测 · 裸调用 · D-14）+ 单测（含 dataclass / TypedDict / 非 dict / `None` × `None` 矩阵 + **源码 import 扫描守卫**） | SC-014 分支矩阵全绿；`__all__` 仍 `[]` |
+| **IF-3** | invoke 关键字 + 接管路径 | `_stategraph.py:727` 签名 + 合并 / coerce / replace（D-12 / D-15 / D-16）| SC-013 / SC-015；RD-13 翻转后的新断言绿 |
+| **IF-4** | stream 关键字 | `_stategraph.py:788` 同款（FR-024）；`Send` / `Command` 路径不受影响 | SC-013（stream 侧） |
+| **IF-5** | 冻结面注记（代码侧） | `protocols.py` 注解（T-8）+ invoke/stream docstring 增补注记 + B7F3 invoke-contract §1 注记（RD-15 / RD-16） | 拆分而不删；签名断言只增不减 |
+| **IF-6** | 测试与快照 | RD-13 翻转移除旧断言依赖 · `test_context_schema_coercion.py` 新增 · `test_api_snapshot.py` 更新（T-9）· 纯度守卫核对 | T-9 全绿；守卫零放宽 |
+| **IF-7** | 差分 D-153…D-157 | `parity_probe.py` 新增五场景（上游缺席即 skip · 既有机制） | SC-007 增量口径（13 条分布） |
+| **IF-8** | 验收登记面（T-10） | `acceptance.py` 同步（RD-18）· manual-verification 增量节（实测输出占位 + 签署留验收轮）· COMPAT :41 / :97 销账（RD-19）· B7F3 §6 回登 | SC-016 的自动部分绿；签署部分待发起者 |
+
+## 增量 Risks & Mitigations（IR-#）
+
+| # | 风险 | 缓解 |
+|---|---|---|
+| **IR-1** | 接管路径提前 `resolve_config` 改变非法 config 的抛出位置 | D-16：同一函数、同信号（类型 / 消息逐字同）；缺省路径不接触；测试断言失败信号同款 |
+| **IR-2** | 鸭子检测误判（用户自定义类恰有 `model_fields` 属性） | 检测三条件（`isinstance(schema, type)` + `hasattr` + `callable`）+ 误判后果 = 走 `schema(**ctx)` 构造（用户类的自然行为）；差分探针用 dataclass 分支（零依赖可复现 · D-155） |
+| **IR-3** | mapping 形态 config + 关键字 ⇒ 路由第二参见到的是合并后 `RunConfig` 副本（对象身份变化） | 仅接管路径发生（关键字 opt-in）；H-2 / FR-006 语义保持（config 携带 context）；契约 §9 写明；测试断言两形态 |
+| **IR-4** | coerce 失败发生在 `bind_run` 之后（接管路径 L2 内）导致绑定残留 | 失败信号在门面 `run_graph` 调用**之前**产生（coerce 先于 L2 进入）⇒ 无残留；stream 侧 coerce 亦在 `StreamSession` 构造前；测试断言失败后载体复原 |
+| **IR-5** | 快照 / 签名断言更新弱于原断言 | 宪法 v1.14.0：替换只可更严（新增 `context` 存在性 + 缺省 `None` 断言 · T-8 / RD-17） |
+| **IR-6** | `acceptance.py` 与实现不同批 ⇒ 验收缺口 | 承接义务 ②（spec §5-增量）：T-10 与 IF-8 同批；MUST NOT 延后 |
+
+## 增量 Complexity Tracking
+
+| 复杂度 | 为什么需要 | 更简单的替代为什么被拒绝 |
+|---|---|---|
+| 门面层接管路径（合并 + coerce + replace） | `run_graph` / `run_super_step*` 签名冻结（FR-010）⇒ 关键字值必须有传输载体；`RunConfig` 是唯一既有合法载体 | 外层绑定 + 内层跳过（contextvar 无法区分 None / 未绑定 ⇒ 需旗标 = 实质第二条通道）· `GraphSpec` 字段（再破一个逐字冻结面 · 超出追认清单）· `StreamSession` kwarg（invoke 路径无对传输位 · 逻辑分裂） |
+| `_BuilderSpec` 增字段 | `CompiledGraph` 持有面 12 键冻结（DD-13）⇒ schema 不能成为第 13 个属性 | 新属性（破冻结）· 模块级注册表（全局状态 · 违反零副作用） |
+| 鸭子类型检测 | 零依赖红线（FR-017）⇒ MUST NOT import pydantic 做 `issubclass` | 只支持 dataclass（弱于上游 · 违背总纲① · 裁定 8 已否）· `try: import pydantic`（违反红线） |
+
+## 增量 Notes（覆盖基线 Notes 的对应条）
+
+1. 基线 Summary 表中「**`context` 来源 = `RunConfig.context` 唯一来源 / 不新增
+   `context=` 关键字**」「契约修订 … 唯一一次追认」两行按 2026-12-10 增量**重读**：
+   关键字已归本轮（裁定 7 · FR-023/024）；追认 = G-1（已签署）+ **G-2**（新一轮）。
+2. 基线 Technical Context 约束表中「`context` 只来自 `RunConfig.context`；不新增
+   `invoke/stream(context=...)`」（FR-002 行）与「不实现 `context_schema`」（FR-009 行）
+   已被 L-7 / L-8 翻转 ⇒ 以增量节 + spec 修订注记为准（原文保留）。
+3. 基线 Red List RD-01…RD-12 与 Phase A…E 属**已交付核心**——本轮**不动**；
+   增量只走 RD-13…RD-21 与 Phase 9…16（IF-0…IF-8 的 tasks 展开）。
+4. 本轮**只到 plan / 设计工件**；实现与签署分属实现轮与验收轮（T-8…T-10 未签署前
+   MUST NOT 合入）。

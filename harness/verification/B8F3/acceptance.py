@@ -18,8 +18,13 @@
 - A5  公开面 / 零依赖：`runtime.__all__ == 32`（⚠️ 2026-12-06 B5F1 增量基线
       更新：原 23 · 通道面扩容 +9 · data-model §7.11）；源码无 `langchain*` /
       `langgraph*` / `langsmith*` import。
-- A6  差分 D-137…D-144：上游缺席 ⇒ SKIP；在场 ⇒ 判词全绿。
+- A6  差分 D-137…D-144 **+ 2026-12-10 增量 D-153…D-157**（关键字 / coerce ·
+      判词全 SAME）：上游缺席 ⇒ SKIP；在场 ⇒ 判词全绿（⚠️ A6 计数断言
+      「场景数 8」⇒「场景数 13」——旧 8 条为新 13 条的真子集 · **只增不减**）。
 - A7  人工验证记录：五段式 + T-1…T-7 追认 + 发起者确认在位。
+- A8  **2026-12-10 增量**（T-10 · SC-013…SC-015）：`context=` 关键字可达
+      （invoke / stream）· 优先级合并（关键字胜出 · 不报错）· dataclass coerce
+      成实例 · 缺必填 ⇒ 原异常直达 · 缺省路径零回归（精确 `dict`）。
 
 退出码：``0`` = PASS · ``1`` = FAIL · ``2`` = 环境未就绪。
 最后一行 MUST 打印 ``B8F3 acceptance: PASS|FAIL``。
@@ -228,7 +233,7 @@ def _a5_public_and_zero_deps() -> None:
         ), f"禁止的第三方 import：{path}"
 
 
-# ── A6 · 差分 D-137…D-144 ───────────────────────────────────────────────────
+# ── A6 · 差分 D-137…D-144 + 增量 D-153…D-157 ───────────────────────────────
 
 
 def _a6_differential() -> None:
@@ -237,7 +242,7 @@ def _a6_differential() -> None:
     if importlib.util.find_spec("langgraph") is None:
         global _SKIPPED
         _SKIPPED += 1
-        print("[SKIP] A6 · 上游 langgraph 缺席 —— 差分 D-137…D-144 跳过")
+        print("[SKIP] A6 · 上游 langgraph 缺席 —— 差分 D-137…D-144 + D-153…D-157 跳过")
         return
     script = REPO_ROOT / "harness" / "scripts" / "diff_parity.py"
     proc = subprocess.run(
@@ -250,8 +255,87 @@ def _a6_differential() -> None:
         timeout=180,
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "场景数 8" in proc.stdout
+    # ⚠️ 2026-12-10 增量同步（T058 · RD-18）：「场景数 8」⇒「场景数 13」——
+    # 新增独立组 D-153…D-157（关键字 / coerce · 判词全 SAME）；旧 8 条为新
+    # 13 条的**真子集**（同跑同判）⇒ 断言**只增不减**（强度不弱化）。
+    assert "场景数 13" in proc.stdout
     assert "失败 0" in proc.stdout
+
+
+# ── A8 · 2026-12-10 增量 · 关键字 / coerce / 优先级（T-10 · SC-013…SC-015）──
+
+
+def _a8_context_increment() -> None:
+    """关键字可达 / 优先级合并 / coerce / 失败直达 / 零回归（只增不减）。"""
+    from dataclasses import dataclass
+
+    @dataclass
+    class Ctx:
+        user: str
+        n: int = 1
+
+    def _single(schema: object = None):
+        seen: dict = {}
+
+        def node(state: dict) -> dict:
+            seen["context"] = getattr(state, "context", None)
+            seen["state"] = state
+            return {"x": 1}
+
+        builder = StateGraph(State, schema)
+        builder.add_node("n", node)
+        builder.add_edge(START, "n")
+        builder.add_edge("n", END)
+        return builder.compile(), seen
+
+    # ① 关键字可达（invoke · SC-013）
+    app, seen = _single()
+    ctx = {"user": "u1"}
+    out = app.invoke({"x": 0}, context=ctx)
+    assert seen["context"] is ctx
+    assert "context" not in out
+
+    # ② 关键字可达（stream · SC-013）
+    app, seen = _single()
+    events = list(app.stream({"x": 0}, context=ctx, stream_mode="values"))
+    assert seen["context"] is ctx
+    assert all("context" not in e["payload"] for e in events)
+
+    # ③ 优先级：关键字胜出 · 不报错（SC-015 · 裁定 9）
+    app, seen = _single()
+    kw = {"user": "kw"}
+    app.invoke({"x": 0}, RunConfig(context={"user": "cfg"}), context=kw)
+    assert seen["context"] is kw
+
+    # ④ 兜底：仅 RunConfig.context ⇒ 旧口径回归（SC-015）
+    app, seen = _single()
+    app.invoke({"x": 0}, RunConfig(context=ctx))
+    assert seen["context"] is ctx
+
+    # ⑤ coerce：dataclass schema + dict ⇒ 实例（SC-014 · E-06 同构）
+    app, seen = _single(schema=Ctx)
+    app.invoke({"x": 0}, context={"user": "u1", "n": 2})
+    assert isinstance(seen["context"], Ctx)
+    assert seen["context"].user == "u1"
+
+    # ⑥ 失败直达：缺必填 ⇒ schema 原 TypeError（SC-014 · E-07 同构 · 无包装）
+    app, seen = _single(schema=Ctx)
+    try:
+        app.invoke({"x": 0}, context={"n": 5})
+    except TypeError as exc:
+        assert "user" in str(exc)
+    else:
+        raise AssertionError("A8⑥: coerce 失败信号缺失（MUST NOT 静默）")
+    # 失败后载体复原（FR-008 · 连续运行不泄漏）
+    app.invoke({"x": 0})
+    assert seen["context"] is None
+    assert type(seen["state"]) is dict
+
+    # ⑦ 零回归：不传关键字且无 schema ⇒ 精确 dict（SC-013 · 接管条件皆假）
+    app, seen = _single()
+    app.invoke({"x": 0})
+    assert type(seen["state"]) is dict
+    assert seen["context"] is None
 
 
 # ── A7 · 人工验证记录 ───────────────────────────────────────────────────────
@@ -284,7 +368,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.skip_differential:
         print("[SKIP] A6 · 差分组 —— --skip-differential")
     else:
-        checks.append(("A6 · 差分 D-137…D-144", _a6_differential))
+        checks.append(("A6 · 差分 D-137…D-144 + D-153…D-157", _a6_differential))
+    checks.append(("A8 · 增量关键字 / coerce / 优先级", _a8_context_increment))
     checks.append(("A7 · 人工验证记录", _a7_manual_record))
 
     for name, fn in checks:

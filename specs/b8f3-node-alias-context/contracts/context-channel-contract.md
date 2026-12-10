@@ -1,5 +1,9 @@
 # 契约：B8F3 · `context` 独立通道（C21 / C22 运行期接线）
 
+> ⚠️ **2026-12-10 增量**：本契约含增量修订节 **§9（`context=` 关键字 + `context_schema`
+> coerce · 裁定 7…11）**；§0 / §1.1 / §6 / §8 中被翻转的行已就地加注记（原文保留 ·
+> 拆分而不删）。**冲突时以 §9 + spec Session 2026-12-10 为准**。
+
 **Feature**: `B8F3` · **Spec**: [../spec.md](../spec.md) · **Plan**: [../plan.md](../plan.md)
 **上游**: `langgraph` **1.2.11** / `langchain-core` **1.7.6**（取证于 2026-11-20）
 **状态**: Phase 1 设计契约 · **可被 `/speckit.tasks` 追溯** · **MUST NOT** 被测试解析
@@ -11,12 +15,12 @@
 | 面 | 本 feature 之后 |
 |---|---|
 | `RunConfig` | 九字段**零改动**；`context` 已存在（C22） |
-| `invoke(input, config=None)` | 签名**零改动**；**不新增** `context=` 关键字 |
-| `stream(input, config=None, *, stream_mode=None)` | 签名**零改动**；**不新增** `context=` 关键字 |
-| `StateGraph` / `CompiledGraph` | 签名**零改动**（alias 移除除外） |
-| `freegraph.runtime.__all__` | 仍 **23**；不新增公开符号 |
-| `freegraph.contracts` | 零新增类型 |
-| 新私有模块 | `src/freegraph/runtime/_context.py`（`__all__ = []`） |
+| `invoke(input, config=None)` | 签名**零改动**；**不新增** `context=` 关键字 ⇒ ⚠️ **2026-12-10 增量翻转**：additive keyword-only `context=None`（FR-023 · 裁定 7）⇒ 见 §9 |
+| `stream(input, config=None, *, stream_mode=None)` | 签名**零改动**；**不新增** `context=` 关键字 ⇒ ⚠️ **2026-12-10 增量翻转**：additive keyword-only `context=None`（FR-024 · 裁定 7）⇒ 见 §9 |
+| `StateGraph` / `CompiledGraph` | 签名**零改动**（alias 移除除外）⇒ ⚠️ **2026-12-10 增量**：`StateGraph.__init__` 的 `context_schema` 形参从「接受即丢弃」变 **active**（FR-025）⇒ 见 §9 |
+| `freegraph.runtime.__all__` | 仍 **23**；不新增公开符号 ⇒ ⚠️ 现行为 **32**（B5F1 增量后）；本轮仍 **32** 不变（`coerce_context` 私有 · §9） |
+| `freegraph.contracts` | 零新增类型 ⇒ ⚠️ 现行为 **29**（B7F3 增量后）；本轮 **29** 不变（L1 注解 additive · T-8） |
+| 新私有模块 | `src/freegraph/runtime/_context.py`（`__all__ = []`）⇒ 增量在其内新增私有纯函数 `coerce_context`（§9 · `__all__` 仍 `[]`） |
 
 > **唯一来源**：`RunConfig.context`。mapping 形态 `{"context": ...}` 经
 > `RunConfig.from_dict` 落成 `RunConfig.context`。
@@ -37,6 +41,8 @@ config is None             → RunConfig()
 - `context` **MUST** 只从 `RunConfig.context` 读取。
 - **MUST NOT** 读取 `configurable["context"]`。
 - **MUST NOT** 新增 `invoke(..., context=...)` / `stream(..., context=...)`。
+  ⇒ ⚠️ **2026-12-10 增量翻转**（L-7 · 裁定 7）：keyword-only `context=None` 已归本轮
+  ⇒ 见 **§9**；本条原文保留为历史事实。
 - `thread_id` / `metadata` / `tags` / `configurable` **MUST NOT** 被注入状态或 context view。
 
 ### 1.2 `RunConfig` 四核心字段（C22）
@@ -162,7 +168,7 @@ else:
 | 用户修改 context 对象 | 同一 run 内节点读到同一对象；不承诺防御性拷贝 |
 | 连续两次运行 | context 不泄漏；第二次的 context 只来自第二次 config |
 | 只传 `configurable={"context": ...}` | **不**被当作 context；`context` 仍 `None` |
-| 传 `invoke(..., context=...)` | `TypeError`（未新增该关键字） |
+| 传 `invoke(..., context=...)` | `TypeError`（未新增该关键字） ⇒ ⚠️ **2026-12-10 增量翻转**：关键字合法、可达节点 ⇒ 见 §9 |
 | `Send.arg` 非 `dict` | 原样传递；不注入 `.context`（v1 边界） |
 
 ---
@@ -186,6 +192,9 @@ else:
 1. **MUST NOT** 把 context 放进状态 key / channels / 归约器。
 2. **MUST NOT** 把 context 写进 `RunConfig.configurable` 或从其中读取。
 3. **MUST NOT** 新增 `invoke/stream(context=...)` 关键字。
+   ⇒ ⚠️ **2026-12-10 增量翻转**（L-7 · 裁定 7 · FR-023 / FR-024）：keyword-only
+   `context=None` 已归本轮 ⇒ 见 §9；本条原文保留为历史事实。**替代红线**：关键字
+   值 MUST 落既有 `_CONTEXT` 载体、MUST NOT 新增第二条通道（§9.4）。
 4. **MUST NOT** 改 `run_graph` / `run_super_step` / `run_super_steps` / `_stream_tick`
    的签名。
 5. **MUST NOT** 新增公开 L2 符号 / 公开 context getter。
@@ -194,3 +203,81 @@ else:
 8. **MUST NOT** 在 `context is None` 时改变节点入参的精确 `dict` 类型。
 9. **MUST NOT** 为 `Send.arg` 非 `dict` 的对象强行包装（改变类型 / 身份）。
 10. **MUST NOT** import `langchain*` / `langgraph*` / `langsmith` 或读环境变量。
+
+---
+
+## §9 增量修订（2026-12-10 · `context=` 关键字 + `context_schema` coerce · L-7 / L-8）
+
+> **性质**：增量修订（拆分而不删）——§0…§8 全部保留；被翻转处已就地注记。
+> **权威依据**：spec Session 2026-12-10 + 裁定 7…11（FR-023…FR-027 · SC-013…SC-016 ·
+> D-153…D-157 · T-8…T-10 · P-12 / P-13）。**冲突时以 spec 增量节为准。**
+> 上游锚点（`langgraph 1.2.11` · 2026-12-10 重核）：关键字形态
+> `pregel/main.py:3783-3843`（invoke）/ `:2616-2660`（stream）· `_coerce_context`
+> `:4337-4365` · 调用点 `:2873` / `:3316`（运行入口）· `StateGraph.__init__`
+> `graph/state.py:216-224`。
+
+### 9.1 签名增量（additive · keyword-only）
+
+```text
+invoke(self, input, config=None, *, ..., context=None) -> StateDict
+stream(self, input, config=None, *, stream_mode=None, version="v1",
+       subgraphs=False, context=None) -> Iterator[dict]
+```
+
+- `context` 为 **keyword-only**、默认 `None`（上游同款）；既有位置 / 关键字调用零变化。
+- L1 协议注解（`contracts/protocols.py:348-361`）同批 additive 更新（T-8 · 历史文本
+  保留 + 注记）；`invoke` docstring「签名逐字冻结」加增补注记（T-8）。
+
+### 9.2 数据源合并（裁定 9 · FR-027）
+
+| 情形 | 结果 |
+|---|---|
+| 关键字 `context` 非 `None` | **关键字胜出**（`RunConfig.context` 被忽略） |
+| 关键字为 `None`（缺省） | 回落 `RunConfig.context`（既有口径不变） |
+| 两者同提供且不等 | **MUST NOT 报错**（关键字胜出） |
+| 合并后仍为 `None` | coerce 分支① ⇒ `None`（C4 / I-1 逐字不变） |
+
+### 9.3 coerce（FR-026 · 上游 `_coerce_context` 四分支逐条对齐）
+
+| 分支 | 条件 | 结果 |
+|---|---|---|
+| ① | `value is None` | `None` |
+| ② | `schema is None` | 原样透传 |
+| ③ | `value` 是 `dict` 且 schema 是 BaseModel（**鸭子类型**：`isinstance(schema, type)` + `hasattr(schema, "model_fields")` + `callable(schema)` · 裁定 8）或 dataclass（`dataclasses.is_dataclass`） | `schema(**value)` **裸调用** |
+| ④ | 其余（含 TypedDict / 非 dict） | 原样透传 |
+
+- **位置**：运行入口（先合并 §9.2 → 再 coerce → 落既有 `bind_context` 载体）；
+  实现 = 门面接管路径（`resolve_config` 只读合并 + `dataclasses.replace` 替换 config ·
+  research D-12 / D-15 / D-16）；**L2 执行内核零改动**。
+- **失败信号**：`schema(**context)` 构造失败 ⇒ **原异常原类型原消息直达**（上游裸调用
+  · E-07 实测）；MUST NOT 包装 / 吞掉。
+- **`context_schema` 保存 / 传输**：`StateGraph.__init__` 保存 → `_BuilderSpec`
+  增 `context_schema: Any = None` 字段（additive）→ `CompiledGraph` 经 `_builder_spec`
+  读取；`CompiledGraph` 持有面 **12 键不动**（D-13）；`config_schema` 弃用兼容**不接**。
+- **coerce 之外零校验**（FR-025）；`coerce_context` 为 `runtime/_context.py` 私有纯
+  函数（`__all__` 仍 `[]`）。
+
+### 9.4 不变量增量（判据只可更严）
+
+1. **零回归**：接管条件 =「关键字非 `None` **或** schema 非 `None`」；皆假 ⇒ config
+   逐字节原样、全部可观察行为逐字不变（SC-013 · 构造性证明）。
+2. **单载体**：合并 / coerce 结果只落既有 `_CONTEXT`；MUST NOT 新增第二条运行期通道 /
+   旗标 contextvar；MUST NOT 改 `run_graph` / `run_super_step*` / `StreamSession` /
+   `GraphSpec` / `bind_context` 签名（FR-010 延续）。
+3. **隔离不变**：`context` 仍不进状态 / 归约 / `invoke` 终态 / `values` 载荷 /
+   checkpoint / `configurable`（FR-003 / FR-007 / D-1 逐字不变）。
+4. **零依赖**：MUST NOT import pydantic / langchain-core（守卫测试扫源码 import ·
+   FR-017 / P-11 不变）。
+5. **符号集零变化**：门面 10 / 契约层 29 / runtime 32 / 持有面 12 键 / 机读段 35 行。
+6. **`Send` / `Command` 路径不受影响**（context 是 run-scoped 非 task-scoped；
+   `Send.arg` 边界口径不变）。
+
+### 9.5 验收映射增量
+
+| 判据 | 验证面 |
+|---|---|
+| SC-013 | 关键字可达（invoke / stream）+ 缺省调用零回归 |
+| SC-014 | coerce 四分支矩阵 + 失败信号 + import 扫描守卫（D-155 / D-156 / D-157） |
+| SC-015 | 优先级合并（关键字优先 / 兜底 / 不报错） |
+| SC-016 | T-8…T-10 落地 + manual-verification 增量节签署（验收轮 · G-2） |
+| SC-007（增量口径） | D-153…D-157；总分布 13 条 = SAME 11 / DIFF 1 / STRICTER 1 |
