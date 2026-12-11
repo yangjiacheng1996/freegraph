@@ -5,7 +5,8 @@
 把 ``Span`` / ``TraceRecord`` 转换为 B20F1 已锁定的 JSONL 行视图：
 
 * :func:`span_to_dict` —— ``kind="span"`` + ``Span`` 11 字段；
-* :func:`record_to_dict` —— ``kind="trace_record"`` + ``TraceRecord.to_jsonable()`` 13 字段。
+* :func:`record_to_dict` —— ``kind="trace_record"`` + ``TraceRecord.to_jsonable()`` 字段
+  （B19F1 时代 13 字段；**B35F1 起 14**——含 ``fanout`` 原样 · 代码零改动 · 本函数直通）。
 
 本模块只做纯函数映射，不读文件 / 不联网 / 不读环境变量；JSONL 与 SQLite
 两个后端共用同一行视图，保证查询结果逐条等价。

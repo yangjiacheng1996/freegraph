@@ -53,9 +53,11 @@ def test_new_modules_have_no_forbidden_imports_or_env_reads(src_dir: Path) -> No
         src_dir / "freegraph" / "observability" / "_otlp_mapping.py",
         src_dir / "freegraph" / "observability" / "_otlp_transport.py",
         src_dir / "freegraph" / "observability" / "_otlp_exporter.py",
+        src_dir / "freegraph" / "observability" / "_otlp_fanout.py",  # B35F1 只增
     ]
     forbidden_roots = {"langchain", "langgraph", "langsmith", "opentelemetry"}
-    otlp_files = {"_otlp_mapping.py", "_otlp_transport.py", "_otlp_exporter.py"}
+    # B35F1 只增（拆分而不删）：_otlp_fanout.py 为 fan-out 纯映射 · 追认落 manual-verification
+    otlp_files = {"_otlp_mapping.py", "_otlp_transport.py", "_otlp_exporter.py", "_otlp_fanout.py"}
     otlp_allowed = {"opentelemetry", "grpc"}
     for path in paths:
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -86,6 +88,7 @@ def test_no_network_client_is_used_by_new_modules(src_dir: Path) -> None:
         "_sqlite_store.py",
         "_otlp_mapping.py",
         "_otlp_exporter.py",
+        "_otlp_fanout.py",  # B35F1 只增（纯映射 · 无网络）
     ):
         text = (src_dir / "freegraph" / "observability" / name).read_text(encoding="utf-8")
         assert "socket" not in text
@@ -96,6 +99,6 @@ def test_no_network_client_is_used_by_new_modules(src_dir: Path) -> None:
     assert "socket" not in transport
     assert "requests" not in transport
     assert "grpc" in transport
-    for name in ("_otlp_mapping.py", "_otlp_exporter.py"):
+    for name in ("_otlp_mapping.py", "_otlp_exporter.py", "_otlp_fanout.py"):  # B35F1 只增
         text = (src_dir / "freegraph" / "observability" / name).read_text(encoding="utf-8")
         assert "grpc" not in text, name

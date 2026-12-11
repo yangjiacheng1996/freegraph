@@ -113,7 +113,9 @@ print(json.dumps({
 """,
     )
     payload = json.loads(output)
-    assert payload["record"] == 13
+    # B35F1（2026-12-11）：13 → 14（+ fanout · 契约口径 = B19F1 spec 2026-12-04 delta ·
+    # Q1=A 追认落 manual-verification）——拆分而不删：原断言「== 13」为历史注记。
+    assert payload["record"] == 14
     assert payload["steps"] == 5
     assert payload["sink"] == ["current_span", "on_span_end", "on_span_start"]
 

@@ -40,6 +40,7 @@ RECORD_FIELDS = {
     "input_state",
     "output_state",
     "error",
+    "fanout",  # B35F1 只增（B20F1 spec :270「行含 14/14 字段」）
 }
 
 

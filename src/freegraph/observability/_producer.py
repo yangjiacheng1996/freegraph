@@ -225,6 +225,7 @@ class SpanProducer:
             input_state=json_safe(payload["input_state"]),
             output_state=json_safe(payload["output_state"]),
             error=payload["error"],
+            fanout=payload["fanout"],  # B35F1 只增（键恒在 · L2 契约 _span_hook.py:82,100）
         )
         callback = getattr(self._receiver, "on_trace_record", None)
         if callback is None:

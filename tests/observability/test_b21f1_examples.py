@@ -106,6 +106,18 @@ def test_scripts_do_not_import_forbidden_packages_or_read_env() -> None:
         assert "required=True" in text, name
 
 
+@pytest.mark.parametrize("name", _SCRIPTS)
+def test_examples_include_fanout_scenario(name: str) -> None:
+    """B35F1（T027 · B-10 兼容更新 · 既有断言原文保留）：三示例含 fan-out 场景。
+
+    用户在自己后端可见 ``freegraph.fanout.*`` 5+1 键（GAP-5 用户侧自验路径）。
+    """
+    text = (_EXAMPLES / name).read_text(encoding="utf-8")
+    assert "Send(" in text, name  # fan-out 图构造
+    assert "freegraph.fanout" in text, name  # 5+1 键提示
+    assert "fanout" in text, name
+
+
 def test_http_exporter_import_is_deferred_until_after_argparse() -> None:
     for name in ("openlit.py", "langfuse.py"):
         tree = ast.parse((_EXAMPLES / name).read_text(encoding="utf-8"))

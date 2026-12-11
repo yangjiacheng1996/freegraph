@@ -11,6 +11,7 @@ JSON 安全降级纯函数 :func:`json_safe`。记录**不是** ``Span`` 的字�
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -80,7 +81,15 @@ def json_safe(value: Any, _seen: set[int] | None = None) -> Any:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TraceRecord:
-    """每节点任务一条补充 trace 记录（与 ``Span`` 分离）。"""
+    """每节点任务一条补充 trace 记录（与 ``Span`` 分离）。
+
+    📌 **B35F1 增量（2026-12-11 · 契约已登记：B19F1 spec 2026-12-04 delta ·
+    B11F1 T104 / I-EXPORT-5）**：13 → **14** 字段——新增
+    ``fanout: Mapping[str, Any] | None = None``（fan-out 任务的规范描述符 ·
+    B11F1 §C.1 冻结 · 标准任务 ``None`` · 位置在既有 13 字段之后）；
+    ``to_jsonable()`` **原样输出**（不再投影 · L2 已保证 JSON-safe）。
+    既有 13 字段名不改名、不丢弃。
+    """
 
     span_id: str
     task_id: str
@@ -95,9 +104,13 @@ class TraceRecord:
     input_state: Any
     output_state: Any
     error: BaseException | None
+    fanout: Mapping[str, Any] | None = None  # B35F1 只增（14 字段 · 缺省 None）
 
     def to_jsonable(self) -> dict[str, Any]:
-        """返回 B20 落盘用的 JSON 安全视图（``error`` → 类型名 + 消息）。"""
+        """返回 B20 落盘用的 JSON 安全视图（``error`` → 类型名 + 消息）。
+
+        B35F1 增量：``fanout`` **原样**出现（已 JSON-safe · B19F1 delta 口径）。
+        """
         return {
             "span_id": self.span_id,
             "task_id": self.task_id,
@@ -119,4 +132,5 @@ class TraceRecord:
                     "message": str(self.error),
                 }
             ),
+            "fanout": self.fanout,  # B35F1 只增（原样输出）
         }

@@ -59,6 +59,7 @@ RECORD_FIELDS: tuple[str, ...] = (
     "input_state",
     "output_state",
     "error",
+    "fanout",  # B35F1 只增（B20F2 spec「按 14 重读」· 查询结果原样含 fanout）
 )
 
 QUERY_FIELDS: tuple[str, ...] = (

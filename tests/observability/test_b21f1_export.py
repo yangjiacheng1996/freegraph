@@ -94,8 +94,14 @@ def test_current_span_is_always_none() -> None:
 
 def test_trace_record_is_not_exported() -> None:
     exporter = OtlpExporter(exporter=RecordingSpanExporter())
-    assert not hasattr(exporter, "on_trace_record")
+    # B35F1（2026-12-11）具名扩展：on_trace_record 现已存在（spec FR-003 预授权 ·
+    # 追认 A-2 落 manual-verification）——拆分而不删：原断言
+    # "assert not hasattr(exporter, 'on_trace_record')" 为 B21F1 时代历史注记。
+    assert hasattr(exporter, "on_trace_record")
     assert not any(span.name == "trace_record" for span in exporter_spans(exporter))
+    # B35F1 新增：标准任务记录不产生额外导出（缓冲 no-op · 无 fan-out span）
+    assert _build_graph(tracer=exporter).invoke({"x": 0}) == {"x": 1}
+    assert not any(span.name.startswith("fanout ") for span in exporter_spans(exporter))
 
 
 def exporter_spans(exporter: OtlpExporter) -> list[Any]:

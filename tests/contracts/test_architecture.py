@@ -116,11 +116,14 @@ FORBIDDEN_MODULES = frozenset(
 FORBIDDEN_ENV_ATTRS = frozenset({"environ", "environb", "getenv"})
 
 #: B21F1 的**具名例外**：3 个 OTLP 模块允许 import `opentelemetry` / `grpc`。
+#: B35F1 **只增**（拆分而不删）：`_otlp_fanout.py` 为 fan-out → 专用 span 纯映射
+#: （B11F1 §C.4 冻结字段名的唯一落点）· 追认落 harness/verification/B35F1/manual-verification.md。
 OTLP_EXCEPTED_FILES = frozenset(
     {
         "_otlp_mapping.py",
         "_otlp_transport.py",
         "_otlp_exporter.py",
+        "_otlp_fanout.py",  # B35F1 只增
     }
 )
 OTLP_ALLOWED_THIRD_PARTY = frozenset({"opentelemetry", "grpc"})
@@ -159,6 +162,7 @@ SIGNED_SOURCE_FILES = (
     "src/freegraph/observability/_otlp_mapping.py",
     "src/freegraph/observability/_otlp_transport.py",
     "src/freegraph/observability/_otlp_exporter.py",
+    "src/freegraph/observability/_otlp_fanout.py",  # B35F1 只增
     # B33F1 新增源文件（宪法原则 X / G5）
     "src/freegraph/rendering/__init__.py",
     "src/freegraph/rendering/_options.py",

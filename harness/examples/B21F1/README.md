@@ -59,6 +59,12 @@ python harness/examples/B21F1/langfuse.py \
   --secret-key "$LANGFUSE_SECRET_KEY"
 ```
 
+> **📌 B35F1 增量注记（2026-12-11 · as-of 2026-12-11 补充取证）**：Langfuse **仅支持
+> OTLP/HTTP（HTTP/JSON + HTTP/protobuf）· 不支持 gRPC**；其数据模型**无 span-event
+> 摄取面**（"event" observation 类型实为带 `langfuse.observation.type=event` 的 span）
+> ⇒ freegraph 的 fan-out 载体 = **专用 fan-out span**（span 属性是三后端唯一的公分母
+> 摄取面 · B35F1 clarify 拍板）。摄取要求详见 §6.4。上方 as-of 2026-11-24 原文保留。
+
 ## 3. 能力分工 / 重叠说明
 
 | 能力 | freegraph（本仓库） | OpenLIT | Langfuse | Phoenix |
@@ -95,3 +101,57 @@ time-travel。**三个示例并列，无默认推荐后端**；不使用「官�
 - 每个脚本从 **CLI** 读端点 / 认证；**不读环境变量**、不内置默认端点。
 - 不 import `langchain` / `langchain-core` / `langsmith` / `langgraph*`。
 - 不内嵌 Phoenix / Langfuse / OpenLIT 的代码或包。
+
+## 6. B35F1 增量（2026-12-11）：fan-out 场景 + 5+1 键清单 + 第四方口径
+
+> 本节是 B35F1（OTLP 生产验证与第三方对接）的增量文档；§1–§5 原文逐字保留。
+
+### 6.1 fan-out 场景（示例图已含）
+
+三个示例的图均为：`START → a（模型 + 工具演示）→ fan（1 生产者）→ 3 × Send → worker → END`。
+跑完后在任意后端搜索 span 名 **`fanout`**（形如 `fanout worker`）即可看到每个 fan-out
+任务的专用 span——它携带冻结的 `freegraph.fanout.*` 属性（§6.2）。这是 GAP-5
+「本地 collector 实收 span，LangFuse 可见 5 个 fan-out 字段」的**用户侧自验路径**。
+
+### 6.2 fan-out 5+1 键字段清单（B11F1 §C.4 冻结 · MUST NOT 改名 / 增删）
+
+| 键 | 必需 | 值类型 / 口径 |
+|---|---|---|
+| `freegraph.fanout.producer_task_id` | ✅ | `str` 逐字（产生该 `Send` 的任务 id；`START` 条件边 = `"__start__"`） |
+| `freegraph.fanout.target` | ✅ | `str` 逐字（目标节点名） |
+| `freegraph.fanout.send_index` | ✅ | **`int` 原生**（产生者载荷内 0 起序号） |
+| `freegraph.fanout.timeout` | ✅（键恒在） | **JSON 字符串**（`json.dumps(..., sort_keys=True)`；未提供 ⇒ `"null"`） |
+| `freegraph.fanout.arg` | ✅ | **JSON 字符串**（`Send.arg` 的 best-effort 投影值的 JSON 序列化；**标量也序列化**：`"hello"` ⇒ `'"hello"'`） |
+| `freegraph.fanout.producer_node` | 可选 | `str` 逐字；**描述符未带 ⇒ 属性省略（MUST NOT 伪造）** |
+
+fan-out span 形态：父 = 该任务节点 span · 时间 = 节点 span 时间（join）· `kind = INTERNAL` ·
+`status = UNSET` · **只有**上述 5+1 键（不携带 error 等额外属性）。标准任务（非 fan-out）
+**不出现任何** `freegraph.fanout.*` 属性。
+
+### 6.3 第四方通用口径（任何 OTel 兼容后端）
+
+- freegraph 的导出面只依赖**标准 OTLP**：gRPC 端点（`endpoint=` 模式 · freegraph 自有
+  wire 路径）或用户自装 HTTP exporter（`exporter=` 模式 · HTTP wire 在用户侧）。
+- 属性键冻结清单：B18F1 `gen_ai.*` semconv 面（节点 / 模型 / 工具 span）+
+  `freegraph.fanout.*` 5+1 键（fan-out span）；`checkpoint_id` v1 不导出（B21F1 锁定）。
+- 验证落点：`tests/observability/test_b35f1_receiver.py`（第四方剖面 ≥ 1 例 ·
+  `contracts/receiver-stub-contract.md` §4）——第四方剖面不依赖三后端私有口径。
+
+### 6.4 三后端摄取剖面摘要（as-of 2026-12-11 · 实现轮按原则 XI 重核）
+
+| 后端 | 协议 | 文档化摄取要求 | freegraph 满足方式 |
+|---|---|---|---|
+| **Phoenix** | OTLP gRPC · `4317` | 标准 OTLP（id / 父链 / 时间戳） | `endpoint=` 真 wire 直连（剖面验证 ✓） |
+| **Langfuse** | **仅 OTLP/HTTP**（不支持 gRPC）· 自托管 `3000` | 每 span 完整时间戳（「Send both fields on every span」）· 存在 root span · 属性值为标量或标量数组 · 无 span-event 摄取面 | `exporter=` + 用户侧 HTTP exporter；导出形态全满足（剖面验证 ✓）；fan-out 载体 = 专用 span（§6.2） |
+| **OpenLIT** | OTLP/HTTP · `4318` | 标准 OTLP（时间戳 / 标量属性） | `exporter=` + 用户侧 HTTP exporter（剖面验证 ✓） |
+
+**重核条款**：三后端口径演进时按宪法原则 XI「永远跟踪」重核并更新 as-of；漂移记入
+§4 风险表（拆分而不删）。已知失效风险沿用 §4（X-1…X-6）。
+
+### 6.5 退出码语义（B35F1 生产级打磨）
+
+| 码 | 含义 |
+|---|---|
+| `0` | 成功（图完成 + 零导出错误） |
+| `1` | 图完成但导出有错误（看 `export_errors` / `last_error`；失败隔离保证图不受影响） |
+| `2` | 缺用户侧依赖（HTTP exporter 未装 · 打印安装提示） |

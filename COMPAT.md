@@ -46,7 +46,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **B14F1** MemorySaver | **补** | ✅ **2026-12-07 增量已交付**：`delete_for_runs` / `copy_thread` / `prune` **自研真实现**（X-09 · `DIFF · 上游无实现`）+ `get` / `with_allowlist` / `get_delta_channel_history` 上游同构 + `config_specs` 缺省即真实现（十三法**无一 stub**）；`finished` 载荷透明存取（消费归 B28F1）；DeltaChannel 快照面 ①②③ 交付（写侧 owner = B7F1 余量 / B27F1 · 识别 = B5F1 补做）。**余量（v1）**：async 变体 → **B30F1**（不销）；`ns` 载体 → **B27F1**（不销） | `checkpoint/base/__init__.py:355,374,398,607,742` |
 | **B15F1** SqliteSaver | **补** | ✅ **2026-12-08 增量已交付**：`delete_for_runs` / `copy_thread` / `prune` **自研真实现**（沿 B14F1 X-09 · `DIFF · 上游无实现` · 上游 sqlite saver 3.1.1 未覆写实证）+ `get` / `get_delta_channel_history` 上游同构 + `config_specs` 缺省即真实现（十三法**无一 stub** · 语义母版 = `MemorySaver` 逐法同款）；`with_allowlist` **作用面落地**（JSON 序列化门禁 · B14F1 SC-106 语义判据生效）；`_DeltaSnapshot` 判别键编码（不加 blobs 表 · 上游 sqlite 亦两表实证）；`finished` / 调度账本 JSON 往返 + serde 差异边界表收口（X-05）。**余量（v1）**：async 变体 → **B30F1**（不销）；`ns` 载体 → **B27F1**（不销）；`run_id` 运行期填充 → **B16F1**（不销）；DeltaChannel 写侧时机 → **B7F1 余量 / B27F1**（不销） | 同上 · `langgraph-checkpoint-sqlite`（uv 缓存只读 · **未安装**） |
 | **B16F1** 时间旅行 | **补** | `update_state(task_id=)`；`bulk_update_state` / `StateUpdate`；分叉 / 回放全对齐 | `pregel/main.py:2515,1590` ✅ **2026-12-11 增量已交付**（Q1=A 同批 · FR-027…FR-032 · T-1…T-6 追认包）：`update_state(task_id=)` 真实行为（不透明归属键 + `_freegraph_task_writes` 标记）+ `bulk_update_state`（第 8 方法 · 顺序链 + 静态预校验）/ `StateUpdate`（契约层 30 → 31）+ `None+END` / fresh-thread 兑现（FR-004 行 3 判据翻转 T-3）+ L-2 `run_id` 同源单 join 键（X-07）+ 裁定 9 八行边界重裁（裁定 11）；余量：stream 回放 → **B16F1 后续增量**（D-09）；详见 `specs/b16f1-update-state-time-travel/spec.md` 2026-12-11 增量总纲 |
-| **B18F1–B21F1** 可观测 | **补** | **OTLP 真部署验证** + 第三方后端（Langfuse / Phoenix / OpenLIT）对接；`Runtime.execution_info`；trace 字段对齐 OTel GenAI semconv | 见 **B35F1** |
+| **B18F1–B21F1** 可观测 | **补** | **OTLP 真部署验证** + 第三方后端（Langfuse / Phoenix / OpenLIT）对接；`Runtime.execution_info`；trace 字段对齐 OTel GenAI semconv | 见 **B35F1** · ✅ **2026-12-11 B35F1 已交付**（OTLP 生产验证 + GAP-5 fan-out 映射 + 三后端对接 + 失败隔离 · 一键验收 A1–A6 全绿 · `Runtime.execution_info` 归 B7F3 已交付项 · semconv 对齐 B18F1 既有口径） |
 | **B22F1** mermaid | **补** | `xray` 子图穿透（依赖 B27F1）；样式参数（可选） | `graph/state.py:845-870` · `use-graph-api.md:2316+` |
 | **B23F1** PNG | **补** | 真实渲染（依赖 **B33F1**） | `graph_mermaid.py` · `use-graph-api.md:2422-2464` |
 | **B24F1** 打包 / 矩阵 | **改** | 本清单落库 + 新 feature 登记 + 排期更新 | 本文件 |
@@ -64,7 +64,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **B32F1** | **非 TypedDict schema** | ~~pydantic / dataclass / `__root__`~~ | ~~可选 `[pydantic]` extra；与 B4F1 的「补」二选一落地（建议独立 feature，因要引入可选依赖）~~ ⇒ **已撤销（2026-12-05 · Q1 = A）：全部并入 B4F1 增量**——纯鸭子判定（零依赖）⇒「独立 feature」的存在理由（可选依赖）不成立；串行步 17 随之取消 |
 | **B33F1** | **纯本地图渲染（SVG / PNG）** | 上游 `draw_mermaid_png` 真渲染 | **已交付（2026-12-03）** · **自研零依赖渲染器**（直接渲染 `Graph` → SVG + PNG；**不引入 mermaid.js / 浏览器**）；最小样式集；字体 = Droid Sans + Droid Sans Fallback（Apache-2.0）+ Baekmuk-dotum（BSD-3，韩文）；`draw_mermaid_png` 仍占位至 B23F1 |
 | **B34F1** | **IDE 接口 / 钩子 / SDK** | 上游 Studio 是 SaaS；本版只留接口 | 形式待定（候选：`GraphIntrospection` 协议 + 稳定 JSON schema + SSE / 迭代器事件流 + `get_state_history` / `update_state` 稳定 API）；**零出站、可被第三方进程调用**；**事件流可重建 fan-out 5 键描述符（GAP-4）** |
-| **B35F1** | **OTLP 生产验证与第三方对接** | 上游用 LangSmith；本版用 OTLP | 起本地 collector（或 stub server）实跑；断言导出 span 正确；Langfuse / Phoenix / OpenLIT 三后端示例；失败隔离；**`freegraph.fanout.*` 5 必需键 + 可选 `producer_node` 映射（GAP-5）** |
+| **B35F1** | **OTLP 生产验证与第三方对接** | 上游用 LangSmith；本版用 OTLP | 起本地 collector（或 stub server）实跑；断言导出 span 正确；Langfuse / Phoenix / OpenLIT 三后端示例；失败隔离；**`freegraph.fanout.*` 5 必需键 + 可选 `producer_node` 映射（GAP-5）** · ✅ **2026-12-11 已交付**（增量轮 · 串行步 15 销账见 §4.1：gRPC stub 真 wire + 进程内双接收端实跑 / span 正确性五项断言 / 三后端数据级剖面（Langfuse 仅 HTTP · as-of 2026-12-11）/ 失败隔离四形态 / GAP-5 映射落地（载体 = 专用 fan-out span · L5 链路补齐 Q1=A）· 一键验收 A1–A6 全绿（51 项）· 详见 `specs/b35f1-otlp-production-validation/` + `harness/verification/B35F1/`） |
 
 ### 3. 明确**不做**（永不做）
 
@@ -97,7 +97,7 @@ trace / span / 本地存储 / OTLP 基础 · 整轮原子（更严）· 非法�
 | **12** | U2 | **B8F3** context | **补** | 11 | `Runtime` 对象；`context_schema` 校验 —— ✅ **2026-12-10 增量已交付（G-2 已签署）**：关键字 + coerce + 优先级（详见 §1 B8F3 行） |
 | **13** | U2 | **B8F2** stream | **补** | 11 | v2 信封；`subgraphs=`；`stream_events` —— ✅ **2026-12-10 增量已交付**（v2 信封 + subgraphs 元组 + `stream_events`(只承载 v3 · X-7) · v1 零回归 FR-042 · 余量 async → B30F1 / 子图本体 → B27F1 · 详见 §1 B8F2 行） |
 | **14** | U2 | **B16F1** 时间旅行 | **补** | 10 | `update_state(task_id=)`；`bulk_update_state` ✅ **2026-12-11 已交付**（增量轮 · 详见 :48 行注记；余量 stream 回放 → B16F1 后续增量 D-09） |
-| **15** | UP | **B35F1** OTLP 验证 | **新** | 11 | 真 collector 实跑；Langfuse / Phoenix / OpenLIT 对接 |
+| **15** | UP | **B35F1** OTLP 验证 | **新** | 11 | 真 collector 实跑；Langfuse / Phoenix / OpenLIT 对接 · ✅ **2026-12-11 已交付销账**（GAP-5 闭合待 B25F1 最终验收 · 详见 §2 B35F1 行注记 + `harness/verification/B35F1/`） |
 | **16** | U3 | **B28F1** defer | **新** | 7,8,9,10 | 兑现 `defer=True`（去掉告警） |
 | **17** | U3 | ~~**B32F1** 非 TypedDict schema~~ | ~~**新**~~ ⇒ **取消** | 5 | **已取消（2026-12-05 · Q1 = A）**：全部并入 B4F1 增量（步 5）——B32F1 撤销；「可选 `[pydantic]` extra」与宪法 v1.7.0 / v1.17.0 冲突 ⇒ 改为**纯鸭子判定零依赖**（Q2 = A） |
 | **18** | U3 | **B29F1** 节点策略 | **新** | 5 | `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy` / `input_schema` + `set_node_defaults` / `add_sequence` |

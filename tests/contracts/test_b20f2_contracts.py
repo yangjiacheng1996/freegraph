@@ -143,7 +143,9 @@ print(json.dumps({
     )
     assert payload == {
         "span": 11,
-        "record": 13,
+        # B35F1（2026-12-11）：13 → 14（+ fanout · 契约口径 = B19F1 spec 2026-12-04
+        # delta · Q1=A 追认）——拆分而不删：原值「13」为历史注记。
+        "record": 14,
         "query": 5,
         "run_config": 9,
         "task": 7,

@@ -370,7 +370,8 @@ def _surface_and_dependencies() -> None:
     check(data["project"]["dependencies"] == [], "A7 基础安装依赖闭包为空")
 
     forbidden_roots = {"langchain", "langgraph", "langsmith", "opentelemetry", "grpc"}
-    otlp_files = {"_otlp_mapping.py", "_otlp_transport.py", "_otlp_exporter.py"}
+    # B35F1 只增（拆分而不删）：_otlp_fanout.py 为 fan-out 纯映射具名例外 · 追认落 B35F1 manual-verification
+    otlp_files = {"_otlp_mapping.py", "_otlp_transport.py", "_otlp_exporter.py", "_otlp_fanout.py"}
     files = list((SRC_DIR / "freegraph" / "observability").glob("*.py"))
     files.append(SRC_DIR / "freegraph" / "runtime" / "_span_hook.py")
     violations: list[str] = []

@@ -77,7 +77,10 @@ assert isinstance(OtlpExporter.export_errors, property)
 assert isinstance(OtlpExporter.last_error, property)
 assert OtlpExporter.export_errors.fset is None
 assert OtlpExporter.last_error.fset is None
-assert not hasattr(OtlpExporter, 'on_trace_record')
+# B35F1（2026-12-11）具名扩展：on_trace_record 现已存在（spec FR-003 预授权 ·
+# 追认 A-2 落 manual-verification）——拆分而不删：原断言
+# "assert not hasattr(OtlpExporter, 'on_trace_record')" 为 B21F1 时代历史注记。
+assert hasattr(OtlpExporter, 'on_trace_record')
 print('ok')
 """
     )
@@ -95,7 +98,10 @@ def test_frozen_field_counts_are_unchanged() -> None:
         """
 from dataclasses import fields
 from freegraph.observability._record import TraceRecord
-assert len(fields(TraceRecord)) == 13
+# B35F1（2026-12-11）：13 → 14（+ fanout · 契约口径 = B19F1 spec 2026-12-04 delta ·
+# B11F1 I-EXPORT-5 · Q1=A 追认落 manual-verification）——拆分而不删：原断言「== 13」
+# 为 B21F1 时代代码实况的历史注记，契约面本就是 14 字段。
+assert len(fields(TraceRecord)) == 14
 print('ok')
 """
     )
