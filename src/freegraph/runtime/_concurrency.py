@@ -186,6 +186,7 @@ def run_tasks_concurrently(
     tasks: Iterable[tuple[int, Callable[[], dict[str, Any]]]],
     *,
     cap: int,
+    routable_task_ids: frozenset[int] = frozenset(),
 ) -> list[_TaskOutcome]:
     """并发跑一批任务 ⇒ 返回**按节点名序**排列的结果槽列表（契约 §4）。
 
@@ -193,6 +194,14 @@ def run_tasks_concurrently(
       ⇒ 「首个异常」的选取 = **扫结果槽的第一个**（**不**依赖完成时刻）；
     * ``cap`` —— **实际并发度**（由 :func:`_resolve_cap` 算）⇒
       ``ThreadPoolExecutor`` 的 ``max_workers``；
+    * ``routable_task_ids`` —— **B29F1 · 2026-12-13 加性参数**（发起者拍板
+      选项 A · X-06 关联）：handler **可达**任务的 task_id 集合（其
+      ``NodeSpec.error_handler_node`` 非 ``None``）⇒ 这些任务的 error
+      **不触发**「取消排队兄弟 + break」（③″ 批将接管 · handled ⇒ I-7
+      「⑥ 不重抛」⇒ 兄弟任务存续 = 上游同款 · ``_runner.py:330-333``
+      ``_should_stop_others`` 仅对**未处理**失败停止）。缺省空集 ⇒ 旧行为
+      逐字不变（③″ handler 批**不传** ⇒ handler 失败的取消语义保持 = 上游
+      未处理失败取消同款）。
     * **零节点** ⇒ 直接返回 ``[]`` ⇒ **MUST NOT** 建池 ⇒ **零线程**
       （spec FR-001 · 契约 §4）；
     * **每轮新建 + 每轮关闭** ⇒ **零悬挂线程**（spec FR-018 · I-16）；
@@ -202,6 +211,11 @@ def run_tasks_concurrently(
       ``FIRST_COMPLETED`` 循环里发现失败即 ``break`` → ``_panic_or_proceed``
       取消 ``inflight``）⇒ ⇒ 若等轮末才取消，排队者**早已被启动**
       ⇒ 「机制级」判据（``cancel()`` → ``True``）会**必红**；
+      ⚠️ **2026-12-13 B29F1 修订注记**（拆分而不删）：「上游同款」仅对
+      **未处理**失败精确 —— 上游 ``_should_stop_others`` 对 handled 失败
+      （``handled_exception_ids`` 豁免）**不停止**兄弟 ⇒ 豁免面 = 上方
+      ``routable_task_ids``；另上游 executor 收尾无条件重抛原始异常为
+      **上游缺陷**（X-06 · freegraph 不复现 · I-7 冲突）；
     * ⚠️ **运行中者跑完并被等待** ⇒ 收尾时逐个 ``future.result()``；
     * ⚠️ **被取消**的任务**不产出结果槽** ⇒ 它**从未被启动** ⇒ MUST **NOT** 出现在
       ``executed`` 里（spec FR-009 · 裁定 22）；
@@ -233,7 +247,9 @@ def run_tasks_concurrently(
                 # ⇒ 这里 ``fut.result()`` **不会**抛 ``CancelledError``。
                 outcome = fut.result()  # ⚠️ BaseException 在此**重抛**
                 outcomes[futures[fut]] = outcome
-                if outcome.error is not None:
+                if outcome.error is not None and futures[fut] not in routable_task_ids:
+                    # ⚠️ B29F1 · 2026-12-13：handler 可达失败**不取消**兄弟
+                    # （③″ 接管 · 上游 ``_should_stop_others`` 豁免同款）
                     failed = True
             if failed:
                 # ⚠️ **墙钟时刻第一个**失败 ⇒ 取消「排队未启动」者（上游同款）

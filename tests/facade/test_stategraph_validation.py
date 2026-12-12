@@ -238,14 +238,19 @@ def test_route_channels_are_built_once_and_end_is_not_a_channel() -> None:
     assert conditional.route_channels == ("branch:to:a", "branch:to:b")
 
 def test_not_delivered_methods_raise_not_implemented() -> None:
-    """**2 个**仍未交付的构建方法保持显式桩（2026-11-26 · 上游对齐 P4 由 5 减为 2）。"""
+    """**2 个**仍未交付的构建方法保持显式桩（2026-11-26 · 上游对齐 P4 由 5 减为 2）。
+
+    ⚠️ **2026-12-12 B29F1 · T037 翻转**（拆分而不删 · 原判定文字保留为上方
+    docstring 与测试名历史标签）：``add_sequence`` / ``set_node_defaults``
+    已随 US5/T035/T036 交付 ⇒ 翻转为「**已交付且行为可用**」：空序列 ⇒
+    I-15 文案 ``ValueError``；无参 ⇒ no-op 返回 ``self``；均 MUST NOT 再抛
+    ``NotImplementedError``。
+    """
     builder = StateGraph(State)
-    for method, args in (
-        ("add_sequence", ([],)),
-        ("set_node_defaults", ()),
-    ):
-        with pytest.raises(NotImplementedError):
-            getattr(builder, method)(*args)
+    with pytest.raises(ValueError) as excinfo:
+        builder.add_sequence([])
+    assert str(excinfo.value) == "Sequence requires at least one node."
+    assert builder.set_node_defaults() is builder
 
 
 def test_entry_and_finish_point_sugar_validate_like_explicit_edges() -> None:

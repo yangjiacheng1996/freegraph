@@ -140,7 +140,7 @@ def test_delta_snapshot_not_in_any_all() -> None:
     assert "_DeltaSnapshot" not in getattr(freegraph, "__all__", ())
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert len(contracts.__all__) == 31
+    assert len(contracts.__all__) == 38  # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7）
 
 
 def test_delta_snapshot_json_serializable() -> None:

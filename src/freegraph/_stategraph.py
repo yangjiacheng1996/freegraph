@@ -42,17 +42,21 @@ import warnings
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from typing import Any, Literal, Self, Union, get_args, get_origin, get_type_hints
 
 from .contracts import (
+    CachePolicy,
     Checkpointer,
     Command,
+    NodeError,
     Edge,
     Graph,
     Node,
     CompiledGraph as CompiledGraphProtocol,
     GraphInterrupt,
     GraphRunStream,
+    RetryPolicy,
     RunConfig,
     Runtime,
     StateDict,
@@ -60,8 +64,11 @@ from .contracts import (
     StateUpdate,
     Store,
     StreamWriter,
+    TimeoutPolicy,
+    TracePolicy,
 )
 from .contracts.run_stream import GraphRunStreamBetaWarning
+from .contracts.types import DeprecatedNodeKwargWarning
 from .runtime import (
     Channel,
     EphemeralValue,
@@ -76,7 +83,11 @@ from .runtime import (
 from .runtime import _state_read
 from .runtime import _time_travel
 from .runtime._checkpoint import bind_error_interrupts, reset_error_interrupts
-from .runtime._context import coerce_context, get_context
+# B29F1 · T024：NodeError 注解读取（L2 私有模块 · :82-84 同款先例纪律）
+from .runtime._execution_info import get_node_error
+from .runtime._node_cache import _InProcessNodeCache
+from .runtime._retry import sync_timeout_unsupported
+from .runtime._context import _is_coercible_schema, coerce_context, get_context
 from .runtime._execution_info import get_execution_info
 from .runtime._stream import StreamSession
 from .runtime._stream_checkpoint import StreamCheckpointWriter
@@ -87,6 +98,19 @@ from .runtime.superstep import _stream_tick
 
 _START = "__start__"
 _END = "__end__"
+
+#: B29F1 · T035：共享缺省错误处理节点名（上游 ``state.py:99`` 逐字对位）。
+_DEFAULT_ERROR_HANDLER_NODE = "__default_error_handler__"
+
+
+def _get_node_name(node: Any) -> str:
+    """节点名字推断 —— 上游 ``_get_node_name``（``state.py:124-128``）**逐字对位**。"""
+    try:
+        return getattr(node, "__name__", node.__class__.__name__)
+    except AttributeError:
+        raise TypeError(f"Unsupported node type: {type(node)}")
+
+
 _RESERVED_CHARS = ("|", ":")
 
 
@@ -137,6 +161,21 @@ class _NodeRecord:
     defer: bool = False
     metadata: Mapping[str, Any] | None = None
     destinations: tuple[tuple[str, str | None], ...] = ()
+    # ── B29F1 节点策略字段（2026-12-12 · **加性扩展** · 带缺省 · data-model §1.2 ·
+    #    research R-1 · ``defer`` 先例同款读法）──────────────────────────────────
+    #: 每节点输入收窄声明（``_build_spec`` 消费 · ``parse_state_schema`` 通用判据 ·
+    #: B4F1 FR-104 承接 · 无 schema 形态特判）。
+    input_schema: Any = None
+    retry_policy: RetryPolicy | Sequence[RetryPolicy] | None = None
+    cache_policy: CachePolicy | None = None
+    error_handler: Callable[..., Any] | None = None
+    error_handler_node: str | None = None
+    #: **调用时已 coerce**（``add_node`` 即校验 · 上游 ``state.py:776`` 时机对位）。
+    timeout: TimeoutPolicy | None = None
+    trace_policy: TracePolicy | None = None
+    #: 错误处理隐藏节点标志（``__error_handler__{name}`` /
+    #: ``__default_error_handler__``）。
+    is_error_handler: bool = False
 
 
 @dataclass(frozen=True)
@@ -646,7 +685,11 @@ def _debug_event(
     )
 
 
-def _wrap_node_action(action: Callable[..., Any]) -> Callable[..., Any]:
+def _wrap_node_action(
+    action: Callable[..., Any],
+    *,
+    mapper: Callable[[Any], Any] | None = None,
+) -> Callable[..., Any]:
     """按上游同款规则注入 ``writer`` / ``runtime`` 关键字（FR-036 · P-20 ·
     **B7F3 增量 FR-107** · DD-14 加性扩展）。
 
@@ -658,15 +701,22 @@ def _wrap_node_action(action: Callable[..., Any]) -> Callable[..., Any]:
       we just inject runtime directly」· U-8）⇒ 有无注解 / 注解为何类型**一律注入**
       （测试锁住 · SC-021）；``POSITIONAL_ONLY`` / ``*args`` 形态**不注入**
       （``VALID_KINDS`` 同款 · ``:248``）。
+    * ``mapper``（**B29F1 增量 · T014 机制槽**）—— 编译期折入的输入变换
+      （effective schema 的 ``schema(**input)`` coerce · 上游 ``_pick_mapper`` /
+      ``_coerce_state`` 对位 · ``state.py:1732-1745``）；**消费方 = US7/T043**
+      （``input_schema`` 收窄接线）；缺省 ``None`` ⇒ 恒等（无策略图逐字不变）。
+      ⚠️ **实施轮修订登记**：``NodeError`` 注解注入点**随 T023/T024 落**（与
+      ``_NODE_ERROR`` contextvar 同一原子单元 · 避免死代码）。
 
     编译期包装（调用点 = ``NodeSpec.run`` 构造）⇒ ``invoke`` 与 ``stream`` **自动**
-    获得注入（DD-15 · **MUST NOT** 为 stream 另立接线）；未声明 ``runtime`` 的节点
-    ⇒ 返回**原 action**（逐字不变 · 回归恒绿的结构性保证）。
+    获得注入（DD-15 · **MUST NOT** 为 stream 另立接线）；未声明 ``runtime`` 且
+    ``mapper`` 为 ``None`` 的节点 ⇒ 返回**原 action**（逐字不变 · 回归恒绿的
+    结构性保证）。
     """
     try:
         signature = inspect.signature(action)
     except (TypeError, ValueError):
-        return action
+        return action if mapper is None else _mapper_only_wrap(action, mapper)
 
     valid_kinds = (
         inspect.Parameter.POSITIONAL_OR_KEYWORD,
@@ -689,7 +739,26 @@ def _wrap_node_action(action: Callable[..., Any]) -> Callable[..., Any]:
     if runtime_parameter is not None and runtime_parameter.kind in valid_kinds:
         inject_runtime = True
 
-    if not inject_writer and not inject_runtime:
+    # ⚠️ B29F1 · T024：``error``（NodeError）注入 —— handler 签名**注解匹配**
+    # （上游「injected by type annotation」对位 · fault-tolerance.md:349-368 ·
+    # **opt-in** 语义：无注解 ⇒ 不注入 · 文档 :368 逐字）。注解面 =
+    # {empty, NodeError, "NodeError"}（writer 注解集匹配先例同款）。
+    inject_node_error = False
+    error_parameter = signature.parameters.get("error")
+    if error_parameter is not None and error_parameter.kind in valid_kinds:
+        _error_annotation = error_parameter.annotation
+        inject_node_error = _error_annotation in (
+            inspect.Parameter.empty,
+            NodeError,
+            "NodeError",
+        )
+
+    if (
+        not inject_writer
+        and not inject_runtime
+        and mapper is None
+        and not inject_node_error
+    ):
         return action
 
     def wrapped(state: Any) -> Any:
@@ -710,9 +779,62 @@ def _wrap_node_action(action: Callable[..., Any]) -> Callable[..., Any]:
                 previous=None,
                 execution_info=get_execution_info(),
             )
-        return action(state, **kwargs)
+        if inject_node_error:
+            # B29F1 · T024：运行期读 contextvar（③″ handler 批绑定 · T023）；
+            # 未绑定 ⇒ 不注入（签名缺参 ⇒ TypeError 显式失败 · 不静默）
+            _node_error = get_node_error()
+            if _node_error is not None:
+                kwargs["error"] = _node_error
+        return action(mapper(state) if mapper is not None else state, **kwargs)
 
     return wrapped
+
+
+def _mapper_only_wrap(
+    action: Callable[..., Any], mapper: Callable[[Any], Any]
+) -> Callable[..., Any]:
+    """仅 mapper 的包装（签名不可内省时的 B29F1 加性路径 · 恒等注入面）。"""
+
+    def wrapped(state: Any) -> Any:
+        return action(mapper(state))
+
+    return wrapped
+
+
+def _pick_mapper(schema: Any) -> Callable[[Any], Any] | None:
+    """**输入 coerce mapper 选择** —— 上游 ``_pick_mapper``
+    （``state.py:1732-1740``）对位（B29F1 · T043）。
+
+    * coercible（dataclass / pydantic 鸭子 · :func:`_is_coercible_schema`
+      复用 ``_context.py:104-116``）⇒ ``schema(**input)``（上游
+      ``_coerce_state`` · ``state.py:1744-1746`` 同款）；
+    * 其余（TypedDict / 普通类 / dict 实例 …）⇒ ``None``（dict 原样）。
+
+    ⚠️ **无 schema 形态特判**（I-17）：上游签名 ``(state_keys, schema)`` 的
+    ``__root__`` 短路（``state_keys == ["__root__"]`` ⇒ ``None``）**不搬**——
+    freegraph 不实现 ``__root__``（B4F1 Q6 原样）⇒ 无该分支。
+    """
+    if _is_coercible_schema(schema):
+
+        def coerce(input_dict: Any) -> Any:
+            return schema(**input_dict)
+
+        return coerce
+    return None
+
+
+def _normalize_retry_policy(
+    policy: "RetryPolicy | Sequence[RetryPolicy] | None",
+) -> "tuple[RetryPolicy, ...] | None":
+    """**重试策略归一** —— 单策略 ⇒ 1-元组（上游 ``PregelNode`` 同款归一 ·
+    ``langgraph/pregel/_read.py:190-193`` 的 ``isinstance(retry_policy,
+    RetryPolicy)`` 分支）；``None`` ⇒ ``None``；序列 ⇒ ``tuple(...)``
+    （B29F1 · T014 · 载体零逻辑纪律）。"""
+    if policy is None:
+        return None
+    if isinstance(policy, RetryPolicy):
+        return (policy,)
+    return tuple(policy)
 
 
 class CompiledGraph:
@@ -757,6 +879,11 @@ class CompiledGraph:
         self.interrupt_before_nodes = interrupt_before_nodes
         self.interrupt_after_nodes = interrupt_after_nodes
         self._tracer = tracer
+        # ── B29F1 · T032：缺省进程内缓存后端（**第 13 私有键** · 每编译图实例 ·
+        #    与 ``self.cache``（compile(cache=) 注入槽）**零交叉** —— B7F2 接管
+        #    生效面 · X-02 边界注记 · 持面守卫 12→13 = 测试级快照加性更新 ·
+        #    发起者 2026-12-12 拍板选项 A · 非 E-6 破冻结面 · N-12）──
+        self._node_cache = _InProcessNodeCache()
 
     def _takeover_context_config(self, config: Any, context: Any) -> Any:
         """**2026-12-10 增量**（L-7 / L-8 · 裁定 7…9 · research D-12 / D-15 / D-16）。
@@ -852,6 +979,7 @@ class CompiledGraph:
                 input,
                 checkpointer=self.checkpointer,
                 config=config,
+                node_cache=self._node_cache,
             )
         if isinstance(result, InterruptResult):
             # ⚠️ **唯一**转成路径 = ``as_result_dict()``（B10F1 独占）⇒ ⇒
@@ -1045,6 +1173,7 @@ class CompiledGraph:
                         max_steps=session.max_steps,
                         max_concurrency=session.max_concurrency,
                         route_config=session.route_config,
+                        node_cache=self._node_cache,
                     )
                 except GraphInterrupt as exc:
                     if token is not None:
@@ -1298,6 +1427,15 @@ class StateGraph:
         self._edges: dict[str | tuple[str, ...], list[str]] = {}
         self._conditional_edges: list[_ConditionalEdgeDraft] = []
         self._branch_names: dict[str, set[str]] = {}
+        # B29F1（2026-12-12）：``set_node_defaults`` 存储容器（compile 时应用 ·
+        # US5/T035 消费 · 本任务仅建容器 · data-model §1.2 · 上游 ``_node_defaults``
+        # 对位）。
+        self._node_defaults: dict[str, Any] = {
+            "retry_policy": None,
+            "cache_policy": None,
+            "error_handler": None,
+            "timeout": None,
+        }
 
     def add_node(
         self,
@@ -1306,13 +1444,60 @@ class StateGraph:
         *,
         defer: bool = False,
         metadata: Mapping[str, Any] | None = None,
+        input_schema: Any = None,
+        retry_policy: RetryPolicy | Sequence[RetryPolicy] | None = None,
+        cache_policy: CachePolicy | None = None,
+        error_handler: Callable[..., Any] | None = None,
         destinations: dict[str, str] | tuple[str, ...] | None = None,
+        timeout: float | timedelta | TimeoutPolicy | None = None,
+        trace_policy: TracePolicy | None = None,
+        **kwargs: Any,
     ) -> Self:
         """登记一个节点（``str + action`` 或单 callable 形态），返回 ``self``。
 
         ``destinations`` 仅用于**图渲染**（`get_graph`），不影响执行；显式值覆盖
         返回注解推断（含空序列 / 空 dict）。形态 / 目标校验见 B22F1 契约。
+
+        ⚠️ **B29F1 增量（2026-12-12）**：六关键字 ``input_schema`` /
+        ``retry_policy`` / ``cache_policy`` / ``error_handler`` / ``timeout`` /
+        ``trace_policy``（上游 ``state.py:667-682`` 形态对位 · 候选 ① 裁决 A：
+        完整链在本 feature）+ 废弃别名 ``retry=`` / ``input=``（warning + 映射 ·
+        上游 ``state.py:762-775`` 同款）+ **未知关键字显式 ``TypeError``**
+        （S-01 STRICTER · 上游运行期静默忽略 ⇒ freegraph「非法输入显式失败」基线）。
+        ``error_handler=fn`` ⇒ 同步创建隐藏节点 ``__error_handler__{name}``
+        （上游 ``state.py:866-880`` 同款 · 冲突 ``ValueError`` 文案逐字）。
+        ``timeout`` **调用时 coerce**（≤0 ⇒ ``ValueError`` 文案逐字 · 上游
+        ``state.py:776`` 时机）。
         """
+        # ── B29F1 · 废弃关键字处置（上游 state.py:762-775 对位）────────────────
+        if "retry" in kwargs:
+            warnings.warn(
+                "`retry` is deprecated and will be removed. "
+                "Please use `retry_policy` instead.",
+                category=DeprecatedNodeKwargWarning,
+                stacklevel=2,
+            )
+            if retry_policy is None:
+                retry_policy = kwargs["retry"]
+        if "input" in kwargs:
+            warnings.warn(
+                "`input` is deprecated and will be removed. "
+                "Please use `input_schema` instead.",
+                category=DeprecatedNodeKwargWarning,
+                stacklevel=2,
+            )
+            if input_schema is None:
+                input_schema = kwargs["input"]
+        unknown = sorted(k for k in kwargs if k not in ("retry", "input"))
+        if unknown:
+            raise TypeError(
+                "add_node() got unexpected keyword argument(s): "
+                + ", ".join(repr(k) for k in unknown)
+            )
+        # ── B29F1 · timeout **调用时** coerce（上游 state.py:776 同款时机 ·
+        #    ≤0 ⇒ ValueError 文案逐字 "{field} must be greater than 0"）─────────
+        timeout = TimeoutPolicy.coerce(timeout)
+
         if isinstance(node, str):
             name = node
             if action is None or not callable(action):
@@ -1340,6 +1525,30 @@ class StateGraph:
         if name in self._nodes:
             raise ValueError(f"Node `{name}` already present")
 
+        # ── B29F1 · error_handler 隐藏节点注册（上游 state.py:866-880 对位 ·
+        #    冲突文案逐字 · handler 先于主记录创建 = 上游时序同款）──────────────
+        handler_node_name: str | None = None
+        if error_handler is not None:
+            if not callable(error_handler):
+                raise TypeError(
+                    "add_node error_handler must be callable, got "
+                    f"{type(error_handler).__name__}"
+                )
+            handler_node_name = f"__error_handler__{name}"
+            if handler_node_name in self._nodes:
+                raise ValueError(
+                    f"Auto-generated error handler node `{handler_node_name}` "
+                    "already exists."
+                )
+            self._nodes[handler_node_name] = _NodeRecord(
+                name=handler_node_name,
+                action=error_handler,
+                # handler 的 effective schema = 主节点同款（keyword or state_schema
+                # · 上游 ``resolved_input_schema`` 对位 · 收窄面等价）
+                input_schema=input_schema,
+                is_error_handler=True,
+            )
+
         if metadata is not None and isinstance(metadata, Mapping):
             metadata = dict(metadata)
         if destinations is None:
@@ -1354,6 +1563,14 @@ class StateGraph:
             defer=defer,
             metadata=metadata,
             destinations=effective_destinations,
+            # ── B29F1 策略字段搬运（US5 的 defaults 应用在 _build_spec · T014）──
+            input_schema=input_schema,
+            retry_policy=retry_policy,
+            cache_policy=cache_policy,
+            error_handler=error_handler,
+            error_handler_node=handler_node_name,
+            timeout=timeout,
+            trace_policy=trace_policy,
         )
         # ✅ **2026-12-12 · B28F1 已兑现**（COMPAT 串行步 16 · v1 圆满清单）：
         # `defer=True` 的运行期语义已兑现（**全局静默门** · 版本门接线 ·
@@ -1451,8 +1668,45 @@ class StateGraph:
         return self
 
     def add_sequence(self, nodes: Sequence[Any]) -> Self:
-        """**本版本不交付**（上游同款方法 · 另行立项）。"""
-        raise NotImplementedError("add_sequence 本版本不交付 · 另行立项")
+        """按**给定顺序**执行的一组节点（上游同款 · ``state.py:1032-1077`` 逐字对位）。
+
+        ⚠️ **2026-12-12 B29F1 桩退役**（拆分而不删 · 原桩判词「**本版本不交付**
+        （上游同款方法 · 另行立项）」保留为历史）。
+
+        * ``nodes`` —— ``Callable`` 或 ``(name, Callable)`` 二元元组序列；无名 ⇒
+          节点对象推断（``__name__`` → 类名 · 上游 ``_get_node_name`` 对位）；
+        * 相邻节点自动登记顺序边 ``add_edge(previous, name)``；
+        * 空序列 ⇒ ``ValueError("Sequence requires at least one node.")``；
+          重名 ⇒ ``ValueError`` **文案逐字**（重名检查**先于** ``add_node`` ⇒
+          上游文案优先于 freegraph 既有 "already present"）；
+        * 链式返回 ``self``。
+        """
+        if len(nodes) < 1:
+            raise ValueError("Sequence requires at least one node.")
+
+        previous_name: str | None = None
+        for node in nodes:
+            if isinstance(node, tuple) and len(node) == 2:
+                name, node = node
+            else:
+                name = _get_node_name(node)
+
+            if name in self._nodes:
+                raise ValueError(
+                    f"Node names must be unique: node with the name '{name}' "
+                    "already exists. "
+                    "If you need to use two different runnables/callables with the "
+                    "same name (for example, using `lambda`), please provide them "
+                    "as tuples (name, runnable/callable)."
+                )
+
+            self.add_node(name, node)
+            if previous_name is not None:
+                self.add_edge(previous_name, name)
+
+            previous_name = name
+
+        return self
 
     def set_entry_point(self, key: str) -> Self:
         """指定**入口节点** —— **上游同款糖**：等价于 ``add_edge(START, key)``。
@@ -1491,6 +1745,33 @@ class StateGraph:
         """
         return self.add_edge(key, _END)
 
+    def _validate_timeouts(self) -> None:
+        """B29F1 · T027：sync 节点 + timeout ⇒ **compile 时** ``ValueError`` 拒绝。
+
+        上游对位（2026-12-12 探针实测 · 候选 ④ 裁决 A）：``Pregel.validate()``
+        （``main.py:933-936``）逐节点检查 timeout ⇒ ``validate_timeout_supported``
+        （无 native async ⇒ 拒绝）· 文案逐字（``_internal/_timeout.py:7-27``）。
+        本版无 native async ⇒ 拒绝面 = 全面（B30F1 接 native-async 检测）。
+
+        ⚠️ **上游探针实测（2026-12-12）**：``StateGraph.validate()``（builder 级）
+        **不**拒绝 timeout（timeout 检查属 compile 路径 / Pregel.validate）⇒ 本
+        方法**只**由 ``compile()`` 调用 · **不**接入 ``validate()``（同构登记 ·
+        契约 I-9「双入口同拒」表述经探针订正 · 拆分而不删）。
+
+        ⚠️ US5/T035 扩展点：``set_node_defaults`` 实装后缺省 timeout 适用于
+        **全部节点（含 handler）**⇒ 届时本方法需同时覆盖 defaults 面（当前
+        defaults 槽恒 ``None`` · 桩未退役）。
+
+        ⚠️ **2026-12-12 B29F1 · T035 已兑现**：桩已退役 ⇒ 下方循环同时覆盖
+        defaults 面（``defaults_timeout`` 非 ``None`` ⇒ 同拒 · 上游同序：
+        defaults 先应用 · ``Pregel.validate`` 检查应用后值 · ``main.py:933-936``
+        + ``state.py:1288-1343``）。
+        """
+        defaults_timeout = self._node_defaults.get("timeout")
+        for name, record in self._nodes.items():
+            if record.timeout is not None or defaults_timeout is not None:
+                raise sync_timeout_unsupported(name)
+
     def validate(self, interrupt: Sequence[str] | None = None) -> Self:
         """构建期校验入口；成功返回 ``self``，失败不修改构建器状态。"""
         self._build_spec()
@@ -1498,16 +1779,47 @@ class StateGraph:
             self._validate_interrupt(interrupt)
         return self
 
-    def set_node_defaults(self, **kwargs: Any) -> Self:
-        """**本版本不交付**（上游同款方法 · 另行立项）。
+    def set_node_defaults(
+        self,
+        *,
+        retry_policy: RetryPolicy | Sequence[RetryPolicy] | None = None,
+        cache_policy: CachePolicy | None = None,
+        error_handler: Callable[..., Any] | None = None,
+        timeout: float | timedelta | TimeoutPolicy | None = None,
+    ) -> Self:
+        """设置**图级节点策略缺省**（上游同款 · ``state.py:272-335`` 对位）。
 
-        ⚠️ **2026-11-26 · 上游对齐批次 P4**：本方法**保持显式桩**（与
-        ``set_entry_point`` / ``set_finish_point`` / ``set_conditional_entry_point`` 不同）——
-        它设的是 ``retry_policy`` / ``cache_policy`` / ``error_handler`` / ``timeout``
-        这些**节点策略**，而 freegraph 的 ``add_node`` **本就没有这些关键字**
-        （见 `COMPAT.md` 的 ``StateGraph`` 行）⇒ 底层能力不存在 ⇒ **不得**假装实现。
+        ⚠️ **2026-12-12 B29F1 桩退役**（拆分而不删 · 原桩判词保留为历史，见下）。
+
+        语义（上游 docstring + ``fault-tolerance.md:468-481,553-562`` 逐字对位）：
+
+        * **per-node 值恒优先**于这些缺省；
+        * 缺省在 **``compile()`` 时应用** ⇒ 调用顺序任意（文档 :470）；
+        * 适用矩阵（文档 :553-558）：``retry_policy`` / ``timeout`` ⇒ **全部节点**
+          （含错误处理节点 —— 「handlers should be retried on transient
+          failures」）；``cache_policy`` / ``error_handler`` ⇒ **仅普通节点**
+          （缓存 handler 结果不安全 · 处理器不得自捕）；
+        * ``timeout`` **调用时 coerce**（≤0 ⇒ ``ValueError`` · 上游 ``:334`` 同款）；
+        * 「not inherited by subgraphs」（上游 ``state.py:281-282`` 逐字 ·
+          B27F1 缺席下如实登记）。
+
+        ⚠️ 历史依据（2026-11-26 · 上游对齐批次 P4 · 原文保留 · 拆分而不删）：
+        「本方法**保持显式桩**……它设的是 ``retry_policy`` / ``cache_policy`` /
+        ``error_handler`` / ``timeout`` 这些**节点策略**，而 freegraph 的
+        ``add_node`` **本就没有这些关键字**（见 `COMPAT.md` 的 ``StateGraph`` 行）
+        ⇒ 底层能力不存在 ⇒ **不得**假装实现。」—— 该登记已随本 feature **销账**
+        （六关键字 + 策略引擎已交付 · COMPAT 步 18 · 增量注记）。
         """
-        raise NotImplementedError("set_node_defaults 本版本不交付 · 另行立项")
+        defaults = self._node_defaults
+        if retry_policy is not None:
+            defaults["retry_policy"] = retry_policy
+        if cache_policy is not None:
+            defaults["cache_policy"] = cache_policy
+        if error_handler is not None:
+            defaults["error_handler"] = error_handler
+        if timeout is not None:
+            defaults["timeout"] = TimeoutPolicy.coerce(timeout)
+        return self
 
     def _validate_sources(self) -> None:
         for key in self._edges:
@@ -1591,17 +1903,105 @@ class StateGraph:
             channels[key] = EphemeralValue(key, Any, guard=False)
 
         state_channels = tuple(schema_spec.keys)
+        # ── B29F1 · T035：set_node_defaults **compile 时应用**（上游
+        #    state.py:1288-1343 结构对位 · per-node 恒优先 · 适用矩阵 ·
+        #    **快照语义**（``replace`` 派生 · 构建器不可变 · 上游原地改 spec 的
+        #    差异为结构映射 · 可观察等价：``compile()`` 两次同效）────────────
+        defaults = self._node_defaults
+        default_handler: Callable[..., Any] | None = defaults.get("error_handler")
+        if default_handler is not None:
+            if not callable(default_handler):
+                raise TypeError(
+                    "set_node_defaults error_handler must be callable, got "
+                    f"{type(default_handler).__name__}"
+                )
+            if _DEFAULT_ERROR_HANDLER_NODE in self._nodes:
+                raise ValueError(
+                    f"Auto-generated default error handler node "
+                    f"`{_DEFAULT_ERROR_HANDLER_NODE}` already exists."
+                )
+        effective: dict[str, _NodeRecord] = {}
+        if default_handler is not None:
+            # 共享缺省 handler 节点（上游 :1299-1310 对位：先以 retry/cache/
+            # timeout 全 None 创建 · defaults 由下方循环套用 —— 矩阵行 1/2 ⇒
+            # retry/timeout 适用 · 行 3/4 ⇒ cache/error_handler 不适用）
+            effective[_DEFAULT_ERROR_HANDLER_NODE] = _NodeRecord(
+                name=_DEFAULT_ERROR_HANDLER_NODE,
+                action=default_handler,
+                is_error_handler=True,
+            )
+        for name, record in self._nodes.items():
+            effective[name] = replace(
+                record,
+                # retry / timeout ⇒ **全部节点**（含 handler）· per-node 恒优先
+                #（上游 :1322-1324,1335-1337 同款条件）
+                retry_policy=(
+                    record.retry_policy
+                    if record.retry_policy is not None
+                    else defaults.get("retry_policy")
+                ),
+                timeout=(
+                    record.timeout
+                    if record.timeout is not None
+                    else defaults.get("timeout")
+                ),
+                # cache / error_handler ⇒ **仅普通节点** · per-node 恒优先
+                #（上游 :1313-1320,1326-1333 同款 ``not is_error_handler`` 条件）
+                cache_policy=(
+                    record.cache_policy
+                    if record.cache_policy is not None or record.is_error_handler
+                    else defaults.get("cache_policy")
+                ),
+                error_handler_node=(
+                    record.error_handler_node
+                    if record.error_handler_node is not None or record.is_error_handler
+                    else (
+                        _DEFAULT_ERROR_HANDLER_NODE
+                        if default_handler is not None
+                        else None
+                    )
+                ),
+            )
+        # ── B29F1 · T043：``input_schema`` 收窄 + mapper 折入（上游
+        #    ``state.py:1516-1524`` 结构对位：effective schema =
+        #    ``record.input_schema or 图级 schema``；subscribes 收窄 =
+        #    ``parse_state_schema(X).keys`` · 否则全键逐字不变；mapper =
+        #    ``_pick_mapper(effective)``（coercible ⇒ ``schema(**input)`` ·
+        #    ⑥ 图级 dataclass/pydantic 承接 = plan 登记项 2 · FR-104 缺口）──
+        per_node_subs: dict[str, tuple[str, ...]] = {}
+        per_node_mappers: dict[str, Callable[[Any], Any] | None] = {}
+        for _name, _record in effective.items():
+            if _record.input_schema is not None:
+                per_node_subs[_name] = tuple(
+                    parse_state_schema(_record.input_schema).keys
+                )
+            else:
+                per_node_subs[_name] = state_channels
+            per_node_mappers[_name] = _pick_mapper(
+                _record.input_schema
+                if _record.input_schema is not None
+                else self._schema
+            )
         nodes = {
             name: NodeSpec(
-                subscribes=state_channels,
-                run=_wrap_node_action(record.action),
+                subscribes=per_node_subs[name],
+                run=_wrap_node_action(record.action, mapper=per_node_mappers[name]),
                 # B28F1 · defer 搬运（_NodeRecord.defer 已存在 · 仅搬运 · T006）
                 defer=record.defer,
+                # ── B29F1 · 策略字段搬运（T014 · data-model §1.3 · 隐藏 handler
+                #    记录经同一推导自动注册 NodeSpec（is_error_handler=True）·
+                #    defaults 应用 = T035（上方 effective 派生）────────────────
+                retry_policy=_normalize_retry_policy(record.retry_policy),
+                cache_policy=record.cache_policy,
+                timeout=record.timeout,
+                trace_policy=record.trace_policy,
+                is_error_handler=record.is_error_handler,
+                error_handler_node=record.error_handler_node,
             )
-            for name, record in self._nodes.items()
+            for name, record in effective.items()
         }
         edges = {key: tuple(targets) for key, targets in self._edges.items()}
-        node_records = dict(self._nodes)
+        node_records = effective
         conditional_edges: list[_ConditionalEdgeSpec] = []
         for draft in self._conditional_edges:
             if draft.path_map is None:
@@ -1658,6 +2058,11 @@ class StateGraph:
         """
         before = _static_points(interrupt_before, "interrupt_before")
         after = _static_points(interrupt_after, "interrupt_after")
+
+        # ── B29F1 · T027：timeout 拒绝（**_build_spec 之前** · 上游同序：
+        #    Pregel.validate 的 timeout 检查先于结构校验 · main.py:933-936；
+        #    ⚠️ validate() **不接**（上游探针实测 NO RAISE · 同构登记）──
+        self._validate_timeouts()
 
         builder_spec = self._build_spec()
         # ⚠️ **B8F1**（裁定 14 · 承接条款 **H-3**）⇒ 条件边的 plain mapping

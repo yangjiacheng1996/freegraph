@@ -13,6 +13,11 @@
 * :class:`PregelTask` —— 一个任务的定格（``NamedTuple``）；
 * :class:`StateSnapshot` —— 状态快照（某一时刻的完整定格）；
 * :class:`RunConfig` —— 运行配置（单次运行的配置载体）。
+* **B29F1 增量**（2026-12-12 · 节点策略载体 · 上游 ``langgraph.types`` /
+  ``langgraph.errors`` 对位）：:class:`RetryPolicy` / :func:`default_retry_on` /
+  :class:`CachePolicy` / :class:`TracePolicy` / :func:`omit_payload` /
+  :class:`NodeError` + 私有 :class:`DeprecatedNodeKwargWarning`（不进 ``__all__`` ·
+  ``GraphRunStreamBetaWarning`` 先例）。
 
 本模块**零** freegraph 内部 import、**零**第三方 import（仅标准库），
 因此可被外部项目单独消费（如 freechain 只取契约而不拖进运行时）。
@@ -35,6 +40,7 @@ from typing import (
     final,
 )
 
+from ._cache_key import default_cache_key
 from .errors import FreegraphError
 
 StateDict: TypeAlias = dict[str, Any]
@@ -89,6 +95,9 @@ class TimeoutPolicy:
     ``timedelta`` 字段归一为 **float 秒**（上游 ``langgraph/types.py:484-513``）。
 
     ⚠️ **超时执行**归 **B29F1**；本类只承载策略，不实现计时 / 取消。
+    ⚠️ **2026-12-13 B29F1 销账**（拆分而不删）：拒绝面已兑现（T046 安全网 ·
+    生效 timeout 非 ``None`` ⇒ ``_inner`` ``ValueError`` · 先于重试循环）；
+    **计时 / 取消**面仍归 **B30F1**（native-async · X-03 留档）。
     """
 
     run_timeout: float | timedelta | None = None
@@ -139,7 +148,8 @@ class Send:
 
     * ``node`` —— 目标节点名（**必须是图中存在的节点** · 运行期校验归 B11F1）；
     * ``arg`` —— **逐字**传给目标节点的入参（**不校验** · 可为任意对象 / ``None``）；
-    * ``timeout`` —— 本次推送任务的超时策略（**keyword-only** · 执行归 B29F1）。
+    * ``timeout`` —— 本次推送任务的超时策略（**keyword-only** · 执行归 B29F1 ·
+      ⚠️ 2026-12-13 销账：拒绝面已兑现（T046 安全网）· 计时/取消仍归 B30F1）。
 
     **2026-12-03 上游对齐**：本类为**可变类**（非 frozen）、**可哈希**；
     ``hash`` 为 ``hash((node, arg, timeout))`` ⇒ **``arg`` 不可哈希时 ``hash``
@@ -151,6 +161,12 @@ class Send:
        策略带入任务元数据 / 导出描述符（键恒在 · ``null`` = 未提供 · **不静默丢**）；
        但**计时 / 取消 / 回退目标节点策略**等**执行**归 **B29F1**（GAP-1）——
        在 B29F1 落地前传入 ``timeout`` **不会**让任务提前超时。
+
+       ⚠️ **2026-12-13 B29F1 销账**（拆分而不删 · N-9）：GAP-1 的**拒绝面**
+       已兑现 —— 生效解析（Send > 节点 · 上游 ``_algo.py:1104`` 同款）+
+       ``_inner`` 运行期安全网 ``ValueError``（文案逐字 · 先于重试循环 ·
+       上游 ``_retry.py:580-583`` 代码序同款 · T046）；**计时 / 取消**面仍归
+       **B30F1**（native-async · X-03 留档）。
     """
 
     node: str
@@ -517,3 +533,195 @@ class StateSnapshot:
         """
         if self.metadata is not None:
             object.__setattr__(self, "metadata", dict(self.metadata))
+
+
+# ── B29F1 增量（2026-12-12 · 节点策略载体 · 上游 langgraph.types / errors 对位）──
+
+
+def _http_lib_error(exc: BaseException, *, lib: str, cls_name: str) -> bool:
+    """**零 import 鸭子判定** —— 异常类 MRO  walk 匹配 ``lib.cls_name``。
+
+    ⚠️ **X-01 实现形态**（G2 第三方档硬约束 · ``ALLOWED_THIRD_PARTY`` 为空集）：
+    上游 ``default_retry_on`` 函数顶部**硬 import** httpx / requests
+    （``_internal/_retry.py:2-3`` · 缺库 ⇒ ``ImportError``）—— 契约层 **MUST NOT**
+    含任何第三方 import 语句（G2 AST 全扫描 · 含函数内惰性 import）⇒ 本实现以
+    **MRO 类名鸭子**替代（``type(exc).__mro__`` 逐类比对 ``__module__`` 顶层包 +
+    ``__name__``）：
+
+    * 装库环境：真实 ``httpx.HTTPStatusError`` / ``requests.HTTPError``（**含子类** ·
+      MRO 命中）⇒ 判定与上游 isinstance 逐字一致；
+    * 缺库环境：该库异常类型**不可能出现** ⇒ 分支恒 dead ⇒ 无 ``ImportError``
+      （上游会炸 · 本实现更确定口径 = 自研区 ② 登记）。
+
+    病态边缘登记：response 存在但无 ``status_code`` ⇒ 本实现返回 ``False``
+    （上游抛 ``AttributeError`` · 更确定口径 · 同上登记）。
+    """
+    root = lib
+    for klass in type(exc).__mro__:
+        module = getattr(klass, "__module__", "") or ""
+        if module.split(".")[0] == root and klass.__name__ == cls_name:
+            return True
+    return False
+
+
+def default_retry_on(exc: Exception) -> bool:
+    """**缺省重试判定** —— 上游逐字对位（``langgraph/_internal/_retry.py:1-28``）。
+
+    判定面（上游顺序保持 · 上游 ``langgraph.types`` 公开导出 · 官方文档
+    ``fault-tolerance.md:99`` 展示用户 import）：
+
+    1. ``ConnectionError`` ⇒ ``True``；
+    2. httpx ``HTTPStatusError`` ⇒ 5xx ⇒ ``True``；
+    3. requests ``HTTPError`` ⇒ 5xx ⇒ ``True``（无 response ⇒ ``True``）；
+    4. 排除清单 12 类（``ValueError`` / ``TypeError`` / ``ArithmeticError`` /
+       ``ImportError`` / ``LookupError`` / ``NameError`` / ``SyntaxError`` /
+       ``RuntimeError`` / ``ReferenceError`` / ``StopIteration`` /
+       ``StopAsyncIteration`` / ``OSError``）⇒ ``False``；
+    5. 其余 ⇒ ``True``。
+
+    ⚠️ **X-01 零依赖鸭子降级**（spec 偏离登记 X-01 · 自研区 ①②）：HTTP 分支以
+    :func:`_http_lib_error` **零 import MRO 类名鸭子**实现（G2 第三方档硬约束 ·
+    契约层 MUST NOT 含第三方 import 语句）—— 装库环境行为与上游逐字一致 ·
+    缺库环境不炸且分支恒 dead。差分环境两库实装（httpx 0.29.0 / requests 2.34.2
+    在案 · 2026-12-12）⇒ 判定面差分可验 SAME。
+    """
+    if isinstance(exc, ConnectionError):
+        return True
+    if _http_lib_error(exc, lib="httpx", cls_name="HTTPStatusError"):
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        return isinstance(status, int) and 500 <= status < 600
+    if _http_lib_error(exc, lib="requests", cls_name="HTTPError"):
+        response = getattr(exc, "response", None)
+        if response is None:
+            return True
+        status = getattr(response, "status_code", None)
+        return isinstance(status, int) and 500 <= status < 600
+    if isinstance(
+        exc,
+        (
+            ValueError,
+            TypeError,
+            ArithmeticError,
+            ImportError,
+            LookupError,
+            NameError,
+            SyntaxError,
+            RuntimeError,
+            ReferenceError,
+            StopIteration,
+            StopAsyncIteration,
+            OSError,
+        ),
+    ):
+        return False
+    return True
+
+
+class RetryPolicy(NamedTuple):
+    """**重试策略载体** —— 上游逐字对位（``langgraph/types.py:418-437`` · NamedTuple）。
+
+    六字段同名同序同缺省（⚠️ 怪癖逐字 · 原则 XI 纪律 ②）：
+
+    ================== ================= ==========================================
+    字段               缺省              语义
+    ================== ================= ==========================================
+    ``initial_interval`` ``0.5``         首次重试前秒数
+    ``backoff_factor``   ``2.0``         每次重试后间隔乘数
+    ``max_interval``     ``128.0``       两次重试间最大秒数
+    ``max_attempts``     ``3``           最大尝试次数（**含首次**）
+    ``jitter``           ``True``        间隔加随机抖动（**加性** ``uniform(0,1)``
+                                         秒 · 执行侧照抄 · MUST NOT「修正」）
+    ``retry_on``         ``default_retry_on`` 异常类 / 类序列 / callable
+    ================== ================= ==========================================
+
+    ⚠️ **NamedTuple 怪癖照抄**：``RetryPolicy`` 本身即 ``Sequence``（上游同款 ·
+    上游 ``PregelNode`` 的 ``isinstance(retry_policy, RetryPolicy)`` 归一分支
+    ``_read.py:190-193`` 正因如此）⇒ 归一在搬运层（``_build_spec``）做 ·
+    载体自身零逻辑。
+    """
+
+    initial_interval: float = 0.5
+    backoff_factor: float = 2.0
+    max_interval: float = 128.0
+    max_attempts: int = 3
+    jitter: bool = True
+    retry_on: (
+        type[Exception] | Sequence[type[Exception]] | Callable[[Exception], bool]
+    ) = default_retry_on
+
+
+KeyFuncT = TypeVar("KeyFuncT", bound=Callable[..., str | bytes])
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CachePolicy(Generic[KeyFuncT]):
+    """**缓存策略载体** —— 上游对位（``langgraph/types.py:521-530``）。
+
+    * ``key_func`` —— 从节点输入派生缓存键（缺省 :func:`default_cache_key` ·
+      上游 ``_internal/_cache.py:26-31`` 逐字 · 私有模块 ``_cache_key`` 引用）；
+    * ``ttl`` —— 缓存条目存活秒数（``None`` = 永不过期 · 上游同款）。
+
+    **构造期不做值校验**（与契约层「只注解、不校验」纪律一致 · 上游
+    ``_DC_KWARGS`` = kw_only + slots + frozen 同款）。
+    """
+
+    key_func: KeyFuncT = default_cache_key  # type: ignore[assignment]
+    ttl: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TracePolicy:
+    """**Trace 策略载体** —— 上游对位（``langgraph/types.py:533-560``）。
+
+    docstring 三点对位（上游语义逐字）：
+
+    1. **只变换节点自身 run 的记录**（child runs / root run 不受影响）；
+    2. **Not intended to redact secrets**（明文非脱敏 · freegraph MUST NOT
+       加脱敏语义 —— spec FR-005）；
+    3. 处理器收节点**原始输入输出值**（非归一化 kwargs dict）· 返回要记录的值。
+    """
+
+    process_inputs: Callable[[Any], Any] | None = None
+    """可选 callable —— 输入记录前变换（可省略 / 摘要大载荷）。"""
+
+    process_outputs: Callable[[Any], Any] | None = None
+    """可选 callable —— 输出记录前变换（可省略 / 摘要大载荷）。"""
+
+
+def omit_payload(_value: Any) -> dict[str, Any]:
+    """``TracePolicy`` 辅助 —— 记录空载荷、整体丢弃值（上游逐字对位 ``types.py:561-569``）。
+
+    Use as ``process_inputs`` and/or ``process_outputs`` on a ``TracePolicy`` to keep a node's
+    span and its timing while omitting its inputs/outputs from the trace.
+    """
+    return {}
+
+
+@dataclass(frozen=True, slots=True)
+class NodeError:
+    """**失败上下文载体** —— 上游对位（``langgraph/errors.py:148-166`` · frozen dataclass）。
+
+    经**类型注解**注入（handler 签名带 ``NodeError`` 注解 ⇒ 运行期注入 · 上游
+    ``_algo.py:1236-1238`` ``CONFIG_KEY_NODE_ERROR`` 对位 · freegraph =
+    contextvar + 签名注入 · research R-3）。
+
+    ⚠️ **落点 = 本文件（types.py）而非 errors.py**：freegraph 版图 = types 载体 /
+    errors 异常族（``contracts/errors.py`` 自述「内核异常族的唯一定义处」）——
+    ``NodeError`` 非异常（上游落 ``errors.py`` · 模块布局差异登记 · 语义面逐字）。
+    """
+
+    node: str
+    """Name of the node whose execution failed."""
+
+    error: BaseException
+    """The exception raised by the failed node."""
+
+
+class DeprecatedNodeKwargWarning(DeprecationWarning):
+    """**节点注册废弃关键字告警**（freegraph 自有 · **私有** —— 不进 ``__all__``）。
+
+    上游 ``LangGraphDeprecatedSinceV05`` 对位物（langchain-core 类别 · 零依赖红线
+    不可 import · ``GraphRunStreamBetaWarning`` 先例口径）：``add_node(retry=...)``
+    / ``add_node(input=...)`` **调用时**发出（上游 ``state.py:762-775`` 同款 ·
+    别名映射仅当正关键字为 ``None``）。
+    """

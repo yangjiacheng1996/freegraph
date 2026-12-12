@@ -210,7 +210,15 @@ class TestFillAndCoverage:
 
 
 class TestFrozenHoldingFace:
-    PRIVATE = {"_spec", "_builder_spec", "_conditional_edges", "_tracer"}
+    # ⚠️ 2026-12-12 B29F1 增量：PRIVATE +`_node_cache`（第 13 私有键 · 测试级
+    #    快照加性更新 · 发起者拍板选项 A · 非 E-6 破冻结面 · 拆分而不删）
+    PRIVATE = {
+        "_spec",
+        "_builder_spec",
+        "_conditional_edges",
+        "_tracer",
+        "_node_cache",
+    }
     PUBLIC = {
         "checkpointer",
         "store",
@@ -223,10 +231,14 @@ class TestFrozenHoldingFace:
     }
 
     def test_vars_is_exactly_the_eleven_frozen_names(self) -> None:
-        """``vars(compiled)`` MUST **恰好**是那 **12** 个冻结名（B19F1 新增 `_tracer`）。"""
+        """``vars(compiled)`` MUST **恰好**是那 **12** 个冻结名（B19F1 新增 `_tracer`）。
+
+        ⚠️ **2026-12-12 B29F1 增量基线更新：12 → 13**（+`_node_cache` · 测试级
+        快照加性更新 · 选项 A 裁决 · 拆分而不删 · 判据只可更严 · 测试名为历史标签）。
+        """
         compiled = build_two_node_graph().compile()
         assert set(vars(compiled)) == self.PRIVATE | self.PUBLIC
-        assert len(vars(compiled)) == 12
+        assert len(vars(compiled)) == 13
 
     def test_runtime_export_surface_is_unchanged(self) -> None:
         """``freegraph.runtime.__all__`` MUST 仍**恰好 32** 个符号（⚠️

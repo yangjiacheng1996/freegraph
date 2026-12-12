@@ -289,7 +289,8 @@ print(json.dumps({
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert payload["contracts"] == 31
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（+节点策略载体 7）
+    assert payload["contracts"] == 38
     assert payload["facade"] == 10
 
 
@@ -340,17 +341,46 @@ def test_the_node_spec_run_constructor_signature_is_unchanged() -> None:
     新增 ``defer``（**带缺省值** ``False``）⇒ 前两位置参数 ``(subscribes, run)``
     **逐字不变** · 既有调用方**零改动**（defer 节点 = 全局静默门 ·
     ``specs/b28f1-defer-global-finalizer/`` · data-model §1.1）。
+    ⚠️ **2026-12-12 · B29F1 加性扩展**（拆分而不删 · B28F1 先例同款）：新增节点
+    策略 6 字段（``retry_policy`` / ``cache_policy`` / ``timeout`` / ``trace_policy`` /
+    ``is_error_handler`` / ``error_handler_node`` · 全部**带缺省**）⇒ 前两位置参数
+    **逐字不变** · 既有调用方**零改动**（``specs/b29f1-node-policies/`` ·
+    data-model §1.3）。
     判据**只可更严**：除原断言外，追加「新增字段 MUST 带缺省」。
     """
     import inspect
 
     signature = inspect.signature(NodeSpec)
 
-    assert list(signature.parameters) == ["subscribes", "run", "defer"]
+    assert list(signature.parameters) == [
+        "subscribes",
+        "run",
+        "defer",
+        # ── 2026-12-12 B29F1 加性扩展（节点策略 6 字段 · 拆分而不删）──
+        "retry_policy",
+        "cache_policy",
+        "timeout",
+        "trace_policy",
+        "is_error_handler",
+        "error_handler_node",
+    ]
     assert signature.parameters["subscribes"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
     assert signature.parameters["run"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
     # B28F1 追加（判据只可更严）：新增字段带缺省 ⇒ 两参构造仍合法
     assert signature.parameters["defer"].default is False
+    # B29F1 追加（判据只可更严 · B28F1 先例同款读法）：六个策略字段全部带缺省
+    # ⇒ 既有两参/三参构造调用方零改动
+    for _name in (
+        "retry_policy",
+        "cache_policy",
+        "timeout",
+        "trace_policy",
+        "is_error_handler",
+        "error_handler_node",
+    ):
+        assert (
+            signature.parameters[_name].default is not inspect.Parameter.empty
+        ), _name
 
 
 def test_the_scheduler_state_constructor_signature_is_unchanged() -> None:

@@ -96,9 +96,19 @@ class TestRuntimePathZeroDependency:
         # 具名复核：Runtime / get_execution_info / get_context / coerce_context
         # 的 import 源（2026-12-10 增量 RD-23：``_context`` 行增加具名
         # ``coerce_context``——只可更严：具名清单扩展 · 不弱化为前缀匹配）。
+        # 2026-12-13 B29F1 增量（T043 · RD-22/RD-23 模式同款）：``_context``
+        # 行增加具名 ``_is_coercible_schema``（input_schema mapper 鸭子检测
+        # 复用 · 只可更严：具名清单扩展 · 拆分而不删）。
         assert "from .contracts import" in source  # Runtime 经包内 contracts
         assert "from .runtime._execution_info import get_execution_info" in source
-        assert "from .runtime._context import coerce_context, get_context" in source
+        # ⚠️ 历史断言保留为注记（拆分而不删 · 2026-12-13 B29F1 T043）：
+        #    原 ``assert "from .runtime._context import coerce_context, get_context"
+        #    in source`` —— import 行经具名清单扩展后**非子串兼容**，转为下方
+        #    更严断言（具名四元组逐项在案 · 判据只可更严）。
+        assert (
+            "from .runtime._context import _is_coercible_schema, coerce_context, get_context"
+            in source
+        )
 
     def test_sys_modules_snapshot_after_runtime_injection(self) -> None:
         """注入路径实跑后 ``sys.modules`` **零**新增第三方家族（同 SC-012 判法）。"""

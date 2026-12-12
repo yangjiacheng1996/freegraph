@@ -425,14 +425,16 @@ def test_i13_the_public_faces_are_unchanged() -> None:
     assert set(runtime.__all__) == set(RUNTIME_EXPORT_SYMBOLS)
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert len(contracts.__all__) == 31
+    assert len(contracts.__all__) == 38  # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7）
 
     builder = StateGraph(_RouteState)
     builder.add_node("r", lambda state: {})
     builder.add_node("a", lambda state: {})
     builder.add_edge(START, "r")
     compiled = builder.compile()
-    assert len(vars(compiled)) == 12
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：12 → 13（+`_node_cache` · 测试级快照
+    #    加性更新 · 选项 A 裁决 · 拆分而不删）
+    assert len(vars(compiled)) == 13
 
 
 def test_i14_no_new_error_type_is_introduced() -> None:

@@ -76,11 +76,16 @@ def test_no_new_contract_exceptions() -> None:
         and issubclass(getattr(contracts, name), BaseException)
     }
     # B15F1 MUST NOT add new L1 exception types (frozen surface).
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：+``NodeTimeoutError``（**合法加性** ——
+    # ``contracts/errors.py`` 冻结纪律 = 「基类名不得更改；后续可**新增**子类」·
+    # 上游 ``langgraph.errors.NodeTimeoutError`` 对位 · spec P-23）；
+    # 精确集合断言保持不弱化。
     assert exception_names == {
         "FreegraphError",
         "InvalidUpdateError",
         "GraphRecursionError",
         "GraphInterrupt",
+        "NodeTimeoutError",
     }
 
 

@@ -67,10 +67,19 @@ from freegraph.contracts import (
 
     # ── B16F1 增量（2026-12-11）新增的 1 个（G7 30 → 31 · Q2=A · T-1 · 只增不改）──
     StateUpdate,           # bulk_update_state 内层条目（上游 langgraph.types.StateUpdate 同款 NamedTuple · types.py:631-634）
+
+    # ── B29F1 增量（2026-12-12）新增的 7 个（G7 31 → 38 · 节点策略载体 · 只增不改）──
+    RetryPolicy,           # 重试策略载体（上游 langgraph.types.RetryPolicy 同款 NamedTuple · types.py:418-437 六字段缺省逐字）
+    default_retry_on,      # 缺省重试判定（上游 _internal/_retry.py:1-28 对位 · X-01 零依赖鸭子降级）
+    CachePolicy,           # 缓存策略载体（上游 types.py:521-530 对位 · key_func/ttl）
+    TracePolicy,           # trace 策略载体（上游 types.py:533-560 对位 · 只变换自身 run 记录 · 非脱敏）
+    omit_payload,          # TracePolicy 辅助（上游 types.py:561-569 对位 · 记录空载荷）
+    NodeError,             # 失败上下文载体（上游 errors.py:148-166 对位 · frozen dataclass node/error）
+    NodeTimeoutError,      # 节点超时异常（上游 errors.py:190-237 对位 · 不继承内置 TimeoutError 怪癖照抄 · 本 feature 交付不抛）
 )
 ```
 
-**恰好 31 个**。不多、不少：
+**恰好 38 个**。不多、不少：
 
 > ⚠️ **2026-12-11 订正（B16F1 增量 · Q2=A · T-1 · 拆分而不删）**：B16F1 增量新增
 > **`StateUpdate`**（`bulk_update_state` 的内层条目载体 · 上游 `langgraph 1.2.11` ·
@@ -79,6 +88,17 @@ from freegraph.contracts import (
 > （清单驱动 ⇒ `test_architecture.py` 的 §0 解析器按注释前缀归桶）。**只增**，不删不改名
 > 既有 30 个。追认并入 B16F1 增量轮追认包（`harness/verification/B16F1/manual-verification.md` 增量节 · T-1）。
 > （**原文「恰好 30 个」为 2026-12-10 B8F2 增量时点值 · 拆分而不删。**）
+
+> ⚠️ **2026-12-12 订正（B29F1 增量 · 拆分而不删）**：B29F1 增量新增节点策略载体
+> **7 个**（`RetryPolicy` / `default_retry_on` / `CachePolicy` / `TracePolicy` /
+> `omit_payload` / `NodeError` / `NodeTimeoutError` · 上游 `langgraph 1.2.11` ·
+> types / errors 对位 · 门面**不**转出 ⇒ 门面 10 不变）⇒ **公开符号面由 31 扩为 38**。
+> 新符号归「B29F1 增量」桶（清单驱动 ⇒ `test_architecture.py` 的 §0 解析器按注释前缀归桶）。
+> **只增**，不删不改名既有 31 个。私有面登记：`DeprecatedNodeKwargWarning`
+> （types.py · 不进 `__all__` · `GraphRunStreamBetaWarning` 先例）与
+> `default_cache_key` / `_freeze`（`_cache_key.py` 私有模块 · 不进 `__all__` ·
+> 上游 `_internal` 面对位）。spec：`specs/b29f1-node-policies/`。
+> （**原文「恰好 31 个」为 2026-12-11 B16F1 增量时点值 · 拆分而不删。**）
 
 > ⚠️ **2026-12-10 订正（B8F2 增量 · 发起者批准「大胆地破面」· 裁定 14 / T-8）**：B8F2 增量新增
 > **`GraphRunStream`**（`stream_events(version="v3")` 的返回投影 · 上游

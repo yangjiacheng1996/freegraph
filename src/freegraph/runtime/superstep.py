@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Container, Mapping, Sequence
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 import logging
 from typing import Any
@@ -58,13 +58,17 @@ import uuid
 from freegraph.contracts.errors import GraphInterrupt, GraphRecursionError, InvalidUpdateError
 from freegraph.contracts.runtime import ExecutionInfo
 from freegraph.contracts.types import (
+    CachePolicy,
     Command,
+    NodeError,
     Interrupt,
     PregelTask,
+    RetryPolicy,
     RunConfig,
     Send,
     StateDict,
     TimeoutPolicy,
+    TracePolicy,
 )
 
 from ._concurrency import (
@@ -85,7 +89,11 @@ from ._checkpoint import (
     reset_error_interrupts,
 )
 from ._context import bind_context, with_context, with_context_arg
-from ._execution_info import bind_execution_info
+from ._execution_info import (
+    bind_execution_info,
+    bind_node_error,
+    set_execution_info,
+)
 from ._interrupt import (
     bind_run,
     bind_task,
@@ -103,7 +111,9 @@ from ._fanout import (
     make_fanout,
     renumber_fanout,
 )
+from ._node_cache import make_cache_key
 from ._recursion import resolve_config, resolve_limit
+from ._retry import run_with_retry, sync_timeout_unsupported
 from ._stream_context import (
     bind_current_task,
     bind_run_ids,
@@ -131,6 +141,24 @@ from .errors import InterruptError, InvalidChannelUpdateError
 from .read import read_channels
 
 logger = logging.getLogger(__name__)
+
+
+def _trace_payload(value: Any, transform: Callable[[Any], Any] | None) -> Any:
+    """返回要记录在 run 上的 payload —— 上游 ``_trace_payload``（``_runnable.py:70-85``）**逐字对位**。
+
+    * ``transform`` 未设 ⇒ **直通**（未挂 policy 的记录与从前逐字节一致）；
+    * 已设 ⇒ **总是执行**（与是否 tracing 无关）· **绝不影响执行**：
+      processor 抛错 ⇒ 记录**未变换原值** + ``logger.exception``（上游同款）。
+    """
+    if transform is None:
+        return value
+    try:
+        return transform(value)
+    except Exception:
+        logger.exception(
+            "trace input/output processor raised; recording untransformed payload"
+        )
+        return value
 
 __all__ = [
     "GraphSpec",
@@ -224,6 +252,24 @@ class NodeSpec:
     #: （契约 ``specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md``
     #: §1 I-1/I-2 · 版本门接线 = research R-1）。
     defer: bool = False
+    # ── B29F1 节点策略字段（2026-12-12 · **加性扩展** · 带缺省 · 位置签名逐字不变 ·
+    #    ``defer`` 先例同款读法 · data-model §1.3 · research R-1）──────────────────
+    #: **重试策略序列**（归一后 · 单策略 ⇒ 1-元组 · 上游 ``PregelNode`` 同款归一
+    #: ``_read.py:190-193`` · 归一在搬运层 ``_build_spec`` 做 · 载体零逻辑）。
+    retry_policy: tuple[RetryPolicy, ...] | None = None
+    #: **缓存策略**（含 ``set_node_defaults`` 缺省应用后 · 矩阵 = 仅普通节点）。
+    cache_policy: CachePolicy | None = None
+    #: **超时策略**（结构性在位 · ⚠️ 本版 compile 拒绝非 ``None``——sync 拒绝语义 ·
+    #: 候选 ④ 裁决 A · 计时强制 = B30F1 async 路径承接）。
+    timeout: TimeoutPolicy | None = None
+    #: **trace 策略**（span 记录层挂钩 · 只变换该节点自身 payload 记录值）。
+    trace_policy: TracePolicy | None = None
+    #: **错误处理隐藏节点标志**（``__error_handler__{name}`` /
+    #: ``__default_error_handler__`` · 路由排除判据 · 上游 ``is_error_handler`` 对位）。
+    is_error_handler: bool = False
+    #: **错误处理映射**（失败时路由到的 handler 节点名 · ``None`` = 无 ·
+    #: 上游 ``error_handler_node`` 对位 · ``node_error_handler_map`` 派生自本字段）。
+    error_handler_node: str | None = None
 
     def __post_init__(self) -> None:
         """构造期校验（裁定 32）—— ``run`` MUST 可调用（契约 §2.2）。"""
@@ -1501,6 +1547,7 @@ def _run_round(
     max_concurrency: int | None = None,
     route_config: Any = None,
     checkpoint_id: str | None = None,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> tuple[
     list[str],
     dict[str, dict[str, tuple[Any, ...]]],
@@ -1555,8 +1602,15 @@ def _run_round(
     trace_meta: list[
         tuple[tuple[tuple[Any, ...], ...], tuple[tuple[str, ...], ...]]
     ] = []
+    # ── B29F1 · T046：``task_timeouts`` **平行数组**（与 ``records`` 逐任务
+    #    对齐 · ``trace_meta`` 先例 · 五元组不扩）—— 标准任务 =
+    #    ``node.timeout``（上游 ``_algo.py:758`` ``timeout=proc.timeout``）；
+    #    fan-out 任务 = **Send > 节点**（上游 ``_algo.py:1104``
+    #    ``packet.timeout if not None else proc.timeout`` 同款解析）──
+    task_timeouts: list[TimeoutPolicy | None] = []
     for node_name, node, node_input, satisfied in standard:
         records.append((len(records), node_name, node_name, node, node_input))
+        task_timeouts.append(node.timeout)
         trace_meta.append(
             (
                 _trace_triggers_from_satisfied(satisfied),
@@ -1576,6 +1630,10 @@ def _run_round(
                 spec.nodes[target],
                 with_context_arg(arg),
             )
+        )
+        # 生效解析 = Send > 节点（上游 _algo.py:1104 同款 · T046）
+        task_timeouts.append(
+            timeout if timeout is not None else spec.nodes[target].timeout
         )
         trace_meta.append(((("send", producer, index),), ()))
         fanout_descriptors.append(
@@ -1623,9 +1681,12 @@ def _run_round(
         task_key: str,
         target: str,
         meta: TaskTraceMeta,
+        node: NodeSpec,
         node_input: Any,
         fn_plain: Callable[[], dict[str, Any]],
         fn_raw: Callable[[], tuple[dict[str, Any], Any]],
+        node_error: NodeError | None = None,
+        effective_timeout: TimeoutPolicy | None = None,
     ) -> Callable[[], dict[str, Any]]:
         def _inner() -> dict[str, Any]:
             started.append(task_id)
@@ -1646,26 +1707,94 @@ def _run_round(
                 node_attempt=1,
                 node_first_attempt_time=None,
             )
+            # ── B29F1 · T019：逐尝试重绑 execution_info（node_attempt 1-indexed
+            #    推进 + node_first_attempt_time 恒定 · 上游 _retry.py:585-612 patch
+            #    同构 · L-3 销账）—— 裸置不取 token · 外层 CM 退出复原原值。──
+            def _on_attempt(attempt: int, first_time: float) -> None:
+                set_execution_info(
+                    replace(
+                        execution_site,
+                        node_attempt=attempt,
+                        node_first_attempt_time=first_time,
+                    )
+                )
+
+            # B29F1 · T024：③″ handler 任务绑定失败上下文（上游
+            # CONFIG_KEY_NODE_ERROR 对位 · nullcontext = 标准任务零开销）
+            error_cm = (
+                bind_node_error(node_error)
+                if node_error is not None
+                else nullcontext()
+            )
             with bind_current_task(task_id), bind_task(
                 task_key, run_table, node_name=target
-            ), bind_execution_info(execution_site):
+            ), bind_execution_info(execution_site), error_cm:
+                # ── B29F1 · T031：缓存检查（**重试循环之前** · 命中 ⇒ 节点体
+                #    零执行 · 上游 match_cached_writes 先于首尝试同款 ·
+                #    _loop.py:1549-1561 · 值为归一三元组引用 · KR-5 登记）──
+                cache_key = None
+                if node_cache is not None and node.cache_policy is not None:
+                    cache_key = make_cache_key(node.cache_policy, target, node_input)
+                if cache_key is not None:
+                    _hit = node_cache.get([cache_key])
+                    if cache_key in _hit:
+                        return _hit[cache_key]
+
+                # ── B29F1 · T046：timeout **安全网**（上游 ``_retry.py:580-583``
+                #    代码序同款：``validate_timeout_supported`` compile 拦截之外
+                #    的绕过路径兜底 · **先于重试循环**）—— 生效解析已在
+                #    ``task_timeouts`` 构建处完成（Send > 节点 · 上游
+                #    ``_algo.py:1104``）；缓存命中**先于**安全网（上游
+                #    match_cached_writes 于准备期跳过 ⇒ 安全网不触发 · 同序）。──
+                if effective_timeout is not None:
+                    raise sync_timeout_unsupported(target)
+
                 tracer = current_span_tracer()
                 if tracer is None:
-                    return fn_plain()
+                    # B29F1 · T019：重试循环包裹 fn（相位 ③ 窗口 · research R-2 ·
+                    # span 在外层 ⇒ 覆盖整个重试序列 = 上游同款）
+                    result = run_with_retry(
+                        fn_plain,
+                        node.retry_policy,
+                        name=target,
+                        on_attempt=_on_attempt,
+                    )
+                    if cache_key is not None:
+                        # 成功才写（失败/中断不写 · 上游 put_writes⇒cache.set 同款）
+                        node_cache.set({cache_key: (result, node.cache_policy.ttl)})
+                    return result
                 run_id, thread_id = current_stream_ids()
                 start = start_node_span(
                     tracer, target, run_id, thread_id, checkpoint_id
                 )
                 if start is None:
-                    return fn_plain()
+                    result = run_with_retry(
+                        fn_plain,
+                        node.retry_policy,
+                        name=target,
+                        on_attempt=_on_attempt,
+                    )
+                    if cache_key is not None:
+                        node_cache.set({cache_key: (result, node.cache_policy.ttl)})
+                    return result
                 needs_records = bool(getattr(tracer, "wants_trace_records", False))
                 output_state: Any = None
                 error: BaseException | None = None
                 try:
                     if needs_records:
-                        normalized, output_state = fn_raw()
+                        normalized, output_state = run_with_retry(
+                            fn_raw,
+                            node.retry_policy,
+                            name=target,
+                            on_attempt=_on_attempt,
+                        )
                     else:
-                        normalized = fn_plain()
+                        normalized = run_with_retry(
+                            fn_plain,
+                            node.retry_policy,
+                            name=target,
+                            on_attempt=_on_attempt,
+                        )
                 except BaseException as exc:
                     error = exc
                     normalized = {}
@@ -1673,6 +1802,20 @@ def _run_round(
                     payload = build_trace_payload(
                         meta, start, node_input, output_state, error
                     )
+                    # ── B29F1 · T040：``trace_policy`` 后处理（上游
+                    #    ``RunnableSeq(trace_inputs=…, trace_outputs=…)`` ·
+                    #    ``_read.py:230-245`` 对位）—— 只换**自身 payload 二键**
+                    #    的**值**（不增删键 · None ⇒ 原值 · 运行期实值不变 ·
+                    #    异常安全 = ``_trace_payload`` 逐字 · ``_runnable.py:70-85``）；
+                    #    fan-out 投影已在 ``build_trace_payload`` 内完成 ⇒ 次序
+                    #    = 先投影后 processors（I-EXPORT-6 不变量优先）──
+                    if node.trace_policy is not None:
+                        payload["input_state"] = _trace_payload(
+                            payload["input_state"], node.trace_policy.process_inputs
+                        )
+                        payload["output_state"] = _trace_payload(
+                            payload["output_state"], node.trace_policy.process_outputs
+                        )
                     callback = getattr(tracer, "on_trace_record", None)
                     if callback is not None:
                         try:
@@ -1685,11 +1828,23 @@ def _run_round(
                 end_node_span(tracer, start)
                 if error is not None:
                     raise error
+                if cache_key is not None:
+                    # B29F1 · T031：成功才写缓存（失败/中断不写 · 上游同款）
+                    node_cache.set({cache_key: (normalized, node.cache_policy.ttl)})
                 return normalized
 
         return _inner
 
     cap = _resolve_cap(len(records), max_concurrency)
+    # ── B29F1 · 2026-12-13（发起者拍板选项 A · X-06 关联）：handler **可达**
+    #    任务（``error_handler_node`` 非 ``None``）的失败**不取消**排队兄弟
+    #    （③″ 批接管 · handled ⇒ I-7「⑥ 不重抛」⇒ 兄弟存续 = 上游
+    #    ``_should_stop_others`` 豁免同款 · ``_runner.py:330-333``）──
+    routable_ids = frozenset(
+        task_id
+        for task_id, _key, _target, node, _input in records
+        if node.error_handler_node is not None
+    )
     outcomes = run_tasks_concurrently(
         [
             (
@@ -1699,14 +1854,17 @@ def _run_round(
                     task_key,
                     target,
                     metas[task_id],
+                    node,
                     node_input,
                     partial(_execute_node_pure, spec, target, node, node_input),
                     partial(_execute_node_pure_with_raw, spec, target, node, node_input),
+                    effective_timeout=task_timeouts[task_id],
                 ),
             )
             for task_id, task_key, target, node, node_input in records
         ],
         cap=cap,
+        routable_task_ids=routable_ids,
     )
     target_by_id: dict[TaskId, str] = {
         task_id: target for task_id, _key, target, _node, _input in records
@@ -1715,6 +1873,105 @@ def _run_round(
         task_id: task_key for task_id, task_key, _target, _node, _input in records
     }
     by_id: dict[TaskId, _TaskOutcome] = dict(zip(sorted(started), outcomes))
+
+    # ── B29F1 · 相位 ③″：错误处理批（T024 · research R-3 · 上游
+    #    ``schedule_error_handler`` / ``prepare_node_error_handler_task`` 同构 ·
+    #    契约 node-policy-contract §3）──────────────────────────────────────
+    # 触发判据：``outcome.error`` 非 None ∧ 非中断 ∧ ``error_handler_node``
+    # 非 None（I-6/I-7 · handler 节点**不自路由**：其 ``error_handler_node``
+    # 恒 None）。位置：相位 ③ 返回后、快照之前 ⇒ **任何调度器/通道变更之前**
+    # （F-1 轮次原子性结构保证 · 契约 §5.4）。
+    handled_ids: set[TaskId] = set()  # handler 成功 ⇒ 失败任务排除出错误选择
+    superseded_ids: set[TaskId] = set()  # handler 失败 ⇒ 其异常接管轮错误
+    record_by_id = {r[0]: r for r in records}
+    handler_specs: list[
+        tuple[TaskId, str, str, NodeSpec, Any, NodeError, TaskId]
+    ] = []
+    _next_tid = len(records)
+    for _tid in sorted(by_id):
+        _outcome = by_id[_tid]
+        if _outcome.error is None or _outcome.interrupts:
+            continue
+        _rec = record_by_id.get(_tid)
+        if _rec is None:
+            continue
+        _handler_name = _rec[3].error_handler_node
+        if _handler_name is None or _handler_name not in spec.nodes:
+            continue
+        handler_specs.append(
+            (
+                _next_tid,
+                _handler_name,
+                _handler_name,
+                spec.nodes[_handler_name],
+                _rec[4],  # handler input = **失败任务的 input**（上游 _algo.py:1201 同款）
+                NodeError(node=_rec[2], error=_outcome.error),
+                _tid,
+            )
+        )
+        _next_tid += 1
+    if handler_specs:
+        metas_h: dict[TaskId, TaskTraceMeta] = {}
+        h_tasks: list[tuple[TaskId, Callable[[], Any]]] = []
+        for h_tid, h_key, h_target, h_spec, h_input, h_error, _src in handler_specs:
+            # ⚠️ 登记：handler 任务触发面 = 空元组（上游 PUSH_TRIGGER 对位为
+            # 结构差异登记 · span triggers 字段非判据面）
+            metas_h[h_tid] = TaskTraceMeta(
+                node=h_target,
+                task_key=h_key,
+                superstep=state.step,
+                triggers=((),),
+                concurrency_group=(),
+                barrier_groups=(),
+            )
+            h_tasks.append(
+                (
+                    h_tid,
+                    _bind(
+                        h_tid,
+                        h_key,
+                        h_target,
+                        metas_h[h_tid],
+                        h_spec,
+                        h_input,
+                        partial(_execute_node_pure, spec, h_target, h_spec, h_input),
+                        partial(
+                            _execute_node_pure_with_raw,
+                            spec,
+                            h_target,
+                            h_spec,
+                            h_input,
+                        ),
+                        node_error=h_error,
+                        # B29F1 · T046③：handler 任务 ``task_timeouts`` 顺延
+                        # 同步 —— 上游 ``prepare_node_error_handler_task`` 构造
+                        # ``PregelExecutableTask`` **不传** timeout（构造缺省
+                        # ``None`` · ``_algo.py``）⇒ handler 恒不触发安全网
+                        # （T024 占位落实）
+                        effective_timeout=None,
+                    ),
+                )
+            )
+        h_outcomes = run_tasks_concurrently(
+            h_tasks, cap=_resolve_cap(len(h_tasks), max_concurrency)
+        )
+        # ⚠️ handler 批**不消耗 step**（同轮内 · 上游同款 · E-g 登记）
+        h_started = sorted(set(started) - set(by_id))
+        h_by_id: dict[TaskId, _TaskOutcome] = dict(zip(h_started, h_outcomes))
+        by_id.update(h_by_id)
+        for h_tid, _h_key, h_target, _h_spec, _h_input, _h_error, src_tid in handler_specs:
+            if h_tid not in h_by_id:
+                # handler 被取消（批内首败取消排队者 · 罕见面）⇒ 原异常照旧
+                # surfacing（确定性处置 · E-j 登记）
+                continue
+            target_by_id[h_tid] = h_target
+            task_key_by_id[h_tid] = h_target  # task_key = handler 节点名
+            _hout = h_by_id[h_tid]
+            if _hout.error is None and not _hout.interrupts:
+                handled_ids.add(src_tid)
+            else:
+                superseded_ids.add(src_tid)
+    _skip_ids = handled_ids | superseded_ids
 
     # ── B8F2 · task 定格（task 级事件 / SuperStepResult.tasks 的单一来源） ──
     def _task_result(outcome: _TaskOutcome) -> dict[str, Any]:
@@ -1741,7 +1998,8 @@ def _run_round(
     )
 
     # ── ③′ 判定与落回（TaskId 序） ──
-    error = _first_error(by_id)
+    # B29F1 · T024：handled / superseded 失败任务排除出错误选择（I-7）
+    error = _first_error(by_id, skip=_skip_ids)
     interrupts = _collect_interrupts(by_id)
     interrupted = {
         task_id for task_id, outcome in by_id.items() if outcome.interrupts
@@ -1758,7 +2016,9 @@ def _run_round(
     if error is None:
         channels = _run_channels(spec, state)
         for task_id in sorted(by_id):
-            if task_id in interrupted:
+            if task_id in interrupted or task_id in _skip_ids:
+                # B29F1 · T024：handled/superseded 失败任务**不求值路由**
+                # （上游：失败任务不落回 ⇒ 路由由 handler 的 Command 接管）
                 continue
             source = target_by_id[task_id]
             try:
@@ -1777,7 +2037,9 @@ def _run_round(
                 break
     if error is None:
         for task_id in sorted(by_id):
-            if task_id in interrupted:
+            if task_id in interrupted or task_id in _skip_ids:
+                # B29F1 · T024：handled/superseded 失败任务**不落回**
+                # （handler 任务以独立 TaskId 正常提交）
                 continue
             gotos, fanout = route_results.get(task_id, ((), ()))
             _commit_outcome(
@@ -1839,9 +2101,20 @@ def _run_round(
     return list(executed), pending, task_snapshot
 
 
-def _first_error(by_id: dict[TaskId, _TaskOutcome]) -> BaseException | None:
-    """取 **TaskId 序最靠前**的失败任务的异常（原对象 · 确定性）。"""
+def _first_error(
+    by_id: dict[TaskId, _TaskOutcome],
+    *,
+    skip: set[TaskId] | frozenset[TaskId] | None = None,
+) -> BaseException | None:
+    """取 **TaskId 序最靠前**的失败任务的异常（原对象 · 确定性）。
+
+    B29F1 · T024：``skip`` = handled / superseded 的失败任务 id 集合
+    （③″ handler 批成功接管 / 失败顶替后排除 · I-7 · 上游
+    ``_handled_exception_ids`` 同款语义）。
+    """
     for task_id in sorted(by_id):
+        if skip is not None and task_id in skip:
+            continue
         error = by_id[task_id].error
         if error is not None:
             return error
@@ -1909,6 +2182,7 @@ def _run_single_step(
     route_config: Any = None,
     max_steps: int | None = None,
     gate: bool = False,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> SuperStepResult | None:
     """**唯一单轮实现点** —— ``run_super_step`` 与 ``_stream_tick`` 共用。
 
@@ -1943,6 +2217,7 @@ def _run_single_step(
         triggered,
         max_concurrency=max_concurrency,
         route_config=route_config,
+        node_cache=node_cache,
     )
     state.step += 1
     return SuperStepResult(
@@ -1961,6 +2236,7 @@ def _stream_tick(
     max_steps: int,
     max_concurrency: int | None = None,
     route_config: Any = None,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> SuperStepResult | None:
     """L2 私有流式单轮入口（不进 ``__all__``）。"""
     return _run_single_step(
@@ -1969,6 +2245,7 @@ def _stream_tick(
         max_concurrency=max_concurrency,
         route_config=route_config,
         max_steps=max_steps,
+        node_cache=node_cache,
         # ── B28F1 · stream 路径**必须**接 defer 门控（E7/D-08 · R-5 注记）──
         gate=True,
     )
@@ -2342,6 +2619,7 @@ def _run_graph_loop(
     static_resume: bool = False,
     is_fresh: bool = False,
     current_checkpoint_id: str | None = None,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> SuperStepResult | InterruptResult:
     """跑**多轮** ⇒ **完成**（``SuperStepResult``）或**挂起**（``InterruptResult``）。
 
@@ -2437,6 +2715,7 @@ def _run_graph_loop(
                 max_concurrency=max_concurrency,
                 route_config=route_config,
                 checkpoint_id=current_checkpoint_id,
+                node_cache=node_cache,
             )
         except GraphInterrupt as exc:
             reset_error_interrupts(token)
@@ -2682,6 +2961,7 @@ def run_graph(
     config: RunConfig | Mapping[str, Any] | None = None,
     max_steps: int = 10007,
     max_concurrency: int | None = None,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> SuperStepResult | InterruptResult:
     """**图级入口** —— 首次运行 / 恢复（B10F1 · 裁定 10 · 契约 §2）。
 
@@ -2756,6 +3036,7 @@ def run_graph(
                 max_steps=effective_limit,
                 max_concurrency=effective_concurrency,
                 route_config=route_config,
+                node_cache=node_cache,
             )
         return _first_graph(
             spec,
@@ -2767,6 +3048,7 @@ def run_graph(
             max_steps=effective_limit,
             max_concurrency=effective_concurrency,
             route_config=route_config,
+            node_cache=node_cache,
         )
 
 
@@ -2805,6 +3087,7 @@ def _first_graph(
     max_steps: int,
     max_concurrency: int | None,
     route_config: Any = None,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> SuperStepResult | InterruptResult:
     """**首次运行路径**（输入**不是** ``Command`` · spec FR-013 末两行）。"""
     explicit_id = checkpoint_id_of(run_config)
@@ -2847,6 +3130,7 @@ def _first_graph(
             max_concurrency=max_concurrency,
             route_config=route_config,
             is_fresh=True,
+            node_cache=node_cache,
         )
 
     # ⚠️ **会话连续**（**续跑** · **上游同款** · 实测 E-26）
@@ -2922,6 +3206,7 @@ def _first_graph(
             static_ack=static_ack,
             static_resume=is_static,
             current_checkpoint_id=current_checkpoint_id,
+            node_cache=node_cache,
         )
     # ⚠️ **状态字典**输入 ⇒ 先读 `.snapshot.values`（已恢复）⇒ 再把 `input`
     # **按通道写入**叠加上去 ⇒ ⇒ 写通道 ⇒ 通道版本推进 ⇒ **订阅节点重新触发**
@@ -2941,6 +3226,7 @@ def _first_graph(
         static_ack=static_ack,
         static_resume=is_static,
         current_checkpoint_id=current_checkpoint_id,
+        node_cache=node_cache,
     )
 
 
@@ -2955,6 +3241,7 @@ def _resume_graph(
     max_steps: int,
     max_concurrency: int | None,
     route_config: Any = None,
+    node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
 ) -> SuperStepResult | InterruptResult:
     """**恢复路径**（输入**是** ``Command`` · spec FR-013 / 裁定 4）。"""
     resume_value = input.resume
@@ -3002,6 +3289,7 @@ def _resume_graph(
             static_ack=static_ack,
             static_resume=True,
             current_checkpoint_id=current_checkpoint_id,
+            node_cache=node_cache,
         )
 
     interrupt_ids = {payload.id for payload in interrupts.values()}
@@ -3071,4 +3359,5 @@ def _resume_graph(
         max_concurrency=max_concurrency,
         route_config=route_config,
         current_checkpoint_id=current_checkpoint_id,
+        node_cache=node_cache,
     )

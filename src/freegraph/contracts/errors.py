@@ -15,7 +15,7 @@
 """
 
 from collections.abc import Iterable, Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:  # pragma: no cover - 仅注解期 ⇒ 运行期零内部 import
     from freegraph.contracts.types import Interrupt
@@ -127,3 +127,58 @@ class GraphInterrupt(FreegraphError):
             super().__init__(self.payload)
         else:
             super().__init__(self.payload, message)
+
+
+class NodeTimeoutError(FreegraphError):
+    """**节点尝试超时** —— 上游对位（``langgraph/errors.py:190-237`` · B29F1 增量）。
+
+    ⚠️ **不继承内置 ``TimeoutError``**（上游怪癖逐字照抄 · 原则 XI 纪律 ①）：内置
+    ``TimeoutError`` 是 ``OSError`` 子类 ⇒ 会被 :func:`default_retry_on` 的排除清单
+    排除 ⇒ 上游 docstring 逐字 "Does **not** inherit from the built-in
+    `TimeoutError` (a subclass of `OSError`) so that the default `RetryPolicy`
+    treats it as retryable"。⇒ 直接继承 ``FreegraphError``（≡ ``Exception``）⇒
+    **默认可重试**（``FreegraphError`` 不在排除清单 12 类 · 结构性成立）。
+
+    ⚠️ **不双继承 ``ValueError``**（否则破坏默认可重试性 · research R-5）。
+
+    六字段同名同义（``node`` / ``timeout`` / ``run_timeout`` / ``idle_timeout`` /
+    ``elapsed`` / ``kind``）+ idle / run 双消息模板**逐字**（上游 ``:213-231``
+    对位）。⚠️ **本 feature 交付载体、不抛**（计时强制 = async 路径 · B30F1 承接 ·
+    候选 ④ 裁决 A）；sync 拒绝 / 安全网抛的是内置 ``ValueError``（文案逐字 ·
+    ``_internal/_timeout.py:7-27`` 对位 · 非本类）。
+    """
+
+    def __init__(
+        self,
+        node: str,
+        elapsed: float,
+        *,
+        kind: Literal["idle", "run"],
+        idle_timeout: float | None = None,
+        run_timeout: float | None = None,
+    ) -> None:
+        if kind == "idle":
+            if idle_timeout is None:
+                raise ValueError("idle_timeout is required when kind='idle'")
+            message = (
+                f"Node '{node}' exceeded its idle timeout of "
+                f"{idle_timeout:.3f}s without making progress "
+                f"(elapsed: {elapsed:.3f}s)."
+            )
+            self.timeout: float = idle_timeout
+        elif kind == "run":
+            if run_timeout is None:
+                raise ValueError("run_timeout is required when kind='run'")
+            message = (
+                f"Node '{node}' exceeded its run timeout of "
+                f"{run_timeout:.3f}s (elapsed: {elapsed:.3f}s)."
+            )
+            self.timeout = run_timeout
+        else:
+            raise ValueError("kind must be 'idle' or 'run'")
+        super().__init__(message)
+        self.node = node
+        self.elapsed = elapsed
+        self.kind = kind
+        self.idle_timeout = idle_timeout
+        self.run_timeout = run_timeout

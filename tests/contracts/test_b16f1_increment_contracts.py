@@ -71,7 +71,7 @@ class TestPublicSurfaceCounts:
 
     def test_contracts_all_is_31_with_state_update(self) -> None:
         assert "StateUpdate" in contracts_pkg.__all__
-        assert len(contracts_pkg.__all__) == 31
+        assert len(contracts_pkg.__all__) == 38  # ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）
 
 
 class TestCompiledGraphProtocol:

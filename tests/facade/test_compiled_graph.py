@@ -123,7 +123,15 @@ class TestCapabilitySurface:
 
 
 class TestProductShape:
-    PRIVATE = {"_spec", "_builder_spec", "_conditional_edges", "_tracer"}
+    # ⚠️ 2026-12-12 B29F1 增量：PRIVATE +`_node_cache`（第 13 私有键 · 测试级
+    #    快照加性更新 · 选项 A 裁决 · 拆分而不删 · 判据只可更严）
+    PRIVATE = {
+        "_spec",
+        "_builder_spec",
+        "_conditional_edges",
+        "_tracer",
+        "_node_cache",
+    }
     PUBLIC = {
         "checkpointer",
         "store",
@@ -136,9 +144,10 @@ class TestProductShape:
     }
 
     def test_vars_is_exactly_the_eleven_frozen_keys(self) -> None:
+        # ⚠️ 测试名为历史标签 · 2026-12-12 B29F1 增量：12 → 13（+_node_cache）
         compiled = build_minimal_graph().compile()
         assert set(vars(compiled)) == self.PRIVATE | self.PUBLIC
-        assert len(vars(compiled)) == 12
+        assert len(vars(compiled)) == 13
 
     def test_public_attributes_are_instance_attributes(self) -> None:
         compiled = build_minimal_graph().compile()

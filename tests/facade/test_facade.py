@@ -39,6 +39,11 @@ from ._gatesupport import (
 #: 仍未交付的 **2 个构建方法**的消息正则（``compile()`` 已接线；
 #: ``set_entry_point`` / ``set_conditional_entry_point`` / ``set_finish_point``
 #: 已于 **2026-11-26 · 上游对齐批次 P4** 交付为「一行糖」）。
+#:
+#: ⚠️ **2026-12-12 B29F1 · T037 增量**：``add_sequence`` / ``set_node_defaults``
+#: 两桩已退役交付（US5/T035/T036）⇒ 本正则**不再匹配任何在库消息**（保留为
+#: 历史 · 拆分而不删 · 若未来回归出现匹配 ⇒ ``TestRemainingBuilderMethodsNotWired``
+#: 的翻转断言会先炸）。
 NOT_DELIVERED_PATTERN = re.compile(
     r"(?:add_sequence|set_node_defaults) 本版本不交付"
 )
@@ -151,6 +156,9 @@ class TestExportSurfaceSubset:
         graph = facade.StateGraph(schema)  # type: ignore[attr-defined]
         # 2026-12-10 增量（RD-22 · 只可更严）：集合**增加**一个已知 additive
         # 私有属性 ``_context_schema``（FR-025 保存位）；精确集合断言保持不弱化。
+        # 2026-12-12 B29F1 增量（RD-22 模式同款）：增加已知 additive 私有属性
+        # ``_node_defaults``（set_node_defaults 存储容器 · data-model §1.2）；
+        # 精确集合断言保持不弱化。
         assert set(vars(graph)) == {
             "_schema",
             "_context_schema",
@@ -158,6 +166,7 @@ class TestExportSurfaceSubset:
             "_edges",
             "_conditional_edges",
             "_branch_names",
+            "_node_defaults",
         }
         assert vars(graph)["_schema"] is schema
         assert not hasattr(graph, "schema")
@@ -215,6 +224,8 @@ class TestCompileIsWired:
         before = set(vars(graph))
         # 2026-12-10 增量（RD-22 · 只可更严）：同 ``test_constructor_has_no_side_effect``
         # ——增加已知 additive 属性 ``_context_schema``；断言强度不弱化。
+        # 2026-12-12 B29F1 增量（RD-22 模式同款）：增加已知 additive 属性
+        # ``_node_defaults``；断言强度不弱化。
         assert before == {
             "_schema",
             "_context_schema",
@@ -222,6 +233,7 @@ class TestCompileIsWired:
             "_edges",
             "_conditional_edges",
             "_branch_names",
+            "_node_defaults",
         }
         graph.compile()  # type: ignore[attr-defined]
         graph.compile()  # type: ignore[attr-defined]
@@ -260,6 +272,13 @@ class TestRemainingBuilderMethodsNotWired:
     ``set_conditional_entry_point`` / ``set_finish_point`` 已交付（对已有
     ``add_edge`` / ``add_conditional_edges`` 的一行转发）⇒ 从本类**移出**（拆分而不删：
     三条断言保留，迁至 :class:`TestEntryFinishPointSugar` 改为「已交付且行为等价」）。
+
+    ⚠️ **2026-12-12 B29F1 · T037 翻转**（RED-2 · 拆分而不删 · 原判定文字保留为
+    上方 docstring 与类名历史标签）：``add_sequence`` / ``set_node_defaults``
+    已随 US5/T035/T036 交付 ⇒ 本类翻转为「**已交付且行为可用**」断言 ——
+    ``add_sequence([])`` 抛**空序列** ``ValueError``（I-15 文案）、
+    ``set_node_defaults()`` 无参 no-op 返回 ``self``；两方法都 MUST NOT 再抛
+    ``NotImplementedError``（``NOT_DELIVERED_PATTERN`` 不得匹配）。
     """
 
     @pytest.mark.parametrize(
@@ -276,10 +295,18 @@ class TestRemainingBuilderMethodsNotWired:
     def test_remaining_builder_methods_raise_not_implemented(
         self, facade: object, method_name: str, args: tuple[object, ...]
     ) -> None:
+        # ⚠️ 测试名为历史标签（2026-12-12 B29F1 · T037 翻转 · 原断言：
+        #    ``with pytest.raises(NotImplementedError)`` + ``NOT_DELIVERED_PATTERN``
+        #    匹配 —— 拆分而不删 · 判据只可更严：交付后的正确行为逐字断言）。
         graph = facade.StateGraph(_InterruptState)  # type: ignore[attr-defined]
-        with pytest.raises(NotImplementedError) as excinfo:
-            getattr(graph, method_name)(*args)
-        assert NOT_DELIVERED_PATTERN.search(str(excinfo.value)), str(excinfo.value)
+        if method_name == "add_sequence":
+            # 空序列 ⇒ I-15 文案 ValueError（上游逐字 · 已交付 ⇒ 不再桩）
+            with pytest.raises(ValueError) as excinfo:
+                graph.add_sequence(*args)
+            assert str(excinfo.value) == "Sequence requires at least one node."
+        else:
+            # 无参 ⇒ no-op · 链式返回 self（已交付 ⇒ 不再桩）
+            assert graph.set_node_defaults() is graph
 
 
 class TestEntryFinishPointSugar:

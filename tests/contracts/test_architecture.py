@@ -531,6 +531,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
             elif "B16F1 增量" in stripped:
                 # ── 2026-12-11 B16F1 增量（G7 30 → 31 · Q2=A · T-1 · 只增不改）──
                 bucket = new
+            elif "B29F1 增量" in stripped:
+                # ── 2026-12-12 B29F1 增量（G7 31 → 38 · 节点策略载体 · 只增不改）──
+                bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), (
@@ -543,8 +546,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（裁定 20 ① · DD-13 · 追认并入 B7F3 增量轮追认包）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（裁定 14 · T-8 · GraphRunStream · 追认并入 B8F2 增量轮追认包）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（Q2=A · T-1 · StateUpdate · 追认并入 B16F1 增量轮追认包）
-    assert len(symbols) == 31, (
-        f"{manifest} §0 解析出的符号数 MUST 为 31（2026-12-11 B16F1 增量 +1），"
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（节点策略载体 7 个 · spec b29f1-node-policies）
+    assert len(symbols) == 38, (
+        f"{manifest} §0 解析出的符号数 MUST 为 38（2026-12-12 B29F1 增量 +7），"
         f"实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
@@ -568,11 +572,19 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "GraphRunStream",
         # ── 2026-12-11 B16F1 增量（G7 30 → 31 · Q2=A · T-1 · StateUpdate）──
         "StateUpdate",
+        # ── 2026-12-12 B29F1 增量（G7 31 → 38 · 节点策略载体）──
+        "RetryPolicy",
+        "default_retry_on",
+        "CachePolicy",
+        "TracePolicy",
+        "omit_payload",
+        "NodeError",
+        "NodeTimeoutError",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
         f"上游对齐 2 个 + Send + StreamWriter + B2F2 增量 4 个 + B7F3 增量 2 个 + "
-        f"B8F2 增量 1 个 + B16F1 增量 1 个，实得 "
+        f"B8F2 增量 1 个 + B16F1 增量 1 个 + B29F1 增量 7 个，实得 "
         f"{sorted((set(new) | set(aligned)) ^ expected_new)}（对称差）"
     )
     assert set(aligned) == {"Interrupt", "PregelTask"}, (
@@ -856,6 +868,9 @@ class TestPublicSymbolSurface:
         + **B7F3 增量 2 个**（2026-12-09 · G7 27 → 29 · 裁定 20 ① / DD-13）
         + **B8F2 增量 1 个**（2026-12-10 · G7 29 → 30 · 裁定 14 / T-8 · GraphRunStream ·
         + **B16F1 增量 1 个**（2026-12-11 · G7 30 → 31 · Q2=A / T-1 · StateUpdate ·
+        + **B29F1 增量 7 个**（2026-12-12 · G7 31 → 38 · 节点策略载体 ·
+        RetryPolicy / default_retry_on / CachePolicy / TracePolicy / omit_payload /
+        NodeError / NodeTimeoutError）
         ⚠️ 测试名为历史标签 · 计数以本 docstring 与断言为准）。"""
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         assert len(existing) == 8
@@ -877,6 +892,14 @@ class TestPublicSymbolSurface:
             "GraphRunStream",
             # ── 2026-12-11 B16F1 增量（Q2=A · T-1 · StateUpdate）──
             "StateUpdate",
+            # ── 2026-12-12 B29F1 增量（节点策略载体 7）──
+            "RetryPolicy",
+            "default_retry_on",
+            "CachePolicy",
+            "TracePolicy",
+            "omit_payload",
+            "NodeError",
+            "NodeTimeoutError",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1678,7 +1701,8 @@ class TestPublicSymbolAnnotations:
         # ⚠️ 2026-12-09 B7F3 增量：27 → 29（裁定 20 ① · DD-13）
         # ⚠️ 2026-12-10 B8F2 增量：29 → 30（裁定 14 · T-8 · GraphRunStream）
         # ⚠️ 2026-12-11 B16F1 增量：30 → 31（Q2=A · T-1 · StateUpdate）
-        assert len(symbols) == 31
+        # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7 个）
+        assert len(symbols) == 38
 
         for name in symbols:
             symbol = getattr(contracts, name)

@@ -121,6 +121,15 @@ class TestExecutionInfoFields:
         （**断言值不变** · 冻结断言 ``test_no_tracer_never_binds_run_id`` 承继）。
         ``checkpoint_ns`` / ``node_attempt`` / ``node_first_attempt_time`` 三行登记项
         **逐字不变**（L-1 / L-3 · owner 不变）。
+
+        ⚠️ **2026-12-12 B29F1 增量语义注记（RED-1 · L-3 销账 · 拆分而不删）**：
+        上行「``node_first_attempt_time`` 逐字不变（L-3）」**已兑现翻转** ——
+        重试引擎接线（``runtime/_retry.py`` · ``_inner`` 逐尝试重绑 · 上游
+        ``_retry.py:585-612`` 同构）⇒ 本用例（无策略单次尝试）的
+        ``node_first_attempt_time`` 由 ``None`` 变 **float**（循环起始
+        ``time.time()`` · 恒定）；``node_attempt`` 单次尝试仍 == 1（**断言不变** ·
+        多尝试推进判据由 ``tests/runtime/test_b29f1_retry.py`` 承载）。
+        ``checkpoint_ns``（L-1 → B27F1）登记不变。
         """
         seen: list[Any] = []
 
@@ -135,7 +144,8 @@ class TestExecutionInfoFields:
         # 无 run 上下文（无 tracer）⇒ None（语义注记见 docstring · RED-Δ8）
         assert info.run_id is None
         assert info.node_attempt == 1
-        assert info.node_first_attempt_time is None
+        # B29F1（RED-1 · L-3 销账）：None → float（上游 run_with_retry 无条件设置同款）
+        assert isinstance(info.node_first_attempt_time, float)
 
     def test_filled_fields(self) -> None:
         """真实填充项：``task_id`` 为 ``int``（freegraph ``TaskId``）· ``thread_id`` 按

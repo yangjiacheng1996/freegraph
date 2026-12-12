@@ -172,6 +172,16 @@ class MessagesState(TypedDict):
 | v2 stream 的 output / state mapper | 仅 pydantic / dataclass 挂 coerce | `state.py:1377-1384` |
 | **执行**归属 | 本契约只**冻结语义**；coerce 的执行在**节点边界**（B5F2 / B7F1） | plan I-4 |
 
+> ⚠️ **2026-12-13 B29F1 承接注记**（拆分而不删 · N-10 · R-6 缺口销账）：
+> FR-104 图级 coerce 缺口已由 **B29F1 · T043 承接兑现** ——
+> `_build_spec` 的 `_pick_mapper`（`_stategraph.py` · 上游 `state.py:1732-1740`
+> 对位）折入 `_wrap_node_action(mapper=…)`：effective schema =
+> `record.input_schema or 图级 schema` · coercible（dataclass / pydantic 鸭子 ·
+> `_is_coercible_schema` 复用 `_context.py:104-116`）⇒ 节点入参 =
+> `schema(**input)` **模型实例**；TypedDict / 普通类 / dict ⇒ dict 原样。
+> 判据承载：B29F1 `test_b29f1_input_schema.py`（6 用例）+ 差分 **D-22**
+> （含图级 dataclass 承接探针 · 判词 SAME）。
+
 ### 7.3 `required` 推导（FR-108 · 修 D-17 缺陷）
 
 非 TypedDict 形态：**无默认值 ⇒ 必选（`required=True`）**；有默认值 ⇒ 可选。

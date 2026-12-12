@@ -2,8 +2,9 @@
 
 """freegraph 的**唯一数据与类型契约层**。
 
-公开符号面**恰为 30 个**（见 ``contracts/public-api.md`` §0 · ⚠️ 2026-12-10 B8F2
-增量 29 → 30）——
+公开符号面**恰为 38 个**（见 ``contracts/public-api.md`` §0 · ⚠️ 2026-12-12 B29F1
+增量 31 → 38 · 其间 2026-12-11 B16F1 增量 30 → 31 已入 ``__all__`` 而本行计数
+未同步 —— 同批订正 · 拆分而不删）——
 ⚠️ **2026-11-12 上游对齐 P3**：新增 ``Interrupt`` 与 ``PregelTask``（**上游同款** ·
 上游 ``langgraph/types.py:575-620`` / ``:637-646``）⇒ **C17** 的 ``.value`` / ``.id``
 终于有了**类型载体** ⇒ 快照的 ``tasks`` / ``interrupts`` 元素类型也随之上游化。
@@ -23,12 +24,21 @@ R2 裁决：``add_messages`` 与本层同模块定义但**公开出口仅门面*
 T-8 · **只增不改** · 门面 ``freegraph.graph`` **不转出** ⇒ 门面 10 不变 ·
 beta 警告类型 ``GraphRunStreamBetaWarning`` **私有**（不进本包 ``__all__``）·
 追认并入 B8F2 增量轮追认包 · 详见 ``contracts/run_stream.py`` docstring）。
+⚠️ **2026-12-12 B29F1 增量**：新增节点策略载体 **7** 个 —— ``RetryPolicy`` /
+``default_retry_on`` / ``CachePolicy`` / ``TracePolicy`` / ``omit_payload`` /
+``NodeError``（``types.py`` · 上游 ``langgraph.types`` 对位）+ ``NodeTimeoutError``
+（``errors.py`` · 上游 ``langgraph.errors`` 对位 · **不继承内置 ``TimeoutError``**
+怪癖照抄）⇒ **31 → 38**。门面 ``freegraph.graph`` **不转出** ⇒ 门面 10 不变
+（B7F3 / B8F2 / B16F1 先例链）· ``DeprecatedNodeKwargWarning`` **私有**（不进本包
+``__all__`` · ``GraphRunStreamBetaWarning`` 先例）· ``default_cache_key`` 住私有
+模块 ``_cache_key.py``（不进 ``__all__`` · 上游 ``_internal`` 面对位）·
+spec：``specs/b29f1-node-policies/``。
 
 本包**零** freegraph 内部 import、**零**第三方 import（仅标准库），
 导入它不会连带加载任何内部层模块。
 """
 
-from .errors import FreegraphError, GraphInterrupt, GraphRecursionError, InvalidUpdateError
+from .errors import FreegraphError, GraphInterrupt, GraphRecursionError, InvalidUpdateError, NodeTimeoutError
 from .graph import Edge, Graph, Node
 from .message import REMOVE_ALL_MESSAGES, Message, MessagesState, RemoveMessage
 from .protocols import Checkpointer, CompiledGraph, NodeFunc, Store, TraceSink
@@ -36,8 +46,11 @@ from .run_stream import GraphRunStream
 from .runtime import ExecutionInfo, Runtime
 from .trace import Span, TraceQuery
 from .types import (
+    CachePolicy,
     Command,
     Interrupt,
+    NodeError,
+    RetryPolicy,
     Send,
     PregelTask,
     RunConfig,
@@ -46,6 +59,9 @@ from .types import (
     StateUpdate,
     StreamWriter,
     TimeoutPolicy,
+    TracePolicy,
+    default_retry_on,
+    omit_payload,
 )
 
 __all__ = [
@@ -84,4 +100,12 @@ __all__ = [
     "GraphRunStream",
     # ── B16F1 增量（2026-12-11 · G7 清单 30 → 31 · Q2=A · T-1 · bulk_update_state 载体）──
     "StateUpdate",
+    # ── B29F1 增量（2026-12-12 · G7 清单 31 → 38 · 节点策略载体 · 上游 types/errors 对位）──
+    "RetryPolicy",
+    "default_retry_on",
+    "CachePolicy",
+    "TracePolicy",
+    "omit_payload",
+    "NodeError",
+    "NodeTimeoutError",
 ]

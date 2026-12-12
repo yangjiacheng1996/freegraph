@@ -64,11 +64,15 @@ def test_no_new_l1_exception_types() -> None:
         if isinstance(getattr(contracts, name), type)
         and issubclass(getattr(contracts, name), BaseException)
     }
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：+``NodeTimeoutError``（合法加性 ·
+    # ``contracts/errors.py`` 纪律 = 基类名冻结 / 子类可新增 · 上游对位 ·
+    # 精确集合断言保持不弱化）
     assert exception_names == {
         "FreegraphError",
         "InvalidUpdateError",
         "GraphRecursionError",
         "GraphInterrupt",
+        "NodeTimeoutError",
     }
 
 

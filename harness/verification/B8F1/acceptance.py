@@ -764,7 +764,8 @@ def _check_a8() -> tuple[bool, str]:
     #    裁定 20 ① · DD-13 · 只增不改）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：contracts 29 → 30（+GraphRunStream · 裁定 14 / T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：contracts 30 → 31（+StateUpdate · Q2=A / T-1 · 只增不删）
-    ok = counts == (31, 10, 32)
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：contracts 31 → 38（+节点策略载体 7 · 只增不删）
+    ok = counts == (38, 10, 32)
 
     builder = StateGraph(State)
     builder.add_node("r", lambda state: {})
@@ -773,7 +774,9 @@ def _check_a8() -> tuple[bool, str]:
     builder.add_conditional_edges("r", lambda state: "a", ["a"])
     compiled = builder.compile()
     keys = len(vars(compiled))
-    ok = ok and keys == 12
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：12 → 13（+_node_cache 第 13 私有键 ·
+    #    测试级快照加性更新 · 选项 A 裁决 · 拆分而不删）
+    ok = ok and keys == 13
 
     from freegraph.runtime import errors
 

@@ -23,6 +23,12 @@
 **契约权威**：``specs/b11f1-send-fanout/contracts/send-contract.md`` 与
 ``specs/b11f1-send-fanout/data-model.md`` §3.1 / §5 / §8。
 
+⚠️ **2026-12-13 B29F1 销账**（拆分而不删 · N-9）：上方「timeout 只携带、
+不执行」的**拒绝面**已兑现 —— T046：``task_timeouts`` 平行数组承载 +
+生效解析（Send > 节点 · 上游 ``_algo.py:1104``）+ ``_inner`` 运行期安全网
+``ValueError``（先于重试循环 · 上游 ``_retry.py:580-583`` 同款）；
+**计时 / 取消**面仍归 **B30F1**（native-async · X-03 留档）。
+
 **依赖纪律**：只依赖标准库与 L1 的 ``freegraph.contracts`` ⇒ 零第三方依赖。
 **本模块私有** ⇒ 不进 ``freegraph.runtime.__all__``。
 """
@@ -56,7 +62,8 @@ class _FanOutTask:
     """一个 fan-out 任务（**一个** ``Send`` ⇒ **一个**任务）。
 
     ``timeout``（2026-12-04 delta）—— 原样携带 ``Send.timeout``；``None`` =
-    未提供（**不静默丢** · 描述符里键恒在 · 值为 ``null``）。**执行**归 B29F1。
+    未提供（**不静默丢** · 描述符里键恒在 · 值为 ``null``）。**执行**归 B29F1
+    （⚠️ 2026-12-13 销账：拒绝面已兑现 · T046 安全网 · 计时/取消仍归 B30F1）。
     """
 
     target: str

@@ -52,7 +52,9 @@ def test_machine_section_is_exactly_two_layers(repo_root: Path) -> None:
     #    裁定 14 / T-8 · 30 ∪ 10 · 去重交集 4 ⇒ 36 · GraphRunStream 门面不转出）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：36 → 37（契约层 30 → 31 · +StateUpdate ·
     #    Q2=A / T-1 · 31 ∪ 10 · 去重交集 4 ⇒ 37 · StateUpdate 门面不转出）
-    assert len(rows) == 37
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：37 → 44（契约层 31 → 38 · +节点策略载体
+    #    7 · 38 ∪ 10 · 去重交集 4 ⇒ 44 · 7 符号门面均不转出）
+    assert len(rows) == 44
     assert all(len(cells) == 4 for _, cells in rows)
     names = [name for name, _ in rows]
     assert len(names) == len(set(names))

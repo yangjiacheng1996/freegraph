@@ -71,7 +71,18 @@ class ExecutionInfo:
     ``node_attempt``               ``int``          常量 ``1``（无重试载体 ·
                                                     **L-3** · ``retry_policy``
                                                     能力缺口 · B2F1 登记）
+                                                    ⚠️ **2026-12-12 B29F1 增量
+                                                    （L-3 销账 · 拆分而不删）：
+                                                    已随重试推进（1-indexed ·
+                                                    上游 ``_retry.py:585-612``
+                                                    同构 · 无策略恒 1）**
     ``node_first_attempt_time``    ``float | None`` 恒 ``None``（同 L-3）
+                                                    ⚠️ **2026-12-12 B29F1 增量
+                                                    （L-3 销账 · 拆分而不删）：
+                                                    已填实 float（循环起始
+                                                    ``time.time()`` · 跨重试恒定
+                                                    · 无策略亦设置 · 上游同款
+                                                    无条件）**
     ============================= ================ ============================
 
     ⚠️ **MUST NOT 为无载体字段造假效果**（FR-108 · B14F1 / B15F1 同款纪律）——
@@ -97,10 +108,18 @@ class ExecutionInfo:
     ``None``；``RunConfig.run_id`` 维持忽略（X-07 · B2F1 D11 承继））。"""
 
     node_attempt: int = 1
-    """节点第几次执行尝试（1-indexed · v1 恒 ``1`` · L-3）。"""
+    """节点第几次执行尝试（1-indexed · v1 恒 ``1`` · L-3）。
+
+    ⚠️ **2026-12-12 B29F1 增量（L-3 销账 · 拆分而不删）**：已随重试**逐尝试
+    推进**（1-indexed · 上游 ``_retry.py:594-612`` ``node_attempt=attempts+1``
+    同构）；无重试策略恒 ``1``（上游同款 · 引擎无条件触发首尝试绑定）。"""
 
     node_first_attempt_time: float | None = None
-    """首次尝试时间（v1 恒 ``None`` · L-3）。"""
+    """首次尝试时间（v1 恒 ``None`` · L-3）。
+
+    ⚠️ **2026-12-12 B29F1 增量（L-3 销账 · 拆分而不删）**：已填实 **float**
+    （任务执行循环起始 ``time.time()`` · **跨重试恒定** · 上游 ``_retry.py:586``
+    同款 · 无重试策略亦设置 —— 上游 ``run_with_retry`` 无条件设置）。"""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

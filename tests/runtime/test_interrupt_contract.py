@@ -106,6 +106,14 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         "GraphRunStream",
         # ── 2026-12-11 B16F1 增量（G7 30 → 31 · Q2=A · T-1 · 只增不改）──
         "StateUpdate",
+        # ── 2026-12-12 B29F1 增量（G7 31 → 38 · 节点策略载体 · 只增不改）──
+        "RetryPolicy",
+        "default_retry_on",
+        "CachePolicy",
+        "TracePolicy",
+        "omit_payload",
+        "NodeError",
+        "NodeTimeoutError",
     }
     assert set(contracts.__all__) == expected_l1
 

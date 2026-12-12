@@ -336,16 +336,30 @@ def test_t099_command_goto_no_jump_at_runtime(command) -> None:
 
 
 def test_fanout_carries_timeout_and_descriptor_five_keys() -> None:
-    """T100 · SC-026 / SC-027（本地段）—— timeout 不静默丢 + 描述符 5 键。"""
+    """T100 · SC-026 / SC-027（本地段）—— timeout 不静默丢 + 描述符 5 键。
+
+    ⚠️ **2026-12-13 B29F1 · T046 GAP-1 销账增量处置**（拆分而不删 · 原判据
+    文本保留为下方历史注记 · 判据只可更严）：原判据「timeout fan-out 任务的
+    trace 描述符携带 timeout 投影」—— T046 安全网在 **payload 构造之前**拒绝
+    timeout 任务（零记录）⇒ 该观察面被运行期安全网判据取代：
+    ① 无 timeout Send ⇒ 正常执行 + 描述符 timeout 键恒在且 ``None``（保持）；
+    ② 带 timeout Send ⇒ **运行期 ``ValueError``**（文案逐字 · 上游
+    ``_retry.py:580-583`` 对位 · B29F1 I-10 · 载体 coerce 面 = T045④ 承载）。
+
+    原判据文本（历史 · 拆分而不删）：
+
+        assert d0["timeout"] == {
+            "run_timeout": 1.5,
+            "idle_timeout": None,
+            "refresh_on": "auto",
+        }
+        # （timeout 任务的 trace 记录携带投影 · T046 后该任务零记录）
+    """
     seen = []
 
     def fan(state):
-        return Command(
-            goto=[
-                Send("worker", {"n": 1}, timeout=1.5),
-                Send("worker", {"n": 2}),
-            ]
-        )
+        # 无 timeout 形态（原带 timeout 首 Send 迁至下方安全网判据）
+        return Command(goto=[Send("worker", {"n": 2})])
 
     def worker(state):
         seen.append(state)
@@ -357,27 +371,37 @@ def test_fanout_carries_timeout_and_descriptor_five_keys() -> None:
     )
     _, tracer = _run_captured(spec, max_steps=10)
     records = _fanout_records(tracer)
-    assert len(records) == 2
-    first, second = sorted(records, key=lambda p: p["task_id"])
-    assert first["task_id"] == "worker:0"
-    assert second["task_id"] == "worker:1"
-    d0 = first["fanout"]
+    assert len(records) == 1
+    only = records[0]
+    assert only["task_id"] == "worker:0"
+    d0 = only["fanout"]
     assert d0["producer_task_id"] == "fan"
     assert d0["producer_node"] == "fan"
     assert d0["target"] == "worker"
     assert d0["send_index"] == 0
-    assert d0["timeout"] == {
-        "run_timeout": 1.5,
-        "idle_timeout": None,
-        "refresh_on": "auto",
-    }
-    assert d0["arg"] == {"n": 1}
     # I-EXPORT-2：timeout 键恒在；未提供 ⇒ null（**不是**缺键）
-    assert "timeout" in second["fanout"]
-    assert second["fanout"]["timeout"] is None
-    assert second["fanout"]["send_index"] == 1
-    # 运行期 arg 逐字传递（投影只作用于导出副本 · 并发执行 ⇒ 只断言集合）
-    assert sorted(s["n"] for s in seen) == [1, 2]
+    assert "timeout" in d0
+    assert d0["timeout"] is None
+    assert d0["arg"] == {"n": 2}
+
+    # ② 安全网判据（T046 · 取代原 timeout 描述符 trace 判据 · 只可更严）
+    def fan_t(state):
+        return Command(goto=[Send("worker", {"n": 1}, timeout=1.5)])
+
+    spec_t = _spec(
+        {"fan": NodeSpec((), fan_t), "worker": NodeSpec((), worker)},
+        {"__start__": ("fan",)},
+    )
+    with pytest.raises(ValueError) as ei:
+        _run_captured(spec_t, max_steps=10)
+    assert str(ei.value) == (
+        "Node timeouts are only supported for async nodes because sync Python "
+        "execution cannot be safely cancelled in-process. Node 'worker' is sync."
+    )
+    # 运行期 arg 逐字传递（投影只作用于导出副本）—— ⚠️ 2026-12-13 T046 增量：
+    # 带 timeout 的 Send 被安全网拒绝（worker 零执行）⇒ 仅无 timeout Send 到达
+    # （原判据 ``sorted(...) == [1, 2]`` 保留为历史 · 拆分而不删）
+    assert [s["n"] for s in seen] == [2]
     # SC-027（本地段）：每条载荷都带 fanout 键且 JSON-safe
     import json
 

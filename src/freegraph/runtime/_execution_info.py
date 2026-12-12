@@ -34,12 +34,20 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from freegraph.contracts.runtime import ExecutionInfo
+from freegraph.contracts.types import NodeError
 
 __all__: list[str] = []
 
 #: 当前任务的运行现场信息（缺省 ``None`` ⇒ 未绑定 / 非任务执行路径）。
 _EXECUTION_INFO: ContextVar[ExecutionInfo | None] = ContextVar(
     "freegraph_execution_info", default=None
+)
+
+#: B29F1 · T023：错误处理任务的**失败上下文**（上游 ``CONFIG_KEY_NODE_ERROR``
+#: ``langgraph/pregel/_algo.py:1236-1238`` 对位 · `_EXECUTION_INFO` 同款 token
+#: 纪律）。缺省 ``None`` ⇒ 未绑定 / 非 handler 路径。
+_NODE_ERROR: ContextVar[NodeError | None] = ContextVar(
+    "freegraph_node_error", default=None
 )
 
 
@@ -56,3 +64,27 @@ def bind_execution_info(info: ExecutionInfo | None) -> Iterator[None]:
 def get_execution_info() -> ExecutionInfo | None:
     """返回当前任务的运行现场信息（未绑定 ⇒ ``None``）。"""
     return _EXECUTION_INFO.get()
+
+
+@contextmanager
+def bind_node_error(info: NodeError | None) -> Iterator[None]:
+    """绑定错误处理任务的失败上下文（B29F1 · T023 · 退出时 token **复原**）。"""
+    token = _NODE_ERROR.set(info)
+    try:
+        yield
+    finally:
+        _NODE_ERROR.reset(token)
+
+
+def get_node_error() -> NodeError | None:
+    """返回当前绑定的失败上下文（未绑定 ⇒ ``None`` · B29F1 · T023）。"""
+    return _NODE_ERROR.get()
+
+
+def set_execution_info(info: ExecutionInfo | None) -> None:
+    """**裸置**（不取 token 不复原）—— B29F1 T019 重试逐尝试重绑专用。
+
+    ⚠️ 语义：覆写当前值；复原由外层 :func:`bind_execution_info` CM 的 token
+    负责（contextvars 语义：``reset(old_token)`` 复原旧值 · 不受其间裸置影响）。
+    """
+    _EXECUTION_INFO.set(info)

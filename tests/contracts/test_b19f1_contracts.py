@@ -77,4 +77,7 @@ print(json.dumps({
     # ⚠️ 2026-12-09 B7F3 增量基线更新：contracts 27 → 29（+Runtime / ExecutionInfo · 裁定 20 ① · DD-13）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：contracts 29 → 30（+GraphRunStream · 裁定 14 / T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：contracts 30 → 31（+StateUpdate · Q2=A / T-1）
-    assert payload == {"graph": 10, "contracts": 31, "runtime": 32, "steps": 5}
+    # ⚠️ 2026-12-12 B29F1 增量基线更新：contracts 31 → 38（+节点策略载体 7 ·
+    #    RetryPolicy/default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/
+    #    NodeTimeoutError · 门面不转出 ⇒ graph 10 不变）
+    assert payload == {"graph": 10, "contracts": 38, "runtime": 32, "steps": 5}

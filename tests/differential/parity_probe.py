@@ -2739,7 +2739,22 @@ def _scenarios() -> list[Scenario]:
         return captured
 
     def _d145_fg_only(scenario: Scenario) -> tuple[bool, str]:
-        """D-145 · ``Send.timeout`` 的 fan-out 任务携带（数据面 SAME）。"""
+        """D-145 · ``Send.timeout`` 载体 + **B29F1 销账安全网判据**（数据面 SAME）。
+
+        ⚠️ **实施轮修订登记（2026-12-13 · T046 GAP-1 销账 · 拆分而不删）**：
+        原判据「timeout fan-out 任务的 trace 描述符携带 ``timeout=1.5`` 投影」
+        被安全网行为**取代** —— T046 后 timeout 任务在 ``_inner`` 安全网即被
+        拒绝（**先于** payload 构造 · 零 trace 记录）⇒ 判据迁移为：
+        ① 无 timeout Send ⇒ 描述符 timeout 键恒在且 ``None``（保持）；
+        ② 带 timeout Send ⇒ 运行期 ``ValueError``（文案逐字 · 上游
+        ``_retry.py:580-583`` 安全网对位 · B29F1 I-10 / D-13 差分承载）。
+
+        原判据文本（历史 · 拆分而不删）：
+
+            expected = {"run_timeout": 1.5, "idle_timeout": None,
+                        "refresh_on": "auto"}
+            # （timeout 任务 trace 描述符携带投影 · T046 后该任务零记录）
+        """
         sys.path.insert(0, f"{ROOT}/src")
         from freegraph.graph import Command, Send
         from freegraph.runtime import (
@@ -2748,38 +2763,52 @@ def _scenarios() -> list[Scenario]:
             NodeSpec,
         )
 
-        def fan(state: dict[str, Any]) -> Any:
-            return Command(
-                goto=[
-                    Send("worker", {"n": 1}, timeout=1.5),
-                    Send("worker", {"n": 2}),
-                ]
-            )
-
         def worker(state: dict[str, Any]) -> dict[str, Any]:
             return {}
 
-        spec = GraphSpec(
-            channels={"msgs": BinaryOperatorAggregate("msgs", list, operator.add)},
-            nodes={"fan": NodeSpec((), fan), "worker": NodeSpec((), worker)},
-            edges={"__start__": ("fan",)},
-        )
-        captured = _d145_capture(spec)
-        fanouts = sorted(
-            (p for p in captured if p["fanout"]), key=lambda p: p["task_id"]
-        )
-        if len(fanouts) != 2:
-            return False, f"期望 2 个 fan-out 任务，实得 {len(fanouts)}"
-        first = fanouts[0]["fanout"]["timeout"]
-        second = fanouts[1]["fanout"]["timeout"]
-        expected = {"run_timeout": 1.5, "idle_timeout": None, "refresh_on": "auto"}
-        if first != expected:
-            return False, f"第一条 timeout={first!r} != {expected!r}"
-        if second is not None:
-            return False, f"第二条 timeout={second!r}（应为 None · 键恒在）"
-        if "timeout" not in fanouts[1]["fanout"]:
-            return False, "第二条描述符缺 timeout 键（I-EXPORT-2 违反）"
-        # 上游**载体面**等价（数据面 · E-12：PUSH 任务逐任务携带；执行面归 B29F1）
+        def _mk_spec(fan):
+            return GraphSpec(
+                channels={
+                    "msgs": BinaryOperatorAggregate("msgs", list, operator.add)
+                },
+                nodes={"fan": NodeSpec((), fan), "worker": NodeSpec((), worker)},
+                edges={"__start__": ("fan",)},
+            )
+
+        # ① 无 timeout Send ⇒ 正常执行 + 描述符 timeout 键恒在且 None
+        def fan(state: dict[str, Any]) -> Any:
+            return Command(goto=[Send("worker", {"n": 2})])
+
+        captured = _d145_capture(_mk_spec(fan))
+        fanouts = [p for p in captured if p["fanout"]]
+        if len(fanouts) != 1:
+            return False, f"期望 1 个 fan-out 任务，实得 {len(fanouts)}"
+        d = fanouts[0]["fanout"]
+        if "timeout" not in d:
+            return False, "描述符缺 timeout 键（I-EXPORT-2 违反）"
+        if d["timeout"] is not None:
+            return False, f"timeout={d['timeout']!r}（应为 None · 键恒在）"
+
+        # ② 带 timeout Send ⇒ 运行期 ValueError（安全网 · T046）
+        def fan_t(state: dict[str, Any]) -> Any:
+            return Command(goto=[Send("worker", {"n": 1}, timeout=1.5)])
+
+        from freegraph.runtime import SchedulerState, run_super_steps
+
+        try:
+            run_super_steps(
+                _mk_spec(fan_t), SchedulerState(), max_steps=10
+            )
+        except ValueError as exc:
+            if not str(exc).startswith(
+                "Node timeouts are only supported for async nodes"
+            ):
+                return False, f"安全网文案异常：{str(exc)!r}"
+            safety_detail = " · safety_net=ValueError(逐字)"
+        else:
+            return False, "带 timeout Send 未被安全网拒绝（T046 回归？）"
+
+        # 上游**载体面**等价（数据面 · E-12：PUSH 任务逐任务携带）
         try:
             from langgraph.types import Send as UpSend, TimeoutPolicy as UpPolicy
 
@@ -2789,7 +2818,7 @@ def _scenarios() -> list[Scenario]:
             up_detail = f" · up_carrier={up.timeout!r}"
         except ImportError:
             up_detail = " · 上游缺席（carrier 检查跳过 · 缺席即 skip 纪律）"
-        return True, f"fg_descriptor={first!r}/{second!r}{up_detail}"
+        return True, f"fg_descriptor_timeout=None{safety_detail}{up_detail}"
 
     def _d146_fg_only(scenario: Scenario) -> tuple[bool, str]:
         """D-146 · ``producer_task_id`` / ``send_index`` 编号口径（数据面 SAME）。"""
