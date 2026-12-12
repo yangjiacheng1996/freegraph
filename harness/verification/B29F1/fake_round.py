@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
+
 """B29F1 · fake 轮（脚本化确定性场景 · 无模型依赖 · 门禁 5 转录源）。
 
 6 场景覆盖核心语义：重试 / 错误钩子 / 缓存 / defaults 矩阵 / sequence /
