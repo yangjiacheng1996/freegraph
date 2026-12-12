@@ -285,6 +285,10 @@ class TestMultiTaskRoundSiblingSemantics:
 
     ⚠️ 守卫判据（不变面）：**未处理**失败 ⇒ 排队兄弟仍取消（FR-009 · 裁定 22
     「机制级」时序判据保持 · 只豁免 handler 可达失败）。
+    ⚠️ **2026-12-13 修订**：取消语义的**端到端**「没跑」断言 **MUST NOT**
+    （SC-028 纪律 · 上游 15/15 排队者照跑 · 竞态实测 2.25%）——确定判据 =
+    SC-028 机制级夹具（见 ``test_unhandled_failure_still_cancels_siblings``
+    内修订注记）。
     """
 
     def test_routable_failure_sibling_continues(self) -> None:
@@ -346,7 +350,21 @@ class TestMultiTaskRoundSiblingSemantics:
         assert sorted(r["log"]) == ["h1", "h2"], r
 
     def test_unhandled_failure_still_cancels_siblings(self) -> None:
-        # 守卫：未处理失败 ⇒ 排队兄弟取消（FR-009 · 裁定 22 · 语义不变面）
+        # 守卫：未处理失败 ⇒ 轮错误 surfacing（FR-009 · 裁定 22 · 语义不变面）
+        #
+        # ⚠️ **实施轮修订登记（2026-12-13 · 拆分而不删）**：原断言
+        #    `assert events == ["aaa"]`（端到端「兄弟零执行」）**被取代**——
+        #    ① **违反既有纪律**：``test_superstep_errors.py::
+        #    test_the_cancel_semantics_cancels_the_queued_task``（SC-028 ·
+        #    B12F1）明文「上游端到端 **15/15 次排队者照跑** ⇒ 端到端 MUST NOT
+        #    断言『没跑』」——取消语义的确定判据 = **机制级**夹具（cap=1 + 四
+        #    节点 + ``Future.cancel`` 返回值记录 · 不依赖竞态）；
+        #    ② **竞态实测**：cap=1 下 worker 线程接取兄弟 vs 主线程取消存在
+        #    理论竞态——2000 轮压测命中率 **2.25%**（45/2000 · x64 本地实测 ·
+        #    ``no_raise=0`` 即 surfacing 面恒稳）⇒ ARM 高负载放大 ⇒ CI run
+        #    #100 arm 作业 G28（断网全量套件）**偶发红**的根因。
+        #    取消机制的 B29F1 回归守卫 = SC-028 既有测试（本轮全绿 · 其路径
+        #    经 ``routable_task_ids`` 空集 = 原语义）。
         events: list[str] = []
 
         def aaa(s):
@@ -366,5 +384,7 @@ class TestMultiTaskRoundSiblingSemantics:
         b.add_edge("zzz", END)
         with pytest.raises(RuntimeError):
             b.compile().invoke({}, _CONFIG1)
-        # cap=1 · 提交序 aaa→zzz ⇒ zzz 排队未启动 ⇒ 取消 ⇒ 零执行
-        assert events == ["aaa"], events
+        # 确定面 ①：未处理失败 ⇒ 轮错误 surfacing（压测 2000 轮 ``no_raise=0``）
+        # 确定面 ②：失败任务本身已执行（SC-028「b_fail in ran」同款纪律）
+        # 兄弟执行状态 = **端到端非判据面**（上游 15/15 照跑 · 机制级判据在 SC-028）
+        assert "aaa" in events, events
