@@ -21,6 +21,14 @@
 全局 ``finish()`` 收官接线归 **B7F1** · defer 全局静默门 / checkpoint
 ``finished`` 位 / 去告警归 **B28F1**（MUST NOT「顺手实现」越界）。
 
+✅ **2026-12-12 · B28F1 已兑现注记**（拆分而不删）：defer 全局静默门已由
+**B28F1** 交付（**版本门接线** · 发起者拍板选项 A ·
+``specs/b28f1-defer-global-finalizer/research.md`` R-1）—— 门控复用**边触发源
+版本账本**，本模块载体（``LastValueAfterFinish`` / ``NamedBarrierValueAfterFinish``）
+**运行期不实例化**（与上方 B7F4 触发层屏障**并存**登记同款 · 迁移候选归后续
+治理）；``finished`` 位语义经「载体层 + 调度账本层」双层承接核验
+（SC-005 · Sqlite set 载荷 serde 边界显式登记）；去告警已交付。
+
 ⚠️ **与 B7F4 的关系**（增量 Q2 = A · 更替登记 #10）：B7F4 的**触发层**屏障
 （``superstep._trigger_groups``「组内全」）与本模块的屏障通道类**并存**
 （各自 owner · 触发层行为**零改动**）；语义重叠 ⇒ 「迁移候选」登记给后续步

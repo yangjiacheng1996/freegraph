@@ -31,8 +31,8 @@ from ._checkpoint import (
     put_step,
 )
 from .superstep import (
-    _determine_triggers,
     _evaluate_start_routes,
+    _pending_next,
     _sparse_state,
     _write_suspend,
 )
@@ -67,7 +67,8 @@ class StreamCheckpointWriter:
             self.current_checkpoint_id = checkpoint_id_of(config)
             return None
         _evaluate_start_routes(self._spec, state, route_config=None)
-        triggers = tuple(_determine_triggers(self._spec, state))
+        # B28F1 · next 口径含 defer 门控到期集（R-6 · 初始快照态恒空 ⇒ 等价）
+        triggers = tuple(_pending_next(self._spec, state))
         written = put_initial(
             self._run_config,
             self._saver,
@@ -80,7 +81,8 @@ class StreamCheckpointWriter:
 
     def after_result(self, state: Any, result: Any) -> Any:
         """每次成功执行一轮 ⇒ 写该轮完成态快照。"""
-        next_nodes = tuple(_determine_triggers(self._spec, state))
+        # B28F1 · next 口径含 defer 门控到期集（R-6 · 上游同款 E11）
+        next_nodes = tuple(_pending_next(self._spec, state))
         written = put_step(
             self._write_config(),
             self._saver,

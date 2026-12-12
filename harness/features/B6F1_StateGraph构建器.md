@@ -185,6 +185,11 @@
   ⚠️ **已知不支持**：上游的 `defer=True` **节点专用屏障**
   （`NamedBarrierValueAfterFinish`）**本 feature 不做** ⇒ ⇒ 偏离登记 **X-03** ⇒
   ⇒ B6F1 若要支持 `defer`，**MUST** 另行立项（**MUST NOT** 塞进 B6F1）。
+  ✅ **2026-12-12 更新（B28F1 已交付 · 只加注记不改判据）**：`defer` 已按
+  **B28F1**（COMPAT 串行步 16）兑现 —— **版本门接线**（零新增通道 · 载体类运行期
+  不实例化 · 并存登记维持）+ **去告警已交付**；X-03 已销账（注记落
+  `specs/b7f4-multisource-join/contracts/`）⇒ 本 feature（步 19）**不再含任何
+  defer 事项**。
   ⇒ 落点：`specs/b7f4-multisource-join/spec.md` 的**承接条款 D-1** · 登记项 **PR-4**。
 
 ## 依据
@@ -216,3 +221,8 @@
 > 约 :1562-1565 多源 join 换 `NamedBarrierValueAfterFinish` 的对应物）与**去告警**归
 > 本 feature + **B28F1**（步 16 / 步 19 · COMPAT :35/:60）；载体类与通道级语义已由
 > B5F1 增量交付 ⇒ 只需**消费**（MUST NOT 重复实现收官机制本身）。
+>
+> ✅ **2026-12-12 更新（B28F1 已交付 · 只加注记不改判据）**：上段核对事项**已全部
+> 由 B28F1 兑现**（版本门接线 · 去告警 · COMPAT 步 16/19 均已销账）⇒ 本 feature
+> （步 19）立项时**不再核对 defer 事项**；收官机制本体（`_finish_phase`）零改动
+> 维持（B28F1 只消费 · 契约 §5.5「tentatively」行已加回溯注记）。

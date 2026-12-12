@@ -218,6 +218,12 @@ class NodeSpec:
         [dict[str, Any]],
         dict[str, Any] | Command | list[Command | dict[str, Any]],
     ]
+    #: **defer 节点标志**（**B28F1** · 2026-12-12 · **加性扩展** · 带缺省第三字段 ·
+    #: 位置签名 ``(subscribes, run)`` 逐字不变 · B9F1/B12F1 先例 · data-model §1.1）：
+    #: ``True`` ⇒ 该节点**不经普通边常规触发**，仅当「全图静默 ∧ 门控到期」时执行
+    #: （契约 ``specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md``
+    #: §1 I-1/I-2 · 版本门接线 = research R-1）。
+    defer: bool = False
 
     def __post_init__(self) -> None:
         """构造期校验（裁定 32）—— ``run`` MUST 可调用（契约 §2.2）。"""
@@ -806,6 +812,12 @@ def _determine_triggers(spec: GraphSpec, state: SchedulerState) -> list[str]:
     """
     triggered: list[str] = []
     for node_name, node in spec.nodes.items():
+        # ── B28F1 · defer 节点排除出**常规**触发（契约 I-1 · 版本门 R-1）──
+        # defer 节点仅经「静默 ∧ 门控到期」放行（_defer_gate_due）或
+        # Send / fanout 直触发（_run_round 的 fan-out 路径 · 零改动承载）。
+        # 无 defer 节点的图 ⇒ 本分支恒不命中 ⇒ 行为逐字不变。
+        if node.defer:
+            continue
         groups = _trigger_groups(spec, state, node_name, node)
         if _is_triggered(spec, state, node_name, node, groups):
             triggered.append(node_name)
@@ -817,6 +829,50 @@ def _determine_triggers(spec: GraphSpec, state: SchedulerState) -> list[str]:
     # ⇒ 原「节点表（声明）顺序」的承诺（FR-013 · 裁定 9）**已被取代**。
     triggered.sort()
     return triggered
+
+
+def _defer_gate_due(spec: GraphSpec, state: SchedulerState) -> list[str]:
+    """**defer 门控到期判定**（**B28F1** · 契约 §2 · 版本门接线 = research R-1）。
+
+    判定式（**唯一口径** · 复用 B7F1/B7F4 既有两函数 · **零第二套谓词**）::
+
+        GateDue(n) ≡ NodeSpec[n].defer ∧ Satisfied(n) ≠ []
+
+    ``Satisfied(n)`` = ``_satisfied_groups(state, n, _trigger_groups(...))``
+    —— **触发组满足** = 某入边源自该节点上次消费后**已执行**（版本账本承载 ·
+    上游「branch 通道已写入」的行为等价物 · 契约 §3 等价映射）。
+
+    ⚠️ **调用方 MUST 保证静默前提**（常规触发集为空 ∧ fanout 为空 —— 与
+    :func:`_finish_phase` 的静默检测**同一判据**）；本函数**不**复查静默。
+
+    返回 = 到期的 defer 节点（**节点名序升序** · 与 :func:`_determine_triggers`
+    同排序口径 · I-12）。**无 defer 节点的图恒返空列表**（行为逐字不变）。
+    """
+    due: list[str] = []
+    for node_name, node in spec.nodes.items():
+        if not node.defer:
+            continue
+        groups = _trigger_groups(spec, state, node_name, node)
+        if _satisfied_groups(state, node_name, groups):
+            due.append(node_name)
+    due.sort()
+    return due
+
+
+def _pending_next(spec: GraphSpec, state: SchedulerState) -> list[str]:
+    """**checkpoint 的 next 口径**（**B28F1** · research R-6 · 上游同款）。
+
+    = 常规触发集；**空 ∧ fanout 空** ⇒ **追加** defer 门控到期集 —— 上游
+    ``snapshot.next`` 含「已触发但被 defer 门推迟」的节点（实测 E11 ·
+    ``next == ('d',)``）⇒ resume / time-travel 回放才能正确续跑 defer 节点。
+
+    **无 defer 节点的图与** :func:`_determine_triggers` **逐字等价**（到期集
+    恒空）⇒ B10F1/B13F1/B14F1/B16F1 的 checkpoint 断言零回退（I-11）。
+    """
+    triggered = _determine_triggers(spec, state)
+    if triggered or state.fanout:
+        return triggered
+    return _defer_gate_due(spec, state)
 
 
 def _consume_versions(
@@ -1852,6 +1908,7 @@ def _run_single_step(
     max_concurrency: int | None = None,
     route_config: Any = None,
     max_steps: int | None = None,
+    gate: bool = False,
 ) -> SuperStepResult | None:
     """**唯一单轮实现点** —— ``run_super_step`` 与 ``_stream_tick`` 共用。
 
@@ -1859,14 +1916,25 @@ def _run_single_step(
     * ``max_steps`` —— ``None`` = 不判上限（``run_super_step`` 的既有语义）；
       否则**执行前**判「触发集非空且 ``state.step >= max_steps``」⇒
       ``GraphRecursionError``（恰好收敛不误抛）；
-    * 返回 ``None`` = 触发集为空（已收敛）；否则返回本轮结果。
+    * ``gate`` —— **B28F1** · defer 门控开关（缺省 ``False``）：``True`` 时
+      「触发集空 ∧ fanout 空」不再立即收敛，而是查 defer 门控到期集
+      （契约 §2 · 到期 ⇒ 门控轮 · 门控轮计入 ``state.step``）。
+      ⚠️ **调用方纪律**：``_stream_tick``（stream 路径）**必须**传 ``True``
+      （否则 ``stream()`` 上 defer 语义断裂 · E7/D-08）；``run_super_step``
+      **不传**（单轮契约 · R-5/F-8 · steps 恒 1）。
+    * 返回 ``None`` = 触发集为空**且门控未到期**（已收敛）；否则返回本轮结果。
     """
     _validate_max_concurrency(max_concurrency)
     _reject_static_points_for_low_level(spec)
     _evaluate_start_routes(spec, state, route_config=route_config)
     triggered = _determine_triggers(spec, state)
     if not triggered and not state.fanout:
-        return None
+        if not gate:
+            return None
+        # ── B28F1 · defer 门控（stream 路径 · 与两循环同一实现点 · I-12）──
+        triggered = _defer_gate_due(spec, state)
+        if not triggered:
+            return None
     if max_steps is not None and state.step >= max_steps:
         raise GraphRecursionError(recursion_limit=max_steps, current_step=state.step)
     executed, pending, tasks = _run_round(
@@ -1901,6 +1969,8 @@ def _stream_tick(
         max_concurrency=max_concurrency,
         route_config=route_config,
         max_steps=max_steps,
+        # ── B28F1 · stream 路径**必须**接 defer 门控（E7/D-08 · R-5 注记）──
+        gate=True,
     )
 
 
@@ -1988,7 +2058,11 @@ def run_super_steps(
         triggered = _determine_triggers(spec, scheduler_state)
         steps += 1
         if not triggered and not scheduler_state.fanout:
-            break
+            # ── B28F1 · defer 门控（与 _run_graph_loop 同一实现点 · I-12）──
+            gated = _defer_gate_due(spec, scheduler_state)
+            if not gated:
+                break
+            triggered = gated
         if scheduler_state.step >= max_steps:
             raise GraphRecursionError(
                 recursion_limit=max_steps, current_step=scheduler_state.step
@@ -2301,7 +2375,14 @@ def _run_graph_loop(
             triggered = _determine_triggers(spec, state)
         steps += 1
         if not triggered and not state.fanout:
-            break
+            # ── B28F1 · defer 门控（版本门 · 契约 §2 / research R-1）──
+            # 静默（常规触发空 ∧ fanout 空）∧ 门控到期 ⇒ 追加一轮**门控轮**
+            # （标准任务轮 · 版本消费 / 稀疏读 / 写回合并全走既有路径 · I-2/I-9）；
+            # 未到期 ⇒ 既有收敛出口（逐字不变）。门控轮计入 state.step（I-7）。
+            gated = _defer_gate_due(spec, state)
+            if not gated:
+                break
+            triggered = gated
         if state.step >= max_steps:
             raise GraphRecursionError(
                 recursion_limit=max_steps, current_step=state.step
@@ -2427,14 +2508,16 @@ def _run_graph_loop(
                     (),
                     suspension_kind=STATIC_AFTER,
                     static_ack=build_static_ack(state),
-                    next_nodes=tuple(_determine_triggers(spec, state)),
+                    # B28F1 · next 口径含 defer 门控到期集（R-6 · _pending_next）
+                    next_nodes=tuple(_pending_next(spec, state)),
                 )
                 current_checkpoint_id = (
                     checkpoint_id_of(written) or current_checkpoint_id
                 )
             return result
         if checkpointer is not None:
-            next_nodes = tuple(_determine_triggers(spec, state))
+            # B28F1 · next 口径含 defer 门控到期集（R-6 · 上游同款 E11）
+            next_nodes = tuple(_pending_next(spec, state))
             skip_step_snapshot = bool(
                 static_resume and not next_nodes and not state.fanout
             )

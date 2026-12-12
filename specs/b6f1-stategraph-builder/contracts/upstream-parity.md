@@ -134,7 +134,7 @@
 | X-4 | 更严失败信号 | 缺 `action` / 单 callable 同时传 `action` ⇒ `TypeError` | 上游 `RuntimeError` / 静默忽略；freegraph 统一明确拒绝 | 本 feature 内闭合 · Q12 发起者确认选项 A · D-58 / D-66 |
 | X-5 | 更严失败信号 | 空节点表 ⇒ `ValueError` | 上游 `START -> END` 空图可通过 `validate()`；freegraph 的 L2 `GraphSpec` V-3 要求节点表非空，且空图无可执行语义 ⇒ 提前显式失败 | 本 feature 内闭合 · D-72 · E-20 |
 | X-6 | 必须自研区（零依赖 duck-typing 边界） | 非 callable `Runnable` / Runnable-like 对象 | freegraph MUST NOT import langchain / langchain-core；只接受普通 callable。上游对 Runnable 的 `.get_name()` / `.name` 取值不承载 | 本 feature 内登记 · D-73 · E-23 |
-| X-7 | 结构差异（DIFF · 已知不支持） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | defer 节点屏障不在 v1 本 feature 实现（B7F4 X-03 同源）；只接受并记录 `defer=True`，不改变路由通道类型 | 本 feature 只记录 · B7F4 X-03 在 defer 落地时一并处理 |
+| X-7 | 结构差异（DIFF · 已知不支持） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | defer 节点屏障不在 v1 本 feature 实现（B7F4 X-03 同源）；只接受并记录 `defer=True`，不改变路由通道类型 | 本 feature 只记录 · B7F4 X-03 在 defer 落地时一并处理 —— ✅ **已销账（2026-12-12 · B28F1 已交付）**：defer 运行期语义已兑现（全局静默门 · **版本门接线** · 零新增通道 · B5F1 载体运行期不实例化 · 并存登记与 B7F4 同款 · 等价映射见 `specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md` §3）；原「路由通道类型 DIFF」随载体并存治理**维持登记**（非语义缺口） |
 
 ---
 

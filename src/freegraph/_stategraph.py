@@ -1355,18 +1355,22 @@ class StateGraph:
             metadata=metadata,
             destinations=effective_destinations,
         )
-        if defer:
-            # ⚠️ **2026-11-26 · 上游对齐批次 P4**：`defer=True` 在 v1 **只接受并记录**
-            # （签名兼容 + `get_graph()` 的 metadata 标记），**运行期语义不兑现**
-            # （上游的「全局 finalizer」属 v2）⇒ MUST **显式告警**，MUST NOT 静默。
-            # 依据：B6F1 **X-7** · B7F4 **X-03** · 立项书 §4.6（v2 候选）· COMPAT.md 的
-            # `StateGraph` 行。
-            warnings.warn(
-                "add_node(..., defer=True) 已接受并记录（签名兼容 + get_graph() 的 "
-                "metadata 标记），但 v1 **不兑现**其运行期语义（上游的「全局 finalizer」"
-                "属 v2；见 COMPAT.md 的 StateGraph 行 / 立项书 §4.6）",
-                stacklevel=2,
-            )
+        # ✅ **2026-12-12 · B28F1 已兑现**（COMPAT 串行步 16 · v1 圆满清单）：
+        # `defer=True` 的运行期语义已兑现（**全局静默门** · 版本门接线 ·
+        # 发起者 2026-12-12 拍板 · `specs/b28f1-defer-global-finalizer/`）
+        # ⇒ 「不兑现才告警」的前提消失 ⇒ **移除** `warnings.warn`。
+        #
+        # 替代依据：COMPAT **设计决定 1**（2026-11-26「取消原 v2 范围、
+        # 扩建 v1」· 发起者裁定）+ COMPAT **B28F1 行**（已排期兑现 ·
+        # 非 v2）⇒ 原前提「属 v2」**已被取代**。
+        #
+        # ⚠️ 历史依据（2026-11-26 · 上游对齐批次 P4 · 原文保留 · 拆分而不删）：
+        # 「`defer=True` 在 v1 **只接受并记录**（签名兼容 + `get_graph()` 的
+        # metadata 标记），**运行期语义不兑现**（上游的「全局 finalizer」属
+        # v2）⇒ MUST **显式告警**，MUST NOT 静默。依据：B6F1 **X-7** ·
+        # B7F4 **X-03** · 立项书 §4.6（v2 候选）· COMPAT.md 的 `StateGraph`
+        # 行。」—— 上述登记已随本 feature **销账**（B6F1 X-7 / B7F4 X-03 /
+        # 立项书 §4.6 行 / COMPAT `StateGraph` 行 · 均为增量注记）。
         return self
 
     def add_edge(self, start_key: str | list[str], end_key: str) -> Self:
@@ -1589,7 +1593,10 @@ class StateGraph:
         state_channels = tuple(schema_spec.keys)
         nodes = {
             name: NodeSpec(
-                subscribes=state_channels, run=_wrap_node_action(record.action)
+                subscribes=state_channels,
+                run=_wrap_node_action(record.action),
+                # B28F1 · defer 搬运（_NodeRecord.defer 已存在 · 仅搬运 · T006）
+                defer=record.defer,
             )
             for name, record in self._nodes.items()
         }

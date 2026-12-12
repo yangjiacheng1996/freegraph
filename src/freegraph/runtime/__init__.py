@@ -50,6 +50,10 @@
 接线归 **B7F1** · defer 静默门 / ``finished`` 位 / 去告警归 **B28F1** ·
 checkpoint 持久化集成归 **B14F1**。
 
+✅ **2026-12-12 · B28F1 已兑现注记**（拆分而不删）：defer 静默门 / ``finished``
+位语义消费 / 去告警已由 **B28F1** 交付（**版本门接线** · 载体运行期不实例化 ·
+并存登记与 B7F4 同款 · 详见 ``specs/b28f1-defer-global-finalizer/``）。
+
 **B5F2（状态读取）**
 
 * :func:`freegraph.runtime.read_channels` —— **稀疏读**：只返回「**当前有值**」

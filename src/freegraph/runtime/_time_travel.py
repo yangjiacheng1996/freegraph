@@ -56,9 +56,9 @@ from .superstep import (
     _clear_step_end,
     _commit_outcome,
     _consume_versions,
-    _determine_triggers,
     _evaluate_source_routes,
     _merge_writes,
+    _pending_next,
     _reject_unknown_keys,
     _restore_channels,
     _restore_scheduler,
@@ -319,7 +319,8 @@ def _apply_superstep(
         )
     ):
         _apply_input_writes(spec, state, head.values)
-        next_nodes = tuple(_determine_triggers(spec, state))
+        # B28F1 · next 口径含 defer 门控到期集（R-6 · 本路径版本恒零 ⇒ 等价）
+        next_nodes = tuple(_pending_next(spec, state))
         metadata = _metadata(
             state,
             next_nodes,
@@ -385,7 +386,8 @@ def _apply_superstep(
     ordered = [(node, node, writes) for node, writes, _ in resolved]
     written = _merge_writes(spec, state, ordered)
     _clear_step_end(spec, state, written)
-    next_nodes = tuple(_determine_triggers(spec, state))
+    # B28F1 · next 口径含 defer 门控到期集（R-6 · 回放续跑 defer 节点正确）
+    next_nodes = tuple(_pending_next(spec, state))
 
     metadata = _metadata(
         state,

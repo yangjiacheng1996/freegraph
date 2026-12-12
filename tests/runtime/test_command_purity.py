@@ -335,14 +335,22 @@ def test_the_node_spec_run_constructor_signature_is_unchanged() -> None:
 
     ⚠️ **只允许**返回类型**注解**放宽（裁定 11 / 15 · 协变放宽）⇒ 参数名 /
     顺序 / 种类 / 个数均**未动** ⇒ B7F2 / B7F3 / B8F1 / B12F1 **零改动**。
+
+    ⚠️ **2026-12-12 · B28F1 加性扩展**（拆分而不删 · B9F1/B12F1 先例同款）：
+    新增 ``defer``（**带缺省值** ``False``）⇒ 前两位置参数 ``(subscribes, run)``
+    **逐字不变** · 既有调用方**零改动**（defer 节点 = 全局静默门 ·
+    ``specs/b28f1-defer-global-finalizer/`` · data-model §1.1）。
+    判据**只可更严**：除原断言外，追加「新增字段 MUST 带缺省」。
     """
     import inspect
 
     signature = inspect.signature(NodeSpec)
 
-    assert list(signature.parameters) == ["subscribes", "run"]
+    assert list(signature.parameters) == ["subscribes", "run", "defer"]
     assert signature.parameters["subscribes"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
     assert signature.parameters["run"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    # B28F1 追加（判据只可更严）：新增字段带缺省 ⇒ 两参构造仍合法
+    assert signature.parameters["defer"].default is False
 
 
 def test_the_scheduler_state_constructor_signature_is_unchanged() -> None:

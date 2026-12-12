@@ -60,13 +60,23 @@ def test_target_style_build_is_unchanged() -> None:
 
 
 def test_alias_is_removed_and_defer_metadata_and_single_callable_are_recorded() -> None:
-    """SC-014：alias 已移除；defer / metadata 记录；单 callable 取名可用。"""
+    """SC-014：alias 已移除；defer / metadata 记录；单 callable 取名可用。
+
+    ⚠️ **2026-12-12 · B28F1 处置（RED-2 · 拆分而不删）**：原 ``pytest.warns``
+    块（「defer 只接受不兑现 ⇒ 显式告警」）已翻转为 **零告警** 断言
+    （defer 语义已兑现 · COMPAT 步 16）；原判词保留于
+    ``test_add_node_defer_no_longer_warns_after_b28f1`` 的历史注记。
+    """
     metadata = {"tag": "x"}
     builder = StateGraph(State)
     with pytest.raises(TypeError, match="alias"):
         builder.add_node("a", node_a, alias="model")
-    with pytest.warns(UserWarning, match="defer=True"):
+    import warnings as _warnings
+
+    with _warnings.catch_warnings(record=True) as _caught:
+        _warnings.simplefilter("always")
         builder.add_node("a", node_a, defer=True, metadata=metadata)
+    assert not [w for w in _caught if "defer" in str(w.message)]
     builder.add_node(node_b)
     builder.add_edge(START, "a")
     builder.add_edge("a", END)
@@ -341,14 +351,29 @@ def test_invalid_destinations_shape_fails_at_registration() -> None:
         StateGraph(State).add_node("a", _dest_a, destinations=123)  # type: ignore[arg-type]
 
 
-def test_add_node_defer_warns_because_v1_does_not_honor_it() -> None:
-    """`defer=True` 在 v1 **只接受不兑现** ⇒ MUST 显式告警（MUST NOT 静默）。
+def test_add_node_defer_no_longer_warns_after_b28f1() -> None:
+    """**B28F1（2026-12-12）**：``defer=True`` 运行期语义**已兑现** ⇒ **零告警**。
 
-    依据：B6F1 X-7 · B7F4 X-03 · 立项书 §4.6（v2 候选 · 触发条件见该处）。
+    ⚠️ 历史判词（原名 ``test_add_node_defer_warns_because_v1_does_not_honor_it``
+    · RED-1 · 原文保留 · 拆分而不删 · 判据只可更严）：
+    「`defer=True` 在 v1 **只接受不兑现** ⇒ MUST 显式告警（MUST NOT 静默）。
+    依据：B6F1 X-7 · B7F4 X-03 · 立项书 §4.6（v2 候选 · 触发条件见该处）。」
+    —— 该前提已被 COMPAT 设计决定 1（取消 v2 范围扩建 v1）+ B28F1 行取代；
+    兑现本体见 ``specs/b28f1-defer-global-finalizer/``（版本门接线）。
     """
+    import warnings
+
     builder = StateGraph(State)
-    with pytest.warns(UserWarning, match="defer=True"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         builder.add_node("a", node_a, defer=True)
+    assert not [w for w in caught if "defer" in str(w.message)], [
+        str(w.message) for w in caught
+    ]
+    # 判据只可更严：defer 仍被接受并记录（签名冻结面 F-5 不变）
+    builder.add_edge(START, "a")
+    record = builder._build_spec().node_records["a"]  # type: ignore[attr-defined]
+    assert record.defer is True
 
 
 def test_add_node_without_defer_does_not_warn() -> None:

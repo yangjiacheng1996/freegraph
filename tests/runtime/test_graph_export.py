@@ -140,9 +140,23 @@ def test_dedupe_conditional_wins_over_static() -> None:
 
 
 def test_node_metadata_defer_and_interrupt_markers() -> None:
+    """节点 metadata 的 defer / interrupt 标记导出（FR-007 回归守卫）。
+
+    ⚠️ **2026-12-12 · B28F1 处置（拆分而不删 · 判据只可更严）**：原
+    ``pytest.warns(UserWarning, match="defer=True")`` 块（「defer 只接受不兑现
+    ⇒ 显式告警」判词）已翻转为 **零告警** 断言 —— defer 运行期语义已兑现
+    （COMPAT 串行步 16 · 版本门接线 · ``specs/b28f1-defer-global-finalizer/``）。
+    metadata 断言面**逐字不变**。
+    """
+    import warnings
+
     builder = StateGraph(State)
-    with pytest.warns(UserWarning, match="defer=True"):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
         builder.add_node("a", a, metadata={"k": "v"}, defer=True)
+    assert not [w for w in caught if "defer" in str(w.message)], [
+        str(w.message) for w in caught
+    ]
     builder.add_node("b", b)
     builder.add_edge(START, "a")
     builder.add_edge("a", "b")

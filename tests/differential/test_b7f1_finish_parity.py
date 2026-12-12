@@ -20,6 +20,13 @@
   **机制层三件事**（版本推进 + ``finished`` 翻转 + ``is_available()``）可观察
   ⇒ MUST NOT 断言「defer 节点真正执行一次」（物理不可构造 · 裁定 43）。
 
+⚠️ **2026-12-12 · B28F1 已兑现注记**（只加注记不改断言 · KEEP-2 · 拆分而不删）：
+defer 运行期语义已由 **B28F1** 交付（**版本门接线** · ``NodeSpec.defer`` ·
+``specs/b28f1-defer-global-finalizer/``）⇒ 上方「物理不可构造」仅对**本文件
+当时的手写规格构造方式**成立；defer 节点现已可经构建器 / ``NodeSpec.defer``
+构造，其端到端行为由 ``tests/differential/test_b28f1_defer_parity.py``
+（D-01…D-12 · 与上游逐项对拍）承载。本文件的**断言面零变化**。
+
 ⇒ 判词的语义 =「**两侧各自呈现收官机制的正确可观察后果**」——
 **MUST NOT** 读成「两侧逐字状态相等」（freegraph 无 defer 接线 ⇒ 逐字相等
 不在本增量的判据面内 · 裁定 43 · 登记给 B28F1 的端到端差分）。

@@ -86,5 +86,5 @@ push完成后，请你检查 https://github.com/yangjiacheng1996/freegraph/actio
 1. runtime能力是第一目标。80%价值是runtime，那么本项目永远跟踪Langgraph、其他同类图框架的runtime能力，如果本项目完结，但是日后发现了更优秀的runtime设计，应该积极更新本项目。再v1阶段，freegraph就应该对齐上游LangGraph的全部runtime能力，不允许留给后续v2。
 2. 图框架的可视化能力，必须做到三点，图可以导出mermaid；运行时事件流数据可导出，加载到第三方平台例如LangFuse；图框架不亲自实现交互式调试IDE，但是必须留下可调用的钩子或者接口或者SDK，让后续开发者基于图框架开发出自己的IDE、RPA工具。
 可以看出，图框架的数据可导出，可被调用。做到这些，图框架就算圆满了。
-为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要新增 Feature B35F1, 我将使用/speckit.specify新建spec，需要你提供一段提示词。请你将新提示词写入`harness/features/`目录中，文件名按照规范来命名。
+为了达成本项目freegraph的v1.0大圆满，根据COMPAT.md的串行修改顺序，接下来需要新增 Feature B29F1, 我将使用/speckit.specify新建spec，需要你提供一段提示词。请你将新提示词写入`harness/features/`目录中，文件名按照规范来命名。
 参考资料包括 `harness/reports/图框架的行业定位.md` 。
