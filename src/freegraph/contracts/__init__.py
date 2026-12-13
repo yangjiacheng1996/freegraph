@@ -2,9 +2,17 @@
 
 """freegraph 的**唯一数据与类型契约层**。
 
-公开符号面**恰为 38 个**（见 ``contracts/public-api.md`` §0 · ⚠️ 2026-12-12 B29F1
-增量 31 → 38 · 其间 2026-12-11 B16F1 增量 30 → 31 已入 ``__all__`` 而本行计数
-未同步 —— 同批订正 · 拆分而不删）——
+公开符号面**恰为 49 个**（见 ``contracts/public-api.md`` §0 · ⚠️ 2026-12-13 B31F1
+增量 38 → 49 · 其间 2026-12-12 B29F1 增量 31 → 38 · 2026-12-11 B16F1 增量 30 → 31 ——
+**只增不改** · 拆分而不删）——
+⚠️ **2026-12-13 B31F1 增量**：新增 Store 载体 **11** 个 —— ``Item`` / ``SearchItem`` /
+``GetOp`` / ``SearchOp`` / ``PutOp`` / ``ListNamespacesOp`` / ``MatchCondition`` /
+``Op`` / ``Result`` / ``IndexConfig``（``store.py`` · 上游 ``langgraph/store/base`` 对位 ·
+C20 数据面 · B2F1 FR-203 预授权的 ``batch`` ops 表示细化）+ ``InvalidNamespaceError``
+（``errors.py`` · 上游 ``store/base/__init__.py:540`` 对位 · **继承族逐字 ``ValueError``** ·
+**不进** ``FreegraphError`` 家族）⇒ **38 → 49**。门面 ``freegraph.graph`` **不转出**
+⇒ 门面 11（仅 +``get_store`` · B31F1 Q4 追认）· ``_NotProvided`` **私有**（不进本包
+``__all__`` · ``_cache_key.py`` 先例）· spec：``specs/b31f1-store/``。
 ⚠️ **2026-11-12 上游对齐 P3**：新增 ``Interrupt`` 与 ``PregelTask``（**上游同款** ·
 上游 ``langgraph/types.py:575-620`` / ``:637-646``）⇒ **C17** 的 ``.value`` / ``.id``
 终于有了**类型载体** ⇒ 快照的 ``tasks`` / ``interrupts`` 元素类型也随之上游化。
@@ -38,12 +46,31 @@ spec：``specs/b29f1-node-policies/``。
 导入它不会连带加载任何内部层模块。
 """
 
-from .errors import FreegraphError, GraphInterrupt, GraphRecursionError, InvalidUpdateError, NodeTimeoutError
+from .errors import (
+    FreegraphError,
+    GraphInterrupt,
+    GraphRecursionError,
+    InvalidNamespaceError,
+    InvalidUpdateError,
+    NodeTimeoutError,
+)
 from .graph import Edge, Graph, Node
 from .message import REMOVE_ALL_MESSAGES, Message, MessagesState, RemoveMessage
 from .protocols import Checkpointer, CompiledGraph, NodeFunc, Store, TraceSink
 from .run_stream import GraphRunStream
 from .runtime import ExecutionInfo, Runtime
+from .store import (
+    GetOp,
+    IndexConfig,
+    Item,
+    ListNamespacesOp,
+    MatchCondition,
+    Op,
+    PutOp,
+    Result,
+    SearchItem,
+    SearchOp,
+)
 from .trace import Span, TraceQuery
 from .types import (
     CachePolicy,
@@ -108,4 +135,16 @@ __all__ = [
     "omit_payload",
     "NodeError",
     "NodeTimeoutError",
+    # ── B31F1 增量（2026-12-13 · G7 清单 38 → 49 · Store 载体 · 上游 store/base 对位）──
+    "Item",
+    "SearchItem",
+    "GetOp",
+    "SearchOp",
+    "PutOp",
+    "ListNamespacesOp",
+    "MatchCondition",
+    "Op",
+    "Result",
+    "IndexConfig",
+    "InvalidNamespaceError",
 ]

@@ -4756,8 +4756,13 @@ def _compile_scenarios() -> list[CompileScenario]:
         ),
         CompileScenario(
             "compile D-78 store object",
-            "DIFF",
-            "freegraph v1 无实现且发 1 条 warning；上游 store 可生效、不发 warning（X-3）",
+            "SAME",
+            # ⚠️ 2026-12-13 B31F1 裁定 14 翻转（X-02 · T029 · 拆分而不删）：
+            # 原判词 DIFF「freegraph v1 无实现且发 1 条 warning；上游 store 可生效、
+            # 不发 warning（X-3）」⇒ Store 实现落地（InMemoryStore + 接线）⇒
+            # 两侧均 0 warning + store 同一性保持（store_identity_kept 两侧 True ·
+            # F-9 不动）⇒ **SAME**。
+            "两侧均 0 warning + store 同一性保持（B31F1 裁定 14 翻转 · X-02）",
             lambda: _fg_compile(store=_COMPILE_STORE_SENTINEL),
             lambda: _up_compile(store=_COMPILE_STORE_SENTINEL),
         ),

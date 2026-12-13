@@ -233,4 +233,4 @@ class TestNoFakeEffectFields:
 
         assert "Runtime" not in facade.__all__
         assert "ExecutionInfo" not in facade.__all__
-        assert len(facade.__all__) == 10
+        assert len(facade.__all__) == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store · Q4 追认 X-03）

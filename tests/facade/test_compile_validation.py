@@ -192,7 +192,9 @@ class TestNotChecked:
     def test_nv5b_non_conforming_store_is_still_accepted(self) -> None:
         with capture_warnings() as caught:
             build_minimal_graph().compile(store=object())
-        assert len(caught) == 1
+        # ⚠️ 2026-12-13 B31F1 裁定 14 翻转（X-02 · 拆分而不删）：原判据「恰好 1 条」
+        # （store warning）⇒ Store 实现落地 ⇒ 翻转为 **0 条**（更强判据）。
+        assert len(caught) == 0
 
     def test_nv6_valid_schemas_compile(self) -> None:
         graph = StateGraph(RichState)

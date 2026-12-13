@@ -76,6 +76,8 @@ def test_facade_unchanged_and_no_graph_methods() -> None:
         # ── 2026-12-06 B2F2 增量（门面 8 → 10 · R2 · 只增不删）──
         "MessagesState",
         "add_messages",
+        # ── 2026-12-13 B31F1 增量（门面 10 → 11 · +get_store · Q4 追认 X-03）──
+        "get_store",
     ]
     assert not hasattr(Graph, "draw_svg")
     assert not hasattr(Graph, "draw_png")

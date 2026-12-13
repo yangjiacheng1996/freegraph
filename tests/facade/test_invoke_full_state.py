@@ -251,7 +251,7 @@ class TestFrozenHoldingFace:
         """门面导出面 MUST 仍**恰好 10** 个符号（B8F2 +1 · ⚠️ 2026-12-06 B2F2 增量 +2 · R2）。"""
         import freegraph.graph as facade
 
-        assert len(facade.__all__) == 10
+        assert len(facade.__all__) == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store · Q4 追认 X-03）
 
 
 @pytest.mark.parametrize("payload", [{}, {"messages": []}])

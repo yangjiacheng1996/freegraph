@@ -76,6 +76,19 @@ from freegraph.contracts import (
     omit_payload,          # TracePolicy 辅助（上游 types.py:561-569 对位 · 记录空载荷）
     NodeError,             # 失败上下文载体（上游 errors.py:148-166 对位 · frozen dataclass node/error）
     NodeTimeoutError,      # 节点超时异常（上游 errors.py:190-237 对位 · 不继承内置 TimeoutError 怪癖照抄 · 本 feature 交付不抛）
+
+    # ── B31F1 增量（2026-12-13）新增的 11 个（G7 38 → 49 · Store 载体 · 上游 store/base 对位 · 只增不改）──
+    Item,                  # 存储条目（上游 store/base/__init__.py:51-116 对位 · 五字段 + slots + eq/hash/dict/repr 逐字）
+    SearchItem,            # 检索条目（上游 :118-160 对位 · score 槽 · 位置签名对位）
+    GetOp,                 # batch 取项 op（上游 :157-199 对位 · namespace/key/refresh_ttl=True）
+    SearchOp,              # batch 检索 op（上游 :203-306 对位 · 六字段缺省逐字）
+    PutOp,                 # batch 写入 op（上游 :431-535 对位 · value 无缺省复核 · index/ttl）
+    ListNamespacesOp,      # batch 列命名空间 op（上游 :368-428 对位）
+    MatchCondition,        # 命名空间匹配条件（上游 :324-364 对位 · prefix/suffix + "*" 通配）
+    Op,                    # batch 操作联合（上游 :537 逐字）
+    Result,                # batch 结果联合（上游 :538 逐字）
+    IndexConfig,           # 向量索引配置（上游 :578-671 对位 · embed = 鸭子 callable · X-01）
+    InvalidNamespaceError, # 非法命名空间异常（上游 :540-541 对位 · 继承族逐字 ValueError · 不进 FreegraphError 家族）
 )
 ```
 
@@ -149,7 +162,7 @@ from freegraph.contracts import (
 | `NodeFunc` | `__call__` | `(state: StateDict) -> StateDict \| Command \| Send \| list[Command \| StateDict] \| list[Send] \| tuple[Send, ...] \| None` | C5 / C6 |
 | `Checkpointer` | `get_tuple` / `list` / `put` / `put_writes` / `delete_thread` / **`delete_for_runs`** / **`copy_thread`** / `get_next_version` / **`config_specs`** / **`get`** / **`prune`** / **`get_delta_channel_history`** / **`with_allowlist`** | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.2）；**返回类型占位**（`Any`）——**载荷形状挂起 B14F1**<br>⚠️ **2026-11-12 上游对齐 P3**：由**六**方法增为**八**（**只增**）—— 新增 `delete_for_runs` / `copy_thread`（**上游 required** · 上游 `langgraph/checkpoint/base/__init__.py:331,350`）⇒ **上游形状的 saver 直接满足本协议**<br>⚠️ **2026-12-04 增量（spec FR-202 · Q2=A）**：由**八**增为**恰为十三**——新增 `config_specs`（**property** · `:219`）/ `get(config)`（`:227`）/ `prune(thread_ids, *, strategy=)`（`:374`）/ `get_delta_channel_history(*, config, channels)`（`:582`）/ `with_allowlist(extra_allowlist)`（`:713`）；`Any` 占位、纯抽象；**实现归 B14F1 / B15F1**（两 saver 同批补过渡 stub · `config_specs` 按上游缺省返回 `[]`（2026-12-06 CI 修复 · research D-26 补记）· 其余四个 `NotImplementedError`）；async 变体归 **B30F1**（research D-24） | C19 |
 | `TraceSink` | `on_span_start` / `on_span_end` / `current_span` | `(span: Span) -> None` ×2；`() -> Span \| None` | C23 / C24 |
-| `Store` | `get` / `search` / `put` / `delete` / `list_namespaces` / `batch` | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.4）；命名空间为层级路径<br>⚠️ **2026-11-12 上游对齐 P3**：命名空间类型由 `Any` **收紧**为 `tuple[str, ...]`（**上游同款** · 上游 `langgraph/store/base/__init__.py:311`）⇒ 上游形状的 store **直接满足**本协议；**不补**上游的**异步变体**（`abatch` 归 **B30F1**（v1）· research D-24）<br>⚠️ **2026-12-04 增量（spec FR-203 · Q3=A）**：`batch` 的**方法签名**（方法名 + `ops` 逐字对齐上游 `:733`）已冻结、**零代码改动**（现行签名已兼容）；**操作表示**（`Any` 占位）的细化与 `Store` 实现归 **B31F1（v1 · 串行第 20 步）**（原「挂起 v2」作废） | C20 |
+| `Store` | `get` / `search` / `put` / `delete` / `list_namespaces` / `batch` | **方法名与参数名已冻结**（逐字见 `data-model.md` §2.4）；命名空间为层级路径<br>⚠️ **2026-11-12 上游对齐 P3**：命名空间类型由 `Any` **收紧**为 `tuple[str, ...]`（**上游同款** · 上游 `langgraph/store/base/__init__.py:311`）⇒ 上游形状的 store **直接满足**本协议；**不补**上游的**异步变体**（`abatch` 归 **B30F1**（v1）· research D-24）<br>⚠️ **2026-12-04 增量（spec FR-203 · Q3=A）**：`batch` 的**方法签名**（方法名 + `ops` 逐字对齐上游 `:733`）已冻结、**零代码改动**（现行签名已兼容）；**操作表示**（`Any` 占位）的细化与 `Store` 实现归 **B31F1（v1 · 串行第 20 步）**（原「挂起 v2」作废）<br>⚠️ **2026-12-13 B31F1 已交付（拆分而不删）**：`batch` 操作表示已细化为上游同款 `Op` / `Result` 具体类型（`contracts/store.py` · FR-203 预授权 · 仅注解 · 方法名/参数名零改动）；`Store` 实现已落地（`InMemoryStore` + `SqliteStore`（裁决 B 增量）+ `get_store()` + `Runtime.store` + `compile(store=)` 生效）；「取值 MUST 为纯映射（可 JSON 序列化）」= 对下游 freechain 的**设计输入**、**非运行期断言**（上游 put 实测不校验 · 重读注记）；「MemoryStore」为 COMPAT/本文件的**宽写**（上游实名 = `InMemoryStore` · 重读注记） | C20 |
 | `CompiledGraph` | `invoke` / `stream` / **`stream_events`** / `get_graph` / `get_state` / `get_state_history` / `update_state` | 返回类别已冻结；**参数名按 `data-model.md` §2.5 冻结为占位名**（B2F1 复核裁定）· ⚠️ **协议注解自 B7F3 起放宽**（`input: StateDict \| Command \| None` + `config: RunConfig \| Mapping[str, Any] \| None` ⇒ 详见 `src/freegraph/contracts/protocols.py`）· ⚠️ **自 B8F2 起** `stream` 的 `stream_mode` 默认 `None`（解析为 `"updates"`）；原 `"values"` 仍合法 · ⚠️ **自 B15F1 起（✅ 已交付）**（**✅ 已交付**）`get_state` / `get_state_history` 的 `config` 注解放宽为 `RunConfig \| Mapping[str, Any] \| None`（返回类别不变）· ⚠️ **2026-12-04 增量（spec FR-204 · Q4=A）**：`stream` 增 **`version: str = "v1"`** 与 **`subgraphs: bool = False`**、`get_state` 增 **`subgraphs: bool = False`**、`update_state` 增 **`task_id: str \| None = None`**——**additive 关键字参数**（逐字对齐上游 `pregel/main.py:2655 / :1392 / :2515` · `version` 以 `str` 承载 · research D-22）；⚠️ **2026-12-10 B8F2 增量（拆分而不删）**：**方法集六 → 七**（+`stream_events` · 经契约修订进入 · research D-25 · 原「方法集保持六」= B2F1 时点历史口径）——`stream_events` **只承载 v3**（缺省 `"v3"` · 唯一合法值 · 返回 `GraphRunStream` 投影 · X-7）；`stream` 的 `version=` / `subgraphs=` 行为已交付（显式失败销账 · FR-038 / FR-039 · v1 缺省路径零回归 FR-042）；**仍为显式失败**：`get_state(subgraphs=)` / `update_state(task_id=)`；运行期实现类同批补同名缺省参数、非缺省值显式失败（research D-27）；行为实现归 **B8F2（✅）/ B15F1（+B27F1）/ B16F1** ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：**方法集七 → 八**（+`bulk_update_state(config, supersteps: Sequence[Sequence[StateUpdate]]) -> RunConfig` · 上游 `main.py:1590` 同款 · 顺序链 + 静态预校验 · T-2）；`update_state(task_id=)` **已销账**——真实行为已交付（不透明 `str` 归属键 + `_freegraph_task_writes` 归属标记 · FR-027 · 非 `str` 非 `None` ⇒ `TypeError`）；`StateUpdate` 入契约层公开面（**30 → 31** · §0 新增 · T-1）；上行「仍为显式失败」中 `update_state(task_id=)` 一项退役，**仍为显式失败**：`get_state(subgraphs=)`（→ B15F1+B27F1） | C10 / C11 / C12 / C13 |
 
 **各协议的上游来源**（宪法原则 VIII · 证据门禁；FR-014 要求「协议语义与上游同名能力的
@@ -298,7 +311,7 @@ from freegraph.contracts import (
 | C17 | 中断原语 | 挂起 | D11 | B10F1 | 恢复 MUST 挂 checkpointer ⇒ 本 feature 的 `Checkpointer` 协议面承载「检查点标识」 |
 | C18 | 动态 fan-out | 已冻结 | — | v1（B11F1） | 本 feature 导出 `Send`（类型归 L1）；**运行期已交付（B11F1）** |
 | C19 | **检查点接口** | 已冻结 | — | `Checkpointer` **十三**方法（2026-11-12 P3 由六增八 · **2026-12-04 增量由八增十三**） | **方法集 + 最小约束 + 参数名**已冻结（逐字见 `data-model.md` §2.2）；**载荷形状与返回类型挂起 B14F1**；新增五法的实现归 **B14F1 / B15F1**（async 归 B30F1） |
-| C20 | 存储接口 | 已冻结 | — | `Store` 六方法 | **方法集 + 寻址语义 + 参数名**已冻结（逐字见 `data-model.md` §2.4）；**v1 无实现**（B17 已砍）；命名空间载体形态 / `batch` 归 **B31F1（v1）** |
+| C20 | 存储接口 | 已冻结 | — | `Store` 六方法 | **方法集 + 寻址语义 + 参数名**已冻结（逐字见 `data-model.md` §2.4）；~~**v1 无实现**（B17 已砍）~~（⚠️ **2026-12-13 B31F1 实现落地 · 拆分而不删**：`InMemoryStore` + `SqliteStore`（裁决 B 增量）+ `get_store()` + `Runtime.store` + `compile(store=)` 生效 + `batch` ops 细化 · spec `specs/b31f1-store/`）；命名空间载体形态 / `batch` 归 **B31F1（v1）** —— 已兑现 |
 | C21 | 运行时上下文 | 已冻结 | — | `RunConfig.context` | **B1F1 已冻结**；独立通道，不塞 `configurable` |
 | C22 | **运行配置** | 已冻结 | D11 | `RunConfig` **九字段**（`thread_id` / `context` / `metadata` / `tags` / `configurable` / `max_concurrency` / `recursion_limit` / `run_name` / `run_id`） | 标识职责划分已落进类型定义——`thread_id` 在 `RunConfig` 内；`run_id` 保留但**运行时忽略**（B1F1 2026-12-03 现行） |
 | C23 | **可观测挂钩** | 已冻结 | D11 | `TraceSink` 三方法 + `Span` 11 字段 | **协议面 + span 字段**已冻结；span 必带 `thread_id` / `run_id` / 节点名（字段名 `node`）/ `checkpoint_id`；**缺 `run_id` 视为实现缺陷** |
@@ -357,7 +370,7 @@ C23 / C24 / C27）· **挂起 11 条**（C1 / C2 / C3 / C4 / C7 / C8 / C9 / C14 
 | # | 事项 | 归属 | 性质 |
 |---|---|---|---|
 | 1 | 检查点载荷的**具体字段形状 + 返回类型** + **新增五法的真实现**（含 `delete_for_runs` / `copy_thread` 去 stub） | **B14F1**（内存）/ **B15F1**（SQLite） | `Checkpointer` 的**方法集（十三）+ 语义 + 参数名**已冻结（2026-12-04 增量 · spec FR-202）；两 saver 的 5 个过渡 stub（research D-26）由其替换为真实现 |
-| 2 | `Store` **操作表示**细化 + `MemoryStore` + `compile(store=)` 生效 | **B31F1（v1）** | `Store` 的方法集 + 语义 + 参数名已冻结（命名空间载体已于 2026-11-12 P3 收紧为 `tuple[str, ...]` · `batch` 签名已冻结 · spec FR-203）；契约 C20 仍冻结 |
+| 2 | `Store` **操作表示**细化 + `MemoryStore` + `compile(store=)` 生效 | **B31F1（v1）** —— ✅ **2026-12-13 已交付**（拆分而不删：`batch` ops 细化 + `InMemoryStore`（「MemoryStore」= 宽写重读 · 上游实名 `InMemoryStore`）+ `SqliteStore`（裁决 B 增量）+ `compile(store=)` 生效 + `get_store()` + `Runtime.store` · spec `specs/b31f1-store/`） | `Store` 的方法集 + 语义 + 参数名已冻结（命名空间载体已于 2026-11-12 P3 收紧为 `tuple[str, ...]` · `batch` 签名已冻结 · spec FR-203）；契约 C20 仍冻结 |
 | 3 | `stream()` 的 **mode 枚举全集** | **B8F2** | `stream` 的返回类别已冻结 |
 | 4 | `CompiledGraph` 各方法的**行为细节与实现** | **B7F3 / B8F2 / B15F1 / B16F1** | 返回类别与**参数名**已冻结（占位名） |
 | 5 | 「存储与查询」协议的方法集 | **B20F1** | C27 的数据面已冻结 |

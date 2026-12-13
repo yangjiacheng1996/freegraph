@@ -444,9 +444,9 @@ def test_the_ci_installs_the_upstream_only_through_the_differential_group() -> N
 
 
 def test_public_api_surface_is_unchanged() -> None:
-    """T049 · SC-015 · FR-015：契约层 **38** 个 · 门面 **10** 个符号（⚠️ 2026-12-12 B29F1 增量 +7 · 节点策略载体；此前 2026-12-11 B16F1 增量 +1 · Q2=A / T-1 · StateUpdate；2026-12-10 B8F2 增量 +1 · 裁定 14 / T-8；2026-12-09 B7F3 增量 +2 · 裁定 20 ① / DD-13；2026-12-06 B2F2 增量 +4/+2 · R2 · 23/8）。"""
-    assert len(_public_symbols("src/freegraph/contracts/__init__.py")) == 38
-    assert len(_public_symbols("src/freegraph/graph.py")) == 10
+    """T049 · SC-015 · FR-015：契约层 **49** 个 · 门面 **10** 个符号（⚠️ 2026-12-13 B31F1 增量 +11 · Store 载体；此前 2026-12-12 B29F1 增量 +7 · 节点策略载体；2026-12-11 B16F1 增量 +1 · Q2=A / T-1 · StateUpdate；2026-12-10 B8F2 增量 +1 · 裁定 14 / T-8；2026-12-09 B7F3 增量 +2 · 裁定 20 ① / DD-13；2026-12-06 B2F2 增量 +4/+2 · R2 · 23/8）。"""
+    assert len(_public_symbols("src/freegraph/contracts/__init__.py")) == 49
+    assert len(_public_symbols("src/freegraph/graph.py")) == 11  # ⚠️ B31F1：10 → 11（+get_store）
 
 
 def test_runtime_package_is_registered_as_l2_in_the_layer_registry() -> None:

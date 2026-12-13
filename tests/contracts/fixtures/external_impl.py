@@ -19,11 +19,12 @@ IR-2）起**已冻结** ⇒ 夹具注解**跟随协议**收紧（``CheckpointTup
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any
 
 from freegraph.contracts import Checkpointer, RunConfig, Span, Store, TraceSink
 from freegraph.contracts._checkpoint_tuple import CheckpointTupleShape
+from freegraph.contracts.store import Op, Result
 
 
 class InMemoryCheckpointer:
@@ -186,8 +187,14 @@ class InMemoryStore:
             if path[: len(prefix_path)] == prefix_path
         ]
 
-    def batch(self, ops: Any, *args: Any, **kwargs: Any) -> Any:
-        """**批量**执行多个操作。"""
+    def batch(
+        self, ops: Iterable[Op], *args: Any, **kwargs: Any
+    ) -> list[Result]:
+        """**批量**执行多个操作。
+
+        ⚠️ 2026-12-13 B31F1：注解随 C20 `batch` 细化同步（`ops: Any` ⇒
+        `Iterable[Op]` · 返回 ⇒ `list[Result]` · FR-203 预授权 · 签名形状零变化）。
+        """
         results: list[Any] = []
         for op in ops or []:
             results.append(op)

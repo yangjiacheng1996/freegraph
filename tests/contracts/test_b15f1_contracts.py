@@ -80,12 +80,17 @@ def test_no_new_contract_exceptions() -> None:
     # ``contracts/errors.py`` 冻结纪律 = 「基类名不得更改；后续可**新增**子类」·
     # 上游 ``langgraph.errors.NodeTimeoutError`` 对位 · spec P-23）；
     # 精确集合断言保持不弱化。
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：+``InvalidNamespaceError``（**合法加性** ——
+    # 上游 ``langgraph/store/base/__init__.py:540`` 对位 · **继承族逐字 ``ValueError``** ·
+    # **不进** ``FreegraphError`` 家族（上游归属对位）· spec b31f1-store C-7）；
+    # 精确集合断言保持不弱化。
     assert exception_names == {
         "FreegraphError",
         "InvalidUpdateError",
         "GraphRecursionError",
         "GraphInterrupt",
         "NodeTimeoutError",
+        "InvalidNamespaceError",
     }
 
 
@@ -156,13 +161,19 @@ def test_thirteen_methods_present_and_source_has_no_stub() -> None:
 
 
 def test_persistence_all_unchanged() -> None:
-    """③ ``freegraph.persistence.__all__`` 零变更（FR-116 · 基线四符号逐字保留）。"""
+    """③ ``freegraph.persistence.__all__``（FR-116 · 基线四符号逐字保留）。
+
+    ⚠️ 2026-12-13 B31F1 增量基线更新：4 → 6（+InMemoryStore + SqliteStore ·
+    只增不删 —— 基线四符号逐字保留纪律不变 · SqliteStore = 裁决 B 增量）。
+    """
     persistence = importlib.import_module("freegraph.persistence")
     assert persistence.__all__ == [
         "MemorySaver",
         "InMemorySaver",
         "CheckpointTuple",
         "SqliteSaver",
+        "InMemoryStore",
+        "SqliteStore",
     ]
 
 

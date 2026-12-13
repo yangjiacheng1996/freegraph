@@ -101,12 +101,16 @@ _FACADE_FROZEN_10 = frozenset(
         "get_stream_writer",
         "MessagesState",
         "add_messages",
+        # ⚠️ 2026-12-13 B31F1 增量基线更新：+get_store（门面 10 → 11 ·
+        # Q4 代决 + 追认 X-03 · 只增不删 · 变量名为历史标签）
+        "get_store",
     }
 )
 
 
 def test_f8_facade_all_frozen_at_10() -> None:
-    assert len(facade.__all__) == 10
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：10 → 11（+get_store · 函数名为历史标签）
+    assert len(facade.__all__) == 11
     assert frozenset(facade.__all__) == _FACADE_FROZEN_10
 
 

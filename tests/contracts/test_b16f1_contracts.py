@@ -67,22 +67,30 @@ def test_no_new_l1_exception_types() -> None:
     # ⚠️ 2026-12-12 B29F1 增量基线更新：+``NodeTimeoutError``（合法加性 ·
     # ``contracts/errors.py`` 纪律 = 基类名冻结 / 子类可新增 · 上游对位 ·
     # 精确集合断言保持不弱化）
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：+``InvalidNamespaceError``（合法加性 ·
+    # 上游 ``store/base/__init__.py:540`` 对位 · 继承族逐字 ``ValueError`` ·
+    # **不进** ``FreegraphError`` 家族 · 精确集合断言保持不弱化）
     assert exception_names == {
         "FreegraphError",
         "InvalidUpdateError",
         "GraphRecursionError",
         "GraphInterrupt",
         "NodeTimeoutError",
+        "InvalidNamespaceError",
     }
 
 
 def test_persistence_exports_and_facade_stay_unchanged() -> None:
     persistence = importlib.import_module("freegraph.persistence")
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：+InMemoryStore + SqliteStore（只增不删 ·
+    # SqliteStore = 裁决 B 增量）
     assert set(persistence.__all__) == {
         "MemorySaver",
         "InMemorySaver",
         "CheckpointTuple",
         "SqliteSaver",
+        "InMemoryStore",
+        "SqliteStore",
     }
     facade = importlib.import_module("freegraph.graph")
     assert not hasattr(facade, "MemorySaver")

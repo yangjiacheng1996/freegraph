@@ -54,7 +54,9 @@ def test_machine_section_is_exactly_two_layers(repo_root: Path) -> None:
     #    Q2=A / T-1 · 31 ∪ 10 · 去重交集 4 ⇒ 37 · StateUpdate 门面不转出）
     # ⚠️ 2026-12-12 B29F1 增量基线更新：37 → 44（契约层 31 → 38 · +节点策略载体
     #    7 · 38 ∪ 10 · 去重交集 4 ⇒ 44 · 7 符号门面均不转出）
-    assert len(rows) == 44
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：44 → 56（契约层 38 → 49 · +Store 载体
+    #    11 · 门面 10 → 11 · +get_store · 49 ∪ 11 · 去重交集 4 ⇒ 56）
+    assert len(rows) == 56
     assert all(len(cells) == 4 for _, cells in rows)
     names = [name for name, _ in rows]
     assert len(names) == len(set(names))
@@ -175,8 +177,23 @@ def test_store_machine_row_matches_baseline(repo_root: Path) -> None:
     # —— 这是本行**唯一**的授权差异；其余内容仍 MUST 逐字保持既有。
     _AUTHORIZED_OLD = "`batch` 操作表示挂起 v2"
     _AUTHORIZED_NEW = "`batch` 操作归 **B31F1（v1）**"
-    reverted = [cell.replace(_AUTHORIZED_NEW, _AUTHORIZED_OLD) for cell in current]
+    # ⚠️ 2026-12-13 B31F1 授权差异 #2（拆分而不删 · X-02 追认包 ① · v1.14.0
+    # 替换不弱）：Store 机读行追加「B31F1 实现落地」事实段（InMemoryStore +
+    # SqliteStore + get_store() + Runtime.store + compile(store=) 生效 + batch
+    # ops 细化）—— 还原 = 移除该段。
+    # ⚠️ 2026-12-13 B31F1 机制订正（拆分而不删）：B11F1 的 NEW→OLD 还原在
+    # **HEAD 已含 NEW 措辞**的当下是过时机制（此前 ``current == previous``
+    # 提前返回从未执行到它；本次机读行更新后首次执行即暴露）⇒ 改为
+    # 「先移除 B31F1 段；若仍不等再补 B11F1 还原」的双世界稳健口径
+    # （两种基线下都保持严格相等判据 —— 强度不弱于原断言）。
+    _AUTHORIZED_B31F1_SEGMENT = (
+        "；**2026-12-13 B31F1 实现落地**：`InMemoryStore`（`persistence/store.py`）+ `SqliteStore`（`persistence/sqlite_store.py` · 裁决 B 增量 · 零依赖适配）+ `get_store()`（门面 11）+ `Runtime.store` 注入 + `compile(store=)` 生效（裁定 14 翻转）+ `batch` ops 细化（FR-203）· 怪癖照抄（InMemoryStore TTL 不支持 / put value 不校验 / delete 静默）· spec `specs/b31f1-store/`"
+    )
+    reverted = [cell.replace(_AUTHORIZED_B31F1_SEGMENT, "") for cell in current]
+    if reverted != previous:
+        # 兼容旧基线世界（HEAD 仍为 OLD 措辞）：补做 B11F1 还原
+        reverted = [cell.replace(_AUTHORIZED_NEW, _AUTHORIZED_OLD) for cell in reverted]
     assert reverted == previous, (
-        "Store 机读行存在 B11F1 F-16 授权差异（batch 措辞 v2 → B31F1（v1））"
-        "之外的改动：current != previous"
+        "Store 机读行存在 B11F1 F-16（batch 措辞 v2 → B31F1（v1））与 "
+        "B31F1（实现落地事实段）授权差异之外的改动：current != previous"
     )

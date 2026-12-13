@@ -21,13 +21,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from ._checkpoint_tuple import CheckpointTupleShape
 from ._delta import DeltaChannelHistory
 from .graph import Graph
 from .run_stream import GraphRunStream
+from .store import Op, Result
 from .trace import Span
 from .types import Command, RunConfig, Send, StateDict, StateSnapshot, StateUpdate
 
@@ -274,6 +275,12 @@ class Store(Protocol):
        而统一（兼容锚点失效）。
 
     **v1 无实现**：本协议只定义类型；契约 C20 仍冻结，实现后补（v2）。
+    ⚠️ **B31F1 回溯注记（2026-12-13 · 拆分而不删）**：「v1 无实现…（v2）」为 B17 砍除
+    时点的**历史口径** —— v2 已取消（COMPAT v1 圆满清单设计决定 1 · :272）且
+    **实现已落地（B31F1）**：``InMemoryStore``（``persistence/store.py``）+
+    ``SqliteStore``（``persistence/sqlite.py`` · 发起者 2026-12-13 裁决 B 增量）·
+    ``compile(store=)`` 生效 · ``get_store()`` · ``Runtime.store`` 真实注入。
+    ``batch`` 的 ops 表示已细化（FR-203 预授权 · 见方法注解）。
 
     **对应契约**：C20。
     """
@@ -292,7 +299,16 @@ class Store(Protocol):
         self, *, prefix: tuple[str, ...] | None = None, **kwargs: Any
     ) -> Any: ...
 
-    def batch(self, ops: Any, *args: Any, **kwargs: Any) -> Any: ...
+    def batch(
+        self, ops: Iterable[Op], *args: Any, **kwargs: Any
+    ) -> list[Result]: ...
+    # ⚠️ **B31F1 细化（2026-12-13 · FR-203 预授权 · 拆分而不删）**：``ops`` 由 ``Any``
+    # 占位细化为上游同款 ``Iterable[Op]``（``store/base/__init__.py:733`` 对位）·
+    # 返回 ``list[Result]``（:733）—— **仅注解**：方法名 / 参数名（``ops`` 逐字）/
+    # ``*args, **kwargs`` 承接**零改动**（FR-203 冻结不破 · R-7）；``runtime_checkable``
+    # 只查属性存在 ⇒ 运行期语义零变化。操作表示 = ``contracts/store.py`` 的
+    # ``GetOp`` / ``SearchOp`` / ``PutOp`` / ``ListNamespacesOp`` 四元 + ``Op`` /
+    # ``Result`` 联合（P-12）。
 
 
 @runtime_checkable

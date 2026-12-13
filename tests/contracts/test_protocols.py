@@ -630,7 +630,7 @@ from freegraph.contracts import Checkpointer
 from typing import get_type_hints
 import inspect
 
-assert len(contracts.__all__) == 38, contracts.__all__  # ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7 · RetryPolicy/default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/NodeTimeoutError）；此前 2026-12-11 B16F1 增量：30 → 31（+StateUpdate · Q2=A · T-1）
+assert len(contracts.__all__) == 49, contracts.__all__  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7 · RetryPolicy/default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/NodeTimeoutError）；此前 2026-12-11 B16F1 增量：30 → 31（+StateUpdate · Q2=A · T-1）
 for name in contracts.__all__:
     getattr(contracts, name)
 for attr_name, attr in vars(Checkpointer).items():

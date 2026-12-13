@@ -774,6 +774,9 @@ class TestMessagesIncrementGates:
         expected_facade_10 = {
             "StateGraph", "START", "END", "Send", "interrupt", "Command",
             "RunConfig", "get_stream_writer", "MessagesState", "add_messages",
+            # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store · Q4 代决 + 追认 X-03 ·
+            # 清单驱动纪律：本断言即「后续 feature 扩面时同批更新」的预期承载点）
+            "get_store",
         }
         assert facade_all == expected_facade_10, (
             "门面导出面 != 增量冻结预期 10 名集合（SC-206 · 后续 feature 扩面时"
@@ -788,7 +791,7 @@ class TestMessagesIncrementGates:
         assert set(contracts_mod.__all__) == contract_manifest, (
             "契约层 __all__ 与 B2F1 public-api.md §0 清单不同步（G7）"
         )
-        assert len(contract_manifest) == 38, (
+        assert len(contract_manifest) == 49, (  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）
             f"G7 清单 != 38（实得 {len(contract_manifest)}）——增量冻结预期"
             "（⚠️ 2026-12-12 B29F1 增量：31 → 38 · 节点策略载体 7；"
             "此前 2026-12-11 B16F1 增量：30 → 31 · Q2=A / T-1 · StateUpdate；"

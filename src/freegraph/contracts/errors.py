@@ -182,3 +182,25 @@ class NodeTimeoutError(FreegraphError):
         self.kind = kind
         self.idle_timeout = idle_timeout
         self.run_timeout = run_timeout
+
+
+class InvalidNamespaceError(ValueError):
+    """**非法命名空间** —— Store 寻址校验失败（B31F1 · C20 数据面）。
+
+    上游对位：``langgraph/store/base/__init__.py:540-541``
+    ``class InvalidNamespaceError(ValueError)`` —— **继承族逐字上游**：
+    直接继承内置 ``ValueError`` · **不进** :class:`FreegraphError` 家族
+    （上游同款归属 · 拆分登记：freegraph 异常族的「上层兜底」语义不覆盖 store 面）。
+
+    校验 5 规则母版 = 上游 ``_validate_namespace``（``store/base/__init__.py:1263-1284``
+    · 文案逐字对位 · **仅 ``put`` 路径调用**（:919）—— get / search / delete /
+    list_namespaces / batch 直落不校验（B31F1 校验矩阵 Q-4 · D-08 钉死）：
+
+    1. 空 namespace ⇒ ``"Namespace cannot be empty."``
+    2. 非 str 元素 ⇒ ``"Invalid namespace label '{label}' found in {namespace}.
+       Namespace labels must be strings, but got {type}."``
+    3. 元素含 ``'.'`` ⇒ ``"...Namespace labels cannot contain periods ('.').\"``
+    4. 空串元素 ⇒ ``"Namespace labels cannot be empty strings. Got {label} in {namespace}"``
+    5. 首段 = ``"langgraph"`` 保留字 ⇒ ``'Root label for namespace cannot be
+       "langgraph". Got: {namespace}'``
+    """

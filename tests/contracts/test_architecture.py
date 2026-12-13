@@ -534,6 +534,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
             elif "B29F1 增量" in stripped:
                 # ── 2026-12-12 B29F1 增量（G7 31 → 38 · 节点策略载体 · 只增不改）──
                 bucket = new
+            elif "B31F1 增量" in stripped:
+                # ── 2026-12-13 B31F1 增量（G7 38 → 49 · Store 载体 · 只增不改）──
+                bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), (
@@ -547,8 +550,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（裁定 14 · T-8 · GraphRunStream · 追认并入 B8F2 增量轮追认包）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（Q2=A · T-1 · StateUpdate · 追认并入 B16F1 增量轮追认包）
     # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（节点策略载体 7 个 · spec b29f1-node-policies）
-    assert len(symbols) == 38, (
-        f"{manifest} §0 解析出的符号数 MUST 为 38（2026-12-12 B29F1 增量 +7），"
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（Store 载体 11 个 · spec b31f1-store）
+    assert len(symbols) == 49, (
+        f"{manifest} §0 解析出的符号数 MUST 为 49（2026-12-13 B31F1 增量 +11），"
         f"实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
@@ -580,6 +584,18 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "omit_payload",
         "NodeError",
         "NodeTimeoutError",
+        # ── 2026-12-13 B31F1 增量（G7 38 → 49 · Store 载体 11）──
+        "Item",
+        "SearchItem",
+        "GetOp",
+        "SearchOp",
+        "PutOp",
+        "ListNamespacesOp",
+        "MatchCondition",
+        "Op",
+        "Result",
+        "IndexConfig",
+        "InvalidNamespaceError",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
@@ -900,6 +916,18 @@ class TestPublicSymbolSurface:
             "omit_payload",
             "NodeError",
             "NodeTimeoutError",
+            # ── 2026-12-13 B31F1 增量（Store 载体 11）──
+            "Item",
+            "SearchItem",
+            "GetOp",
+            "SearchOp",
+            "PutOp",
+            "ListNamespacesOp",
+            "MatchCondition",
+            "Op",
+            "Result",
+            "IndexConfig",
+            "InvalidNamespaceError",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1702,7 +1730,8 @@ class TestPublicSymbolAnnotations:
         # ⚠️ 2026-12-10 B8F2 增量：29 → 30（裁定 14 · T-8 · GraphRunStream）
         # ⚠️ 2026-12-11 B16F1 增量：30 → 31（Q2=A · T-1 · StateUpdate）
         # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7 个）
-        assert len(symbols) == 38
+        # ⚠️ 2026-12-13 B31F1 增量：38 → 49（Store 载体 11 个）
+        assert len(symbols) == 49
 
         for name in symbols:
             symbol = getattr(contracts, name)

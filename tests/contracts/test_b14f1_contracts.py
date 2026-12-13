@@ -21,11 +21,15 @@ _PERSISTENCE = _REPO_ROOT / "src" / "freegraph" / "persistence"
 def test_public_exports_and_alias() -> None:
     persistence = importlib.import_module("freegraph.persistence")
 
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：4 → 6（+InMemoryStore + SqliteStore ·
+    # store 与 checkpointer 正交 · Q1 导入面 · 裁决 B 增量 · 只增不删）
     assert persistence.__all__ == [
         "MemorySaver",
         "InMemorySaver",
         "CheckpointTuple",
         "SqliteSaver",
+        "InMemoryStore",
+        "SqliteStore",
     ]
     assert persistence.InMemorySaver is persistence.MemorySaver
     assert persistence.CheckpointTuple is not None
@@ -142,7 +146,7 @@ def test_increment_delta_snapshot_not_exported_and_all_frozen() -> None:
     freegraph = importlib.import_module("freegraph")
 
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert len(contracts.__all__) == 38  # ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）；此前 2026-12-11 B16F1：30 → 31（+StateUpdate）；2026-12-10 B8F2：29 → 30（+GraphRunStream）
+    assert len(contracts.__all__) == 49  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）；此前 2026-12-11 B16F1：30 → 31（+StateUpdate）；2026-12-10 B8F2：29 → 30（+GraphRunStream）
     for name in ("_DeltaSnapshot", "DeltaChannelHistory", "CheckpointTupleShape"):
         assert name not in contracts.__all__, name
         assert name not in persistence.__all__, name

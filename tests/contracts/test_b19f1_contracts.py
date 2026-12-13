@@ -80,4 +80,6 @@ print(json.dumps({
     # ⚠️ 2026-12-12 B29F1 增量基线更新：contracts 31 → 38（+节点策略载体 7 ·
     #    RetryPolicy/default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/
     #    NodeTimeoutError · 门面不转出 ⇒ graph 10 不变）
-    assert payload == {"graph": 10, "contracts": 38, "runtime": 32, "steps": 5}
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：contracts 38 → 49（+Store 载体 11）
+    #    · 门面 10 → 11（+get_store · Q4 追认 X-03）
+    assert payload == {"graph": 11, "contracts": 49, "runtime": 32, "steps": 5}

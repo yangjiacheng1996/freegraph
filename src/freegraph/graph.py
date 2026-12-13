@@ -7,6 +7,10 @@
 ``RunConfig`` / ``get_stream_writer`` / ``MessagesState`` / ``add_messages`` 共
 **10 个**符号（导出面清单的**手写**权威是
 ``specs/b2f2-public-api-facade/contracts/facade-api.md`` §0）。
+⚠️ **B31F1 增量（2026-12-13 · 拆分而不删）**：门面 10 → **11** ——
++``get_store``（Q4 代决 + 追认 X-03 · ``get_stream_writer`` 先例：L2 私有模块
+载体 ``runtime/_store_context.py`` + 门面直接转出 · 上游 ``langgraph.config``
+同名公开 API 对位）。
 
 **零实现体**（FR-006 · 门禁 G14）：本模块内**没有任何** ``class`` /
 ``def`` / ``async def`` 语句——只做**导出**与**常量**。
@@ -43,6 +47,7 @@ from .contracts import Command, MessagesState, RunConfig, Send
 from .contracts.message import add_messages
 from .runtime._interrupt import interrupt
 from .runtime._stream_context import get_stream_writer
+from .runtime._store_context import get_store
 
 START = "__start__"
 END = "__end__"
@@ -59,4 +64,7 @@ __all__ = [
     # ── B2F2 增量（2026-12-06 · 门面 8 → 10 · G7=27 / G15=10）──
     "MessagesState",
     "add_messages",
+    # ── B31F1 增量（2026-12-13 · 门面 10 → 11 · Q4 代决 + 追认 X-03 ·
+    #    get_stream_writer 先例：L2 私有模块载体 + 门面直接转出）──
+    "get_store",
 ]

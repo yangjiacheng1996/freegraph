@@ -110,7 +110,7 @@ class TestCarrierReachability:
         assert "RemoveMessage" not in facade.__all__
         assert "REMOVE_ALL_MESSAGES" not in facade.__all__
         assert "MessagesState" in facade.__all__  # 类型面进**门面**（Q3 ③）
-        assert len(facade.__all__) == 10
+        assert len(facade.__all__) == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store · Q4 追认 X-03）
 
 
 # ── T050 · SC-203 / SC-204（行为 ①–⑤ + 显式失败面）───────────────────

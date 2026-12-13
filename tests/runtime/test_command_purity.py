@@ -290,8 +290,9 @@ print(json.dumps({
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
     # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（+节点策略载体 7）
-    assert payload["contracts"] == 38
-    assert payload["facade"] == 10
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（+Store 载体 11 · spec b31f1-store）
+    assert payload["contracts"] == 49
+    assert payload["facade"] == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store）
 
 
 def test_the_facade_end_value_equals_the_l2_terminal_marker(

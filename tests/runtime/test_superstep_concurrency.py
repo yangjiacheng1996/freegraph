@@ -594,7 +594,8 @@ def test_the_public_symbol_faces_are_unchanged() -> None:
     assert manifest, "L1 公开符号面清单解析为空"
     assert set(l1.__all__) == manifest, "L1 的 `__all__` 与清单**集合不等**"
     # ⚠️ 2026-12-06 B2F2 增量基线更新：8 → 10（R2 · 只增不删）
-    assert len(facade.__all__) == 10, f"门面符号面应为 10，实得 {len(facade.__all__)}"
+    # ⚠️ 2026-12-13 B31F1 增量基线更新：10 → 11（+get_store · Q4 追认 X-03 · 只增不删）
+    assert len(facade.__all__) == 11, f"门面符号面应为 11，实得 {len(facade.__all__)}"
     # ⚠️ **回溯修订 T-1 ②**（**B10F1** · **拆分而不删**）：原判据是「符号数 == 20」
     # ⇒ ⇒ **硬编码数字** ⇒ ⇒ B10F1 **增**了 3 个符号 ⇒ ⇒ **必红** ⇒ ⇒
     # 改为「**与清单集合相等**」⇒ ⇒ **判据零放宽**（仍是「== 某份清单」）。

@@ -114,6 +114,18 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         "omit_payload",
         "NodeError",
         "NodeTimeoutError",
+        # ── 2026-12-13 B31F1 增量（G7 38 → 49 · Store 载体 · 只增不改）──
+        "Item",
+        "SearchItem",
+        "GetOp",
+        "SearchOp",
+        "PutOp",
+        "ListNamespacesOp",
+        "MatchCondition",
+        "Op",
+        "Result",
+        "IndexConfig",
+        "InvalidNamespaceError",
     }
     assert set(contracts.__all__) == expected_l1
 

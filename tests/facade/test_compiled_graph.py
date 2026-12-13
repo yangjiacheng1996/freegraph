@@ -193,7 +193,10 @@ class TestInjections:
             compiled = build_minimal_graph().compile(checkpointer=False, store=0)
         assert compiled.checkpointer is False
         assert compiled.store == 0
-        assert len(caught) == 1  # store 非 None ⇒ 恰好 1 条
+        # ⚠️ 2026-12-13 B31F1 裁定 14 翻转（X-02 · 拆分而不删）：原判据
+        # 「store 非 None ⇒ 恰好 1 条 warning」已过期（Store 实现落地 ⇒ warning
+        # 语义失效）⇒ 翻转为 **0 条**（更强判据：0 条 + 下方生效断言）。
+        assert len(caught) == 0
 
     def test_non_saver_checkpointer_objects_are_rejected(self) -> None:
         with pytest.raises(TypeError):
@@ -203,11 +206,39 @@ class TestInjections:
         with capture_warnings():
             build_minimal_graph().compile(store=object())
 
-    def test_store_non_none_emits_exactly_one_warning(self) -> None:
+    def test_store_non_none_emits_zero_warnings_and_takes_effect(self) -> None:
+        """B31F1 裁定 14 翻转（X-02 · v1.14.0 更强判据 · 拆分而不删）。
+
+        原测试 ``test_store_non_none_emits_exactly_one_warning``（「恰好 1 条
+        warning」· B7F2 裁定 14）⇒ v2 取消 + Store 实现落地 ⇒ warning 移除 +
+        **store 真实生效**（0 条 + 同一性保持 + 节点端到端可见）。
+        """
+        from freegraph.persistence import InMemoryStore
+
+        store = InMemoryStore()
         with capture_warnings() as caught:
-            build_minimal_graph().compile(store=object())
-        assert len(caught) == 1
-        assert "v1 不支持 Store" in str(caught[0].message)
+            compiled = build_minimal_graph().compile(store=store)
+        assert caught == []  # 0 条 warning（翻转后）
+        assert compiled.store is store  # 同一性保持
+        # 端到端生效：节点内 runtime.store 可见该实例（US1 全链的最小承载）
+        from freegraph.graph import END, START, StateGraph
+        from typing import TypedDict
+
+        class _S(TypedDict, total=False):
+            n: int
+
+        def _node(state, runtime=None):
+            assert runtime.store is store
+            return {}
+
+        b = StateGraph(_S)
+        b.add_node("n", _node)
+        b.add_edge(START, "n")
+        b.add_edge("n", END)
+        with capture_warnings() as caught2:
+            g = b.compile(store=store)
+        assert caught2 == []
+        g.invoke({})
 
     def test_store_none_emits_zero_warnings(self) -> None:
         with capture_warnings() as caught:
@@ -246,7 +277,9 @@ class TestInjections:
         assert compiled.debug is True
         assert compiled.name == "my-graph"
         assert compiled.transformers is SENTINEL_TRANSFORMERS
-        assert len(caught) == 1
+        # ⚠️ 2026-12-13 B31F1 裁定 14 翻转（X-02 · 拆分而不删）：原判据「恰好 1 条」
+        # （store warning）⇒ Store 实现落地 ⇒ 翻转为 **0 条**（更强判据）。
+        assert len(caught) == 0
 
 
 # ── T031 · 快照隔离（SC-012）──────────────────────────────────────────────

@@ -110,10 +110,21 @@ def v1_protocol_and_exports() -> None:
     check(hasattr(type(saver), "config_specs"), "V1 方法存在：config_specs（property）")
     check(saver.config_specs == [], "V1 config_specs == []（上游缺省同构）")
     check("SqliteSaver" in persistence.__all__, "V1 persistence.__all__ 含 SqliteSaver")
+    # ⚠️ 2026-12-13 B31F1 增量基线更新（拆分而不删 · 加性）：原「四符号零变更」
+    # 判据保留为子集 —— B31F1 追加 InMemoryStore + SqliteStore（裁决 B 增量 ·
+    # store 与 checkpointer 正交 · Q1 导入面）⇒ 判据升级为「原四符号逐字保持 +
+    # 新增两符号」六符号精确集合（强度不弱于原断言）。
     check(
         persistence.__all__
-        == ["MemorySaver", "InMemorySaver", "CheckpointTuple", "SqliteSaver"],
-        "V1 persistence.__all__ 零变更（四符号）",
+        == [
+            "MemorySaver",
+            "InMemorySaver",
+            "CheckpointTuple",
+            "SqliteSaver",
+            "InMemoryStore",
+            "SqliteStore",
+        ],
+        "V1 persistence.__all__（原四符号逐字保留 + B31F1 追加两符号 · 六符号精确集合）",
     )
     check(not hasattr(facade, "SqliteSaver"), "V1 门面不转出 SqliteSaver（G18）")
 

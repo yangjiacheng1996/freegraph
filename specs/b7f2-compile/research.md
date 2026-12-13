@@ -159,6 +159,7 @@
 
 - **决策**：`checkpointer` / `store` / `cache` / `debug` / `name` / `transformers` 全部原样记录；
   **零类型校验**；`store is not None` ⇒ `warnings.warn("v1 不支持 Store …", stacklevel=2)`。
+- ⚠️ **B31F1 回溯（2026-12-13 · X-02 · 拆分而不删）**：`store` warning 已被 B31F1 移除（Store 实现落地 ⇒ 0 条 + 生效 · 裁定 14 翻转 · 更强判据）；其余注入项口径不变。
 - **理由**：① 上游在编译期校验 checkpointer（E-29）⇒ freegraph v1 **故意不做**（X-4），
   因为 v1 无实现，校验只会把「尚未就绪」误报成「用户错误」，且补校验归 B14F1（D-4）；
   ② `store` 在 v1 **永久**无实现（原则 VII）⇒ 用户必须**当场**知道（用户裁定 A · 裁定 14）；

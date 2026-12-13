@@ -156,7 +156,15 @@ class Runtime:
     """本次运行的 ``RunConfig.context``（透传 · C21）。"""
 
     store: Any = None
-    """store 句柄（v1 **恒 ``None``** · B17 已砍 · 形状兼容）。"""
+    """store 句柄（v1 **恒 ``None``** · B17 已砍 · 形状兼容）。
+
+    ⚠️ **B31F1 回溯注记（2026-12-13 · 拆分而不删 · FR-104 关联）**：「恒 ``None``」
+    为 B17 砍除 Store 时点的**历史口径** —— 自 B31F1 起 ``compile(store=...)`` 传入的
+    实例经 ``CompiledGraph.store`` → 每次运行**真实注入**本字段（P-16 流向同款 ·
+    上游 ``runtime.py:115`` ``store: BaseStore | None``）；未传 ``store=`` ⇒ 仍 ``None``
+    （节点 ``if runtime.store:`` 分支安全跳过 · 既有代码零破坏）。**字段形状零改动**
+    （``Any = None`` 不动 · F-2 冻结面）。
+    """
 
     stream_writer: StreamWriter | None = None
     """流写入器（与 ``get_stream_writer()`` 同一载体 · 注入实例恒有真实值）。"""

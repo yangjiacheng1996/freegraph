@@ -94,6 +94,7 @@ from .runtime._stream_checkpoint import StreamCheckpointWriter
 from .runtime._recursion import resolve_config
 from .runtime._span_hook import current_span_tracer
 from .runtime._stream_context import bind_run_ids, get_stream_writer
+from .runtime._store_context import _get_store_or_none, bind_store
 from .runtime.superstep import _stream_tick
 
 _START = "__start__"
@@ -772,9 +773,13 @@ def _wrap_node_action(
             # stream_writer 复用 get_stream_writer() 同一载体（FR-103 · 无第二流路径）；
             # execution_info 来自 L2 任务执行现场绑定的 _EXECUTION_INFO（T058 · DD-16）；
             # store / previous 恒 None（FR-104 / FR-105 · 假效果 == 0）。
+            # ⚠️ **B31F1 回溯（2026-12-13 · 拆分而不删）**：``store`` 已激活 ——
+            # 调用期读 ``_get_store_or_none()``（``compile(store=)`` 经
+            # ``bind_store`` 绑定 · 与 stream_writer / execution_info 同构三访问器 ·
+            # FR-106 照常：L2 私有模块 · 零第三方 import）；未绑定 / 未传 ⇒ None。
             kwargs["runtime"] = Runtime(
                 context=get_context(),
-                store=None,
+                store=_get_store_or_none(),
                 stream_writer=get_stream_writer(),
                 previous=None,
                 execution_info=get_execution_info(),
@@ -973,7 +978,11 @@ class CompiledGraph:
         else:
             id_cm = nullcontext()
             scope_cm = nullcontext()
-        with id_cm, scope_cm:
+        # ⚠️ B31F1（2026-12-13 · FR-006 · P-16 流向）：store 绑定于 L3 运行入口 ——
+        # 与 bind_run_ids / trace_run_scope 同层 with 块；未传 store ⇒ 绑定 None
+        # （三态语义 C-3：图内 get_store() ⇒ None · 上下文外 ⇒ RuntimeError）。
+        store_cm = bind_store(self.store)
+        with id_cm, scope_cm, store_cm:
             result = run_graph(
                 self._spec,
                 input,
@@ -1131,7 +1140,14 @@ class CompiledGraph:
             trace_cm = trace_run_scope(None)
         else:
             trace_cm = nullcontext()
-        with trace_cm, StreamSession(spec, input, config, run_id=run_id) as session:
+        # ⚠️ B31F1（2026-12-13 · FR-006）：store 绑定于 stream 共同内环 ——
+        # stream / stream_events / v3 投影三入口共环（research 遗留项 4 闭环：
+        # 三入口均经本方法 ⇒ 单点绑定全覆盖）。
+        with (
+            trace_cm,
+            bind_store(self.store),
+            StreamSession(spec, input, config, run_id=run_id) as session,
+        ):
             thread_id = session.thread_id
             run_config = resolve_config(config)
             writer: StreamCheckpointWriter | None = None
@@ -2072,12 +2088,13 @@ class StateGraph:
         conditional_edges = _conditional_mapping(builder_spec)
         spec = _graph_spec_from(builder_spec, before, after, conditional_edges)
 
-        if store is not None:
-            warnings.warn(
-                "compile(store=...) 已接受并记录，但 v1 不支持 Store："
-                "该参数不会生效（v1 的 Store 行为归 v2）",
-                stacklevel=2,
-            )
+        # ⚠️ **B31F1 裁定 14 翻转（2026-12-13 · X-02 · 拆分而不删）**：原此处有
+        # 「compile(store=...) 已接受并记录，但 v1 不支持 Store」的 warnings.warn
+        # （B7F2 裁定 14 ·「恰好 1 条」）—— v2 已取消（COMPAT v1 圆满清单设计决定 1）
+        # 且 Store 实现已落地（B31F1：InMemoryStore + SqliteStore + get_store() +
+        # Runtime.store 注入）⇒ warning 语义过期 ⇒ **移除**；store 经下方
+        # CompiledGraph(store=store) 持面 → 运行入口 bind_store → Runtime.store
+        # **真实生效**（P-16 流向同款）。其余五注入项「只记录不警告」口径不变。
 
         _validate_checkpointer(checkpointer)
 

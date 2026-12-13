@@ -51,10 +51,13 @@ from freegraph.graph import (
     # ── B2F2 增量（2026-12-06）新增的 2 个（门面 8 → 10 · G7=27 · R2）──
     MessagesState,         # 预置消息 schema（类型面 · L1 contracts.message 源 · 契约层转出 · 增量 Q3）
     add_messages,          # 消息归约器（行为面 · **R2：L1 contracts.message 同模块** · 门面专属出口 · 不进 contracts.__all__）
+    # ── B31F1 增量（2026-12-13）新增的 1 个（门面 10 → 11 · Q4 代决 + 追认 X-03）──
+    get_store,             # store 访问器（L2 runtime._store_context 载体 · 上游 langgraph.config 同名公开 API 对位 · get_stream_writer 先例）
 )
 ```
 
-**恰好 10 个**。不多、不少：
+**恰好 11 个**（⚠️ 2026-12-13 B31F1 增量 10 → 11 · 拆分而不删：原「恰好 10 个」为
+B2F2 时点历史口径）。不多、不少：
 
 > **本节是**门面**导出面清单**的唯一**手写**维护点** —— spec / plan / tasks / `data-model.md` /
 > `README.md` 兼容矩阵中的同款清单均以本节为准（spec FR-002）。
@@ -97,6 +100,7 @@ from freegraph.graph import (
 | `get_stream_writer` | function | `freegraph.runtime._stream_context` | — | **B8F2**（已交付） | 否 |
 | `MessagesState` | class（`typing.TypedDict`） | `freegraph.contracts.message`（**R2 同模块**） | **C1 预置样例** | 本增量（已交付） | **是**（原样转出 · `is` 判定） |
 | `add_messages` | function | `freegraph.contracts.message`（**R2 同模块** · 上游单模块镜像） | 增量 Q2 / Q3 | 本增量（已交付） | **是**（原样转出 · `is` 判定 · **不进** `contracts.__all__` ⇒ G7=27） |
+| `get_store` | function | `freegraph.runtime._store_context` | — | **B31F1**（已交付 · Q4 代决 + 追认 X-03） | 否 |
 
 **转出的含义**（FR-004）：`freegraph.graph.Command is freegraph.contracts.Command` ⇒ **True**
 （**同一对象**，非副本 / 非子类 / 非包装）；`RunConfig` 同理。门面**不得**改动其字段清单。

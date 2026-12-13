@@ -46,8 +46,12 @@ def _compiled():
 
 
 def test_the_facade_exports_exactly_ten_symbols() -> None:
-    """① 门面 ``freegraph.graph`` 的导出面 == **10** 个符号（B8F2 +1 · ⚠️ 2026-12-06 B2F2 增量 +2 · R2）。"""
-    assert len(graph.__all__) == 10
+    """① 门面 ``freegraph.graph`` 的导出面（函数名为历史标签 · 计数以本 docstring 为准）。
+
+    ⚠️ 2026-12-13 B31F1 增量基线更新：10 → **11**（+get_store · Q4 追认 X-03 ·
+    只增不删；此前 B8F2 +1 · 2026-12-06 B2F2 +2 · R2）。
+    """
+    assert len(graph.__all__) == 11
     assert set(graph.__all__) == {
         "StateGraph",
         "START",
@@ -60,6 +64,8 @@ def test_the_facade_exports_exactly_ten_symbols() -> None:
         # ── 2026-12-06 B2F2 增量 ──
         "MessagesState",
         "add_messages",
+        # ── 2026-12-13 B31F1 增量 ──
+        "get_store",
     }
 
 
@@ -76,7 +82,7 @@ def test_the_contract_layer_exports_exactly_twenty_nine_symbols() -> None:
     2026-12-06 B2F2 增量 +4 · R2 · 23）。测试名为历史标签（B2F2 时点「29」）；
     计数以本断言与本 docstring 为准（拆分而不删）。"""
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert len(contracts.__all__) == 38  # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7）
+    assert len(contracts.__all__) == 49  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7）
 
 
 def test_the_compiled_product_still_holds_eleven_keys() -> None:

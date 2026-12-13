@@ -45,5 +45,6 @@
     [method] set_node_defaults(self, *, retry_policy: RetryPolicy | Sequence[RetryPolicy] | None = None, cache_policy: CachePolicy | None = None, error_handler: Callable[..., Any] | None = None, timeout: float | timedelta | TimeoutPolicy | None = None) -> Self
     [method] validate(self, interrupt: Sequence[str] | None = None) -> Self
 [function] add_messages(left: list[Message] | Message, right: list[Message] | Message) -> list[Message]
+[function] get_store() -> Any
 [function] get_stream_writer() -> StreamWriter
 [function] interrupt(value: Any) -> Any
