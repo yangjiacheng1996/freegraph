@@ -305,3 +305,98 @@
 4. 重点复核：`compile()` 的断点容器失败**类型**（E-37/E-38/E-45/E-46 目前是拼接 `TypeError`）、
    `store=` 是否仍无警告、`compiled` 的公开属性集合（E-31）、以及「已编译后改图」是否仍是
    `logging`（E-49/E-50）。
+
+---
+
+## 7. 2026-12-13 增量取证与决策（注入面生效 · Phase 0 增补）
+
+> **上游环境（2026-12-13 重核）**：`importlib.metadata.version("langgraph") == "1.2.11"` ·
+> 源码 = `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`（旧 `.venv` py3.11 路径
+> 仅为 2026-11 取证环境）。E 编号自 **E-56** 起（E-25…E-55 属本 feature 2026-11 基线；
+> 全仓扫描确认 E-56…E-89 未被占用）。DR 编号自 **DR-17** 起。
+
+### 7.1 上游实测 / 源码锚点取证（E-56…E-64）
+
+| # | 观测点 | 取证结果（`langgraph 1.2.11` · 2026-12-13 重核） |
+|---|---|---|
+| **E-56** | checkpointer bool 的**运行期解释顺序** | `pregel/main.py:2579-2586`（`Pregel._defaults`）：① `self.checkpointer is False` ⇒ `None`（**最优先**）；② `CONFIG_KEY_CHECKPOINTER in config[CONF]` ⇒ 用 config 值；③ `self.checkpointer is True` ⇒ `raise RuntimeError("checkpointer=True cannot be used for root graphs.")`；④ else 透传。**顺序怪癖**：`False` 压过 config 覆盖；config 覆盖压过 `True` 的 raise ⇒ freegraph 照抄（原则 XI）。⚠️ **2026-12-13 探针实测补记（E-56b/e）**：`True` + config 覆盖（仅 thread_id）在 `_defaults` **不 raise**（覆盖值生效），但随后 `stream()` 的**子图设置路径**（`main.py:2807-2809` · `if self.checkpointer is True: ns = config[CONF][CONFIG_KEY_CHECKPOINT_NS]`）要求 `checkpoint_ns` ⇒ 裸 config 触发 **`KeyError('checkpoint_ns')`** ⇒ `True` 的完整语义 = **子图继承旗标**；freegraph v1 无子图（B27F1）⇒ **不复制该路径**（`True`+覆盖 ⇒ 采用覆盖值 · 差分 D-03 note · owner B27F1）。`compile(None)` + 覆盖 ⇒ 正常用覆盖 saver（E-56e · checkpoint=True） |
+| **E-57** | config 键字面值 | `CONFIG_KEY_CHECKPOINTER = "__pregel_checkpointer"`（`langgraph/_internal/_constants.py:39`）· `CONFIG_KEY_CACHE = "__pregel_cache"`（`:43`）；freegraph 零 langgraph import ⇒ 落**字面量** + 锚点注释 |
+| **E-58** | allowlist 的真实作用域 | `pregel/main.py:838-843`（`_apply_checkpointer_allowlist`）：仅 `_serde.STRICT_MSGPACK_ENABLED` 时生效（serde 严格模式）；freegraph 对位 = saver 既有 `with_allowlist` 序列化允许清单（B14F1 · `persistence/memory.py:637` / `sqlite.py:890`）⇒ **不新建机制** |
+| **E-59** | cache 的消费点 | `pregel/main.py:2598-2601`（`_defaults`：config 覆盖 `__pregel_cache` → 否则 `self.cache`）→ `main.py:2899-2918`（`SyncPregelLoop(cache=cache, cache_policy=self.cache_policy)`）；`cache=None` ⇒ 节点缓存不生效；`BaseCache` 协议 = `cache/base/__init__.py:15-48`（同步 `get` / `set` / `clear` + async `aget` / `aset` / `aclear` + `serde` 属性） |
+| **E-60** | freegraph 现状（注入槽未消费） | `_stategraph.py:891`：`CompiledGraph.__init__` 恒建 `_InProcessNodeCache`（B29F1 · 第 13 私有键 · 与 `self.cache` 零交叉注记在案）；`:991`（invoke）/ `:1192`（stream 内环）传 `node_cache=self._node_cache`；**`self.cache` 目前无任何消费点** |
+| **E-61** | transformers 的语义与消费阶段 | compile 关键字 `transformers`（`graph/state.py:1187` · docstring `:1220-1226`「per run whenever `stream_events(version="v3")` … is called」）→ `stream_transformers=transformers`（`state.py:1369`）→ `Pregel.stream_transformers` 元组（`main.py:831-833`）；**唯一消费点** = v3 分派实现 `_pregel_stream_v3` / `_apregel_stream_v3` 的 `StreamMux(factories=[…内置…, *compiled_factories, *extra_factories])`（`main.py:3528-3540` · 2026-12-13 探针定位到实际方法名）；**compile 侧无消费** ⇒ 属**纯流式消费** |
+| **E-62** | freegraph B8F2 现状 | `stream_events` 显式拒绝 `transformers` 等 v3 kwarg（`_stategraph.py:1099-1106` · `TypeError`「v1 不承载 · 扩签名须走契约修订」）；`CompiledGraph.transformers` 持有但零消费 ⇒ 消费面 owner = B8F2 后续增量（sync）/ B30F1（async） |
+| **E-63** | InMemoryCache 的 serde 形态 | `cache/memory/__init__.py:38-53`：存 `(enc, val, expiry)` 三元组（`serde.dumps_typed` / `loads_typed`）；freegraph `_InProcessNodeCache`（`runtime/_node_cache.py:51-103`）= **引用存储无 serde**（B29F1 KR-5 已登记结构差异）⇒ 验收只比可观察行为（命中 / TTL / clear / 零依赖） |
+| **E-64** | L1 与快照现状 | freegraph L1 **无缓存后端协议符号**（仅 `CachePolicy` · `contracts/types.py:657`）；契约层 `__all__ == 49` 由 4 处 pin（`test_b14f1_contracts.py:149` · `test_b29f1_contracts.py:282` · `test_b31f1_contracts.py:56` · `test_protocols.py:633`）；`public-api-snapshot.txt:41` 含 compile **全签名注解**（`cache: Any` / `transformers: Any`）⇒ 注解收紧 = 快照一行更新（B19F1 `tracer` 先例「更新非放宽」）；差分编号现状：四位最大 = D-3508（B35F1）· B16F1 全局段止于 D-170 · B31F1 / B33F1 为文件内局部段 |
+
+### 7.2 增量决策（DR-17…DR-22）
+
+#### DR-17 · `transformers=` 归属（Q4 实证门槛闭环）
+
+- **决策**：实证结论 = **纯流式消费**（E-61）⇒ B7F2 本增量只做**持有面就绪**
+  （`compiled.transformers` 可读 · X-12 命名不变 · 注解收紧）；**消费 owner = B8F2
+  后续增量**（sync v3 StreamMux + `stream_events` kwarg 扩签名）/ **B30F1**（async）。
+- **理由**：上游 compile 侧无消费；StreamMux 机制属 B8F2 规模且 B8F2 已裁定「v1 不承载 ·
+  扩签名走契约修订」（E-62）；原则 VIII「行为断言 MUST 实测支撑」⇒ 不未实证写死。
+- **备选**：① B7F2 全落地消费（拒：越界 B8F2 + 机制规模不匹配）；② 直接归 B8F2 且
+  B7F2 零动作（拒：COMPAT 步 21 要求 B7F2 注入面余量收口 · 持有面 + 注解属 B7F2）。
+- **判据**：SC-019（持有面断言 + 实证记录入 spec/plan）。
+
+#### DR-18 · checkpointer bool 解释落点（Q2 落地）
+
+- **决策**：L3 `_stategraph.py` 新增模块级私有 resolver，**顺序逐字** = E-56 四分支
+  （`False` 最优先 > config 覆盖 > `True` raise > 透传）；应用点 = `invoke` 与
+  `_stream_main_loop`（`stream` / `stream_events` 共用内环 ⇒ 单点覆盖）；状态读取 /
+  时间旅行入口**保持** `require_saver` 既有口径（bool ⇒ 显式错误 · B14F1 X-06），
+  对齐度由差分验证登记（不新建第二套解释）；L2 `effective_checkpointer` **零改动**
+  （bool→None 保留为 L2 直调兜底 · 其 docstring 的「测试桩必须继续可用」约束不破）。
+- **理由**：上游就在运行期解释（Q2=A）；L2 是冻结面（B10F1 / B14F1 契约）；
+  L3 是 `CompiledGraph` 持有者 ⇒ 解释落 L3 与上游「运行时入口消费持有值」同构。
+- **备选**：① L2 raise（拒：破坏 L2 直调测试桩 / 差分探针冻结口径）；② compile 期解释
+  （拒：偏离上游时序 · Q2=B 已排除）。
+- **判据**：SC-017 + 差分「False 最优先」「config 覆盖压过 True」两例怪癖断言。
+
+#### DR-19 · cache 接线形态（Q3 落地）
+
+- **决策**：有效后端 = `self.cache`（注入 · 优先）else `self._node_cache`（B29F1 缺省）；
+  运行入口**派生**传参（单点私有函数）；**零新增实例键**（`vars(compiled)` 恒 13）；
+  `cache=None` ⇒ 缺省行为**逐字不变**（B29F1 X-02「缺省进程内后端即生效」判据保持）。
+- **理由**：`self.cache` 槽已存在（E-60）；上游语义 = config 覆盖 > compile 实例（E-59），
+  freegraph 的「缺省后端」是 X-02 已追认替代 ⇒ 注入实例优先于缺省后端是两侧语义的交点。
+- **备选**：注入后端**替换**缺省后端的构造（拒：`cache=None` 时行为漂移 · 破坏 X-02）。
+- **判据**：SC-018（命中 / 未命中 / TTL / clear 四类 + B29F1 回归恒绿）。
+
+#### DR-20 · cache config 级覆盖（登记缺口 · 不做）
+
+- **决策**：`__pregel_cache` config 覆盖键（E-57 / E-59）**本轮不做**（spec FR-027 未要求）；
+  登记为 **v1 缺口 · owner = B7F2 后续增量**（COMPAT 登记 · 立项时核对承接）。
+- **理由**：v1 圆满定义允许「有 v1 owner 的具名缺口」，禁止「留给 v2」；本增量范围已由
+  Q1 拍板，扩面需发起者确认。
+- **判据**：plan / COMPAT 登记行存在即算闭环。
+
+#### DR-21 · 类型收紧（Q5 条件判定闭环）
+
+- **决策**：`transformers` 注解**收紧**为 `Sequence[Callable[[tuple[str, ...]], Any]] | None`
+  （纯 typing · 零新符号）+ 快照 `:41` 同批更新（更新非放宽 · B19F1 先例 · 追认）；
+  `cache` **保持 `Any`** + docstring / 契约文档写明结构化面（`get` / `set` / `clear` ·
+  对位 `BaseCache` 同步面）；**不新增 L1 协议符号**（契约层恒 49）。
+- **理由**：生效不需要 `cache` 的命名类型（鸭子类型足够）；「freegraph 缓存后端协议」
+  是契约扩展（49-pin×4 + 快照 + COMPAT + ~20 处 pin 教训），超出本增量需要；
+  正式协议如未来需要 ⇒ 按 B31F1 Store 先例另案（FR-203 预授权模式）。
+- **备选**：新增 L1 `Cache` 协议（已评估未选 · 权衡登记于 plan R-17）。
+- **判据**：FR-032 · SC-022（冻结断言扫描清单 #1 更新 / #2 恒绿）。
+
+#### DR-22 · allowlist 对位
+
+- **决策**：**不新建机制**；解析后的 checkpointer 流入既有路径（saver 的 `with_allowlist`
+  = 上游 serde allowlist 的 freegraph 对位 · E-58）；SC-017 的「allowlist 口径至少一个
+  断言」= 既有 `with_allowlist` 冒烟 + 对照登记。
+- **理由**：上游 allowlist 仅在 serde 严格模式生效；freegraph 无 STRICT_MSGPACK 开关 ⇒
+  对位面已在 B14F1 交付，重复实现违反原则 XII。
+- **判据**：acceptance 增量节含 allowlist 冒烟一项。
+
+### 7.3 增量换版本复核清单（追加）
+
+上游版本变化时，除 §6 基线清单外 MUST 重核：E-56（bool 顺序与文案）· E-57（config 键值）·
+E-59（cache 消费点与 `BaseCache` 方法面）· E-61（transformers 消费点是否仍只在 v3）·
+E-64（快照 / pin 行号漂移）。

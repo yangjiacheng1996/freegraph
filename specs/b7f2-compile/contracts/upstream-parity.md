@@ -172,3 +172,35 @@
    「失败信号家族」判词；
 6. 若上游给 `store=` 加了警告 / 或 `compiled` 的属性面变化 ⇒ 同步 P-09 / P-03c 的判词与
    X-3 / X-10 的理由。
+
+---
+
+## 7. 2026-12-13/14 增量 · B7F2 注入差分 D-01…D-08（T060 / T063 / T067）
+
+> **落点**：`tests/differential/test_b7f2_injection_parity.py`（独立文件 · **文件内局部编号** ·
+> B31F1 / B33F1 先例 · DD-25 · 跨文档引用带限定词「B7F2 注入差分 D-0x」）。
+> 上游缺席 ⇒ 整文件 `skip`（B5F2 纪律）；CI 钉 `langgraph==1.2.11` 真跑。
+> 取证 = `research.md` §7 E-56…E-64 + `harness/verification/B7F2/probe_upstream.py` 增量探针
+> （2026-12-14 全绿）。
+
+### 7.1 判词表（v1.12.0 三态一致）
+
+| # | 场景 | 判词 | 依据 / note |
+|---|---|---|---|
+| D-01 | `compile(checkpointer=False)` 同 thread 两次 `invoke` | **SAME** | 两侧同「无 saver」（不累积 · E-56 分支①） |
+| D-02 | `compile(checkpointer=True)` 根图 `invoke`（无 config） | **SAME** | 两侧同 `RuntimeError` 且文案**逐字** `checkpointer=True cannot be used for root graphs.`（`main.py:2583-2584` · E-56a） |
+| D-03 | `compile(None)` + config 覆盖键 `__pregel_checkpointer` | **SAME** | 两侧同用覆盖 saver（checkpoint 落盘 · E-56e）。⚠️ note：上游 `True`+覆盖 ⇒ 子图设置路径 `KeyError('checkpoint_ns')`（`main.py:2807-2809` · E-56b）；freegraph v1 无子图 ⇒ 采用覆盖值不复制该路径（owner B27F1 · **不在本差分比对**） |
+| D-04 | `compile(False)` + config 覆盖 | **SAME** | **False 最优先**怪癖两侧同款（覆盖被压过 · E-56c） |
+| D-05 | `get_state` 的 bool 口径（R-20） | **SAME**（`False`）/ **DIFF**（`True`） | `False`：两侧同 `ValueError`（freegraph 消息更点名）。`True`：上游 `KeyError('checkpoint_ns')`（子图路径）vs freegraph `ValueError`（`require_saver` 显式失败）⇒ DIFF note（owner B27F1 · 不复制 `KeyError`） |
+| D-06 | `compile(cache=<后端实例>)` + `cache_policy` 节点 · 重复输入 | **SAME** | 两侧同命中（node runs=2 = 1 命中 + 1 新输入 · E-59a）。note：上游 serde 存储 vs freegraph 引用存储 = **结构差异**（E-63 · B29F1 KR-5 已登记）⇒ 只比可观察行为 |
+| D-07 | `compile()` 无 cache + `cache_policy` 节点 | **DIFF** | 上游 runs=2（无后端 ⇒ 不缓存 · E-59b）vs freegraph runs=1（缺省进程内后端 ⇒ 命中 · **B29F1 X-02 已登记**）⇒ 只注记引用 · **不重复登记**偏离 |
+| D-08 | `transformers` 持有面 | **SAME** | 两侧 compile 后可读回（freegraph `compiled.transformers` 身份保留 vs 上游 `compiled.stream_transformers` 元组归一）。note：① **X-12 命名差异**；② 形态差异（身份保留 vs `tuple(...)` 归一 · `main.py:831-833`）；消费面 owner = B8F2 / B30F1（E-61 · DD-23） |
+
+### 7.2 历史行核对注记（拆分而不删）
+
+| 历史行 | 核对结果（2026-12-14） |
+|---|---|
+| P-09 / D-78 / X-3（`store=` warning） | 已被 **B31F1** 翻转（0 warning + 生效 · SAME）；本增量**只核对不重复**（FR-030）：B31F1 回归 pin 全绿 |
+| P-10 / D-77 / X-4（checkpointer 编译期校验） | **B14F1** 已消解（`TypeError`）；本增量 FR-026 **不**把编译期校验搬回 B7F2（运行期 bool 解释与其不同层 · DD-19） |
+| P-17（其余编译选项「无行为」） | 对 `cache` / `transformers` 已**过期**：cache 生效（§11.2）· transformers 持有面 + 注解收紧（§11.3）· `debug` / `name` 仍范围外 |
+| §6 换版本复核清单第 1 条 | 增补：重跑探针时**并核对 E-56…E-64**（research §7.3） |

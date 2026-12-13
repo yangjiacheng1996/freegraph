@@ -272,3 +272,14 @@
   owner、未实现）。
 - 核对表：`specs/b14f1-checkpointer-memory-saver/spec.md` 增量节「当前限制与判据
   生效条件」（L-1…L-4）。
+
+> **2026-12-14 B7F2 注入面生效增量承接（W-1 · 只登记不改判据）**：来源 =
+> `specs/b7f2-compile/spec.md` 增量节（FR-026 · DD-19）+ `contracts/compile-contract.md`
+> §11.1。① `checkpointer=True/False` 的**运行期解释单点** = `_stategraph.py` 的
+> `_resolve_run_checkpointer`（四分支顺序逐字上游：`False` 最优先 > config 覆盖
+> `__pregel_checkpointer` > 根图 `True` ⇒ `RuntimeError` 文案逐字 > 透传）⇒ 本 feature
+> 的**后续增量**（如 `consume()` 运行期消费）凡触碰 checkpointer 消费路径，MUST
+> **复用该单点**，MUST NOT 另写一份 bool 解释；② 状态读取 / 时间旅行入口保持
+> `require_saver` 既有口径（bool ⇒ 显式 `ValueError` · R-20 · B7F2 注入差分 D-05）；
+> ③ 上游 `True`+覆盖的子图路径 `KeyError('checkpoint_ns')`（E-56b）**不复制**
+> （owner B27F1）。

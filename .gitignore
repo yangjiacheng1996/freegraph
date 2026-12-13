@@ -275,3 +275,12 @@ secrets/
 credentials/
 **/service-account*.json
 **/credentials*.json
+
+# 敏感数据加固（2026-12-14 · B7F2 收尾轮 · 发起者指令「携带敏感数据的文件不 push」）
+.env.*
+!.env.example
+!.env.template
+!.env.sample
+*.pem
+*.p12
+*.pfx

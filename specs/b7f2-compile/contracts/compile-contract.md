@@ -191,6 +191,12 @@ def compile(
 
 ## 6. 注入项与 `store` 警告
 
+> ⚠️ **2026-12-14 增量注记（拆分而不删）**：本节 6.1 / 6.3 / 6.5 / 6.6 为 **2026-11 基线口径**，
+> 其中两处已被登记翻转取代 —— ① 6.3 / 6.5 的「`store` 恰好 1 条 warning / v1 不支持 Store」
+> 已被 **B31F1**（X-02）翻转为「**0 warning + 真实生效**」；② 6.1 的「零类型校验 / 零
+> `TypeError`」对 `checkpointer` 已被 **B14F1**（D-4 · X-4 消解）翻转为「非法对象 ⇒
+> `TypeError`」。**现行权威口径 = §11（2026-12-13/14 增量）**；原文保留为历史。
+
 | # | 要求 |
 |---|---|
 | 6.1 | 6 个关键字**全部接受**（含非法类型 / 假值），**零类型校验**，**零 `TypeError`** |
@@ -216,6 +222,11 @@ def compile(
 | I-8 | 不要求公开属性「赋值被拒」 | FR-018 |
 | I-9…I-13 | 条件边映射的顺序 / 键集 / `branch` / 原样搬运 / 恒空 | SC-010 |
 | I-14 | 每次 `compile()` 返回**新对象**，产物间私有状态**不共享** | SC-012 |
+
+> ⚠️ **2026-12-14 增量注记（拆分而不删）**：I-1 的「11 键」为 2026-11 基线口径 ——
+> B19F1 加性新增 `_tracer`（12 键）· B29F1 加性新增 `_node_cache`（**13 键** · N-12）；
+> **2026-12-13/14 注入面生效增量零新增实例键**（cache 有效后端为**派生式** · DD-21）。
+> 现行权威 = §11 §11.5。
 
 ---
 
@@ -264,3 +275,55 @@ def compile(
 | §4.3（上游保留原值 ⇒ freegraph 归一元组 = X-11） | E-47 / E-48 |
 | §6（上游 store 无警告 · 本条的警告是 freegraph 增量） | E-30 |
 | §9.2（上游 `__all__` 不含产物类） | E-25 |
+
+---
+
+## 11. 2026-12-13/14 增量 · 注入面生效（FR-026…FR-032 · DD-19…DD-25）
+
+> **权威输入**：`specs/b7f2-compile/spec.md` 增量节 · `research.md` §7（E-56…E-64 ·
+> DR-17…DR-22）· Session 2026-12-13 Q1…Q5。本节为 §6 / §7 注记所指**现行权威**。
+
+### 11.1 `checkpointer=bool` 运行期语义（FR-026 · DD-19）
+
+| # | 契约 |
+|---|---|
+| 11.1.1 | 编译期：`True` / `False` 被接受并**身份保留**记录到 `CompiledGraph.checkpointer`（B14F1 编译期校验对 bool 放行 · 不变） |
+| 11.1.2 | 运行期解释 = 模块级私有 `_resolve_run_checkpointer(compiled_checkpointer, config)`，**四分支顺序逐字 = 上游** `langgraph/pregel/main.py:2579-2586`：① `is False` ⇒ `None`（**最优先** · 压过 config 覆盖）；② `config.configurable` 含字面键 `"__pregel_checkpointer"`（锚点 `langgraph/_internal/_constants.py:39` · 零 langgraph import ⇒ 字面量）⇒ 用 config 值；③ `is True` ⇒ **根图** `RuntimeError("checkpointer=True cannot be used for root graphs.")`（文案逐字）；④ 否则透传 |
+| 11.1.3 | 应用点 = `invoke` 与 `_stream_main_loop`（`stream` / `stream_events` / v3 投影**单点**覆盖 · 惰性 = 首次迭代时 raise）；`checkpoints` 档 `StreamCheckpointWriter` 条件改用**解析后**值 |
+| 11.1.4 | **不复制**上游 `True`+覆盖的**子图设置路径** `KeyError('checkpoint_ns')`（`main.py:2807-2809` · E-56b）：freegraph v1 无子图 ⇒ `True`+覆盖 ⇒ **采用覆盖值**（差分 D-03 note · owner B27F1） |
+| 11.1.5 | 状态读取 / 时间旅行入口（`get_state` / `get_state_history` / `update_state`）**保持** `require_saver` 既有口径（bool ⇒ 显式 `ValueError` · R-20 · 差分 D-05：`False`=SAME / `True`=DIFF note） |
+| 11.1.6 | L2 `effective_checkpointer` **零改动**（bool→None 保留为直调兜底 · DR-18）；allowlist **不新建机制**（对位 = saver 既有 `with_allowlist` · E-58 · DD-20） |
+
+### 11.2 `cache=` 后端注入（FR-027 / FR-028 · DD-21）
+
+| # | 契约 |
+|---|---|
+| 11.2.1 | `compile(cache=...)` 接受 `None` 或**缓存后端实例**；结构化契约 = `get` / `set` / `clear` 三方法（对位上游 `BaseCache` 同步面 `langgraph/cache/base/__init__.py:15-48`）；`cache` 注解**保持 `Any`**（DD-24 · 生效不需要命名类型） |
+| 11.2.2 | 有效后端 = `CompiledGraph._effective_node_cache()` **两级回落**：`self.cache`（注入 · 优先）否则 `self._node_cache`（B29F1 缺省 · **X-02 判据保持**：`cache=None` ⇒ 缺省行为逐字不变） |
+| 11.2.3 | serde 差异（E-63）：freegraph = **引用存储无 serde** vs 上游 `InMemoryCache` = `(str, bytes, expiry)` ⇒ 只比**可观察行为**（命中 / 未命中 / TTL / clear）· MUST NOT 为对齐 serde 引入第三方包 |
+| 11.2.4 | config 级覆盖键 `"__pregel_cache"`（上游 `_constants.py:43`）= **登记缺口 · 本轮不做 · owner = B7F2 后续增量**（DD-22 · COMPAT 已登记） |
+| 11.2.5 | **零新增实例键**：`vars(compiled)` 恒 **13** 键（派生式回落 · 不落新字段） |
+
+### 11.3 `transformers=` 持有面（FR-029 / FR-032 · DD-23 / DD-24）
+
+| # | 契约 |
+|---|---|
+| 11.3.1 | 实证结论 = **纯流式消费**（E-61：上游 compile 只传给 `stream_transformers` · 唯一消费点 = `_pregel_stream_v3` 的 `StreamMux` factories）⇒ B7F2 只做**持有面**：`compiled.transformers` 身份保留可读（X-12 命名差异维持） |
+| 11.3.2 | `compile()` 注解收紧为 `Sequence[Callable[[tuple[str, ...]], Any]] | None`（纯 typing · 零新符号）；`public-api-snapshot.txt:41` **同批更新**（更新非放宽 · B19F1 先例 · 追认包内逐条列明） |
+| 11.3.3 | 消费 owner = **B8F2 后续增量**（sync v3 StreamMux + `stream_events` kwarg 扩签名走契约修订）/ **B30F1**（async）；`stream_events` 拒绝 `transformers` kwarg 的**现状不变**（E-62） |
+
+### 11.4 范围外与只核对项（FR-030 / FR-031）
+
+| # | 契约 |
+|---|---|
+| 11.4.1 | `store=`：B31F1 已交付（0 warning + 生效 + `Runtime.store`）⇒ 本增量**只核对不重复实现** |
+| 11.4.2 | `debug=`（B19F1+）· async 面 `ache` / `atransformers` / `aget` / `aset` / `aclear` / `astream_events`（B30F1）⇒ **范围外** · owner 写死 · 不写成「留给 v2」 |
+
+### 11.5 冻结面与零依赖（FR-032 · SC-021 / SC-022）
+
+| # | 契约 |
+|---|---|
+| 11.5.1 | L1 **零新增符号**（`contracts.__all__` 恒 **49**）· 门面 **11** / runtime **32** 不变 |
+| 11.5.2 | 生效路径**零第三方 import**（AST / `sys.modules` 门禁 · `dependencies = []` 不变 · 宪法 v1.7.0 / v1.17.0） |
+| 11.5.3 | 冻结断言替换**不弱于原判据**（宪法 v1.14.0）：快照 `:41` = 注解更精确；B14F1 旧断言（`True`/`False` 都不持久化）翻转为「`False` 原样保留 + `True` ⇒ `RuntimeError` 逐字」（更强更准）；acceptance 陈旧断言修复各引用已登记翻转（B14F1 D-4 / B31F1 X-02 / B29F1 N-12） |
+| 11.5.4 | 证据链：`research.md` §7 E-56…E-64 + `harness/verification/B7F2/probe_upstream.py`（增量探针）+ B7F2 注入差分 D-01…D-08（`tests/differential/test_b7f2_injection_parity.py`） |

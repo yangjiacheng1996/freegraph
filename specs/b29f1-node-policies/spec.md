@@ -633,7 +633,7 @@ B25F1 最终验收覆盖项（GAP-1…GAP-5）。
 | # | 类别 | 被偏离的判据 | 理由 | 承接方 / 追认 |
 |---|---|---|---|---|
 | X-01 | 自研区 ①（零依赖硬约束） | P-08：上游 `default_retry_on` 函数顶部硬 import httpx / requests（`_internal/_retry.py:2-3` · 缺库 ⇒ `ImportError`） | freegraph 零依赖红线 ⇒ 鸭子检测降级（HTTP 5xx 分支仅装库时走 · 装库环境行为与上游一致 · 缺库环境不炸） | 本 feature 登记 · 差分环境装库（httpx 0.29.0 / requests 2.34.2 实装在案）⇒ 判定面 SAME |
-| X-02 | 自研区 ②（候选 ② 已裁决 A） | P-14：上游「无 `BaseCache` 后端 ⇒ `cache_policy` **静默**不生效」vs freegraph「缺省进程内后端 ⇒ 生效」 | 上游「静默不生效」不确定面 ⇒ freegraph 更确定处置（立项提示词 §2.3 / §8 明示「缺省进程内后端」） | B7F2 `compile(cache=)` 注入落地时同批注记（拆分而不删） |
+| X-02 | 自研区 ②（候选 ② 已裁决 A） | P-14：上游「无 `BaseCache` 后端 ⇒ `cache_policy` **静默**不生效」vs freegraph「缺省进程内后端 ⇒ 生效」 | 上游「静默不生效」不确定面 ⇒ freegraph 更确定处置（立项提示词 §2.3 / §8 明示「缺省进程内后端」） | B7F2 `compile(cache=)` 注入落地时同批注记（拆分而不删）—— ✅ **2026-12-14 B7F2 增量已注记**：注入面落地 = `_effective_node_cache()` **两级回落**（`compile(cache=)` 注入优先 · `None` ⇒ 本 feature 缺省 `_InProcessNodeCache` · **X-02 判据逐字保持**）· 注入后端结构化契约 = `get`/`set`/`clear`（对位上游 `BaseCache` 同步面）· 零新增实例键 · 判据 = `specs/b7f2-compile/contracts/compile-contract.md` §11.2 + B7F2 注入差分 D-06/D-07 |
 | X-03 | （留档 · **未启用** —— 候选 ④ 已裁决 A） | P-22 / P-26：上游 sync 拒绝 vs freegraph 线程看门狗强制触发 | B 方案不符自研区四类（上游拒绝是刻意设计而非缺陷 · 超时能力上游已有 async 实现）⇒ 宪法默认照抄 · 未采纳 | 论证留档（Clarifications 节）· 发起者复议时可重开 |
 | X-04 | 能力边界（B7F3 X-7 先例口径 · 非「更严」） | P-35：graceful shutdown（`RunControl` / `GraphDrained`）上游有 · COMPAT B29F1 行未列 ⇒ 本 feature 不交付 | 如实登记 · MUST NOT 静默吸收（范围扩建）亦 MUST NOT 静默漏登（上游跟踪义务） | COMPAT 维护轮核对归属（候选：B25F1 验收覆盖 / 单列 / 并入既有 feature） |
 

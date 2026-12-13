@@ -45,7 +45,7 @@
 | 13 | **B11F1** | [B11F1_Send动态fan-out.md](B11F1_Send动态fan-out.md) | L2 | M1 | B7F1 | 980 | map-reduce 模式可运行 | |
 | 14 | **B13F1** | [B13F1_静态中断点与递归上限.md](B13F1_静态中断点与递归上限.md) | L2 | M1 | B10F1,B11F1 | 680 | 递归超限抛明确异常 | |
 | 15 | **B6F1** | [B6F1_StateGraph构建器.md](B6F1_StateGraph构建器.md) | L3 | M2 | B4F1 | 1,320 | 构建器 API 与 LangGraph 同名同签名 | ★ |
-| 16 | **B7F2** | [B7F2_compile编译.md](B7F2_compile编译.md) | L3 | M2 | B6F1 | 1,200 | 图可编译；`compile()` 无参可调用 | ★ |
+| 16 | **B7F2** | [B7F2_compile编译.md](B7F2_compile编译.md) | L3 | M2 | B6F1 | 1,200 | 图可编译；`compile()` 无参可调用 | ★ ✅ **2026-12-14 注入面生效增量已交付**（串行步 21 · `checkpointer=bool` 运行期语义上游逐字 + `compile(cache=)` 后端注入两级回落 + `transformers` 持有面 · B7F2 注入差分 D-01…D-08 · acceptance **46/46** · 全量 **3722 绿** · 门禁 7/7 · 追认包 §8.6 **已签署** · 下游承接见文末状态更新块） |
 | 17 | **B7F3** | [B7F3_invoke返回完整状态.md](B7F3_invoke返回完整状态.md) | L2 | M2 | B7F1,B12F1 | 980 | `invoke` 返回 `{'messages': [...], 'llm_calls': N}` 完整状态 | ★ |
 | 18 | **B8F1** | [B8F1_条件边路由与fresh读.md](B8F1_条件边路由与fresh读.md) | L2 | M2 | B5F2,B7F1 | 1,100 | C8 独立回归测试通过：路由函数看到本节点刚写入的值；差分夹具比对路由判定；**复用 B5F2 差分夹具**（条件边字段已预留）；**B7F1 侧已预留 `GraphSpec.conditional_edges`**（本轮恒空 · 填值即失败 ⇒ B8F1 **只需填值**即可复用，不新造第三套） | ★ | ⚠️ **口径注记（2026-11-18 · B8F1 已交付 · 发起者追认）**：上文的「**本轮恒空 · 填值即失败**」自 **B8F1** 起**放宽**（**V-8 已放宽** · 裁定 14 ⇒ **允许非空** · 由**路由求值**消费）⇒ ⇒ 「**只需填值**即可复用」**已成事实**（L3 的 `_conditional_mapping()` 的结果**已填入** `GraphSpec.conditional_edges` ⇒ 承载**恰 5 键**载荷）⇒ ⇒ **原描述不改写**（**只补注记**）· 落地见 `specs/b8f1-conditional-edges-fresh-read/` |
 | 19 | **B8F2** | [B8F2_stream多模式流式.md](B8F2_stream多模式流式.md) | L2 | M2 | B7F3 | 1,180 | 多模式流式输出；**2026-12-10 增量已交付**：`stream(version="v2")` 统一信封（E-19 · values 四键含 `interrupts`）+ `stream(subgraphs=True)` 二元元组透传（子图本体 → B27F1）+ `stream_events` 进入方法集 6 → 7（只承载 v3 · `GraphRunStream` · 契约层 29 → 30 · X-7）· 导出链判据 V22/V23/V24 · v1 零回归 FR-042（余量 async → B30F1） | ✅ **已交付（2026-11-20 核心 · 增量 2026-12-10 · T-6…T-8 已签署）** |
@@ -349,3 +349,23 @@
 | `harness/prompts/guide.md` | 架构分层、4 类协议、feature 拆解规则（PR-1…PR-6） |
 | `harness/demo/README.md` | 验收脚本集说明 + 「待锁定形态」清单 |
 | `harness/proposals/更名与迁移说明.md` | `opengraph` → `freegraph` 更名与迁移清单 |
+
+---
+
+> **状态更新（2026-12-14 · B7F2 注入面生效增量已交付）**：`checkpointer=bool` 运行期
+> 语义（上游逐字 · `False` 最优先 > config 覆盖 `__pregel_checkpointer` > 根图 `True` ⇒
+> `RuntimeError` 文案逐字 > 透传 · E-56）+ `compile(cache=)` 缓存后端注入（两级回落 ·
+> B29F1 X-02 口径保持 · DD-21）+ `transformers` 持有面就绪（实证 = 纯流式消费 · E-61 ·
+> 注解收紧 · X-12 维持）。判据 = `specs/b7f2-compile/` 增量节（FR-026…FR-032 ·
+> SC-017…SC-022 · DD-19…DD-25）· B7F2 注入差分 **D-01…D-08**（文件内局部编号 ·
+> `test_b7f2_injection_parity.py`）· 全量 **3722 passed / 16 skipped** · acceptance
+> **46/46 PASS**（含 C1 增量节）· L1 零新增符号（契约层恒 **49** · 门面 **11** /
+> runtime **32** 不变）· 快照 `:41` 同批更新（更新非放宽）。⇒ **下游立项 / 补做时核对
+> 承接**（宪法 v1.8.0 · 只接线）：**B8F2**（transformers 消费面 = sync v3 StreamMux +
+> `stream_events` kwarg 扩签名 · W-2）· **B30F1**（async 面：`ache` / `atransformers` /
+> cache `aget` / `aset` / `aclear` / `astream_events`）· **B27F1**（上游 `True`+覆盖的
+> 子图路径 `KeyError('checkpoint_ns')` · E-56b · 子图落地时核对）· **B7F2 后续增量**
+> （cache config 级覆盖键 `__pregel_cache` · 登记缺口 · DD-22）· **B29F1**（持久化缓存
+> 后端对位注入面契约 · W-3）· **B7F3**（resolver 单点复用 · W-1）· **B14F1**（X-06
+> `True` 半翻转已注记 · W-4）。COMPAT B7F2 行 / 串行步 21 / 依赖边 :147 / :151 /
+> `StateGraph` 机读行已同批销账（`debug` / async / `store`（B31F1 已销）**未**重复销账）。

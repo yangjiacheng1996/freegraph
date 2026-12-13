@@ -27,6 +27,18 @@
 **B22F1 交付 ``get_graph()``**：从编译期冻结快照导出自有 ``Graph``（零执行 / 零副作用）；
 checkpointer / store 的**行为**仍不在本模块。
 
+**B7F2 增量交付 · 注入面生效（2026-12-13/14 · FR-026…FR-032 · DD-19…DD-25）**：
+
+* ``checkpointer=True/False`` 的**运行期**语义逐字对齐上游
+  （:func:`_resolve_run_checkpointer` · 顺序怪癖：``False`` 最优先 > config 覆盖
+  ``__pregel_checkpointer`` > 根图 ``True`` ⇒ ``RuntimeError`` > 透传 · E-56）；
+* ``compile(cache=)`` = 缓存后端注入点（:meth:`CompiledGraph._effective_node_cache`
+  两级回落：注入优先 · ``None`` ⇒ B29F1 缺省后端 · X-02 判据保持 · DD-21）；
+* ``transformers`` 只做**持有面**（实证 = 纯流式消费 · E-61 · 消费 owner =
+  B8F2 sync v3 / B30F1 async · DD-23）；注解收紧为上游形态（纯 typing · DD-24）；
+* ``store=`` 生效归 **B31F1**（0 warning + ``Runtime.store`` 注入）；``debug=``
+  （B19F1+）与 async 面（B30F1）**范围外**。
+
 **上游对齐**（``langgraph 1.2.11`` · 原则 XI）：``StateGraph.__init__`` /
 ``add_node`` / ``add_edge`` / ``add_conditional_edges`` / ``validate`` / ``compile``
 的方法名与必填位置参数与上游同款；更严失败信号与 defer 差异见 spec 的偏离登记
@@ -132,6 +144,53 @@ def _validate_checkpointer(checkpointer: Any) -> None:
         "(an object satisfying freegraph.contracts.Checkpointer), True, False, or None. "
         f"Received {type(checkpointer).__name__}."
     )
+
+
+#: 上游 config 覆盖键的**字面值**（B7F2 增量 · FR-026 · DD-19）。
+#: 锚点：``langgraph/_internal/_constants.py:39`` ``CONFIG_KEY_CHECKPOINTER``
+#: （research E-57 · 2026-12-14 探针实测）—— 零 langgraph import ⇒ 落字面量。
+_CHECKPOINTER_CONFIG_KEY = "__pregel_checkpointer"
+
+
+def _configurable_mapping(config: Any) -> Mapping[str, Any]:
+    """从 ``RunConfig`` / 普通 mapping / ``None`` 提取 ``configurable`` 映射。"""
+    configurable = getattr(config, "configurable", None)
+    if isinstance(configurable, Mapping):
+        return configurable
+    if isinstance(config, Mapping):
+        raw = config.get("configurable")
+        if isinstance(raw, Mapping):
+            return raw
+    return {}
+
+
+def _resolve_run_checkpointer(compiled_checkpointer: Any, config: Any) -> Any:
+    """运行入口解析 ``CompiledGraph.checkpointer``（B7F2 增量 · FR-026 · DD-19）。
+
+    **四分支顺序逐字 = 上游**（``langgraph/pregel/main.py:2579-2586`` ·
+    research E-56 · 怪癖照抄 · 原则 XI）：
+
+    ① ``compiled_checkpointer is False`` ⇒ ``None``（**最优先** · 压过 config 覆盖）；
+    ② config 的 ``configurable`` 含字面键 ``"__pregel_checkpointer"`` ⇒ 用 config 值；
+    ③ ``compiled_checkpointer is True`` ⇒ **根图** ``RuntimeError``（文案逐字）；
+    ④ 否则透传。
+
+    ⚠️ 上游 ``True`` + 覆盖还会走 ``stream()`` 的**子图设置路径**
+    （``main.py:2807-2809`` · 裸 config ⇒ ``KeyError('checkpoint_ns')`` · E-56b）；
+    freegraph v1 **无子图**（B27F1）⇒ **不复制**该路径（差分 D-03 note · owner
+    B27F1）。状态读取 / 时间旅行入口保持既有 ``require_saver`` 口径（bool ⇒ 显式
+    ``ValueError`` · R-20 · 零改动）；L2 ``effective_checkpointer`` 的 bool→None
+    保留为直调兜底（零改动 · DR-18）。
+    """
+    if compiled_checkpointer is False:
+        return None
+    configurable = _configurable_mapping(config)
+    if _CHECKPOINTER_CONFIG_KEY in configurable:
+        return configurable[_CHECKPOINTER_CONFIG_KEY]
+    if compiled_checkpointer is True:
+        raise RuntimeError("checkpointer=True cannot be used for root graphs.")
+    return compiled_checkpointer
+
 
 _TRACE_OWN = "OWN"
 _TRACE_MASK = "MASK"
@@ -888,7 +947,28 @@ class CompiledGraph:
         #    与 ``self.cache``（compile(cache=) 注入槽）**零交叉** —— B7F2 接管
         #    生效面 · X-02 边界注记 · 持面守卫 12→13 = 测试级快照加性更新 ·
         #    发起者 2026-12-12 拍板选项 A · 非 E-6 破冻结面 · N-12）──
+        # ⚠️ **B7F2 增量注记（2026-12-14 · FR-027 · DD-21 · 拆分而不删）**：
+        #    「零交叉」的**生效面**已由本增量接线 —— ``compile(cache=)`` 注入的
+        #    后端经 :meth:`_effective_node_cache` **两级回落**成为运行期有效后端
+        #    （注入优先 · 缺省回落本后端 · X-02 判据保持）。
         self._node_cache = _InProcessNodeCache()
+
+    def _effective_node_cache(self) -> Any:
+        """运行期**有效缓存后端**（B7F2 增量 · FR-027 · DD-21 · 两级回落）。
+
+        ``self.cache``（``compile(cache=)`` 注入 · **优先**）否则
+        ``self._node_cache``（B29F1 缺省进程内后端 · X-02 判据保持：
+        ``cache=None`` ⇒ 缺省行为**逐字不变**）。
+
+        结构化契约（对位上游 ``BaseCache`` 同步面 ·
+        ``langgraph/cache/base/__init__.py:15-48``）：``get`` / ``set`` /
+        ``clear`` 三方法；freegraph 后端 = **引用存储无 serde**（E-63 · B29F1
+        KR-5 已登记结构差异 ⇒ 验收只比可观察行为）。**零新增实例键** ⇒
+        ``vars(compiled)`` 恒 13 键。
+        """
+        if self.cache is not None:
+            return self.cache
+        return self._node_cache
 
     def _takeover_context_config(self, config: Any, context: Any) -> Any:
         """**2026-12-10 增量**（L-7 / L-8 · 裁定 7…9 · research D-12 / D-15 / D-16）。
@@ -986,9 +1066,13 @@ class CompiledGraph:
             result = run_graph(
                 self._spec,
                 input,
-                checkpointer=self.checkpointer,
+                # B7F2 增量（FR-026 · DD-19）：运行期 bool / config 覆盖解析
+                # （顺序逐字 = 上游 · research E-56）。
+                checkpointer=_resolve_run_checkpointer(self.checkpointer, config),
                 config=config,
-                node_cache=self._node_cache,
+                # B7F2 增量（FR-027 · DD-21）：有效缓存后端两级回落
+                # （``compile(cache=)`` 注入优先 · 缺省回落 B29F1 后端）。
+                node_cache=self._effective_node_cache(),
             )
         if isinstance(result, InterruptResult):
             # ⚠️ **唯一**转成路径 = ``as_result_dict()``（B10F1 独占）⇒ ⇒
@@ -1143,6 +1227,11 @@ class CompiledGraph:
         # ⚠️ B31F1（2026-12-13 · FR-006）：store 绑定于 stream 共同内环 ——
         # stream / stream_events / v3 投影三入口共环（research 遗留项 4 闭环：
         # 三入口均经本方法 ⇒ 单点绑定全覆盖）。
+        # B7F2 增量（FR-026 · DD-19）：运行期 bool / config 覆盖解析同落本内环
+        # （单点 ⇒ stream / stream_events / v3 投影三入口全覆盖）。
+        checkpointer = _resolve_run_checkpointer(self.checkpointer, config)
+        # B7F2 增量（FR-027 · DD-21）：有效缓存后端两级回落（单点解析一次）。
+        node_cache = self._effective_node_cache()
         with (
             trace_cm,
             bind_store(self.store),
@@ -1153,11 +1242,11 @@ class CompiledGraph:
             writer: StreamCheckpointWriter | None = None
             if (
                 "checkpoints" in modes
-                and self.checkpointer is not None
-                and not isinstance(self.checkpointer, bool)
+                and checkpointer is not None
+                and not isinstance(checkpointer, bool)
                 and thread_id
             ):
-                writer = StreamCheckpointWriter(spec, self.checkpointer, run_config)
+                writer = StreamCheckpointWriter(spec, checkpointer, run_config)
                 written = writer.prepare(session.state)
                 if written is not None:
                     yield _event(
@@ -1189,7 +1278,7 @@ class CompiledGraph:
                         max_steps=session.max_steps,
                         max_concurrency=session.max_concurrency,
                         route_config=session.route_config,
-                        node_cache=self._node_cache,
+                        node_cache=node_cache,
                     )
                 except GraphInterrupt as exc:
                     if token is not None:
@@ -2060,17 +2149,37 @@ class StateGraph:
         interrupt_after: Any = None,
         debug: bool = False,
         name: str | None = None,
-        transformers: Any = None,
+        transformers: Sequence[Callable[[tuple[str, ...]], Any]] | None = None,
         tracer: Any = None,
     ) -> CompiledGraph:
         """编译成可执行产物（B7F2）。
 
         **顺序**：入口容器门（CV-11）→ ``_build_spec()``（构建期末校验）→
-        ``GraphSpec`` 适配（构造期校验）→ 条件边 plain mapping → 注入项记录/
-        ``store`` 告警 → 返回**新** :class:`CompiledGraph`。
+        ``GraphSpec`` 适配（构造期校验）→ 条件边 plain mapping → 注入项记录
+        （``store`` 告警已由 B31F1 移除 · 拆分而不删）→ 返回**新**
+        :class:`CompiledGraph`。
 
         本方法**不执行**任何节点 / 路由 / 归约器，不读环境变量，不做 I/O，
         每次调用取**独立快照**（可重复编译；不设 ``compiled`` 标志）。
+
+        ⚠️ **2026-12-13/14 增量注记（注入面生效 · FR-026…FR-032 · DD-19…DD-25）**：
+
+        * ``checkpointer=True/False``：编译期接受并记录；**运行期**语义逐字对齐
+          上游（:func:`_resolve_run_checkpointer` · ``False`` 最优先 > config 覆盖
+          ``__pregel_checkpointer`` > 根图 ``True`` ⇒ ``RuntimeError`` > 透传）；
+        * ``cache``：**保持 ``Any``**（DD-24 · 生效不需要命名类型）；**结构化契约**
+          = ``get`` / ``set`` / ``clear`` 三方法（对位上游 ``BaseCache`` 同步面
+          ``langgraph/cache/base/__init__.py:15-48``）；注入后端经
+          :meth:`CompiledGraph._effective_node_cache` 两级回落生效（注入优先 ·
+          ``None`` ⇒ B29F1 缺省 ``_InProcessNodeCache`` · X-02 判据保持）；
+          freegraph 后端 = **引用存储无 serde**（E-63 · B29F1 KR-5 已登记结构
+          差异 ⇒ 只比可观察行为）；
+        * ``transformers``：注解收紧为上游形态（纯 typing · 零新符号）；实证 =
+          **纯流式消费**（E-61 · DR-17）⇒ 本层只做**持有面**（``CompiledGraph``
+          公开属性 · X-12 命名差异维持）；消费 owner = B8F2（sync v3 StreamMux）/
+          B30F1（async）；
+        * ``store=``：B31F1 已交付生效（0 warning + ``Runtime.store`` 注入）；
+          ``debug=`` / async 面范围外（B19F1+ / B30F1）。
         """
         before = _static_points(interrupt_before, "interrupt_before")
         after = _static_points(interrupt_after, "interrupt_after")

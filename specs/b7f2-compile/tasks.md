@@ -2,6 +2,10 @@
 
 > **2026-11-20 后续修订（C25 正式作废）**：B7F2 → B8F3 的 alias 读取（D-3 / T050）已撤回；本文件相关文字保留为历史。
 
+> **2026-12-13 增量（注入面生效）**：`checkpointer=bool` / `cache=` / `transformers=` 生效的增量任务见文末
+> 「**2026-12-13 增量 · compile 注入面生效**」节（**T055…T075** · 权威输入 = spec / plan / research 的
+> 2026-12-13 增量节）；基线 T001…T054 已全部完成（`[X]`），保留为历史。
+
 
 **Input**: Design documents from `specs/b7f2-compile/`
 
@@ -359,3 +363,144 @@ Task: "T028 [P] [US4] Add the byte-equality test in tests/facade/test_compile_in
 - **T043b** 属 Polish（紧随 **T043**）：README 的「v1 不支持 `Store`」等文本断言；US2 的 **T020** 只做**行为**断言。
 - **CV-13 例外**：`path_map` 形态在 `add_conditional_edges` 时即失败（早于 `compile()`）⇒ 其用例 MUST 包裹**登记调用**（T023）。
 - **plan 的 Phase A–E 与 tasks 的 Phase 1–9 的映射**：A→T005–T006 · B→T007–T011 · C→T022–T026 · **D→T014–T039 + T040–T041** · **E→T042–T054（含 T043b）**（**以 tasks 的顺序为准**）。
+
+---
+
+# 2026-12-13 增量 · compile 注入面生效（checkpointer=bool / cache / transformers）
+
+> **权威输入** = `spec.md` 增量节（Session 2026-12-13 Q1…Q5 · **FR-026…FR-032** ·
+> **SC-017…SC-022**）+ `plan.md` 增量节（**DD-19…DD-25** · R-15…R-20 · 冻结断言扫描清单 ·
+> W-1…W-5）+ `research.md` §7（**E-56…E-64** · **DR-17…DR-22**）。
+> 本节按「**拆分而不删**」追加；基线 T001…T054 保留为历史。
+> **Tests 理由同基线**：SC-017…SC-022 要求可执行判据（宪法原则 VI / v1.11.0）。
+> 增量三项均属 **User Story 2（编译时能注入可插拔能力）** 的生效面扩展 ⇒ `[US2]` 标签。
+
+## 增量 Format / 路径约定 / 阶段映射
+
+- 格式与基线相同：`- [ ] [TaskID] [P?] [Story?] 描述 + 文件路径`。
+- 实现落点仍是 **L3 单文件** `src/freegraph/_stategraph.py`（层注册表冻结 · G25 禁 L3→L3 ·
+  **MUST NOT 新增 src 源文件**）；新文件仅允许出现在 `tests/` 与 `harness/`（带署名头 G5/G20/G30）。
+- **plan 增量阶段 F–J ↔ 本节任务**：F→T058–T060 · G→T061–T063 · H→T064–T067 · I→T068 · J→T069–T075。
+- **顺序约束**：Phase 11 → 12 → 13 **串行**（共享 `src/freegraph/_stategraph.py` 与差分文件）；
+  Phase 14 在三者之后；T056 / T057 可与 Phase 10 其余任务并行。
+
+## Phase 10: 增量 Setup（共享基础设施）
+
+**Purpose**: 基线确认 + 证据脚本扩展 + 差分编号碰撞留档
+
+- [X] T055 基线确认 + 红点预登记：运行全量 `pytest -q` 记录 pass/skip/fail 三数；对照 plan「冻结断言扫描清单」**9 项候选**逐条核对并登记为**候选**（① `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt:41` ② 契约层 49 pin ×4：`tests/contracts/test_b14f1_contracts.py:149` / `test_b29f1_contracts.py:282` / `test_b31f1_contracts.py:56` / `test_protocols.py:633` ③ `tests/facade/test_stategraph_audit.py:141-153` ④ `tests/persistence/test_b31f1_freeze_guards.py:95-102` ⑤ `vars(compiled)` 13 键 pin ⑥ B31F1 store 四处（`tests/facade/test_compiled_graph.py` ×3 + `tests/differential/parity_probe.py` D-78 `store_warning_count`）⑦ B29F1 cache pin（`test_b29f1_*` + `test_b29f1_node_policy_parity.py`）⑧ `stream_events` 拒绝 `transformers` kwarg 的断言 ⑨ 裁定 14 剩余半旧断言）⇒ 登记落 `harness/verification/B7F2/manual-verification.md` 增量节（**只登记候选 · 实测收口 = T068** · 宪法 v1.11.0）；**MUST NOT** 改任何断言
+- [X] T056 [P] 扩展 `harness/verification/B7F2/probe_upstream.py`（带署名头）：复现 `research.md` §7 的 **E-56…E-64** —— 重点实测 checkpointer bool **四分支顺序**（`False` 最优先 / config 覆盖键 `"__pregel_checkpointer"` / 根图 `True` ⇒ `RuntimeError` 文案逐字 / 透传）与 cache / transformers 消费点；`langgraph` 缺席即干净 skip（沿用 E-25…E-55 纪律）
+- [X] T057 [P] 差分编号碰撞扫描留档：确认本增量取 `tests/differential/test_b7f2_injection_parity.py` 的**文件内局部编号 `D-01…D-08`**（B31F1 / B33F1 先例 · DD-25）；记录全仓现状（全局四位最大 = D-3508 · B6F1 已占用 `D-72` ⇒ **不取**四位前缀段）；结果登记 manual-verification 增量节
+
+**Checkpoint**: 基线三数 recorded、证据脚本可复现 E-56…E-64、编号方案锁定。
+
+## Phase 11: User Story 2 增量 A - `checkpointer=bool` 运行期语义生效 (FR-026 · SC-017) · plan Phase F
+
+**Goal**: `compile(checkpointer=True/False)` 的运行期语义逐字对齐上游（含顺序怪癖）。
+
+**Independent Test**: 对最小图分别以 `True` / `False` / `True`+config 覆盖 / `False`+config 覆盖
+运行 `invoke`，断言：无 saver 语义 / `RuntimeError` 文案逐字 / config 值生效不 raise / 仍无 saver
+（`False` 最优先）。
+
+- [X] T058 [US2] 单测先红：新建 `tests/facade/test_compile_injection_activation.py`（带署名头）—— ① `compile(checkpointer=True)` / `compile(checkpointer=False)` 被接受且 `compiled.checkpointer` 身份保留；② `invoke`（`False`）⇒ 无 saver 语义（同 `thread_id` 两次运行状态不互通 · 零 checkpoint 写入）；③ `invoke`（`True`）⇒ `RuntimeError` 且消息**逐字** `checkpointer=True cannot be used for root graphs.`；④ `stream` / `stream_events`（`True`）同样 raise；⑤ config 覆盖：`compile(True)` + `{"configurable": {"__pregel_checkpointer": <stub>}}` ⇒ 用 config 值且**不** raise；⑥ **顺序怪癖**：`compile(False)` + 同一覆盖 ⇒ 仍无 saver（`False` 最优先 · E-56）；⑦ 状态读取 / 时间旅行入口（`get_state` / `update_state`）bool ⇒ 既有 `require_saver` 显式错误口径**不变**（R-20）
+- [X] T059 [US2] 实现（串行 · `src/freegraph/_stategraph.py`）：新增模块级私有函数 `_resolve_run_checkpointer(compiled_checkpointer, config)` —— **四分支顺序逐字 = E-56**（`langgraph/pregel/main.py:2579-2586`）：① `compiled_checkpointer is False` ⇒ `None`（**最优先**）；② config 的 `configurable` 含字面键 `"__pregel_checkpointer"`（锚点 `langgraph/_internal/_constants.py:39` · 零 langgraph import ⇒ 字面量 + 注释）⇒ 用 config 值；③ `is True` ⇒ `raise RuntimeError("checkpointer=True cannot be used for root graphs.")`（文案逐字）；④ 否则透传；config 兼容 `RunConfig` / `Mapping` 双形态（沿既有 `resolve_config` 口径）；接线 `CompiledGraph.invoke`（`run_graph(checkpointer=...)` 改传解析值 · config 透传纪律不变）与 `_stream_main_loop`（`stream` / `stream_events` 单点覆盖 · `checkpoints` 档 `StreamCheckpointWriter` 条件改用解析值）；**L2 零改动**（`effective_checkpointer` bool→None 保留为直调兜底 · DR-18）；T058 转绿
+- [X] T060 [P] [US2] 差分：新建 `tests/differential/test_b7f2_injection_parity.py`（带署名头 · 上游缺席即 skip · 仿 `test_b31f1_store_parity.py` 独立文件先例 · CI 钉 `langgraph==1.2.11` 真跑）：**B7F2 注入差分 D-01**（`False` ⇒ 两侧同无 saver）/ **D-02**（`True` 根图 ⇒ 两侧同 `RuntimeError` 文案逐字）/ **D-03**（config 覆盖两侧同）/ **D-04**（`False`+覆盖 ⇒ 两侧同仍无 saver · 怪癖）/ **D-05**（状态读取入口 bool 口径对照 · R-20 实证结果登记）；判词三态（SAME / DIFF 带 note / STRICTER 带 note）
+
+**Checkpoint**: SC-017 可判定；`pytest tests/facade/test_compile_injection_activation.py tests/differential/test_b7f2_injection_parity.py -q` 绿（或上游缺席 skip）。
+
+## Phase 12: User Story 2 增量 B - `cache=` 后端注入生效 (FR-027 / FR-028 · SC-018 / SC-021) · plan Phase G
+
+**Goal**: `compile(cache=<后端实例>)` 成为 B29F1 移交的缓存后端注入点；缺省行为不变。
+
+**Independent Test**: 注入记录型 stub 后端 + 节点 `cache_policy` ⇒ 第二次运行命中且 stub 被消费；
+`cache=None` ⇒ B29F1 缺省 `_InProcessNodeCache` 行为逐字不变（命中 / TTL / clear）。
+
+- [X] T061 [US2] 单测先红：新建 `tests/facade/test_compile_cache_injection.py`（带署名头）—— ① 注入自定义 stub 后端（记录 `get` / `set` / `clear` 调用）+ 节点 `cache_policy` ⇒ 同输入第二次运行**命中**且 stub 后端被消费（注入优先 · DD-21）；② `cache=None` ⇒ 缺省 `_InProcessNodeCache` 行为不变（命中 / 过期即删 / `clear` · B29F1 X-02 口径回归）；③ TTL 过期不命中；④ **零第三方 import**：生效路径 AST 扫描（`_stategraph.py` 本增量新增 import 面 = 零第三方）且 `dependencies = []` 不变（SC-021）
+- [X] T062 [US2] 实现（串行 · `src/freegraph/_stategraph.py`）：新增单点私有函数 `_effective_node_cache()`：`self.cache if self.cache is not None else self._node_cache`；`invoke` / `_stream_main_loop` 的 `node_cache=` 改传派生值；**零新增实例键**（`vars(compiled)` 恒 13 键）；`src/freegraph/runtime/_node_cache.py` 本体**零改动**（DR-19 / DD-21）；serde 差异（引用存储 vs 上游 `dumps_typed` · E-63）以注释登记不实现序列化；T061 转绿
+- [X] T063 [P] [US2] 差分：向 `tests/differential/test_b7f2_injection_parity.py` **追加**（同文件 ⇒ 在 T060 之后串行）：**B7F2 注入差分 D-06**（`compile(cache=InMemoryCache())` 的命中可观察面两侧一致）/ **D-07**（`cache=None` 缺省后端 = B29F1 X-02 · DIFF note：上游缺省不生效 vs freegraph 缺省生效 —— **B29F1 已登记 · 只注记不重复登记**）
+
+**Checkpoint**: SC-018 / SC-021 可判定；B29F1 既有 pin（扫描清单 #7）**恒绿**。
+
+## Phase 13: User Story 2 增量 C - `transformers=` 持有面 + 类型收紧 (FR-029 / FR-032 · SC-019) · plan Phase H
+
+**Goal**: 实证结论（纯流式消费 · DR-17）落地为「B7F2 持有面就绪 + 注解收紧」；消费 owner 登记不越界。
+
+**Independent Test**: `compile(transformers=[fn])` ⇒ `compiled.transformers` 身份保留可读；
+注解静态可解析；`stream_events` 拒绝 `transformers` kwarg 的现状不变（TypeError 文案不变）。
+
+- [X] T064 [US2] 单测先红：新建 `tests/facade/test_compile_transformers.py`（带署名头）—— ① `compile(transformers=[fn])` ⇒ `compiled.transformers` 可读（`is` 同一对象 · X-12 命名不变）；② `compile()` 的 `transformers` 注解**静态可解析**（`get_type_hints` 或注解字符串含 `Sequence` / `Callable` 形态）；③ `stream_events` 仍拒绝 `transformers` 等 kwarg（`TypeError` 消息文案不变 · `_stategraph.py:1099-1106` 现状 · 消费面属 B8F2 · DD-23）
+- [X] T065 [US2] 实现（串行 · `src/freegraph/_stategraph.py`）：`compile()` 的 `transformers` 注解收紧为 `Sequence[Callable[[tuple[str, ...]], Any]] | None = None`（纯 typing · 零新符号 · `Sequence` / `Callable` 已在 `:42` 导入）；`cache` 保持 `Any` + docstring 写明**结构化契约**（`get` / `set` / `clear` 三方法 · 对位上游 `BaseCache` 同步面 `langgraph/cache/base/__init__.py:15-48` · freegraph 无 serde 差异 = B29F1 KR-5 已登记）；模块 docstring 追加 2026-12-13 增量注记（三注入项生效 / store 归 B31F1 / debug · async 范围外）；T064 转绿
+- [X] T066 [US2] 快照同批更新：`specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt:41` 的 `transformers` 注解行（**更新非放宽** · B19F1 `tracer` 先例）；`tests/facade/test_api_snapshot.py` 同批绿；**MUST NOT** 用「重新生成快照」掩盖其它漂移（R-18）
+- [X] T067 [P] [US2] 差分 + 实证记录链核对：向 `tests/differential/test_b7f2_injection_parity.py` **追加**（同文件 ⇒ 在 T063 之后串行）：**B7F2 注入差分 D-08**（持有面：`compiled.transformers` vs 上游 `compiled.stream_transformers` · X-12 命名差异 note）；核对 **SC-019 实证记录链** = `research.md` §7 E-61 / DR-17 在位且与 spec FR-029 一致（记录已存在 ⇒ 本步只核对）
+
+**Checkpoint**: SC-019 可判定；契约层 49 pin（扫描清单 #2）**恒绿**（零 L1 改动）。
+
+## Phase 14: Polish & Cross-Cutting（增量 · 承接义务①②③）· plan Phase I / J
+
+- [X] T068 **冻结断言实测收口**（承接义务① · 宪法 v1.11.0 / v1.14.0）：运行全量 `pytest -q`；对照 T055 预登记的 9 项候选逐条判定；**变红者**逐条回填 `harness/verification/B7F2/manual-verification.md` 增量节（`文件:行号 + 变红原因 + 替换判据` · **MUST NOT 弱于原判据**）；「预期恒绿」项（#2–#8）一旦变红 = **违规信号** ⇒ 回修实现而非改断言；实测结果回写 plan 扫描清单
+- [X] T069 [P] `harness/verification/B7F2/acceptance.py` **增量节**（承接义务② · 同批同步）：bool 三形态 + 顺序怪癖 / cache 注入 + 缺省回归 / transformers 持有面 / 零依赖门禁 / allowlist 冒烟（既有 `with_allowlist` 路径可达 · DD-20 / DR-22）；执行并记录输出
+- [X] T070 `harness/verification/B7F2/manual-verification.md` 增量节：五段式 + E-56…E-64 来源覆盖 + B7F2 注入差分 D-01…D-08 判词表 + **追认包 = 一个 feature 一次签署**（宪法 v1.18.x 计数口径 · **增量轮 = 独立闭环 = 独立额度**先例：B8F2 manual-verification §6.10（发起者 2026-12-10 拍板 · 待宪法修订收编）/ B16F1 I-7 · 处数 > 1 逐条列明一次签署：**快照 `:41` 注解行 / checkpointer 运行期行为补全 / cache 注入面**）+ **DD-22 缺口登记**（cache config 覆盖键 `__pregel_cache` ⇒ owner = B7F2 后续增量 · COMPAT 登记 · 不写成「留给 v2」）+ T068 实测结果 + W-1…W-5 承接注记
+- [X] T071 `COMPAT.md` 核对销账：B7F2 行（:37）+ 串行步 21（:106）+ 功能域行；**transformers 半的销账措辞 MUST 写明「注入面就绪（compile 持有 + 注解收紧）· 消费 owner = B8F2 后续增量（sync v3 StreamMux）/ B30F1（async）」**（防 B8F2 重复销账 · R-19）；`debug` / async / `store`（B31F1 已销）**不得**随之销账；机读段按现行口径重读（门面 **11** / 契约层 **49** / runtime **32**）+ `tests/runtime/test_b24f1_compat.py` 基线授权差异同步（承接义务③）
+- [X] T072 [P] `specs/b7f2-compile/contracts/` 增量节：`compile-contract.md` 追加注入面生效契约行（resolver 四分支 / `_effective_node_cache` 两级回落 / transformers 持有面与消费 owner）；`upstream-parity.md` 追加 B7F2 注入差分 D-01…D-08 判词 + P-09 / P-17 / D-78 历史核对注记（**拆分而不删**）
+- [X] T073 [P] 下游接线 **W-1…W-5**（只接线 · 逐条最小改动）：`harness/features/` 相应文件追加承接注记 —— B7F3（resolver **单点复用** · MUST NOT 另写 bool 解释）/ B8F2（transformers 消费面 = 后续增量 · `stream_events` kwarg 扩签名走契约修订）/ B29F1（X-02 注记）/ B14F1（D-4 时序不同层核对 + X-06 `True` 半翻转）/ B30F1（async 面）+ `harness/features/README.md` 登记 + 对应立项提示词初稿承接注记（含 **B7F2 后续增量 = cache config 覆盖**）
+- [X] T074 [P] 跨 spec 注记（**只核对 · 零实现**）：`specs/b29f1-node-policies/spec.md` X-02 行追加增量注记（`compile(cache=)` 注入面已落地 · 拆分而不删）；`specs/b14f1-checkpointer-memory-saver/spec.md` X-06 行追加增量注记（`True` 半已翻转：根图 `True` ⇒ 运行期 `RuntimeError` · 拆分而不删）
+- [X] T075 全量回归 + 门禁 + 追溯校验：`pytest -q` 全绿 + 受影响门禁（G14 / G17 / G19 / G20 / G25 / G26 / G27 / G29 / G30）+ 零依赖 AST 门禁；结果记录 manual-verification；校验**增量追溯表**双向完整（SC-017…SC-022 ↔ T055…T075 · T054 先例）；`harness/demo/target.py` diff 为空（G29）
+
+**Checkpoint**: 承接义务三条全部落地；追认包可签署；COMPAT 销账口径无重复 / 无遗漏。
+
+## 增量 Dependencies & Execution Order
+
+```text
+Phase 10 (Setup)          T055 ─┬─ T056 [P]
+                                └─ T057 [P]
+Phase 11 (checkpointer)   T058 (红) → T059 (实现·绿) → T060 [P] (差分)
+Phase 12 (cache)          T061 (红) → T062 (实现·绿) → T063 [P] (差分·追加)
+Phase 13 (transformers)   T064 (红) → T065 (实现) → T066 (快照同批) → T067 [P] (差分·追加 + 记录链)
+Phase 14 (Polish)         T068 → T069 [P] / T070 / T071 / T072 [P] / T073 [P] / T074 [P] → T075
+```
+
+- **串行硬约束**：T059 / T062 / T065 同改 `src/freegraph/_stategraph.py`；T060 / T063 / T067 同append
+  `tests/differential/test_b7f2_injection_parity.py`；T065 → T066 **必须同批**（否则快照红）。
+- **并行机会**：T056 ∥ T057 ∥ T055；Phase 11/12/13 之间**不并行**（共享文件）；T069 / T072 / T073 /
+  T074 互不同文件可并行；每个 US 增量阶段内部「测试先红 → 实现转绿」沿用 B31F1 TDD 纪律。
+
+## 增量追溯表（宪法 v1.11.0 判据级 · 双向）
+
+### FR → 任务
+
+| FR | 任务 |
+|---|---|
+| FR-026（checkpointer=bool 运行期语义） | T056 · T058 · T059 · T060 |
+| FR-027（cache 后端实例注入） | T061 · T062 · T063 |
+| FR-028（serde 差异 + 零依赖） | T061 · T062 · T069 · T075 |
+| FR-029（transformers 语义与归属） | T064 · T065 · T067 · T073 |
+| FR-030（store 不重复实现） | T055 · T068 · T074 |
+| FR-031（范围外项 owner） | T055 · T070 · T073 |
+| FR-032（类型收紧与冻结面） | T064 · T065 · T066 · T068 |
+
+### SC → 任务
+
+| SC | 任务 |
+|---|---|
+| SC-017（checkpointer=bool 判据） | T058 · T060 |
+| SC-018（cache 判据） | T061 · T063 |
+| SC-019（transformers 判据 + 实证记录链） | T064 · T067 |
+| SC-020（store 只核对） | T055 · T068 · T074 |
+| SC-021（零依赖红线） | T061 · T069 · T075 |
+| SC-022（承接义务三条） | T068 · T069 · T070 · T071 · T075 |
+
+## 增量 Notes
+
+- **编号纪律（五套不混用）**：差分 = **B7F2 注入差分 D-01…D-08**（`test_b7f2_injection_parity.py`
+  文件内局部编号 · 跨文档引用必须带限定词）· 决策 DD-19…DD-25 · 研究 DR-17…DR-22 · 取证
+  E-56…E-64 · 与基线四套（D-75…D-91 / DD-01…DD-18 / X-1…X-12 / 裁定 1…14）**MUST NOT** 混用。
+- **零改动面**：L1（`contracts.__all__` 恒 **49**）· L2（`runtime/**` 零改动）· `vars(compiled)`
+  恒 **13** 键 · 门面导出面 · `harness/demo/target.py`（只读）· `harness/demo/graph_core.py`
+  （本增量零改动 · A3 口径不变）。
+- **MUST NOT 实现**（owner 已写死 · FR-031 / DD-22 / DD-23）：`debug=` 行为（B19F1+）· async 面
+  `ache` / `atransformers` / `aget` / `aset` / `aclear` / `astream_events`（B30F1）· StreamMux /
+  v3 transformers 消费（B8F2 后续增量）· store 任何重复实现（B31F1 已兑现）· cache 的 config 级
+  覆盖键 `__pregel_cache`（B7F2 后续增量 · T070 登记）。
+- **追认 = 1 次**（宪法 v1.18.x · 一个 feature 一次签署；T070 内处数逐条列明）；未追认前 MUST NOT 合入。
+- **T068 的「预期恒绿」红点 = 违规信号**：回修实现，MUST NOT 改断言（宪法 v1.14.0）。
+- 每完成一个 Phase 跑一次 `pytest -q`，MUST NOT 让基线变红；提交按 Phase 或逻辑组切分。

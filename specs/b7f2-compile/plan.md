@@ -403,3 +403,196 @@ layer-registry.md`）把 `src/freegraph/_stategraph.py` 登记为**文件级 L3 
 | 入口层「容器形态门」与 `GraphSpec` 归一**双段**判定 | B13F1 D-1（tuple 只在入口拒绝）+ D-2（元素级逐字同款） | 单段委托无法拒绝 tuple（`GraphSpec` 接受 `Sequence`）；单段自判会与 `GraphSpec` 消息漂移 |
 | 条件边 plain mapping（而非直接填 `GraphSpec.conditional_edges`） | B7F1 的 `conditional_edges` 非空即 V-8 失败；V-8 放宽归 B8F1 | 直接填会让 B7F2 的 `compile()` 自身失败 |
 | 8 个公开只读属性 | 注入项同款见 E-31（`transformers` 命名见 **X-12**）⇒ 用户可观察注入项 | 全私有会让「记录生效」不可验证（SC-002 / SC-015 失去用户可观察口径） |
+
+---
+
+# 2026-12-13 增量计划 · compile 注入面生效（checkpointer=bool / cache / transformers）
+
+> **权威输入** = `spec.md` 的 `## 2026-12-13 B7F2 注入面生效（checkpointer=bool / cache / transformers · 增量）`
+> 节（Session 2026-12-13 Q1…Q5 · FR-026…FR-032 · SC-017…SC-022）。
+> 本节按「**拆分而不删**」追加；上方 2026-11-16 基线正文保留为**历史**（其中
+> 「`store=` 恰好 1 条 warning」「注入项只记录不生效」等口径已被 B31F1 与本增量取代）。
+> 取证与决策明细 = `research.md` **§7（E-56…E-64 · DR-17…DR-22）**。
+
+## 增量 Summary
+
+把 `compile()` 的三个注入项从「接受并记录」推到「真实生效」（COMPAT 串行步 21 余量）：
+
+| 项 | 增量处置 | spec 落点 |
+|---|---|---|
+| `checkpointer=bool` | **运行期语义逐字照抄上游**：`False` ⇒ `None`；根图 `True` ⇒ `RuntimeError`（文案逐字）；`config` 覆盖键优先于 `True`；**顺序怪癖 = `False` 最优先**（research E-56） | FR-026 · SC-017 |
+| `cache=` | **缓存后端实例注入**：注入后端优先，缺省回落 B29F1 `_InProcessNodeCache`；`None` ⇒ 缺省行为不变（B29F1 X-02 口径保持）；无 serde 差异登记；零依赖 | FR-027 / FR-028 · SC-018 / SC-021 |
+| `transformers=` | **实证结论 = 纯流式消费**（research E-61 / DR-17）⇒ B7F2 只做**持有面就绪**（`compiled.transformers` 可读 · X-12 不变）；消费 owner = **B8F2 后续增量**（sync v3 StreamMux）/ **B30F1**（async） | FR-029 · SC-019 |
+| `store=` | **只核对不重复实现**（B31F1 已兑现：0 warning + 生效 + `Runtime.store`） | FR-030 · SC-020 |
+| `debug=` / async | **范围外**（owner = B19F1+ / B30F1） | FR-031 |
+
+## Technical Context（增量 delta · 基线见上方 2026-11-16 节）
+
+- **零新增第三方依赖**（`dependencies = []` 不变 · 宪法 v1.7.0 / v1.17.0 · 「缺组件不 pip」）；
+  `langgraph 1.2.11` 仍仅作开发 / 测试侧差分依赖。
+- **零新增源文件**：实现主体仍在 `src/freegraph/_stategraph.py`（L3 单文件 · DD-02 不变）。
+- **L1 零改动**（DR-21）：不新增契约层符号（`contracts.__all__` 恒 **49**）；`transformers`
+  仅**注解收紧**（纯 typing）；`cache` 保持 `Any` + 结构化契约文档。
+- **零新增实例键**：`vars(compiled)` 现行 **13** 键（11 + B19F1 `_tracer` + B29F1 `_node_cache`）
+  不变；cache 有效后端在运行入口**派生**，不落新字段。
+- **L2 零改动**：`run_graph(node_cache=...)` / `effective_checkpointer` 签名与语义不动
+  （L3 resolver 先行解释 bool；L2 的 bool→None 保留为直调兜底 · DR-18）。
+- **差分编号**：新文件 `tests/differential/test_b7f2_injection_parity.py` 采用**文件内局部编号
+  `D-01…D-08`**（B31F1 / B33F1 独立 parity 文件先例）；跨文档引用一律带限定词
+  「**B7F2 注入差分 D-0x**」。⚠️ 不取四位前缀段（如 `D-7201…`）：B6F1 已占用 `D-72`
+  （空图场景 · `parity_probe.py:4498`），近似编号易混；全局四位段现状（最大 D-3508 ·
+  B35F1）仅供实现时碰撞扫描参考。
+
+**改动面（增量）**：
+
+| # | 文件 | 动作 | 说明 |
+|---|---|---|---|
+| 1 | `src/freegraph/_stategraph.py` | **改（主体）** | 新增模块级私有 resolver（checkpointer bool 解释）；`invoke` / `_stream_main_loop` 接线；cache 有效后端派生；`compile()` 的 `transformers` 注解收紧 + docstring 结构化契约 |
+| 2 | `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` | **改（一行）** | `:41` 的 `transformers: Any` → 收紧后注解；**更新非放宽**（B19F1 `tracer` 先例）+ 追认 |
+| 3 | `specs/b7f2-compile/contracts/compile-contract.md` + `upstream-parity.md` | **改（增量节）** | 追加注入面生效契约行 + 新差分判词；旧行拆分而不删 |
+| 4 | `COMPAT.md` | **改（销账）** | B7F2 行（:37）· 串行步 21（:106）· 功能域行；**transformers 半 = 「注入面就绪 · 消费 owner B8F2 后续增量」写明**；debug / async / store（B31F1 已销）**不得**重复销账；机读段按现行重读（门面 **11** / 契约层 **49** / runtime **32**） |
+| 5 | `tests/facade/` | **改 + 新增** | checkpointer=bool 三形态 + config 覆盖 + 顺序怪癖；cache 注入 / 缺省回落；transformers 持有面；**冻结断言扫描清单（见下）实测收口** |
+| 6 | `tests/differential/test_b7f2_injection_parity.py` | **新增** | B7F2 注入差分 `D-01…D-08`（文件内局部编号 · 判词三态 · 上游缺席 skip · CI 钉 `langgraph==1.2.11` 真跑） |
+| 7 | `harness/verification/B7F2/acceptance.py` + `manual-verification.md` | **改（承接义务②）** | 追加注入面生效验收节；追认包**一个 feature 一次签署**（宪法 v1.18.x） |
+| 8 | `harness/features/README.md` + 下游立项提示词初稿 | **改（只接线）** | B7F3 / B8F2 / B29F1 / B14F1 / B30F1 承接注记 |
+| 9 | `specs/b7f2-compile/tasks.md` | **改（任务化）** | 本增量拆任务（/speckit.tasks 或手工）；✅ **2026-12-13 tasks 轮已完成**（增量节 T055…T075） |
+
+**不改动**：`src/freegraph/runtime/**`（L2 冻结面 · `effective_checkpointer` / `_node_cache`
+本体零改动）· `src/freegraph/contracts/**`（L1 冻结面 · 零新增符号）·
+`src/freegraph/graph.py` 导出面 · `harness/demo/target.py`（只读）。
+
+## Constitution Check（增量复核）
+
+| 原则 / 门禁 | 判定 | 证据 / 落点 |
+|---|---|---|
+| **I 零 LangSmith / 零环境变量 / 零出站** | 通过 | 生效路径零第三方 import（AST / `sys.modules` 门禁 · SC-021）；cache 后端不引 pip 包 |
+| **II 内核纯净** | 通过 | 只依赖 L1 / L2 + 标准库 |
+| **V 人工验收** | 通过 | `manual-verification.md` 追加增量节 + 追认包（一次签署） |
+| **VI 判据级追溯** | 通过 | FR-026…FR-032 ↔ SC-017…SC-022 ↔ B7F2 注入差分 D-01…D-08 ↔ acceptance 增量节 |
+| **VII 契约冻结** | 通过 | L1 零新增符号；`CompiledGraph` 公开属性名零变更（裁定 3 / P-03c）；X-12 维持 |
+| **VIII 证据纪律** | 通过 | 全部行为断言挂 `langgraph 1.2.11` + `路径:行号`（research E-56…E-64 · 2026-12-13 重核） |
+| **X 署名头** | 通过 | 新测试 / 新差分文件带署名头（G5 / G20 / G30） |
+| **XI 上游优先（含怪癖）** | 通过 | checkpointer=bool **顺序怪癖逐字照抄**（`False` > config 覆盖 > `True` raise · E-56）；`RuntimeError` 文案逐字；transformers 归属按实证（DR-17），不未实证写死 |
+| **XII 最优设计** | 通过 | 单点 resolver / 单点有效后端派生；不另立第二套归一；cache 不新增 L1 符号的代价权衡见 DR-21 / R-17 |
+| **破冻结面三条（v1.8.0）** | 通过 | 触碰面 = 快照一行注解（只增 / 等价）+ 运行期行为补全（不放宽判据）；登记 + 回溯修订 + 追认三条齐备 |
+| **冻结断言替换不弱于原判据（v1.14.0）** | 通过 | 快照行更新为「注解更精确」；其余 pin 预期恒绿（扫描清单见下） |
+| **追认计数（v1.18.x）** | 通过 | 本增量追认包 = **1 次**（一个 feature 一次签署；处数 > 1 逐条列明于 manual-verification） |
+
+## Phase 0 · 研究结论（增量）
+
+无 `NEEDS CLARIFICATION` 残留。spec 的两个实证门槛已全部闭环（明细 = `research.md` §7）：
+
+1. **Q4（transformers 归属）**：实证 = **纯流式消费** —— 上游 compile 只把 `transformers`
+   传给产物属性 `stream_transformers`（`state.py:1369` · `main.py:831-833`），唯一消费点 =
+   `stream_events(version="v3")` 的 `StreamMux` factories（`main.py:3528-3540` · async
+   `main.py:3586`）；compile 侧无消费。⇒ **B7F2 只做持有面；消费 owner = B8F2 后续增量 /
+   B30F1**（DR-17）。
+2. **Q5（类型收紧）**：`transformers` 注解可**纯 typing 收紧**（零新符号）⇒ 收紧 +
+   快照同批；`cache` 的「类型」需要新命名协议符号才成立，而生效不需要（鸭子类型）⇒
+   **保持 `Any` + 结构化契约文档**，L1 协议另案（DR-21 · 备选已评估，见 R-17）。
+
+## Phase 1 · 设计要点（函数级落点）
+
+| 落点 | 文件 | 内容 | 判据 |
+|---|---|---|---|
+| `_resolve_run_checkpointer(compiled_checkpointer, config)`（新模块级私有函数） | `_stategraph.py` | **顺序逐字 = E-56**：① `compiled is False` ⇒ `None`（**最优先**）；② `config` 的 `configurable` 含字面键 `"__pregel_checkpointer"`（上游 `_internal/_constants.py:39` · 零 langgraph import ⇒ 字面量 + 锚点注释）⇒ 用 config 值；③ `compiled is True` ⇒ `raise RuntimeError("checkpointer=True cannot be used for root graphs.")`；④ 否则透传 | FR-026 · SC-017 |
+| `invoke` 接线 | `_stategraph.py` | `run_graph(..., checkpointer=_resolve_run_checkpointer(self.checkpointer, config), ...)`；`config` 透传纪律不变 | FR-026 |
+| `_stream_main_loop` 接线 | `_stategraph.py` | 同一 resolver（`stream` / `stream_events` 共用该内环 ⇒ 单点覆盖）；`checkpoints` 档的 `StreamCheckpointWriter` 条件改用**解析后**值 | FR-026 |
+| 状态读取 / 时间旅行入口 | `_stategraph.py` | **保持既有 `require_saver` 口径**（bool ⇒ 显式错误 · B14F1 X-06）；与上游的对齐度由差分验证登记，不新建第二套解释 | FR-026 边界 |
+| cache 有效后端 | `_stategraph.py` | 派生式：`self.cache if self.cache is not None else self._node_cache`（单点私有函数）；`invoke` / `_stream_main_loop` 的 `node_cache=` 改传派生值；**不落新实例键** | FR-027 · SC-018 |
+| `compile()` 注解 | `_stategraph.py` | `transformers: Sequence[Callable[[tuple[str, ...]], Any]] | None = None`（纯 typing）；`cache` 保持 `Any`，docstring 写明结构化契约（`get` / `set` / `clear` 三方法 · 对位上游 `BaseCache` 同步面 `cache/base/__init__.py:15-48`） | FR-032 · SC-019 |
+| 快照 | `public-api-snapshot.txt` | `:41` 一行更新（`transformers` 注解）；**更新非放宽** + 追认 | SC-022 |
+| 差分 | `tests/differential/test_b7f2_injection_parity.py`（新） | 文件内局部编号 `D-01…D-08`（判词三态 · 上游缺席 skip）：bool 三形态 / config 覆盖 / **False 最优先怪癖** / cache 注入命中 / cache 缺省回归 / transformers 持有面 | SC-017…SC-019 |
+| acceptance | `harness/verification/B7F2/acceptance.py` | 追加「注入面生效」节（承接义务② · 同批同步） | SC-017…SC-022 |
+
+**明确不做**（owner 已写死 · FR-031）：`debug=` 行为（B19F1+）· async 面 `ache` /
+`atransformers` / `aget` / `aset` / `aclear`（B30F1）· cache 的 config 级覆盖键
+`"__pregel_cache"`（上游 `_constants.py:43` · **登记缺口 · owner = B7F2 后续增量** ·
+COMPAT 登记 · 立项时核对承接 · DR-20）· store 任何重复实现（B31F1 已兑现）·
+StreamMux / v3 transformers 消费（B8F2 后续增量）。
+
+## 实现阶段（增量 · 接续基线 Phase A–E）
+
+| 阶段 | 动作 | 文件 | 判据 |
+|---|---|---|---|
+| **F** | checkpointer=bool resolver + `invoke` / `_stream_main_loop` 接线（含顺序怪癖与逐字文案） | `_stategraph.py` | FR-026 · SC-017 |
+| **G** | cache 有效后端派生 + 接线；缺省回落 B29F1 后端；serde 差异注记 | `_stategraph.py` | FR-027 / FR-028 · SC-018 |
+| **H** | `transformers` 注解收紧 + docstring 结构化契约 + 快照 `:41` 同批更新 | `_stategraph.py` + 快照 | FR-029 / FR-032 · SC-019 |
+| **I** | 冻结断言扫描（**实测化** · 宪法 v1.11.0）+ 新增单测 + 差分（B7F2 注入差分 D-01…D-08）+ 零 import 门禁 | `tests/` | SC-017…SC-022 · 承接义务① |
+| **J** | acceptance 增量节 + manual-verification 追认包（一次签署）+ COMPAT 销账（口径见下）+ `harness/features/README.md` 承接登记 + tasks 任务化 + 机读段现行重读（11 / 49 / 32） | `harness/` · `COMPAT.md` · `tasks.md` | SC-022 · 承接义务②③ |
+
+**COMPAT 销账口径（J 阶段执行）**：B7F2 行（:37）与串行步 21（:106）实现后销账；
+其中 **transformers 半**的销账措辞 MUST 写明「**注入面就绪（compile 持有 + 注解收紧）·
+消费 owner = B8F2 后续增量（sync v3 StreamMux）/ B30F1（async）**」，防止 B8F2 侧
+重复销账或误判已全量生效；`debug` / async / `store`（B31F1 已销）**不得**随之销账。
+
+## Design Decisions（增量 · 编号接续 DD-18）
+
+| # | 决策 | 选定 | 依据 |
+|---|---|---|---|
+| **DD-19** | checkpointer=bool 解释落点与顺序 | L3 `_stategraph.py` 模块级私有 resolver；顺序**逐字** = 上游 `_defaults`（`False` 最优先 > config 覆盖 > `True` raise > 透传）；config 键 = 字面量 `"__pregel_checkpointer"`；应用点 = `invoke` / `_stream_main_loop`（单点）；状态读取 / 时间旅行入口保持 `require_saver` 既有口径；L2 `effective_checkpointer` 零改动（bool→None 保留为直调兜底） | E-56 / E-57 · Q2=A · 原则 XI「怪癖照抄」· L2 测试桩冻结（DR-18） |
+| **DD-20** | allowlist 对位 | **不新建机制**：上游 `_apply_checkpointer_allowlist` 仅在 serde 严格模式生效（`main.py:838-843`）；freegraph 对位 = saver 既有 `with_allowlist` 序列化允许清单（B14F1 已交付）；解析后的 checkpointer 流入既有路径即完成对位；SC-017 的「allowlist 口径至少一个断言」= 既有 `with_allowlist` 冒烟 + 登记 | E-58 · 原则 XII（不重复实现） |
+| **DD-21** | cache 接线 | 有效后端 = `self.cache`（注入 · 优先）else `self._node_cache`（B29F1 缺省）；运行入口派生传参；`cache=None` ⇒ 缺省行为**逐字不变**（X-02 口径）；零新增实例键 | E-59 / E-60 · Q3=A · B29F1 X-02 |
+| **DD-22** | cache config 级覆盖 | **本轮不做**：spec FR-027 未要求；上游锚点（`__pregel_cache` · `_constants.py:43`）登记为 **v1 缺口 · owner = B7F2 后续增量**（COMPAT 登记 · 立项时核对）；不写成「留给 v2」 | E-59 · v1 圆满定义「每条缺口给 v1 owner」 |
+| **DD-23** | transformers 归属 | 实证 = **纯流式消费** ⇒ B7F2 只持有（`compiled.transformers` 可读 · X-12 不变 · 零消费接线）；消费 owner = B8F2 后续增量 / B30F1；`stream_events` 现状「拒绝 `transformers` kwarg」保持（该面属 B8F2 · 扩签名走契约修订） | E-61 / E-62 · Q4=A · DR-17 |
+| **DD-24** | 类型收紧 | `transformers` = 纯 typing 收紧 + 快照 `:41` 同批（更新非放宽 · B19F1 `tracer` 先例 · 追认）；`cache` = 保持 `Any` + docstring / 契约文档结构化面（`get` / `set` / `clear`）；**不新增 L1 协议符号**（契约层恒 49）；正式 cache 协议如未来需要 ⇒ 按 B31F1 Store 先例另案 | Q5=A 的条件判定 · E-63 / E-64 · 49-pin×4 成本权衡（R-17） |
+| **DD-25** | 差分编号 | 新独立 parity 文件内用**文件局部编号 `D-01…D-08`**（B31F1 / B33F1 先例），跨文档引用带限定词「B7F2 注入差分 D-0x」；**不取**四位前缀段（B6F1 已占用 `D-72` · `parity_probe.py:4498`，近似编号易混）；实现时仍做全仓碰撞扫描留档（现行全局四位最大 = D-3508） | B31F1 / B33F1 先例 · 碰撞规避 |
+
+## Risks & Mitigations（增量 · 编号接续 R-14）
+
+| # | 风险 | 影响 | 缓解 |
+|---|---|---|---|
+| **R-15** | checkpointer=bool 的**顺序怪癖**写反（把 config 覆盖放在 `False` 之前，或把 `True` raise 提前到 config 检查之前） | 与上游可观察行为分叉（迁移摩擦） | DD-19 顺序逐字 = E-56；差分专设「False + config 覆盖 ⇒ 仍无 saver」「True + config 覆盖 ⇒ 用 config 值不 raise」两例 |
+| **R-16** | cache 注入破坏 B29F1 缺省行为（X-02 判据） | B29F1 既有绿测变红 / 判据放宽 | DD-21 两级回落；B29F1 pin（`test_b29f1_*` + 差分 D-01…D-26）全量回归**必须恒绿**；变红即违规回填 |
+| **R-17** | 不建 L1 cache 协议 ⇒ 用户自实现后端无正式契约载体 | 生态摩擦（可接受 · 已权衡） | docstring + `contracts/compile-contract.md` 写明结构化面（`get` / `set` / `clear` · 对位 `BaseCache` 同步面）；COMPAT 观察项登记；未来需要 ⇒ 按 B31F1 Store 先例另案（契约层 49 → 50 + 追认） |
+| **R-18** | 快照 `:41` 注解行更新 ⇒ `test_api_snapshot` 红 | 基线红 | 同批更新快照（更新非放宽 · B19F1 先例）+ 追认包内逐条列明；MUST NOT 用「重新生成快照」掩盖其它漂移 |
+| **R-19** | 「compile 持有 transformers」与「stream_events 拒绝 transformers kwarg」并存被误读为矛盾 | 验收误判 | spec / plan 写明**注入面与消费面分离**：持有面本增量就绪；消费面 owner = B8F2；COMPAT 销账措辞照 DD 表执行 |
+| **R-20** | 状态读取 / 时间旅行入口的 bool 口径与执行入口不一致（`require_saver` vs resolver） | 上游对齐度存疑 | 差分验证两侧行为并**登记**（不新建第二套解释）；若实证分叉 ⇒ 按原则 XI 裁定是否补齐（后续增量 · 有 owner） |
+
+## 冻结断言扫描清单（承接义务① · 候选 · 实现轮实测收口）
+
+| # | 断言 / 文件 | 本增量触碰？ | 预期处置 |
+|---|---|---|---|
+| 1 | `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt:41`（compile 签名含注解） | **是**（`transformers` 注解行） | **更新**（更新非放宽）+ 追认 |
+| 2 | 契约层 49 pin ×4：`tests/contracts/test_b14f1_contracts.py:149` · `test_b29f1_contracts.py:282` · `test_b31f1_contracts.py:56` · `test_protocols.py:633` | 否（DD-24 零 L1 改动） | **预期恒绿**（变红 = 违反 DD-24） |
+| 3 | `tests/facade/test_stategraph_audit.py:141-153`（compile 参数名 / 顺序对照上游） | 否（零增删改名改序） | **预期恒绿** |
+| 4 | `tests/persistence/test_b31f1_freeze_guards.py:95-102`（compile 签名 Store 参数） | 否 | **预期恒绿** |
+| 5 | `vars(compiled)` 键数 pin（现行 13 键） | 否（零新增实例键） | **预期恒绿** |
+| 6 | B31F1 store 四处（`tests/facade/test_compiled_graph.py` ×3 + `tests/differential/parity_probe.py` D-78 `store_warning_count`） | 否（store 零触碰） | **预期恒绿** |
+| 7 | B29F1 cache pin（`test_b29f1_*` + `test_b29f1_node_policy_parity.py` D-01…D-26 · ~20 处教训） | 缺省行为不变 | **预期恒绿**（变红 = 违反 DD-21 / R-16） |
+| 8 | `stream_events` 拒绝 `transformers` 等 kwarg 的断言（`_stategraph.py:1099-1106` 对应测试） | 否（DD-23 保持现状） | **预期恒绿** |
+| 9 | 裁定 14 剩余半相关旧断言（「checkpointer / cache / transformers 只记录」口径） | **可能** | 实现后跑全量；变红者逐条回填 `文件:行号 + 变红原因 + 替换判据`（**MUST NOT 弱于原判据** · 宪法 v1.14.0） |
+
+> 纪律：预登记非穷尽 ⇒ **实现后跑既有全量套件实测收口**（宪法 v1.11.0）；
+> 「预期恒绿」项一旦变红即为违规信号，MUST 回修实现而非改断言。
+
+## Downstream Wiring（增量 · 只接线）
+
+| # | 承接方 | 动作 | 接线落点 |
+|---|---|---|---|
+| **W-1** | **B7F3** | checkpointer=bool 的**运行期解释单点** = 本增量 resolver；B7F3 的 resume / 恢复路径接入时 MUST 复用同一 resolver，MUST NOT 另写一份 bool 解释 | `harness/features/B7F3_*.md` 承接注记 |
+| **W-2** | **B8F2** | transformers **消费面**（sync v3 StreamMux + `stream_events` 的 `transformers` kwarg 扩签名）= B8F2 后续增量；立项时核对持有面（`compiled.transformers` · B7F2 注入差分持有场景）与 X-12；async 归 B30F1 | `harness/features/B8F2_*.md` + `harness/features/README.md` |
+| **W-3** | **B29F1** | X-02 注记同步：`compile(cache=)` 注入面已落地（拆分而不删）；`_node_cache` 本体零改动核对 | `specs/b29f1-node-policies/spec.md` X-02 行注记 |
+| **W-4** | **B14F1** | 核对两处：① D-4 编译期类型校验不受运行期 bool 解释影响（时序不同层）；② X-06「bool ⇒ 视为无 saver」口径中 `True` 半已被本增量翻转（根图 `True` ⇒ RuntimeError · 拆分而不删）；allowlist 对位核对（DD-20） | `specs/b14f1-*/spec.md` X-06 注记 |
+| **W-5** | **B30F1** | async 面：`ache` / `atransformers` / cache `aget` / `aset` / `aclear` / `astream_events` transformers 消费 | `harness/features/` 登记 |
+
+## Post-Design Constitution Re-Check（增量 · Phase 1 后）
+
+| 复核项 | 结果 |
+|---|---|
+| 原则 XI 判定顺序 | bool 顺序 / 文案 / config 键全部逐字（E-56 / E-57）；transformers 归属有实证（E-61）；无未实证断言 |
+| 三态标注一致性 | 新增差分判词将入 `contracts/upstream-parity.md` 增量节；「False 最优先」怪癖若 freegraph 照抄 ⇒ SAME；状态读取入口差异 ⇒ 登记后再定判词（R-20） |
+| 层纪律 | L3 单文件不变；L2 / L1 零改动；无新源文件 ⇒ 层注册表零改动 |
+| 导出面 / 符号面 | 门面 11 / 契约层 49 / runtime 32 **全部不变**（机读段 J 阶段现行重读复核） |
+| 冻结面 | 快照仅一行注解更新（只增 / 等价）；其余 pin 预期恒绿（扫描清单 #2–#8） |
+| 永久红 | 无新增；差分上游缺席即 skip；CI 钉 `langgraph==1.2.11` 真跑 |
+| 零出站 / 零 env / 零依赖 | 生效路径零第三方 import（AST / `sys.modules` 门禁 · SC-021） |
+
+## Complexity Tracking（增量）
+
+| 复杂度来源 | 为什么需要 | 更简单的替代为何被拒 |
+|---|---|---|
+| L3 resolver 逐字复刻上游四分支顺序 | 顺序怪癖（`False` > config > `True`）是用户可观察行为 | 「简化」为 config 最优先或编译期 raise 都偏离上游时序 / 语义（Q2 已裁） |
+| cache 两级回落而非替换缺省后端 | B29F1 X-02「缺省进程内后端即生效」是已追认判据 | 替换会破坏 B29F1 缺省行为（R-16）；只注入不回落会让 `cache=None` 语义与上游混淆 |
+| transformers 只持有不消费 | 消费机制（StreamMux v3）属 B8F2 规模且 B8F2 已裁定「v1 不承载 · 扩签名走契约修订」 | 本增量落地消费 = 越界 + 未实证语义即写死（违反原则 VIII） |
+| `cache` 保持 `Any` 不建 L1 协议 | 生效不需要命名符号；契约层 49 有 4 处 pin + 快照 + COMPAT 成本 | 建协议属契约扩展，超出本增量需要（R-17 已登记权衡与另案路径） |

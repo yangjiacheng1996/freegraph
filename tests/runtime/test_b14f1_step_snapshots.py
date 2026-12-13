@@ -160,10 +160,28 @@ def test_no_checkpointer_and_no_thread_id_keep_execution_result_identical() -> N
 
 
 def test_checkpointer_true_and_false_are_accepted_and_do_not_persist() -> None:
-    for value in (True, False):
+    # ⚠️ **2026-12-14 · B7F2 增量翻转（拆分而不删 · 判据不弱于原判据 · 宪法 v1.14.0）**：
+    # 原断言「True / False **都**运行期接受且不持久化」（B14F1 X-06 旧口径 ·
+    # 「运行期视为无 saver」）已被 **B7F2 增量 FR-026**（Session 2026-12-13 Q2=A ·
+    # 上游逐字 · `langgraph/pregel/main.py:2579-2586`）拆分为：
+    # ① **False ⇒ 无 saver**（原断言对 False **原样保留**）；
+    # ② **根图 True ⇒ 运行期 `RuntimeError`**（文案逐字 · **更强更准**判据 ·
+    #    上游怪癖照抄 · 编译期接受 + 记录不变）。
+    for value in (False,):
         saver = MemorySaver()
         out = _linear().compile(checkpointer=value).invoke(
             {"x": 0}, RunConfig(thread_id="bool")
         )
         assert out == {"x": 2}
         assert list(saver.list(None)) == []
+
+    # 新判据（True · 更强）：编译期接受 + 记录不变；运行期入口 ⇒ RuntimeError 逐字。
+    import pytest
+
+    compiled = _linear().compile(checkpointer=True)
+    assert compiled.checkpointer is True
+    with pytest.raises(
+        RuntimeError,
+        match=r"^checkpointer=True cannot be used for root graphs\.$",
+    ):
+        compiled.invoke({"x": 0}, RunConfig(thread_id="bool"))

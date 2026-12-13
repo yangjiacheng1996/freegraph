@@ -266,3 +266,14 @@
 - **落点**：`specs/b14f1-checkpointer-memory-saver/spec.md` 的「下游承接」D-05。
 
 > **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：`stream_events` / v2 信封（COMPAT :40「补」）的**潜在消费方** = 新通道类（`Topic` / `AnyValue` / `DeltaChannel` 等的通道状态事件暴露）；`runtime.__all__` 已扩至 **32**（L2 内部 · 门面/契约层零改动 ⇒ stream 的公开面判据仍按**门面 10 / 契约层 27** 现行口径）——stream v2 增量立项时核对本登记。
+
+> **2026-12-14 B7F2 注入面生效增量承接（W-2 · 只登记不改判据）**：来源 =
+> `specs/b7f2-compile/spec.md` 增量节（FR-029 · DD-23）+ `research.md` §7 E-61 / DR-17。
+> ① `transformers` 的**消费面**（sync v3 `StreamMux` factories + `stream_events` 的
+> `transformers` kwarg 扩签名）= **B8F2 后续增量**（扩签名走契约修订 · 现状：
+> `stream_events` 显式拒绝该 kwarg · E-62 · 拒绝文案不变）；② 立项时核对**持有面**：
+> `compiled.transformers`（身份保留 · X-12 命名差异维持 · 上游对位属性名
+> `stream_transformers` · 元组归一形态差异见 B7F2 注入差分 D-08 note）；③ async 面
+> （`astream_events` transformers 消费 / `atransformers`）→ **B30F1**；④ 实证锚点：
+> 上游唯一消费点 = `_pregel_stream_v3` / `_apregel_stream_v3`（`main.py:3528-3540` ·
+> compile 侧无消费 ⇒ 纯流式消费）。

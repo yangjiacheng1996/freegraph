@@ -310,3 +310,18 @@
 > **2026-12-06 B5F1 通道面扩容增量承接（只登记不改判据）**：来源 = `specs/b5f1-channels/contracts/channel-contract.md` §8 / §8.12（I-8-3）+ `upstream-parity.md` N-03 勘正。① **通道侧**协议方法（`copy` / `checkpoint` / `from_checkpoint`）P2-a 已在、随 B5F1 增量对新 7 类交付（`from_checkpoint` 为 ABC **抽象方法** · 调度器 `superstep._run_channels` 已用）⇒ 上游对照表 **N-03「不做」登记已勘正**；② 归本 feature 的是**持久化集成**：saver 存取载荷（新通道载荷形状已冻结 = `(value, finished)` / `seen` / `(seen, finished)` / 恒 `_MISSING` / 值或 `_MISSING` · 契约 §8.1–§8.7）+ `DeltaChannel` **delta 快照集成面**（`_DeltaSnapshot` blob / `replay_writes` / `get_delta_channel_history` 真实现——B2F1 协议 stub 已在 · 上游 `delta.py` 为 **Beta**（DR-7）⇒ 契约冻结与通道侧**同批**设计）；③ defer checkpoint `finished` 位与 **B28F1** 共担（COMPAT :60 四件套）。
 
 > **2026-12-06 B7F1 `finish()` 收官增量承接（只登记不改判据）**：来源 = `specs/b7f1-superstep-loop/spec.md` 增量节 + 契约 §5.5 / I-17…I-20。① **收官机制已交付**（通道级 + 循环级语义：静默检测 + 全部通道 `finish()` + 版本推进 · 异常回滚）⇒ 本 feature 立项时**不得**重复实现收官本身；② 归本 feature（与 B15F1）的是 **checkpoint `finished` 位持久化**：收官产生的通道状态（`finished` / 版本位）写 checkpoint 的**上游形状**已登记（上游 `_algo.py:339` 的 `channel_versions` 推进形状）⇒ 实现归 B14F1 + B15F1（步 9）；③ `consume()` 钩子的运行期消费仍归 B7F3 / B14F1（DR-3 余量）。
+
+> **2026-12-14 B7F2 注入面生效增量承接（W-4 · 只登记不改判据）**：来源 =
+> `specs/b7f2-compile/spec.md` 增量节（FR-026 · DD-19 / DD-20）+
+> `contracts/compile-contract.md` §11.1。① **D-4 编译期类型校验与本增量的运行期
+> bool 解释不同层、不同时序**：编译期校验（`_validate_checkpointer` · bool 放行）先于
+> 一切；运行期解释（`_resolve_run_checkpointer`）发生在 `invoke` / `stream` 消费点
+> ⇒ 互不替代；② **X-06 的 `True` 半已翻转**（拆分而不删）：上游逐字 ⇒ 根图 `True`
+> 运行期 `RuntimeError("checkpointer=True cannot be used for root graphs.")`（`False`
+> 半不变：无 saver）；本 feature 旧测试断言（`test_b14f1_step_snapshots.py` 的
+> 「True/False 都接受且不持久化」）已同批**拆分修复**（`False` 原样保留 + `True` ⇒
+> `RuntimeError` 逐字 · 判据不弱于原判据 · 宪法 v1.14.0）；③ **allowlist 对位**：
+> 上游 `_apply_checkpointer_allowlist` 仅 serde 严格模式生效（E-58）⇒ freegraph 对位
+> = saver 既有 `with_allowlist`（不新建机制 · DD-20）；④ 上游 `True`+config 覆盖的
+> 子图路径 `KeyError('checkpoint_ns')`（E-56b · `main.py:2807-2809`）不复制
+> （owner B27F1）。

@@ -12,6 +12,75 @@
 
 ---
 
+## 2026-12-13 B7F2 注入面生效（checkpointer=bool / cache / transformers · 增量）
+
+> **增量目标**：在 B7F2 已交付的 `compile()` → `CompiledGraph` 基线上，按 COMPAT v1 圆满清单与 `langgraph 1.2.11` 上游锚点，把 `compile()` 的可选能力注入面从「接受并记录」推进到「真实生效」。本增量只修改 spec；`src/` / `tests/` / `COMPAT.md` / `plan.md` / `tasks.md` 的同步是后续实现轮义务。（⚠️ **2026-12-13 后续注记**：`plan.md` / `tasks.md` 的增量节已于同日 plan / tasks 轮完成（tasks T055…T075）；`src/` / `tests/` / `COMPAT.md` 的同步仍为实现轮义务。）
+
+### 本轮裁定摘要（Session 2026-12-13）
+
+| # | 决策点 | 裁定 | 对现行 spec 的影响 |
+|---|---|---|---|
+| Q1 | 步 21 范围边界 | **A**：本增量覆盖 `checkpointer=bool` / `cache=` / `transformers=` 三项生效；`store=` 只核对 B31F1 已兑现结果，不重复实现；`debug=` 归 B19F1+，async 面归 B30F1 | Out of Scope 三条旧口径改为历史注记；FR-016 / SC-015 的「五项只记录」剩余半需拆分而不删 |
+| Q2 | `checkpointer=bool` 落点 | **A**：逐字照抄上游运行期语义：`False` ⇒ `None`；根图 `True` ⇒ `RuntimeError("checkpointer=True cannot be used for root graphs.")`；`config` 可覆盖；随后 allowlist | 下游承接 D-4 只保留 B14F1 的**编译期类型校验**；运行期 bool 解释归本增量 + B7F3/B8F2 运行入口共担核对 |
+| Q3 | `cache=` 形态 | **A**：`compile(cache=)` 接受 freegraph 缓存后端实例（对位上游 `BaseCache`），`None` = 不启用；节点级 `cache_policy` 选策略，`compile(cache=)` 注入后端；B29F1 `_InProcessNodeCache` 的无 serde 差异如实登记 | Out of Scope 的「cache = v2 extras」作废；B29F1 移交的 `compile(cache=)` 注入点由本 feature 承接 |
+| Q4 | `transformers=` 归属 | **A**：不得未实证写死；先核实变换对象、消费阶段、`stream_events(version="v3")` 关系、B8F2 已兑现边界。若纯流式消费 ⇒ B7F2 只持有 / 传参，消费 owner = B8F2 / B30F1；若 compile 侧已有消费 ⇒ 本增量落地 | Out of Scope 的「transformers 属 B8F2」为历史口径；最终归属由上游实证 + plan 核对后写死 |
+| Q5 | 类型收紧 | **A**：上游签名的 `cache` 为 `BaseCache` 或 `None`，`transformers` 为 `Callable[[tuple[str, ...]], Any]` 序列或 `None`，不是 `Any` 占位；若生效需要收紧，则按宪法 v1.8.0 契约修订同批更新协议 / 快照 / COMPAT / 冻结断言；公开属性名与 X-12 命名差异不变 |
+
+### 增量需求（FR-026…FR-032 · 行为级可测试）
+
+> 类型写法说明：本文用「`BaseCache` 或 `None`」表达上游 `cache` 参数形态；用「`Callable[[tuple[str, ...]], Any]` 序列或 `None`」表达上游 `transformers` 参数形态。实际代码签名 / 契约快照若需收紧，按 FR-032 走契约修订并以源码可解析注解为准。
+
+- **FR-026（`checkpointer=bool` 运行期语义）**：`compile(checkpointer=True)` / `compile(checkpointer=False)` MUST 被接受并记录到 `CompiledGraph.checkpointer`；运行入口消费该值时 MUST 按 `langgraph 1.2.11` 上游锚点 `langgraph/pregel/main.py:2579-2588` 解释：`False` ⇒ 本次运行不用 checkpointer（归一为 `None`）；`True` ⇒ **根图**运行期抛 `RuntimeError`，消息逐字为 `checkpointer=True cannot be used for root graphs.`；`config` 中存在 checkpointer 覆盖键时 MUST 采用 config 覆盖值；随后 MUST 进入 checkpointer allowlist 口径。⚠️ **解释顺序逐字照抄上游（怪癖 · research E-56）**：`False` 判定**最优先**（压过 config 覆盖）> config 覆盖 > `True` 的 raise > 透传 ⇒ `compile(False)` + config 覆盖 ⇒ 仍无 saver；`compile(True)` + config 覆盖 ⇒ 用 config 值且**不** raise。⚠️ 本条**不**把编译期类型校验搬回 B7F2；B14F1 D-4 仍负责 `ensure_valid_checkpointer` 同款的编译期校验。
+- **FR-027（`cache=` 后端实例注入）**：`compile(cache=...)` MUST 接受 `None` 或 freegraph 缓存后端实例（对位上游 `BaseCache` · `langgraph/cache/base/__init__.py:15-48`），缺省 `None` = 不启用；当节点配置了 B29F1 的 `cache_policy` 时，运行路径 MUST 使用注入后端执行命中 / 写入 / TTL / clear 的可观察语义。若未注入 `cache=`，B29F1 已交付的 `_InProcessNodeCache` 缺省后端行为 MUST 保持不变；若注入 `cache=`，其 MUST 覆盖或补充该缺省后端的具体方式由 plan 按 `langgraph/pregel/main.py:2598-2601` / `:2899-2918` 的 cache 消费点实证后定，但不得改变 `cache_policy` 的策略选择职责。
+- **FR-028（cache serde 差异与零依赖）**：freegraph `_InProcessNodeCache` 的「引用存储无 serde」与上游 `InMemoryCache` 的 serde 序列化（`langgraph/cache/memory/__init__.py:11-53`）差异 MUST 作为结构差异登记；验收只比较可观察行为（同键命中 / TTL / clear / 无第三方依赖），MUST NOT 为对齐 serde 引入第三方包。生效路径 MUST 保持零第三方 import，`dependencies = []` 不变（宪法 v1.7.0 / v1.17.0 · 「缺组件不 pip」）。
+- **FR-029（`transformers=` 语义与归属）**：`compile(transformers=...)` MUST 继续被接受并记录为 `CompiledGraph.transformers`（X-12 命名差异不变）；其生效语义 MUST 由 `langgraph 1.2.11` 实证后裁定：上游 compile 关键字 `transformers` 传入产物属性 `stream_transformers`（`langgraph/graph/state.py:1187,1369` · `langgraph/pregel/main.py:831-833`），公开消费点为 `stream_events(version="v3")` 的 `StreamMux` factories（`langgraph/pregel/main.py:3528-3540`）。若实证为纯流式消费，B7F2 MUST 只做 compile 侧持有 / 传参并登记 B8F2 / B30F1 的消费 owner（**「传参」= 以 `CompiledGraph.transformers` 公开属性为载体**；`stream_events` 的 `transformers` kwarg 扩签名属 B8F2，本增量**拒绝现状不变**）；若实证显示 compile 侧存在可直接落地消费，本增量 MUST 在同一批补齐行为断言。
+- **FR-030（store 不重复实现）**：`compile(store=...)` 已由 B31F1 交付为「0 warning + 真实生效 + `Runtime.store` 注入」。本增量 MUST NOT 重复实现 store；只核对 B31F1 的交付范式与本增量的 checkpointer / cache / transformers 一致：裁定翻转拆分而不删、冻结断言同批扫描、acceptance 同批同步、差分对跑与追认包纪律一致。
+- **FR-031（范围外项 owner 写死）**：`debug=` 的行为归可观测层 B19F1 及以后；async 面（`ache` / `atransformers` / `astream_events` 等）归 B30F1。本增量 MUST NOT 实现 debug 行为或任何 async 缓存 / transformer 路径；相关缺口必须在 spec 中标注 v1 owner，MUST NOT 写成「留给 v2」。
+- **FR-032（类型收紧与冻结面）**：若 plan / 实现确认生效需要收紧 `cache` / `transformers` 注解，则 MUST 按上游形态（`cache` = `BaseCache` 或 `None`；`transformers` = `Callable[[tuple[str, ...]], Any]` 序列或 `None`）走契约修订：`compile()` 签名注解 + `specs/b7f2-compile/contracts/` + `tests/contracts/test_protocols.py` / 公开 API 快照 + COMPAT 判据 + 承接义务①冻结断言全量扫描同批更新。`CompiledGraph` 的公开属性名 MUST 零变更（裁定 3 / P-03c）；X-12（freegraph `transformers` ↔ 上游 `stream_transformers`）命名差异 MUST 维持。
+
+### 增量成功标准（SC-017…SC-022）
+
+- **SC-017**：`checkpointer=False` 的运行路径 MUST 观察到「无 checkpointer」语义；`checkpointer=True` 的根图运行路径 MUST 抛 `RuntimeError` 且消息逐字命中；`config` 覆盖存在时 MUST 优先于编译期值；allowlist 口径 MUST 有至少一个差分或验收断言覆盖。
+- **SC-018**：`compile(cache=<后端实例>)` 与 B29F1 `cache_policy` 的组合 MUST 有正向命中 / 未命中 / TTL / clear 四类可观察断言；未注入 cache 时 B29F1 缺省 `_InProcessNodeCache` 行为 MUST 保持既有绿测；无 serde 差异 MUST 以结构差异注记而非第三方依赖消解。
+- **SC-019**：`transformers=` 至少有一条 spec/plan 级实证记录：上游变换对象、消费阶段、B8F2 已兑现边界、最终 owner。若最终裁定为 B7F2 持有 / 传参，则断言 `compiled.transformers` 可读且不触发流式消费；若裁定为 B7F2 落地，则断言消费阶段的可观察输出。
+- **SC-020**：store 面 MUST 只核对不新增实现：B31F1 的 `compile(store=)` 生效、0 warning、`Runtime.store` 注入断言保持绿；本增量不得新增 store warning / store 行为重复实现。
+- **SC-021**：零依赖红线 MUST 恒绿：生效路径零第三方 import，AST / `sys.modules` 门禁可用，`dependencies = []` 不变；不得因 cache / transformers 生效引入 `[cache]` / `[stream]` 等 pip 依赖。
+- **SC-022**：承接义务三条 MUST 登记并可追踪：① 既有冻结断言扫描清单（B31F1 先例 4 处 + compile 签名 / 公开属性 / Out of Scope / P-17 / B29F1 pin 全量实测）；② `harness/verification/B7F2/acceptance.py` 与 `manual-verification.md` 同批同步（目录不存在则实现轮创建）；③ 引用公开面按现行口径重读（门面 **11** / 契约层 **49** / runtime **32** · COMPAT 机读段现行）。
+
+### v1.0 完整性审计（无「留给 v2」runtime 项）
+
+| runtime 项 | 现行处置 | v1 owner / 生效条件 |
+|---|---|---|
+| `checkpointer=bool` 运行期语义 | 本增量登记语义；运行入口消费时按上游逐字解释 | **B7F2 增量** + **B7F3 / B8F2** 运行入口共担边界核对 |
+| `cache=` 节点结果缓存 | B29F1 已交付策略与缺省后端；本增量承接 `compile(cache=)` 后端注入点 | **B7F2 增量**（注入接线）· **B29F1**（`_node_cache` 接线核对） |
+| `transformers=` | 先上游实证；B7F2 持有面与 X-12 命名不变 | 若纯流式消费：**B8F2 / B30F1** 消费；若 compile 侧消费：**B7F2 增量**落地 |
+| `store=` | B31F1 已兑现，不重复实现 | **B31F1**（已交付）· B7F2 只核对同口径 |
+| `debug=` | 范围外，不做行为 | **B19F1+** |
+| async 缓存 / transformer | 范围外，不实现 `ache` / `atransformers` / async stream | **B30F1** |
+| checkpointer 编译期类型校验 | 不在本增量落地运行期 bool 时混写 | **B14F1** D-4 |
+
+### 回溯修订义务（本轮只登记，不修改下列文件）
+
+| 文件 / 区域 | 后续动作 | 纪律 |
+|---|---|---|
+| `specs/b7f2-compile/spec.md` | 本轮落点；已增量写入 Session 2026-12-13、FR-026…FR-032、SC-017…SC-022、v1 审计与回溯义务 | 拆分而不删；旧 MUST 标历史，不留两套矛盾现行口径 |
+| `COMPAT.md` | 实现后同步 B7F2 行（:37）、串行步 21（:106）、功能域行销账；debug / async / store（B31F1 已销）不得重复销账 | COMPAT 机读段现行重读；判据级追溯 |
+| `specs/b7f2-compile/contracts/` | 若 Q5 收紧类型，则同批修订 compile contract / upstream parity / public API 相关契约 | 宪法 v1.8.0 契约修订；只增 / 等价或明示破冻结面 |
+| `src/freegraph/_stategraph.py` | 实现落点：`compile()` 持有面、运行期 checkpointer 解释接线、cache 注入、transformers 持有 / 传参或消费 | 本轮不动；tasks 化 |
+| `src/freegraph/runtime/_node_cache.py` | cache 接线核对；保持零依赖与无 serde 差异注记 | 本轮不动；B29F1 已交付后端 |
+| `tests/` | 单测 + 差分场景（checkpointer=bool / cache / transformers 若归本增量）+ 零 import 门禁 | 判词三态；CI 钉 `langgraph==1.2.11` 真跑，本地缺席 skip |
+| `harness/verification/B7F2/acceptance.py` + `manual-verification.md` | 承接义务②：同批同步；目录不存在则随实现轮建 | 不挂 CI ⇒ 会腐烂；同批同步 |
+| 下游 spec：B7F3 / B8F2 / B29F1 / B14F1 / B30F1 | B7F3 = checkpointer=bool 运行入口共担；B8F2 = transformers 流式消费若 Q4 归之；B29F1 = cache 接线核对；B14F1 = 编译期类型校验核对；B30F1 = async | 立项 / 补做时核对承接；`harness/features/README.md` 登记 |
+| `plan.md` / `tasks.md` | 本 feature 增量任务化：冻结断言实测化、acceptance 同步、差分编号分配、契约修订 | ✅ **2026-12-13 plan / tasks 轮已完成**（plan 增量节 + tasks T055…T075）；实现轮按 tasks 执行 |
+
+### 既有冻结断言扫描清单（承接义务① · 候选，须实现轮实测收口）
+
+- B31F1 裁定 14 翻转先例 **4 处**：`tests/facade/test_compiled_graph.py`（store warning / 公开属性相关 ×3 候选）· `tests/differential/parity_probe.py` D-78 `store_warning_count` 相关。
+- 本增量可能触发的面：`compile()` 签名 / 类型注解、`CompiledGraph` 公开属性面、裁定 14 剩余半（checkpointer / cache / transformers 只记录）、Out of Scope 三条历史口径、P-17「其余编译选项无行为」、`vars(compiled)` 键数快照、B29F1 `cache_policy` / `_InProcessNodeCache` pin、`stream_events` v1 不承载 `transformers` kwargs 的断言。
+- 纪律：预登记非穷尽 ⇒ 实现后跑既有套件，变红者逐条回填 `文件:行号 + 变红原因 + 替换判据`；替换 MUST NOT 弱于原判据（宪法 v1.14.0）。
+
+---
+
 ## 承接条款（上游 feature → 本 feature）
 
 > 宪法 v1.8.0「跨 feature 承接的接线通则」：上游 feature 指名本 feature 的跨 feature 义务
@@ -44,6 +113,14 @@
 ---
 
 ## Clarifications
+
+### Session 2026-12-13（增量澄清 · compile 注入面生效）
+
+- Q: 本次 B7F2 增量的交付范围是否只覆盖 `checkpointer=bool`、`cache=`、`transformers=` 三项生效，而 `store=` 仅核对 B31F1 已兑现结果且不重复实现？ → A: **选项 A（推荐）** —— 本增量交付 `checkpointer=bool` 运行期语义 + `cache=` 生效 + `transformers=` 生效（具体归属按后续 Q4 上游实证裁定）；`store=` **只核对不重复实现**（B31F1 已兑现）；`debug=` / async **明确范围外**（owner = B19F1+ / B30F1）。
+- Q: `checkpointer=True/False` 的上游语义应按哪种落点实现——完全照抄上游的运行期解释，还是改为编译期解释，或只做 `False→None` 的最小裁剪？ → A: **选项 A（推荐）** —— 逐字照抄 `langgraph 1.2.11` 的运行期语义：`False` ⇒ 归一为 `None`；`True` ⇒ 根图运行期 `RuntimeError("checkpointer=True cannot be used for root graphs.")`；`config` 可覆盖；随后走 allowlist。解释落点与 `invoke` / `stream` 运行入口同构，B7F2 登记语义与持有面，运行期消费与 B7F3 / B8F2 边界按后续 plan 核对。
+- Q: `compile(cache=...)` 应接受什么形态，并且它与 B29F1 已交付的节点级 `cache_policy` / `_InProcessNodeCache` 应采用哪种关系？ → A: **选项 A（推荐）** —— `compile(cache=)` 接受 freegraph 缓存后端实例（对位上游 `BaseCache`），缺省 `None` = 不启用；与 B29F1 的关系 = 同一缓存后端的两个注入面（节点级 `cache_policy` 选策略 · `compile(cache=)` 注入后端实例）；freegraph `_InProcessNodeCache` 的「引用存储无 serde」差异如实登记，只要求可观察行为对位；生效路径保持零第三方依赖（缺组件不 pip）。
+- Q: `transformers=` 的语义和归属应按哪种方式裁定——先上游实证后再定 B7F2/B8F2 边界，还是直接归 B8F2，或直接让 B7F2 全落地？ → A: **选项 A（推荐）** —— 先按 `langgraph 1.2.11` 实证 `transformers` 的变换对象、消费阶段、与 streaming / `stream_events(version="v3")` 的关系，以及 B8F2 已部分兑现的边界；若纯流式消费则 B7F2 只做 compile 侧持有 / 传参并登记 B8F2 消费 owner，若上游 compile 侧已有消费则本增量落地生效。**MUST NOT 未实证写死归属**。
+- Q: `compile()` 里 `cache` / `transformers` 的 `Any` 占位是否需要随生效语义收紧为具体协议或 `Sequence[Callable]` 注解，还是本轮保持 `Any` 不动？ → A: **选项 A（推荐）** —— 上游 `langgraph 1.2.11` 的 `compile()` 明确使用 `cache` 为 `BaseCache` 或 `None`（`langgraph/graph/state.py:1181`）、`transformers` 为 `Callable[[tuple[str, ...]], Any]` 序列或 `None`（`langgraph/graph/state.py:1187`），不是 `Any` 占位；因此若生效语义需要类型收紧，则按宪法 v1.8.0 走契约修订：更新 `compile()` 签名注解、同批更新 `tests/contracts/test_protocols.py` / 公开 API 快照 / COMPAT 判据 / 承接义务①冻结断言全量扫描；`CompiledGraph` 公开属性名零变更，X-12（freegraph `transformers` ↔ 上游 `stream_transformers`）命名差异维持。
 
 ### Session 2026-11-16（设计裁定 · spec 阶段写死，plan 不得再翻）
 
@@ -163,20 +240,20 @@
 
 | 裁定 | 内容 | 来源 |
 |---|---|---|
-| **裁定 1** | `compile()` 签名逐字沿用 B6F1 / B2F2 冻结面；只实现、不增删关键字 | Q1 · H-7 |
+| **裁定 1（2026-12-13 增量后重读）** | `compile()` 关键字集合逐字沿用 B6F1 / B2F2 冻结面；只实现、不增删关键字。若 Q5 裁定收紧 `cache` / `transformers` 注解，则只改类型注解并按契约修订程序同批更新快照，不增删 / 改名 / 改序关键字 | Q1 · H-7 · Session 2026-12-13 Q5 |
 | **裁定 2** | 编译产物实现体在 L3 私有模块；类名 `CompiledGraph`；不继承 L1 协议；不进门面导出面 | Q2 · H-7 |
 | **裁定 3** | 编译产物持五组内容：`_spec` / `_builder_spec` / `_conditional_edges`（**三个私有字段名冻结为跨 feature 接口**）+ 注入项（**公开实例属性**，上游 `Pregel` 同款；`transformers` 命名差异见 X-12）+ 归一后的断点（**公开实例属性** `interrupt_before_nodes` / `interrupt_after_nodes`）；除此以外公开属性面 MUST 为空 | Q3 · H-2 / D-2 / D-3 / D-5 |
 | **裁定 4** | 编译期检查清单 14 项（MUST 查）与不检查项 7 项（MUST NOT 查）逐条写死 | Q4 · H-1 |
 | **裁定 5** | 只过滤单源 `END` 目标；空目标元组的源键整体移除；多源形态原样交给 V-16 | Q5 · H-2 / H-5 |
 | **裁定 6** | 静态断点：入口只做**容器形态门**（`None` / `str` / `list`；`str` 原样透传）；元素级与裸字符串失败信号由 `GraphSpec` 归一逐字产出 | Q6 · H-4 |
-| **裁定 7** | `checkpointer` / `store` 接受 + 记录 + 不报错 + 不做类型校验；`store` v1 无实现须写明 | Q7 · H-7 · D-4 |
+| **裁定 7（历史 · 2026-12-13 增量后重读）** | `checkpointer` / `store` 接受 + 记录 + 不报错 + 不做类型校验；`store` v1 无实现须写明 | Q7 · H-7 · D-4 |
 | **裁定 8** | 未就绪能力面抛内置 `NotImplementedError`，消息点名归属 feature | Q8 |
 | **裁定 9** | 编译期**不做**可达性 / 环检查 | Q4 / Q9 |
 | **裁定 10** | 编译产物持通道**规格**（模板），运行期由 L2 新建实例 | Q10 · H-3 |
 | **裁定 11** | 可重复编译、产物独立；不引入 `compiled` 标志与「改图」警告 | Q11 |
 | **裁定 12** | 条件边 plain mapping 的形状逐字按 B6F1 D-2 | Q12 · H-2 |
 | **裁定 13** | B7F2 **MUST NOT** 填 `GraphSpec.conditional_edges`（恒空） | Q13 · H-2 · D-2 |
-| **裁定 14** | 传入 **`store=`** 时 MUST 发**恰好 1 条** `warnings.warn`（点名「v1 不支持 `Store`」）；其余「已接受但 v1 无行为」的注入项（`checkpointer` / `cache` / `transformers` / `debug` / `name`）**只记录 + 文档写明**，MUST NOT 发警告 | 第二轮用户裁定（选项 A）· 偏离登记 X-3 |
+| **裁定 14（历史 · 2026-12-13 增量后重读）** | 传入 **`store=`** 时 MUST 发**恰好 1 条** `warnings.warn`（点名「v1 不支持 `Store`」）；其余「已接受但 v1 无行为」的注入项（`checkpointer` / `cache` / `transformers` / `debug` / `name`）**只记录 + 文档写明**，MUST NOT 发警告 | 第二轮用户裁定（选项 A）· 偏离登记 X-3 |
 > ⚠️ **B31F1 回溯注记（2026-12-13 · X-02 · 拆分而不删）**：本条「恰好 1 条 warning」
 > 判据已被 **B31F1 裁定 14 翻转**取代 —— v2 已取消（COMPAT v1 圆满清单设计决定 1）
 > 且 Store 实现已落地（`InMemoryStore` + `SqliteStore` + `get_store()` +
@@ -184,6 +261,10 @@
 > **传 `store=` ⇒ 0 条 warning + 真实生效**（更强判据 · 宪法 v1.14.0）·
 > 其余五注入项「只记录不警告」口径**不变**。详见 `specs/b31f1-store/`（X-02 ·
 > 义务表 #1）与 `harness/verification/B31F1/manual-verification.md`（追认包 ①）。
+>
+> ⚠️ **2026-12-13 增量再注记（拆分而不删）**：上述「其余五注入项」中的
+> `checkpointer=bool` / `cache` / `transformers` 已不再是最终口径：Q1…Q5 裁定本增量
+> 分别按 FR-026…FR-029 推进生效 / 实证裁定；`debug` / `name` 仍保持「只记录 + 文档写明」。
 
 ### 引文差异（提示词初稿 vs 本 spec）
 
@@ -200,6 +281,10 @@
 > **传 `store=` ⇒ 0 条 warning + 真实生效**（更强判据 · 宪法 v1.14.0）·
 > 其余五注入项「只记录不警告」口径**不变**。详见 `specs/b31f1-store/`（X-02 ·
 > 义务表 #1）与 `harness/verification/B31F1/manual-verification.md`（追认包 ①）。
+>
+> ⚠️ **2026-12-13 增量再注记（拆分而不删）**：上述「其余五注入项」中的
+> `checkpointer=bool` / `cache` / `transformers` 已不再是最终口径：Q1…Q5 裁定本增量
+> 分别按 FR-026…FR-029 推进生效 / 实证裁定；`debug` / `name` 仍保持「只记录 + 文档写明」。
 | **引文差异 5** | 提示词 §9 说「编译产物结构与 LangGraph 的对应须标注源码行号（`langgraph/graph/state.py:1177` `compile`）」 | 本 spec 按 **langgraph 1.2.11** 本次取证逐行展开（`state.py:1177-1189` 签名 · `:1234` checkpointer 校验 · `:1264-1272` 归一与校验 · `:1346-1371` 产物构造 · `:1373-1399` 挂载 · `:1404-1407` 类定义）⇒ 行号以本次取证为准 |
 | **引文差异 6** | 提示词 §7 把「`CompiledGraph`」列为关键实体，未说明它与 L1 协议的关系 | **裁定 2 / FR-003**：实现体在 L3 私有模块、类名同名、**不继承** L1 纯抽象协议（结构化子类型）⇒ 门面导出面零变化 |
 | **引文差异 7** | 提示词 §2 说「编译产物**就是**运行时」（上游 `CompiledGraph(Pregel)`） | **裁定 10 / FR-012 / 偏离登记 X-1**：freegraph **分层归属不同** —— 编译产物**持有并驱动** L2 运行时，而非成为运行时的基类 ⇒ 这是**已知结构差异**（原则 XII「层次对应优先于容器对应」），非功能缺失 |
@@ -218,7 +303,7 @@
 | **S-4** | FR-011 让 6 个方法全部抛 `NotImplementedError`，与 L1 协议「`get_state` **查不到** MUST NOT 抛异常」的措辞**表面冲突** | 上游无「未实现」态（6 方法全部实现）⇒ 上游**无答案** ⇒ 属自研区，但**无需用户决策**：协议那条约束的是**已实现后**的「查不到」语义 | **加边界说明**（FR-011 末段）：`NotImplementedError` 是「**尚未交付**」信号，与协议的「查不到 ⇒ 空值」**不同层、不冲突** |
 | **S-5** | 编译产物的私有字段名只写在裁定 3 里，**未声明**它们是跨 feature 冻结接口 | 上游用 `compiled.builder`（`state.py:1408`）等公开属性做交接；freegraph 走私有载体 ⇒ **必须冻结字段名**，否则 B8F1 / B8F3 / B22F1 无从按名读取 | **补冻结声明**：FR-008 / FR-010 / 裁定 3 明确 `_spec` / `_builder_spec` / `_conditional_edges` 三个**字段名冻结**（下游承接 D-2 / D-3 / D-5 按名读取） |
 
-- Q: 用户给 `compile()` 传了 `store=`（或 `checkpointer=`）这类「v1 背后没有实现」的能力时，编译这一步要不要给用户一个**当场可见的信号**（比如发一条 warning），还是只默默记下来、在文档里写明？ → A: **选项 A** —— 只对 **`store=`** 发**恰好 1 条** `warnings.warn`（v1 **永久**无实现 ⇒ 警告永不过期、无需下游撤除）；`checkpointer=` / `cache=` / `transformers=` / `debug=` / `name=` 只记录 + 文档写明（`checkpointer` 只是**暂时**未实现 · B14F1 落地即真 ⇒ 不给它加「以后要记得删」的警告）。⇒ 落点：FR-016 · SC-015 · Edge Cases · 偏离登记 X-3 · 裁定 14 |
+- Q: 用户给 `compile()` 传了 `store=`（或 `checkpointer=`）这类「v1 背后没有实现」的能力时，编译这一步要不要给用户一个**当场可见的信号**（比如发一条 warning），还是只默默记下来、在文档里写明？ → A: **选项 A（历史口径）** —— 只对 **`store=`** 发**恰好 1 条** `warnings.warn`（v1 **永久**无实现 ⇒ 警告永不过期、无需下游撤除）；`checkpointer=` / `cache=` / `transformers=` / `debug=` / `name=` 只记录 + 文档写明（`checkpointer` 只是**暂时**未实现 · B14F1 落地即真 ⇒ 不给它加「以后要记得删」的警告）。⇒ 落点：FR-016 · SC-015 · Edge Cases · 偏离登记 X-3 · 裁定 14。⚠️ **2026-12-13 增量重读**：store 半已由 B31F1 翻转为 0 warning + 生效；checkpointer=bool / cache / transformers 由 Session 2026-12-13 Q1…Q5 分派为生效 / 实证裁定；debug / name 仍只记录。
 
 ---
 
@@ -264,10 +349,12 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 1. **Given** 一张合法图，**When** 调用 `compile(checkpointer=None, store=None)`，
    **Then** 不抛 `TypeError`，编译成功。
 2. **Given** 一张合法图，**When** 调用 `compile(checkpointer=<任意对象>, store=<任意对象>)`，
-   **Then** 不抛异常；两个对象被**记录**到编译产物（可经公开实例属性读到），
-   且**恰好 1 条** warning 提示「v1 不支持 `Store`」。
-3. **Given** 传入的 `store`，**When** 用户阅读文档，**Then** 文档**显式写明**
-   「v1 不支持 `Store`」⇒ 用户不会误以为传入即生效。
+   **Then** 不抛异常；两个对象被**记录**到编译产物（可经公开实例属性读到）。⚠️ 历史
+   口径「恰好 1 条 warning」已被 B31F1 翻转：现行口径 = `store=` **0 warning + 真实生效**。
+3. **Given** 传入的 `store` / `cache=` / `checkpointer=bool`，**When** 用户阅读文档或
+   验收断言，**Then** 文档与断言 MUST 反映现行 owner：store 已生效（B31F1）、
+   checkpointer=bool 运行期语义（本增量）、cache 后端注入（本增量）、transformers
+   按实证裁定，debug / async 仍范围外。
 
 ---
 
@@ -399,16 +486,23 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 - **`interrupt_before="a"`（裸非 `"*"` 字符串）**：入口层原样透传 `str` ⇒ **由
   `GraphSpec` 归一在 `compile()` 调用点失败**（内置 `TypeError`，与构造期逐字同款）。
 - **`interrupt_before` 与 `interrupt_after` 同时给**：两个字段**各自独立**校验与归一。
-- **`checkpointer=False`**：**接受**并记录（上游的「不用 checkpointer」语义）⇒
-  MUST NOT 报错 ⇒ MUST NOT 发警告（见下条）。
-- **`cache=` / `debug=` / `name=` / `transformers=`**：接受并记录；v1 **无行为**
-  ⇒ MUST NOT 报错、MUST NOT 静默生效（`cache` 归 v2 extras · `transformers` 归 B8F2 ·
-  `debug` 归可观测层 · `name` 归 B22F1 的图导出）。
-- **`store=` 传入非 `Store` 对象**：接受并记录 ⇒ MUST NOT 报错（MUST NOT 静默生效）
-  ⇒ **发恰好 1 条 `warnings.warn`**（点名「v1 不支持 `Store`」· 裁定 14）。
-- **`store=` 未传 / 传 `None`**：MUST **不**发警告（警告条数 == **0**）。
-- **`checkpointer=` 传入对象（含 `False`）**：接受并记录 ⇒ MUST NOT 报错 ⇒
-  **MUST NOT** 发警告（裁定 14 ②：它的「未实现」是**暂时**的，B14F1 落地即真）。
+- **`checkpointer=False` / `checkpointer=True`**：编译期接受并记录；运行入口按上游
+  `langgraph/pregel/main.py:2579-2588` 解释：`False` ⇒ 不用 checkpointer（归一为
+  `None`）；根图 `True` ⇒ `RuntimeError("checkpointer=True cannot be used for root graphs.")`；
+  `config` 覆盖优先；随后 allowlist（FR-026 / SC-017）。
+- **`cache=`**：接受 `None` 或 freegraph 缓存后端实例；节点级 `cache_policy` 选策略，
+  `compile(cache=)` 注入后端；未注入时保持 B29F1 `_InProcessNodeCache` 缺省行为；
+  无 serde 差异按结构差异登记，生效路径零第三方依赖（FR-027…FR-028 / SC-018 / SC-021）。
+- **`transformers=`**：接受并记录为 `CompiledGraph.transformers`（X-12 命名差异不变）；
+  语义与归属 MUST 按上游实证裁定，不得未实证写死；若纯流式消费则消费 owner =
+  B8F2 / B30F1，若 compile 侧已有消费则本增量落地（FR-029 / SC-019）。
+- **`debug=` / `name=`**：接受并记录；`debug` 行为归 B19F1+，`name` 的导出消费归
+  B22F1；本增量不新增其行为（FR-031）。
+- **`store=` 传入非 `Store` 对象 / 任意对象**：由 B31F1 现行口径承接：`compile(store=)`
+  生效且 **0 warning**；本增量 MUST NOT 重复实现 store，只核对同口径（FR-030 / SC-020）。
+- **`store=` 未传 / 传 `None`**：MUST **不**发警告（警告条数 == **0**）；B31F1 已生效语义不变。
+- **`checkpointer=` 传入对象（含 `False`）**：接受并记录 ⇒ 编译期不因 bool 形态报错；
+  运行期按 FR-026 解释；非法 saver 的编译期类型校验仍归 B14F1 D-4。
 - **对**已编译**的构建器继续 `add_node` / `add_edge`**：允许；MUST NOT 发警告
   （B6F1 已裁定不复制上游的 `compiled` 标志副作用）；**下一次** `compile()` 取新快照。
 - **同一构建器 `compile()` 两次**：合法；两次产物**彼此独立**。
@@ -423,8 +517,9 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 
 ## Upstream Parity *(mandatory — 宪法 v1.9.0 原则 XI「上游优先」)*
 
-**Upstream version**: `langgraph` **1.2.11**（取证于 2026-11-16 ·
-`/home/ctyun/workspace/github/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
+**Upstream version**: `langgraph` **1.2.11**（2026-11-16 初取证；2026-12-13 clarify 轮重核：
+`importlib.metadata.version("langgraph") == "1.2.11"`，源码路径
+`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`；行号以本次重核锚点为准）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|
@@ -441,7 +536,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 | P-06 | **编译期校验** | `langgraph/graph/state.py:1267-1272`（`self.validate(...)`）· `:1129-1175`（`validate`：源 → 入口 → 目标 → 断点节点） | 编译期做**等价**校验（源 / 入口 / 目标 / 断点可达性 / 节点表非空）⇒ 逐条见 FR-005 | SAME | 校验项与失败信号同款；**顺序**同款（先源 / 入口，再目标） |
 | P-07 | 编译产物**挂载边** | `langgraph/graph/state.py:1391-1395`（`attach_edge` 两条循环）· `:1551`（`attach_edge` 定义） | 编译产物持**触发依赖**（边表）⇒ 结构同构 | SAME | 原则 XI 照抄 |
 | P-08 | **边表键类型**（单源 / 多源） | `langgraph/graph/state.py:1391-1395`（上游 `self.edges` / `self.waiting_edges` **分开**） | 键为 `str \| tuple[str, ...]`，**照原样透传** ⇒ MUST NOT 在编译层重建屏障语义 | SAME | **B7F4** 的兼容性扩展（只放宽不收紧）· H-5 |
-| P-09 | `store=` 关键字 | `langgraph/graph/state.py:1182`（关键字）· `:1367`（传给产物）· `langgraph/pregel/main.py:820`（`self.store = store`） | 关键字**被接受并记录**，v1 **背后无实现**（B17 已砍 · 宪法原则 VII）⇒ MUST NOT 报错、MUST NOT 静默生效；**额外发 1 条 warning**（裁定 14） | DIFF | 原则 VII 定位推导出的硬边界 ⇒ X-3 |
+| P-09（历史 · B31F1 已翻转） | `store=` 关键字 | `langgraph/graph/state.py:1182`（关键字）· `:1367`（传给产物）· `langgraph/pregel/main.py:820`（`self.store = store`） | 旧口径：关键字接受并记录但背后无实现且发 1 条 warning。现行口径：B31F1 已交付 `compile(store=)` 生效 + 0 warning + `Runtime.store` 注入 | 历史 DIFF → 现行 SAME（按 B31F1 交付） | X-3 历史偏离已被 B31F1 拆分而不删地取代；本增量只核对不重复实现 |
 | P-10 | `checkpointer=` 关键字与**编译期类型校验** | `langgraph/graph/state.py:1179`（关键字）· `:1234`（`ensure_valid_checkpointer`）· `langgraph/types.py:109-118`（非法 saver ⇒ `TypeError`） | 关键字**被接受并记录**；**编译期不做**类型校验 | DIFF | v1 的 checkpointer 实现归 B14F1 ⇒ 「尚未就绪」不应被误报为「用户错误」⇒ X-4（下游承接 D-4） |
 | P-11 | 编译产物**挂载条件分支** | `langgraph/graph/state.py:1397-1399`（`attach_branch` 循环）· `:1577`（定义） | 分支规格挂在 `CompiledGraph` 的**私有普通映射**；`GraphSpec.conditional_edges` **恒空** | DIFF | 分层接缝：L2 的预留字段由 **B8F1** 填 ⇒ X-6 |
 | P-12 | 指向 `END` 的边 | `langgraph/graph/state.py:1391-1392`（`attach_edge(start, END)` 保留） | 单源 `→ END` 的边在编译期被**过滤**（freegraph 的节点表不含 `END`） | DIFF | 分层接缝：B6F1 D-1 + 图规格 V-2 ⇒ 语义等价（到达 `END` = 停止）⇒ X-7 |
@@ -449,7 +544,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 | P-14 | 通道集合（`START` 通道 + 路由通道） | `langgraph/graph/state.py:1354-1358`（`channels={**self.channels, **self.managed, START: EphemeralValue(self.input_schema)}`）· `:98`（`_CHANNEL_BRANCH_TO`）· `:1525-1530`（路由通道 = `EphemeralValue(Any, guard=False)`） | 路由通道 `branch:to:<target>` + `EphemeralValue(Any, guard=False)` **同款**；**不**额外建 `START` 通道（入口由边表哨兵承担）；路由通道**只为条件边静态目标**建（上游为**每个节点**建 · 实测 E-43） | DIFF | 入口哨兵机制属 L2 的既有冻结面；「只为条件边目标建」是 **B6F1 裁定 3 / FR-020** 的既有口径（首在编译期可观察）⇒ X-8 |
 | P-15 | 编译产物只持通道**规格** · 每次运行新建实例 | `langgraph/channels/last_value.py:50-54`（`from_checkpoint` → `self.__class__(...)`）· `langgraph/channels/base.py:61-64`（docstring 逐字「Return a **new identical channel**」） | 编译产物持通道**模板**；每次运行由 L2 从规格新建实例（`superstep.py:575-591` 的 `_run_channels`） | SAME | 上游同款 ⇒ 「一次编译、多会话隔离」天然成立 |
 | P-16 | 编译产物的**能力面**（6 方法） | `langgraph/pregel/main.py:845`（`get_graph`）· `:1392`（`get_state`）· `:1480`（`get_state_history`）· `:2515`（`update_state`）· `:2616+`（`stream`）· `:3783+`（`invoke`） | 6 方法**全部存在**；未就绪者抛内置 `NotImplementedError`（消息点名归属 feature） | SAME（方法面）/ DIFF（未就绪者的失败信号） | 方法面是 B2F1 冻结的**协议**；未就绪者 MUST NOT 抛 `AttributeError` |
-| P-17 | 其余编译选项（`cache` / `debug` / `name` / `transformers`） | `langgraph/graph/state.py:1180-1188`（关键字）· `:1364-1368`（传给产物） | 接受并记录；v1 **无行为** | SAME（接受面） | 关键字集合与接受面同款；行为差异归各自归属 feature。⚠️ `name` 的**缺省值**上游是 `"LangGraph"`（实测 E-33）、freegraph 是 `None`（B2F2 快照冻结）⇒ 属**签名冻结面**，不另登记偏离 |
+| P-17（2026-12-13 增量后重读） | 其余编译选项（`cache` / `debug` / `name` / `transformers`） | `langgraph/graph/state.py:1180-1188`（关键字）· `:1364-1368`（传给产物）· `:2598-2601`（cache 消费）· `:3528-3540`（stream transformers 消费） | `cache` 由本增量生效（FR-027…FR-028）；`transformers` 由本增量实证裁定持有 / 传参或消费（FR-029）；`debug` 仍归 B19F1+；`name` 的图导出消费归 B22F1 | SAME（接受面）/ 行为按 FR-027…FR-031 分派 | 关键字集合与接受面同款；旧「无行为」口径对 cache / transformers 已过期。⚠️ `name` 的缺省值上游是 `"LangGraph"`、freegraph 是 `None`（B2F2 快照冻结）⇒ 属签名冻结面 |
 | P-17b | `debug` 的**缺省值来源** | `langgraph/pregel/main.py:818`（`debug if debug is not None else get_debug()`）· `get_debug` 来自 `langchain_core.globals`（**读环境变量**） | `debug` 缺省**硬编码** `False`（B6F1 冻结签名）⇒ **零环境变量读取** | DIFF | 宪法原则 I：环境变量存在 MUST NOT 改变任何行为 ⇒ X-9（与 B13F1 X-4 同族） |
 | P-18 | **可达性 / 环**的编译期检查 | 上游 `compile()` **不做**（`state.py:1267-1272` 只调 `validate()`） | **不做** ⇒ 明确列入「不检查项」 | SAME | 原则 XI 照抄 + 动态路由使静态判定不健全 ⇒ 裁定 9 |
 
@@ -468,7 +563,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 | D-75 | 最小合法图 + `compile()`（无参） | 两侧均编译成功；产物非空且具备 6 方法能力面 | SAME |
 | D-76 | `compile(checkpointer=None, store=None)` | 两侧均编译成功 | SAME |
 | D-77 | `compile(checkpointer=<非 saver 对象>)` | 上游编译期抛 `TypeError`；freegraph **接受并记录** | DIFF（X-4） |
-| D-78 | `compile(store=<任意对象>)` | 两侧均编译成功；freegraph v1 **无实现**（不生效）**且发 1 条 warning**；上游的 store **真能生效**、不发 warning | DIFF（X-3） |
+| D-78（历史 · B31F1 已翻转） | `compile(store=<任意对象>)` | 旧判词：freegraph 无实现且发 1 条 warning，上游 store 生效。现行判词：B31F1 后 freegraph `compile(store=)` 生效且 0 warning，与上游同款 | 历史 DIFF（X-3）→ 现行 SAME（B31F1） |
 | D-79 | `compile(interrupt_before=["nope"])`（未知节点） | 两侧均**编译期**失败；freegraph 消息含 `nope` | SAME |
 | D-80 | `compile(interrupt_before="*")` | 两侧均成功；freegraph 在**编译期**展开为全部可执行节点 | SAME（展开时机差异归 B13F1 X-2） |
 | D-81 | `compile(interrupt_before=("a",))`（元组） | 两侧均**编译期** `TypeError` | SAME（P-05c） |
@@ -489,7 +584,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 |---|---|---|---|---|
 | **X-1** | 结构性差异（分层接缝 · DIFF） | P-03：编译产物**不是**运行时的基类，而是**持有并驱动** L2 运行时的门面 | 上游 `CompiledStateGraph(Pregel)`（`state.py:1404-1407`）的编译产物**就是**运行时；freegraph 把执行内核（L2）与图定义（L3）**分层归属**（立项书 §5.1）⇒ 原则 XII「层次对应优先于容器对应」⇒ 这是**已知结构差异**，非能力缺失 | 既有（分层拍板）· **B7F3** 起逐棒沿用 |
 | **X-2** | 更严失败信号（STRICTER） | P-05b：静态断点的**裸空串** `interrupt_before=""` ⇒ 编译期 `TypeError` | 上游 `interrupt_before or []`（`state.py:1264`）把 `""` 当作「不配置」而**静默接受** ⇒ 用户会以为配置生效 ⇒ freegraph 显式早失败（V-22 家族） | 本 feature 内闭合 · 判据零放宽 |
-| **X-3** | 结构性差异（定位边界 · DIFF） | P-09：`store=` 的 v1 语义 —— **接受并记录，但背后无实现**，且**额外发 1 条 warning**（裁定 14） | 宪法原则 VII：「图 = 一个进程」⇒ 跨会话 `Store` **不属 v1**（B17 已砍 · 2026-11-05）⇒ 关键字仍被接受（API 兼容 · C10），但**MUST NOT** 静默生效，文档 MUST 显式写明；**上游的 store 是真能用的** ⇒ 上游无此警告的对应物 ⇒ freegraph 补一条**当场可见**的信号（用户不必等到「对话没记忆」才发现没生效） | 既有（原则 VII）· v2 补实现 |
+| **X-3（历史 · B31F1 已翻转）** | 结构性差异（定位边界 · DIFF） | P-09：`store=` 的 v1 语义 —— **接受并记录，但背后无实现**，且**额外发 1 条 warning**（裁定 14） | 历史理由：B17 砍除 Store 时点按原则 VII 定位为 v1 不支持；现行事实：B31F1 已交付 `InMemoryStore` + `SqliteStore` + `get_store()` + `Runtime.store` 注入 + `compile(store=)` 生效 ⇒ warning 语义过期 | **B31F1** 已承接并翻转；本增量只核对不重复实现；拆分而不删 |
 | **X-4** | 结构性差异（能力未就绪 · DIFF） | P-10：编译期**不做** checkpointer 的类型校验 | 上游 `ensure_valid_checkpointer`（`types.py:109-118`）在编译期对非法 saver 抛 `TypeError`；freegraph v1 的 checkpointer 实现归 **B14F1** ⇒ 编译期做「实现合法性」判定会把「**尚未就绪**」误报成「**用户错误**」 | **B14F1**（下游承接 D-4）MUST 补上上游同款的编译期校验 |
 | **X-5** | 结构性差异（范围边界 · DIFF） | P-13：不复制上游的 `compiled=True` 标志与「已编译后再改图」的 **`logging` 提示**（上游用 `logging`，**不是** `warnings` · E-49/E-50） | **B6F1** 已裁定不复制该副作用（范围边界，不影响校验判据）⇒ 本 feature 继承 | 既有（B6F1 P-09 / 裁定 9） |
 | **X-6** | 结构性差异（分层接缝 · DIFF） | P-11：条件边分支规格挂 `CompiledGraph` 的**私有普通映射**；`GraphSpec.conditional_edges` **恒空** | B7F1 的 `conditional_edges` 是**预留**字段（非空即 V-8 失败）⇒ B7F2 填它会**直接失败**；分支规格改由 L3 私有载体交接（B6F1 D-2）⇒ 由 B8F1 填入并承接 V-8 放宽 | **B8F1**（下游承接 D-2） |
@@ -677,18 +772,17 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
   归约器；MUST NOT 读任何环境变量；MUST NOT 有任何 I/O / 出站；MUST NOT 产生任何
   线程 / 子进程。
 
-- **FR-016（可插拔能力的注入）**：`checkpointer=` / `store=` MUST 被接受并**记录**到
-  编译产物 ⇒ MUST NOT 抛 `TypeError`、MUST NOT 报错；MUST **NOT** 在编译期做类型
-  校验；MUST **NOT** 静默生效 ⇒ 文档 MUST 显式写明「**v1 不支持 `Store`**」
-  （宪法原则 VII）与「checkpointer 的行为归 B14F1」。`cache=` / `debug=` / `name=` /
-  `transformers=` 同样 MUST 被接受并记录（v1 无行为 ⇒ MUST NOT 报错）。
-  ① **传入 `store=`（非 `None`）时 MUST 发恰好 1 条 `warnings.warn`**，消息 MUST 点名
-  「v1 不支持 `Store`」（⇒ 用户当场知道「没生效」）；**未传 `store=` 时 MUST 不发**
-  （警告条数 == **0**）⇒ ⇒ 该警告是 v1 的**长期事实**（v2 补实现后随 `Store` 一并
-  落地），MUST NOT 留下「以后要记得撤除」的尾巴。
-  ② `checkpointer=` / `cache=` / `transformers=` / `debug=` / `name=` **MUST NOT** 发
-  警告（它们要么**暂时**未实现 · 各自归属 feature 落地即真 ⇒ 警告会变成需要下游撤除
-  的尾巴；要么语义明确无歧义）⇒ 只记录 + 文档写明。
+- **FR-016（可插拔能力的注入 · 2026-12-13 增量后现行口径）**：`checkpointer=` /
+  `store=` / `cache=` / `debug=` / `name=` / `transformers=` MUST 被接受并**记录**到
+  编译产物，MUST NOT 因关键字存在本身而抛 `TypeError`。⚠️ 旧基线中「`store=` 恰好
+  1 条 warning」「v1 不支持 `Store`」「`cache=` 归 v2 extras」「checkpointer / cache /
+  transformers 只记录不生效」均为**历史口径**，已被 B31F1 与 Session 2026-12-13 增量
+  拆分而不删地取代：① `store=` 现行口径 = B31F1 的 **0 warning + 真实生效 +
+  `Runtime.store` 注入**，本增量只核对不重复实现；② `checkpointer=True/False`
+  运行期语义由本增量按上游逐字落地（FR-026），编译期类型校验仍归 B14F1 D-4；
+  ③ `cache=` 由本增量承接 B29F1 移交的后端注入点（FR-027…FR-028）；④
+  `transformers=` 的语义与归属由本增量按上游实证裁定（FR-029），不得未实证写死；
+  ⑤ `debug=` / async 面仍范围外（FR-031）。
 
 - **FR-017（公开 API 面零新增）**：`freegraph.graph` 的 7 个导出符号 MUST 不变；
   `StateGraph` 的公开方法签名 MUST 不变（B2F2 快照仍逐字节成立）；编译产物的实现
@@ -721,9 +815,13 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
   `langchain-core` / `langsmith` / `langgraph*`；MUST NOT 读任何环境变量；
   MUST 只依赖标准库与 L1 / L2 内部模块；L3 MUST **NOT** 被 L1 / L2 反向 import。
 
-- **FR-024（不越界到下游语义）**：本 feature MUST **NOT** 实现 `invoke()` 的执行
-  语义、`stream()`、条件边求值、`get_graph` / `draw_mermaid`、checkpointer / store 的
-  **行为**、~~节点别名语义~~（C25 已正式作废） ⇒ 相应能力 MUST 保持显式「未实现」信号。
+- **FR-024（不越界到下游语义 · 2026-12-13 增量后重读）**：本 feature 的**旧交付轮**
+  MUST NOT 越界实现后续 feature 的行为；该边界按现行已交付状态重读如下：`invoke()`
+  已由 B7F3 交付、`stream()` / `stream_events` 已由 B8F2 交付、条件边求值已由 B8F1
+  交付、`get_graph()` / `draw_mermaid*()` 已由 B22F1 / B23F1 交付、`store=` 行为已由
+  B31F1 交付；~~节点别名语义~~（C25 已正式作废）。本增量的现行范围只新增
+  `checkpointer=bool` 运行期语义、`cache=` 生效、`transformers=` 实证裁定，MUST NOT
+  重复实现 store，也不得把 debug / async 拉回本 feature。
 
 - **FR-025（`checkpointer` 的 v1 语义与下游补齐）**：MUST NOT 在编译期对
   `checkpointer` 做协议校验（见 FR-006 N-05）⇒ **B14F1** MUST 补上上游同款的
@@ -739,7 +837,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 | **分支规格** | 条件边（`path_map` 双形态）的交接载体 | C7 · FR-009 |
 | **路由通道** | `EphemeralValue`，键名 `branch:to:<target>`，每 super-step 清空 | C7 / C8 · FR-003 |
 | **`_BuilderSpec`** | 构建器 → 编译层的冻结内部规格（含 `node_records`，供 B8F3） | FR-008 · D-3 |
-| **可注入能力** | `checkpointer` / `store` / `cache` / `debug` / `name` / `transformers`（v1 记录不生效） | C19 / C20 · FR-016 |
+| **可注入能力** | `checkpointer` / `store` / `cache` / `debug` / `name` / `transformers`；旧「记录不生效」口径已被 B31F1 与 2026-12-13 增量拆分：store 已生效，checkpointer=bool / cache 由本增量生效，transformers 按实证裁定，debug / async 仍范围外 | C19 / C20 · FR-016 · FR-026…FR-032 |
 
 ### 需求 ↔ 成功标准 追溯表
 
@@ -768,8 +866,15 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 | FR-021 | SC-004 / SC-012 | A1 |
 | FR-022 | SC-001 / SC-014 | A3 |
 | FR-023 | SC-005 | A1 |
-| FR-024 | SC-008 / SC-015 | A1 |
-| FR-025 | SC-015 | A1 |
+| FR-024 | SC-008 / SC-015 / SC-020 | A1 |
+| FR-025 | SC-015 / SC-017 | A1 |
+| FR-026 | SC-017 | A3 / 差分新增 |
+| FR-027 | SC-018 | A3 / 差分新增 |
+| FR-028 | SC-018 / SC-021 | A3 / 门禁 |
+| FR-029 | SC-019 | A3 / 差分新增 |
+| FR-030 | SC-020 | A3 / B31F1 回归 |
+| FR-031 | SC-020 / SC-021 | A3 |
+| FR-032 | SC-021 / SC-022 | A3 / 契约快照 |
 
 ### Out of Scope
 
@@ -779,16 +884,16 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 - `get_graph()` / `draw_mermaid()` / `draw_mermaid_png()` —— 属 **B22F1** / **B23F1**。
 - 状态查询（`get_state` / `get_state_history` / `update_state`）—— 属 **B15F1** /
   **B16F1**。
-- checkpointer 的**行为**与**编译期类型校验** —— 属 **B14F1**（本 feature 只接受 + 记录）。
-- `Store` 的**行为** —— v1 **无实现**（B17 已砍 · 2026-11-05 · 宪法原则 VII）。
-- `cache=` 的**行为** —— v2 extras（`specs/b3f1-scaffold-ci-gates/contracts/extras-v2.toml`）。
-- `transformers=` 的**行为** —— 属 **B8F2**（流式转换器）。
-- `debug=` 的**行为** —— 属可观测层（B19F1 及以后）。
+- checkpointer 的**编译期类型校验** —— 属 **B14F1**（本 feature 只接受 + 记录）。⚠️ **2026-12-13 增量澄清（Q2）**：`checkpointer=True/False` 的**运行期语义**（`False`→`None` / 根图 `True`→`RuntimeError` / `config` 覆盖 / allowlist）归本增量按上游逐字登记并接线到运行入口；编译期类型校验仍归 B14F1，二者不得混写。
+- ⚠️ **历史口径（B31F1 已翻转 · 2026-12-13）**：`Store` 的**行为**曾按 B17 砍除时点写作「v1 **无实现**」；现行口径以 B31F1 为准：`compile(store=)` 已生效、warning 已移除、`Runtime.store` 已注入。**本 2026-12-13 增量只核对 B31F1 交付同口径，MUST NOT 重复实现 store**（Session 2026-12-13 · Q1）。
+- ⚠️ **历史口径（2026-12-13 增量生效）**：`cache=` 的**行为**曾写作「v2 extras」；v2 已取消，现行 COMPAT 步 21 归 **B7F2**，B29F1 已把 `compile(cache=)` 注入点移交本 feature。本增量按 Session 2026-12-13 Q3 落地：`compile(cache=)` 接受 freegraph 缓存后端实例，节点级 `cache_policy` 选策略、`compile(cache=)` 注入后端；无 serde 差异按可观察行为对位登记。
+- ⚠️ **历史口径（2026-12-13 增量待实证裁定）**：`transformers=` 的**行为**曾写作「属 **B8F2**（流式转换器）」；现行 COMPAT 步 21 把它列入 B7F2 生效余量。Session 2026-12-13 Q4 裁定：归属 MUST 按上游实证后裁定，不得未实证写死；若实证为纯流式消费则 B7F2 只做持有 / 传参、消费 owner = B8F2 / B30F1，若 compile 侧已有消费则本增量落地。
+- `debug=` 的**行为** —— 属可观测层（B19F1 及以后）；async 面（含 `ache` / `atransformers` 等）—— 属 **B30F1**（Session 2026-12-13 · Q1）。
 - **C25 已正式作废** —— 本 feature 保留 `_BuilderSpec.node_records` 供其他用途；B8F3 不再读取 alias。
 - `defer=True` 的节点专用屏障 —— **B7F4** 的 X-03（本 feature 只透传）。
 - 多源汇合的**屏障语义** —— **B7F4**（本 feature 只透传边表）。
-- 子图 —— v2（C26）。
-- 任何运行期行为 / 持久化 / trace。
+- 子图 —— **B27F1**（旧「v2（C26）」口径已按 COMPAT v1 圆满清单重读；本增量不做子图）。
+- 除本增量明确登记的 `checkpointer=bool` / `cache=` / `transformers=` 实证裁定外，其它运行期行为 / 持久化 / trace 仍按对应 v1 owner 处置；MUST NOT 写成「留给 v2」。
 
 ---
 
@@ -848,12 +953,14 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
   **零**新增导出。
 - **SC-014**：最小图（2 节点 + `START` / `END` 边）**可被编译**；固定脚本
   `harness/demo/target.py` 的 git diff 为**空**。
-- **SC-015**：`checkpointer` / `store` / `cache` / `debug` / `name` / `transformers`
-  六个关键字**全部被接受且被记录**（记录的比率 == **100%**、报错的比率 == **0%**），
-  且可经**公开实例属性**逐个读到（同名属性齐全的比率 == **100%**）；
-  传入 `store=` 时发出的 `warnings.warn` **恰好 1 条**（消息点名「v1 不支持
-  `Store`」），未传 `store=` 时警告条数 == **0**；其余注入项引发的警告条数 == **0**；
-  文档**显式写明**「v1 不支持 `Store`」与「checkpointer 的行为归 B14F1」。
+- **SC-015（2026-12-13 增量后现行口径）**：`checkpointer` / `store` / `cache` /
+  `debug` / `name` / `transformers` 六个关键字全部被接受且被记录（记录比率 ==
+  **100%**、关键字存在本身导致报错的比率 == **0%**），且可经公开实例属性逐个读到
+  （同名属性齐全比率 == **100%**）。⚠️ 旧「`store=` 恰好 1 条 warning / v1 不支持
+  `Store` / checkpointer / cache / transformers 无行为」口径为历史；现行判据：
+  `store=` 为 **0 warning + 真实生效**（B31F1），`checkpointer=bool` 运行期语义按
+  SC-017，`cache=` 生效按 SC-018，`transformers=` 按 SC-019 实证裁定，`debug=` /
+  async 范围外按 SC-020 / SC-021。
 - **SC-016**：差分场景 **D-75…D-91** 的判词与 Upstream Parity 表**逐条一致**；
   上游缺席即 `skip`（沿用 B5F2 纪律）；判词与对照表不一致的行数 == **0**。
 
@@ -861,8 +968,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 
 ## Assumptions
 
-- 上游版本固定为 `langgraph 1.2.11`（核实环境：`.venv/lib/python3.11/site-packages/langgraph`）。
-  换版本 MUST 重新核实 `路径:行号`，MUST NOT 凭记忆沿用。
+- 上游版本固定为 `langgraph 1.2.11`。2026-12-13 clarify 轮重核：`importlib.metadata.version("langgraph") == "1.2.11"`，源码路径为 `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`（旧 `.venv/lib/python3.11/site-packages/langgraph` 仅为 2026-11 取证环境）。换版本或换环境 MUST 重新核实 `路径:行号`，MUST NOT 凭记忆沿用。
 - B6F1 的 `_build_spec()` / `_BuilderSpec` / `_ConditionalEdgeSpec` / `_NodeRecord`
   已交付且冻结；本 feature 只消费，MUST NOT 私自扩展其字段（需要扩展 MUST 走正式
   回溯修订）。
@@ -897,15 +1003,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
   （7 项 MUST 同名同签名）· 原则 VI（可追溯性 MUST 到判据级）· 原则 VII（`Store`
   不属 v1 · `compile(store=...)` 仍被接受）· 原则 IX（依赖许可证红线）· 原则 X
   （文档合规）· 原则 XI（上游优先）· 原则 XII（最优设计优先 · 层次对应优先）。
-- 上游源码（`langgraph 1.2.11`）：`langgraph/graph/state.py:1177-1189`（`compile`
-  签名）· `:1234`（`ensure_valid_checkpointer` 调用）· `:1264-1272`（断点归一与
-  `validate` 调用）· `:1346-1371`（`CompiledStateGraph` 构造）· `:1373-1399`
-  （`attach_node` / `attach_edge` / `attach_branch` 挂载）· `:1404-1407`（类定义）·
-  `:1525-1530`（路由通道 `EphemeralValue(Any, guard=False)`）· `:98`
-  （`_CHANNEL_BRANCH_TO`）· `langgraph/pregel/main.py:450`（`class Pregel`）· `:814-831`
-  （公开属性 · `stream_transformers`）· `:845`（`get_graph`）·
-  `langgraph/channels/last_value.py:50-54` ·
-  `langgraph/channels/base.py:61-64` · `langgraph/types.py:109-118`。
+- 上游源码（`langgraph 1.2.11` · 2026-12-13 重核）：`langgraph/graph/state.py:1177-1188`（`compile` 签名 · `cache` 为 `BaseCache` 或 `None` / `transformers` 为 `Callable[[tuple[str, ...]], Any]` 序列或 `None`）· `:1231`（`ensure_valid_checkpointer` 调用）· `:1360-1369`（`checkpointer` / `store` / `cache` / `stream_transformers` 传给产物）· `langgraph/pregel/main.py:814-833`（公开属性 · `stream_transformers`）· `:2579-2588`（`checkpointer=False` / `config` 覆盖 / 根图 `True`→`RuntimeError` / allowlist）· `:2598-2601`（cache config 覆盖 / 实例回落）· `:2899-2918`（cache 传入运行 loop）· `:3528-3540`（`stream_transformers` 在 `stream_events(version="v3")` 的 `StreamMux` factories 消费）· `langgraph/cache/base/__init__.py:15-48`（`BaseCache`）· `langgraph/cache/memory/__init__.py:11-53`（`InMemoryCache` + serde）· 旧 2026-11 锚点 `langgraph/channels/last_value.py:50-54` / `langgraph/channels/base.py:61-64` / `langgraph/types.py:109-118` 保留为历史；触及对应行为时 MUST 重核。
 - 契约权威：`harness/reports/Q8-图运行时最小契约.md` §3.4（C10 编译 / C19
   checkpointer / C20 store）。
 - 调度契约：`specs/b7f1-superstep-loop/contracts/superstep-contract.md` §1 / §2.1 /
