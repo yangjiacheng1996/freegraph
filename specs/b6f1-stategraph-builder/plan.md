@@ -1,5 +1,11 @@
 > **2026-11-20 后续修订（C25 正式作废）**：`add_node` 不再接受 `alias`，`_NodeRecord` 不再含 `alias`。本计划中 alias 记录文字保留为历史。
 > 差分场景 **D-74** 已迁移到 **B8F3 D-142**，`parity_probe.py` 不再承载；本计划中的 `D-50…D-74` 为历史范围。
+>
+> ⚠️ **2026-12-13 增量（合并销账与完整性审计轮）**：本 plan 文末已含增量修订节
+> **`# 2026-12-13 增量：合并销账与完整性审计（纯 spec 轮 · 义务任务化 · 串行步 19）`**——增量轮以该节 +
+> spec 的 `Session 2026-12-13` / 裁定 12…16 / `## 2026-12-13 B6F1 合并销账与完整性审计（增量）` 为准；
+> 基线节全部保留（拆分而不删）。本增量为**纯 spec 轮**（裁定 12 · 零 `src/` / `tests/` 改动）；
+> 余下工作 = spec §6 的 9 项义务 ⇒ **IF-1…IF-8**（`/speckit.tasks` 展开）。
 
 # Implementation Plan: B6F1 · `StateGraph` 构建器
 
@@ -356,3 +362,163 @@ harness/verification/B6F1/
 | 私有 `_BuilderSpec` / `_build_spec()` | L3 构建器与 L2 运行时物理分层；B7F2 需要唯一冻结接口 | 直接让 B7F2 读构建器私有属性会形成隐式契约，且无法保证顺序 / 副本 / 校验一致性 |
 | 路由通道在构建器内创建 | spec FR-007 / FR-020 要求；B8F1 只做求值 | 让 B8F1 建通道会把「声明层」职责下推，违反分层 |
 | 两层校验 | spec FR-006 要求早失败，同时保持上游单源边前向引用形态 | 全部立即校验会拒绝合法的「先边后节点」写法；全部推迟到 compile 会违反早失败需求 |
+
+---
+
+# 2026-12-13 增量：合并销账与完整性审计（纯 spec 轮 · 义务任务化 · 串行步 19）
+
+> **性质**：**增量修订**（拆分而不删）——上文 2026-11-15 基线**全部保留**（核心已交付：62/62；
+> Status 口径已按 spec 增量节更新）。本节只覆盖 2026-12-13 clarify 轮（**合并销账 + 完整性审计 ·
+> 纯 spec · 无新实现预期** · 裁定 12）与其余下义务的任务化。
+> **冲突时以 spec 的 `Session 2026-12-13` + 裁定 12…16 + `## 2026-12-13 B6F1 合并销账与完整性审计（增量）` 为准。**
+>
+> **编号防撞名**：增量裁定 = **裁定 12…16**（spec 裁定编号映射表）· 增量任务分组 = **IF-1…IF-8**
+> （基线 tasks T001…T050 不动）· 增量风险 = **IR-1…IR-4**（基线 R-1…R-10 不动）·
+> 基线无 RD 红点台账 ⇒ 增量预登记 = **RD-INC-1…RD-INC-3**。
+
+## 增量 Summary
+
+2026-11-15 基线后本 feature 的范围条目被多批次**接力扩展**——B29F1（2026-12-13 · `add_node`
+六关键字 + `add_sequence` / `set_node_defaults` 两桩退役）· B28F1（2026-12-12 · `defer=True`
+去告警 · X-7 销账）· P4 对齐批次（2026-11-26 · 一行糖三件套 + `validate`）。COMPAT 交付级销账
+已齐（B6F1 行 :35 · N-3「步 19 无余量」；`StateGraph` 行 :185 段末 N-4），但 spec 本体未跟上
+（宪法原则 XI：spec = 判据权威）。**本轮 = spec 级合并 + v1.0 完整性审计**：
+
+| 关注点 | 落法 |
+|---|---|
+| **合并销账** | 六条接力交付吸收进 spec 增量节 §1（每条 = 交付方 + 判据锚点 + FR 映射）；被替代的旧 MUST 就地标注「历史 · 被增量替代」（拆分而不删 · 16 处注记 + 2 处内联） |
+| **完整性审计** | 双轨（裁定 13）：签名级（构造四参数 + 10 方法）+ 行为级（B1…B9 取证点）· 上游 `langgraph 1.2.11` 行号**全部本轮重核实**（spec 增量 §2） |
+| **审计结论** | **零新增缺口**（公开方法面差集双向实测为空 · 无签名漂移 / 行为分叉）⇒ **零增量实现任务**（裁定 12）；两项 owner 登记（`compile(tracer=)` additive · `compiled` 标志不复制）归 B7F2 / 可观测批次 |
+| **X-1…X-7 复审** | 裁定 14：X-2 / X-4 / X-5 **维持**更严（不得静默放宽 · D-56 / D-58 / D-59 / D-62…66 / D-72 锁住）· X-6 维持（宪法 II · 承接 owner = B30F1）· X-1 tombstone / X-3 结构映射复核通过 · X-7 = **已销账**（B28F1） |
+| **圆满定义对位** | 裁定 15：三点（mermaid 导出 / 事件流导出 / 钩子可调用）全部 ✓ 已交付（B22F1 / B8F2 / B18F1–B21F1 / B35F1 / B29F1 `trace_policy`）；唯一余量 = **图描述交换格式** ⇒ 余量登记 + owner（owner = **B34F1 IDE SDK 系归并** · 发起者 2026-12-13 拍板 · **v1 有 owner · 不留 v2**） |
+| **`MessageGraph`** | 「不做」登记（非缺口 · 上游 `graph/message.py:312-316` 已弃用 · 先例 = 上游对齐审计 P3-7） |
+| **余下义务** | spec §6 九项 ⇒ **IF-1…IF-8**（本节 · `/speckit.tasks` 展开） |
+
+**核心判据（增量轮）**：spec 不含与 COMPAT v1 圆满清单 / 上游 1.2.11 / 接力交付现实冲突的
+「现行」MUST（历史文字保留但标注清楚）；5 个决策点全部有明确答案（裁定 12…16）；无「留给 v2」
+的 runtime 项；零依赖红线不破（宪法 v1.7.0 / v1.17.0）；承接义务三条已登记。
+
+## 增量 Technical Context（与基线的差异）
+
+- **现行口径**（承接义务 ③）：门面 **10**（`src/freegraph/graph.py` `__all__` 实测 2026-12-13）/
+  契约层 **38**（B29F1 31→38）/ runtime **32**。基线 Technical Context 的「恰 7 个导出符号」=
+  **历史口径**（破冻结面清单已加注）。
+- **上游版本**：仍 `langgraph 1.2.11`（未换版本）· 行号**全部本轮（2026-12-13）重核实**（spec 增量
+  §2 重核实表）⇒ 基线 `state.py` 锚点继续有效；`upstream-parity.md` §1 回写 = **IF-1**。
+- **依赖 / 存储 / 平台 / 性能**：零变化（纯 spec 轮 · 零代码 · 零新依赖）。
+- **测试入口（增量验证 · 见 quickstart §9）**：
+  `tests/facade/test_b29f1_builder.py`（FR-022…FR-024 锚点）·
+  `tests/facade/test_facade.py::TestEntryFinishPointSugar`（FR-025）·
+  `tests/facade/test_b28f1_no_warning.py`（FR-026）·
+  `tests/differential/test_parity_probe.py::test_builder_parity_scenarios_meet_their_verdicts`
+  （D-50…D-73 · 上游缺席 skip）· `harness/verification/B6F1/acceptance.py`（一键验收）。
+
+## 增量 Constitution Check
+
+| 原则 / 门禁 | 判定 | 证据 / 落点 |
+|---|---|---|
+| **II 内核纯净 / IX 红线** | 通过 | 构建器路径零第三方 import（spec 增量 §7 · FR-027 · SC-008 门禁继续有效）；本轮零新依赖 |
+| **V 人工验收** | 通过 | acceptance.py + manual-verification.md 现状核对 = **IF-5**（承接义务 ②） |
+| **VI 规格驱动 / 判据级追溯** | 通过 | 裁定 12…16 入 spec 裁定编号映射表；FR-022…027 有追溯表行 + 差分 / 测试锚点 |
+| **VII 契约冻结** | 通过 | L1 符号 / 契约条目 / 门禁编号零变化；冻结面零改动（纯 spec 轮） |
+| **VIII 证据与术语纪律** | 通过 | 上游锚点全部本轮重核实（spec 增量 §2 · 版本 + `路径:行号`）；行为断言有实测支撑（差集空集实测 · E / D 系列在案） |
+| **X 署名头** | 通过 | 本轮零新增源码 / 测试 ⇒ 零新署名头（IF-7 测试化时受本节约束） |
+| **XI 上游优先** | 通过 | spec = 判据权威 · 追上交付（本轮目的本身）；双轨审计登记；怪癖照章登记（死取名块 · spec 增量 §2.3 B5 · 登记不复制） |
+| **XII 最优设计** | 通过 | X-3 结构映射复核通过；交换格式余量登记 + owner（不做 · 避免构建器轮范围爆炸） |
+| **冻结面 / 承接义务 ①** | 通过 | 本轮零代码改动 ⇒ 零破冻结面；IF-7 触碰测试时 MUST 同批扫描既有冻结断言（RD-INC 台账） |
+
+## 增量 Project Structure（新增 / 修改 / 核对）
+
+```text
+specs/b6f1-stategraph-builder/
+├── spec.md              # ✅ 本轮落点（增量节 §0…§9 + 历史标注 + Status 口径 + FR-022…027）
+├── plan.md              # ✅ 本轮落点（本增量节 + 顶部指引）
+├── research.md          # ✅ 本轮落点（增量 §7…§9：裁定登记 + 上游重核 + Phase 0 结论）
+├── quickstart.md        # ✅ 本轮落点（增量 §9：验证命令 + 预期结果）
+├── checklists/requirements.md  # ✅ round 12 复核（16/16）
+├── data-model.md        # 不动（本增量无新增实体 / 形状）
+├── contracts/
+│   ├── builder-contract.md    # 不动（内部规格形状不变）
+│   └── upstream-parity.md     # ✅ IF-1 已完成（2026-12-13 · §1 重核注记 + §1.1b N-01…N-07 + §4 复审注记 + §5 执行登记）
+└── tasks.md             # ✅ Phase 12 已落（IF-1…IF-8 任务化 · T062…T070 · 均未完成 · 待实现轮）
+```
+
+**核对（本轮不改 · 义务已登记）**：`COMPAT.md`（IF-2）· `specs/b29f1-node-policies/`（IF-3）·
+`specs/b28f1-defer-global-finalizer/`（IF-4）· `harness/verification/B6F1/`（IF-5）·
+`src/` / `tests/`（IF-7 / IF-8）。
+
+## 增量 Phase 0: Research（摘要 · 详见 [research.md](./research.md) 增量 §7…§9）
+
+- **决策登记**：裁定 12…16（Q1 纯 spec 轮 / Q2 双轨审计 / Q3 更严维持 / Q4 交换格式余量 + owner /
+  Q5 同步义务登记）；Q1…Q3 发起者逐个确认 · Q4 / Q5 = 项目管理类 · 按发起者授权依推荐执行。
+- **上游重核**：基线锚点全部重核实一致（含新增取证：构造 `config_schema` 弃用分支
+  `state.py:225-232`（= B8F3 FR-025 登记决定 · 不接）· `DeprecatedKwargs` 空 TypedDict
+  `_typing.py:49-50` · 死取名块 `state.py:793-799`（登记不复制）· `compiled` 副作用点
+  `:258 / :788 / :945 / :1012 / :1174`（freegraph 不复制 · owner = B7F2 设计））；
+  实测锚点：**公开方法面差集空集**（`inspect.getmembers` 双向 · 2026-12-13）。
+- **结论**：**零新增缺口** ⇒ 零增量实现任务；余下 = IF-1…IF-8 文档 / 测试同步义务。
+
+## 增量 Phase 1: Design（摘要）
+
+- **设计零改动**：本增量无新增实体 / 接口 / 通道 / 校验规则 ⇒ `data-model.md` /
+  `builder-contract.md` 零改动；FR-022…027 是**已交付行为的追溯性冻结判据**
+  （判据锚点 = 既有差分 / 测试 · 无新实现需求）。
+- **contracts**：`upstream-parity.md` 回写 = **IF-1** 义务（实现轮同批）；本轮只在 spec 登记。
+- **quickstart**：新增 §9 增量验证（判据锚点复核命令 · 零新代码）。
+
+## 增量 Green Baseline & Red List（宪法 v1.11.0 · 实测预登记）
+
+**绿基线（2026-12-13 实测）**：全量回归 `pytest -q` = **3553 passed · 9 skipped · 16 warnings**
+（227.10s · Linux 档 · skip 均为平台分支）——与 B29F1 交付时点的「3553 绿」实证一致（接力交付
+未破坏基线）；本轮零代码改动 ⇒ 基线恒定；IF-7 / IF-8 开工前 MUST 复测。
+
+**RD-INC 预登记（实现轮触碰测试 / 验收时 MUST 同批扫描）**：
+
+| # | 冻结面 / 断言 | 位置 | 触发条件 |
+|---|---|---|---|
+| **RD-INC-1** | 公开 API 快照签名行（`add_node` / `add_sequence` / `set_node_defaults`） | `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt:39-45`（B29F1 RED-5 先例 · 快照已随 T013 / T037 再生） | 任何签名行变化 |
+| **RD-INC-2** | 差分 D-50…D-73 判词与 builder 场景 | `tests/differential/parity_probe.py` / `test_parity_probe.py` | IF-7 判词 / 锚点复核 |
+| **RD-INC-3** | acceptance.py + manual-verification.md 现状 | `harness/verification/B6F1/` | IF-5 核对（腐烂即同批修） |
+
+## 增量 Implementation Sequencing（IF-1…IF-8 · 供 `/speckit.tasks` 展开）
+
+> 批次：**实现轮同批** = 与第一个触碰代码 / 测试的实现任务同批；**专项批次** = 可独立排期。
+> 全部为**文档 / 测试同步义务 · 零新实现**（裁定 12）。
+
+| # | 动作 | 文件 | 判据 | 批次 |
+|---|---|---|---|---|
+| **IF-1** | upstream-parity 回写：§1 行号重核实结果（spec 增量 §2 表）· §5 复核清单执行登记 · §4 X 表复审注记（X-2…X-5 维持 / X-7 已销账） | `contracts/upstream-parity.md` | spec §6 #3 · 裁定 16 | 实现轮同批 |
+| **IF-2** | COMPAT 五处复核：B6F1 行 :35 状态口径 · 串行步 19 :104 · `StateGraph` 行 :185 中段历史文字 vs 段末 N-4 一致性 · 依赖边 :147（N-6）· 功能域 A 行 :257 | `COMPAT.md` | COMPAT 维护规则（v1 圆满清单 = 唯一权威） | 专项批次 |
+| **IF-3** | B29F1 承接注记交叉核对（双向锚点：spec 增量 §1.1 / §1.2 ↔ B29F1 FR-007…FR-009 / T013 / T035 / T036 / D-17…D-21） | `specs/b29f1-node-policies/` | 双向锚点闭合 | 实现轮同批 |
+| **IF-4** | B28F1 承接注记交叉核对（spec 增量 §1.4 ↔ B28F1 FR-006 / X-7 销账 / `defer-gate-contract.md` §3） | `specs/b28f1-defer-global-finalizer/` | 双向锚点闭合 | 实现轮同批 |
+| **IF-5** | acceptance.py + manual-verification.md 现状核对（承接义务 ②：腐烂即同批修） | `harness/verification/B6F1/` | acceptance 全绿 | 实现轮同批 |
+| **IF-6** | tasks.md 增量任务化（本表 IF-1…IF-8 展开为 T-任务 · 基线 T001…T050 不动）+ Status 口径更新 | `tasks.md` | `/speckit.tasks` | 下一步 |
+| **IF-7** | 差分 D-50…D-73 三态判词与行号锚点复核（upstream-parity §5 清单）+ spec §2.3 B1…B9 取证点测试化 | `tests/differential/` / `tests/facade/` | FR-022…027 验收锚点 · RD-INC 同批扫描 | 实现轮同批 |
+| **IF-8** | FR-022…027 验收锚点核验 + 全量回归绿（quickstart §9 命令全过） | 全仓 | spec 增量 §8 | 实现轮同批 |
+
+## 增量 Risks & Mitigations（IR-#）
+
+| # | 风险 | 影响 | 缓解 |
+|---|---|---|---|
+| **IR-1** | upstream-parity 回写延迟 ⇒ 基线与 spec §2 重核实表脱节 | 双权威漂移 | IF-1 已登记 + spec §6 义务表为唯一清单；实现轮开工先核对 |
+| **IR-2** | COMPAT 行号随时间漂移（:35 / :104 / :185 / :147 / :257 均为时点锚点） | IF-2 复核找错位置 | IF-2 执行时按**行内容**（非行号）复核；遵 COMPAT 维护规则 |
+| **IR-3** | acceptance.py 腐烂（B29F1 / B28F1 / P4 已交付但 B6F1 验收未同步） | 验收判据与现状脱节 | IF-5 同批核对（承接义务 ② · B29F1 已示范纪律） |
+| **IR-4** | IF-7 测试化触碰既有冻结断言 | 基线变红 | RD-INC-1…3 预登记 + 承接义务 ① 同批扫描（B5F1 教训：15 处 / 11 文件） |
+
+## 增量 Complexity Tracking
+
+无新增复杂度来源：本轮为**纯 spec 轮**（零代码 / 零测试 / 零依赖）· 审计登记复用既有差分与测试
+锚点 · 零依赖红线不破（spec 增量 §7 · 宪法 v1.7.0 / v1.17.0）。交换格式余量登记 + owner 不做
+（避免构建器轮范围爆炸 · 裁定 15）。
+
+## 增量 Notes
+
+1. **Status 口径**：spec `Status` = **已交付（62/62 · 2026-11-15 基线）+ 增量审计轮（2026-12-13）**；本 plan 随之。
+2. **下一步**：`/speckit.tasks`（IF-1…IF-8 任务化）→ 实现轮（文档 / 测试同步义务 · 同批）。
+   **本轮只 spec + plan · 尚未实现。**
+3. **交换格式 owner**：**B34F1 IDE SDK 系归并**（发起者 2026-12-13 拍板 · spec 增量 §4）——
+   B34F1 立项时作为其契约面之一闭环；**不留 v2**。
+4. **下一棒**：串行步 20 = **B31F1**（`MemoryStore` · `Runtime.store` · `compile(store=)` 生效 · COMPAT §4.1 :105）。
+5. **基线节保留声明**：基线 Summary / Technical Context / Constitution Check / Implementation
+   Strategy / DD-01…DD-15 / R-1…R-10 全部为**历史基线**（已交付状态）；现行权威 = spec 增量节 +
+   本增量节；两者与基线冲突时以后者为准。

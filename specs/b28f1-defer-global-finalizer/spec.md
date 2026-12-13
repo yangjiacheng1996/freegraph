@@ -304,6 +304,8 @@ B14F1·B15F1 序列化面 / 纯边触发模型（裁定 3）/ `add_node` 签名 
   前提注释「属 v2」的替代依据（COMPAT 设计决定 1 + B28F1 行）MUST 登记（拆分而不删）；
   关联销账注记 MUST 覆盖：B6F1 X-7 / B7F4 X-03 / 立项书 §4.6 行 / COMPAT `StateGraph` 行
   （均为增量注记）。
+
+  > **双向锚点（2026-12-13 · B6F1 增量轮 · tasks T065 / IF-4）**：上述销账注记**已闭环并复核**——B6F1 侧登记 = `specs/b6f1-stategraph-builder/spec.md` 增量节 **§1.4 / §3**（X-7 = **已销账** · `defer-gate-contract.md` §3 等价映射双向闭合 · 去告警判据 = **FR-026** · 回归守卫 = `tests/facade/test_b28f1_no_warning.py` 4 项 + `tests/facade/test_stategraph_audit.py::test_defer_no_warning_and_recorded`）。
 - **FR-007（metadata 保持）**: `get_graph()` 的 `metadata["defer"]` 标记 MUST 保持不变
   （已交付 · 回归守卫；上游 `_draw.py:223-224` 同款）。
 - **FR-008（边缘语义钉死）**: defer × interrupt / resume / time-travel / recursion_limit /

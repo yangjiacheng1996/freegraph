@@ -2,6 +2,11 @@
 
 > **2026-11-20 后续修订（C25 正式作废）**：B8F3 已移除 `alias`；本文件 T008/T014/T027/T041/T046 中的 alias 记录文字保留为历史，当前契约以 B8F3 为准。
 > 另：差分场景 **D-74** 已**迁移到 B8F3 D-142**，`tests/differential/parity_probe.py` 不再承载；本文件的 D-74 引用保留为历史墓碑。
+>
+> ⚠️ **2026-12-13 增量（合并销账与完整性审计轮）**：本文件文末已含 **Phase 12**
+> （`## Phase 12: 增量义务（2026-12-13 · 合并销账与完整性审计轮 · IF-1…IF-8 展开）` · **T062…T070 · 均未完成**）——
+> 以 spec `Session 2026-12-13` / 裁定 12…16 + plan 增量节为权威；基线 Phase 1…11（T001…T061 · 全部已完成）
+> 与 Phase 10/11 执行记录全部保留（拆分而不删）。
 
 
 **Input**: Design documents from `specs/b6f1-stategraph-builder/`
@@ -281,15 +286,15 @@ Task: "T026 [US5] GraphSpec compatibility test in tests/facade/test_stategraph_s
 | SC-003 | T020 · T021 · T017 · T037 | 3 类核心错误 + BV 矩阵（T017 负责 BV-8/9）+ acceptance |
 | SC-004 | T024 | 链式同一对象 |
 | SC-005 | T011 · T028 · T029 · T026 · T027 | `_BuilderSpec` 形状 / 副本 / GraphSpec 适配 |
-| SC-006 | T035 · T036 · T046 | 差分 D-50…D-73 + 宪法签名 parity（T046 只比较必填位置参数 / 顺序 / 返回语义）；D-74 已迁移到 B8F3 D-142 |
+| SC-006 | T035 · T036 · T046 · **T067 · T068** | 差分 D-50…D-73 + 宪法签名 parity（T046 只比较必填位置参数 / 顺序 / 返回语义）；D-74 已迁移到 B8F3 D-142；增量轮：差分复核 + 审计测试化（24 项全绿） |
 | SC-007 | T030 · T037 | 用户函数调用计数 0 + 返回形态接受 + acceptance |
-| SC-008 | T042 | 依赖 / env / I-O 门禁 |
+| SC-008 | T042 · **T069** | 依赖 / env / I-O 门禁；增量轮全量验证（tests/gates 43 passed） |
 | SC-009 | T044 | `target.py` diff 为空 |
 | SC-010 | T032a · T032b · T033 · T044 | 公开 API 快照 / 未接线测试收窄 / docstring |
 | SC-011 | T027 | 顺序 / 结构等价 / 用户输入变更隔离 |
 | SC-012 | T020 · T021 · T037 | 校验幂等 / 失败不改状态 / 消息可定位 |
 | SC-013 | T012 · T021 · T032b · T033 · T044 | 静态断点透传（不新增 / 不丢弃；`validate(interrupt=...)` 按上游校验；compile 签名快照由 T044 复核） |
-| SC-014 | T014 | `defer` / `metadata` 记录（`alias` 已随 C25 正式作废，不再作为 SC-014 判据） |
+| SC-014 | T014 · **T066** | `defer` / `metadata` 记录（`alias` 已随 C25 正式作废，不再作为 SC-014 判据）；增量轮 acceptance 核对 + FR-026 零告警断言 |
 | SC-015 | T013 · T047 · T037 | 最小图可构造 + acceptance |
 
 > 每条 SC 至少挂一条**测试 / 可执行判定**任务；实现任务不单独充当判据覆盖。
@@ -329,6 +334,20 @@ Task: "T026 [US5] GraphSpec compatibility test in tests/facade/test_stategraph_s
 | T046 | SC-006 | T047 | SC-015 / FR-005 |
 | T048 | H-7 | T049 | 原则 V |
 | T050 | 原则 VI（双向追溯） | — | — |
+
+### Phase 12（2026-12-13 增量轮）任务 → FR / 裁定 / 义务 反向追溯
+
+| 任务 | 对应 FR / 裁定 / 义务 |
+|---|---|
+| T062 | spec §6 #3 · 裁定 16 · IF-1（upstream-parity §1 重核注记 + §1.1b N-01…N-07 + §4 复审注记 + §5 执行登记） |
+| T063 | spec §6 #4 · IF-2（COMPAT 五处复核 · 无漂移 + B6F1 行 spec 合并完成标记） |
+| T064 | spec §6 #5 · IF-3（B29F1 双向锚点 · FR-022…FR-024 ↔ B29F1 FR-007…FR-009 / D-17…D-21） |
+| T065 | spec §6 #6 · IF-4（B28F1 双向锚点 · FR-026 ↔ B28F1 FR-006 / X-7 销账 / `defer-gate-contract.md` §3） |
+| T066 | spec §6 #7 · 承接义务 ② · SC-014（acceptance 40/40 · 无腐烂 · manual-verification 增量记录节） |
+| T067 | spec §6 #9 · IF-7a · SC-006（差分三态复核 1 passed · RD-INC-2 扫描零改动） |
+| T068 | FR-022…FR-027 · IF-7b · SC-006（审计测试化 `tests/facade/test_stategraph_audit.py` 24 passed · spec 增量 §2 B1…B9 · 零 `src/` 改动） |
+| T069 | spec 增量节 §8 · IF-8 · SC-008（quickstart §9 全命令 + 全量回归） |
+| T070 | 原则 VI（双向追溯 · T050 先例）· Status 口径收尾 |
 
 ---
 
@@ -441,3 +460,144 @@ Task: "T026 [US5] GraphSpec compatibility test in tests/facade/test_stategraph_s
 
 > ⚠️ **口径**：`defer` 关键字**保留**（签名兼容）；`get_graph()` 的 `metadata["defer"]` 标记
 > **保留**（且现在**会渲染到图上** · B22F1 Phase 8）；**只有运行期语义**不兑现。
+
+---
+
+## Phase 12: 增量义务（2026-12-13 · 合并销账与完整性审计轮 · IF-1…IF-8 展开）
+
+> **触发**：Session 2026-12-13 clarify 轮（**合并销账 + 完整性审计 · 纯 spec · 裁定 12**）——
+> spec 本体已吸收接力交付（**B29F1** 2026-12-13 六关键字 + 两桩退役 · **B28F1** 2026-12-12
+> defer 去告警 · **P4** 2026-11-26 一行糖 + `validate`）并完成 v1.0 完整性审计（**零新增缺口** ·
+> 公开方法面差集双向实测为空）。spec §6 登记的 9 项回溯修订义务在本阶段任务化。
+> **权威**：spec `Session 2026-12-13` + 裁定 12…16 + 增量节 §0…§9 · plan 增量节（IF-1…IF-8 /
+> RD-INC-1…3 / IR-1…4）· research 增量 §7…§9。
+> **性质**：文档 / 测试同步义务 · **零新实现**（审计结论 ⇒ 零增量实现任务）；T068 的测试化是
+> **对已交付行为补断言**（MUST NOT 改 `src/`）。
+> **冻结面**：本阶段零 `src/` 改动；T067 / T068 触碰测试时 MUST 同批扫描 **RD-INC-1…3**
+> （承接义务 ① · B29F1 RED-3 / RED-5 先例）。
+> **IF-6 说明**：IF-6 = tasks.md 增量任务化 = **本节本身**（本文件更新时即完成 · 不单列任务）。
+
+### 任务
+
+- [X] T062 [P] [IF-1] upstream-parity 回写（`specs/b6f1-stategraph-builder/contracts/upstream-parity.md`）：
+  ① §1 对照表（P-01…P-14）逐行加「2026-12-13 重核实」注记（行号与 spec 增量节 §2 重核实表一致 ·
+  本轮未换版本 ⇒ 无数字变更 · 含新增取证点登记：构造 `config_schema` 弃用分支 `state.py:225-232` =
+  B8F3 FR-025 不接 · `DeprecatedKwargs` 空 TypedDict `_typing.py:49-50` · 死取名块 `state.py:793-799`
+  登记不复制 · `compiled` 副作用点 `:258/:788/:945/:1012/:1174` freegraph 不复制）；
+  ② §5 换版本复核清单加执行登记（**未换版本 ⇒ 清单非强制触发**；本轮主动执行行号重核 +
+  源码级行为复核 = **第 1/4/5/6/7 项等效** · **第 2 项（E-01…E-24 全量重跑）与第 3 项
+  （D-50…D-74 三态重判）委 T067**）；③ §4 X 表复审注记：X-2 / X-4 / X-5 = **维持**（裁定 14 · 不得静默放宽 ·
+  D-56 / D-58 / D-59 / D-62…66 / D-72 锁住）· X-6 = 维持（宪法 II · 承接 owner = B30F1）·
+  X-1 / X-3 = 复核通过 · X-7 = 已销账（B28F1 2026-12-12 · 既有注记保留 · 拆分而不删）。
+  per spec §6 #3 / 裁定 16 / plan IF-1 / IR-1
+
+- [X] T063 [P] [IF-2] COMPAT 五处复核（`COMPAT.md` · **专项批次** · 按**行内容**复核而非行号 · IR-2）：
+  ① v1 圆满清单 B6F1 行（状态口径 · N-3「步 19 无余量」）；② §4.1 串行步 19 行；
+  ③ `StateGraph` 机读行（中段历史文字 vs 段末 N-4 销账注记的一致性）；④ §4.3 依赖边 B29F1 行（N-6）；
+  ⑤ 功能域对照 A 行。发现漂移 ⇒ 在「证据与来源」节以注记登记（拆分而不删 · 遵 COMPAT 维护规则）。
+  per spec §6 #4 / plan IF-2
+
+- [X] T064 [P] [IF-3] B29F1 双向锚点交叉核对（`specs/b29f1-node-policies/`）：
+  核对 spec 增量节 §1.1 / §1.2 ↔ B29F1 `spec.md` FR-007 / FR-008 / FR-009 · `tasks.md` T013 / T035 / T036 ·
+  差分 D-17…D-21（判词 SAME · 六关键字零 `TypeError` · 两桩退役 · 矩阵四行 · per-node 恒优先 · 文案逐字）；
+  B29F1 侧缺指向 B6F1 增量节的承接注记 ⇒ 补一行（拆分而不删）。per spec §6 #5 / plan IF-3
+
+- [X] T065 [P] [IF-4] B28F1 双向锚点交叉核对（`specs/b28f1-defer-global-finalizer/`）：
+  核对 spec 增量节 §1.4 ↔ B28F1 `spec.md` FR-006（去告警 + 前提登记）· X-7 销账注记 ·
+  `contracts/defer-gate-contract.md` §3（join 语义等价映射表）；缺承接注记 ⇒ 补一行（拆分而不删）。
+  per spec §6 #6 / plan IF-4
+
+- [X] T066 [P] [IF-5] acceptance 现状核对（`harness/verification/B6F1/acceptance.py` +
+  `manual-verification.md`）：运行 acceptance.py 确认全绿；核对验收口径与现状一致
+  （构建器判据面 + 现行口径**门面 10 / 契约层 38 / runtime 32** · 承接义务 ③）；六关键字 / 两桩 /
+  一行糖 / defer 去告警的判据已分别由 B29F1 / P4 / B28F1 的验收面承载（B6F1 acceptance 只核对
+  构建器本体 + 口径引用）；发现腐烂 ⇒ **同批修**（RD-INC-3 · 承接义务 ②）。
+  per spec §6 #7 / plan IF-5 / IR-3
+
+- [X] T067 [P] [IF-7a] 差分三态复核（`tests/differential/parity_probe.py` +
+  `tests/differential/test_parity_probe.py`）：重跑 builder 场景（D-50…D-73 · 上游缺席 ⇒ skip = 合法）；
+  按 upstream-parity §5 清单第 1 / 3 项复核三态判词与上游行号锚点（`langgraph 1.2.11` · 未换版本 ⇒
+  预期判词零变化 · 异常即登记）；同批扫描 **RD-INC-2**。per spec §6 #9 / plan IF-7 / IR-4
+
+- [X] T068 [IF-7b] B1…B9 取证点测试化（`tests/facade/test_stategraph_audit.py` **新增** · 带仓库
+  版权/许可署名头；不改动 `src/`）：对 spec 增量节 §2 的审计登记补可执行断言——
+  ① 签名级：构造四参数形态（`state_schema` / `context_schema` / `input_schema` / `output_schema` ·
+  第三个位置参数 ⇒ `TypeError` · `config_schema=` ⇒ `TypeError` = B8F3 FR-025）；10 公开方法存在性 +
+  必填位置参数 / 顺序（在新 audit 文件内复用
+  `tests/facade/test_stategraph_builder.py:239` `test_constitutional_signature_and_self_return_match_upstream`
+  的比对逻辑 · 方法集扩展至 10 · **基线测试文件不改**）；`compile` 关键字面
+  （B7F2 面 · 构建器侧仅断言签名形态 · `tracer` additive 在案）；② 行为级：`validate` 顺序
+  源→入口→目标（复用 D-71 族）· 保留字符集 `|` / `:`（复用 D-67 族）· `_get_node_name` 推断
+  （复用 D-70 族）· 一行糖等价（复用 `TestEntryFinishPointSugar`）· `add_sequence` 空序列 / 重名文案
+  逐字（复用 B29F1 D-19 / D-20 · 仅补未覆盖断言）· `set_node_defaults` 矩阵四行 + per-node 恒优先
+  （复用 D-17 / D-18）· 缺 `action` ⇒ `TypeError`（X-4 维持）；③ MUST NOT 触碰
+  `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 签名行（RD-INC-1）。
+  per spec 增量节 §2 / FR-022…FR-027 / plan IF-7 / 宪法 VIII（判据只可更严）
+
+- [X] T069 [IF-8] 全量验证（全仓）：`quickstart.md` §9 的 7 条命令全过（差分 builder /
+  `tests/facade/test_b29f1_builder.py` / `TestEntryFinishPointSugar` /
+  `tests/facade/test_b28f1_no_warning.py` / `tests/gates` / acceptance / 全量回归）；
+  绿基线复测（基线 = **3553 passed · 9 skipped** · 2026-12-13 实测 · T068 新增测试后只增不减）；
+  输出记录写入 `harness/verification/B6F1/manual-verification.md`。
+  **MUST 在 T062…T068 全部完成后执行**。per spec 增量节 §8 / plan IF-8
+
+- [X] T070 **【阻断合入】** 双向追溯 + 口径收尾：本文件「SC → Tasks 追溯」表追加 Phase 12 落点
+  （SC-006 ⊢ T067 / T068 · SC-008 ⊢ T069 · SC-014 ⊢ T066）；「附录 · 任务 → FR / SC 反向追溯」
+  补 T062…T070 行（FR-022…FR-027 / 裁定 12…16 / 过程义务）；核对 spec / plan / tasks 三文件
+  Status 口径一致（已交付 + 增量审计轮）。per 宪法 v1.11.0 原则 VI（T050 先例）
+
+### Phase 12 追溯（IF → 任务 · 判据 → 任务）
+
+| IF（plan 增量节） | 任务 | 批次 | 判据来源 |
+|---|---|---|---|
+| IF-1 | T062 | 实现轮同批 | spec §6 #3 · 裁定 16 |
+| IF-2 | T063 | 专项批次 | spec §6 #4 · COMPAT 维护规则 |
+| IF-3 | T064 | 实现轮同批 | spec §6 #5 |
+| IF-4 | T065 | 实现轮同批 | spec §6 #6 |
+| IF-5 | T066 | 实现轮同批 | spec §6 #7 · 承接义务 ② |
+| IF-6 | = 本节（tasks.md 任务化 · 本文件更新时完成） | 下一步 | spec §6 #8 |
+| IF-7 | T067 + T068 | 实现轮同批 | spec §6 #9 · FR-022…027 · RD-INC |
+| IF-8 | T069 | 实现轮同批 | spec 增量节 §8 |
+| （收尾） | T070 | 合入前 | 宪法 VI（T050 先例） |
+
+### Phase 12 依赖与执行顺序
+
+- **T062 / T063 / T064 / T065 / T066 / T067**：互不依赖（不同文件）⇒ 可并行（均标 [P]）。
+- **T068**：文件上与 T067 不同（`tests/facade/` vs `tests/differential/`），但其判词引用以 T067 的
+  复核结果为准（若复核发现判词漂移 ⇒ 断言随之）⇒ **不标 [P]**，建议 T067 后执行。
+- **T069**：MUST 在 T062…T068 全部完成后执行（全量验证）。
+- **T070**：最后执行（阻断合入 · 追溯完整性）。
+
+### Phase 12 不做的事
+
+1. **不改** `src/` 任何文件（审计结论 = 零新增缺口 · 裁定 12）。
+2. **不动**基线 Phase 1…11 的任务与其执行记录（拆分而不删）。
+3. **不实现**图描述交换格式（余量登记 + owner = **B34F1 IDE SDK 系归并** · 发起者 2026-12-13 拍板 ·
+   B34F1 立项时闭环 · 裁定 15）。
+4. **不补** `MessageGraph`（上游已弃用 · 「不做」登记 · spec 增量节 §5）。
+5. **不放宽** X-2 / X-4 / X-5 更严失败信号（裁定 14 · 既有断言锁住）。
+
+## 执行记录 · Phase 12（2026-12-13 · 合并销账与完整性审计轮）
+
+> **9 个任务全部完成**（T062…T070）· **零 `src/` 改动** · 冻结面零破（RD-INC-1…3 扫描通过）·
+> 全量回归 **3577 passed · 9 skipped**（= 基线 3553 + 新增审计测试 24 · 只增不减）。
+
+| # | 落点 | 处置 |
+|---|---|---|
+| 1 | `contracts/upstream-parity.md`（T062 / IF-1） | §1 头部重核注记（全部行号一致 · 未换版本 ⇒ 无数字变更）+ 新增 **§1.1b**（N-01…N-07 取证点：差集空集 / `config_schema` 不接 = B8F3 FR-025 / 空 TypedDict / 死取名块 / `compiled` 副作用 / `tracer` additive / `MessageGraph` 弃用）+ §4 复审结论注记（X-2/X-4/X-5 **维持** · X-6 维持 owner=B30F1 · X-1/X-3 通过 · X-7 已销账）+ §5 执行登记（第 1/4/5/6/7 项已执行 · 第 2/3 项委 T067） |
+| 2 | `COMPAT.md`（T063 / IF-2） | 五处按**行内容**复核**无漂移**（B6F1 行 / 步 19 / `StateGraph` 行中段历史 vs 段末 N-4 / 依赖边 N-6 / 功能域 A）+ B6F1 行追加「spec 级合并完成」标记（拆分而不删） |
+| 3 | `specs/b29f1-node-policies/spec.md`（T064 / IF-3） | 候选 ① 裁决后追加双向锚点注记（步 19 余量核对已闭环 · FR-022…FR-024 ↔ B29F1 FR-007…FR-009 / T013/T035/T036 / D-17…D-21） |
+| 4 | `specs/b28f1-defer-global-finalizer/spec.md`（T065 / IF-4） | FR-006 后追加双向锚点注记（X-7 销账闭环 · FR-026 ↔ `defer-gate-contract.md` §3 · 回归守卫在案） |
+| 5 | `harness/verification/B6F1/`（T066 / IF-5） | acceptance 复跑 **40/40 PASS** · 基线记录无腐烂（未引用旧公开面计数）· manual-verification 追加「增量审计轮记录」节（含 P4 追认块历史口径声明：defer 告警口径已被 B28F1 取代） |
+| 6 | 差分（T067 / IF-7a） | `test_parity_probe.py -k builder` = **1 passed**（D-50…D-73 判词按 upstream-parity §3 重判一致 · 上游 `langgraph 1.2.11` 在场）· RD-INC-2 扫描：`parity_probe.py` 零改动 |
+| 7 | `tests/facade/test_stategraph_audit.py`（T068 / IF-7b · **新增** · 带署名头） | **24 passed** · 覆盖 spec 增量节 §2 全部取证点：§2.1 构造四参数（含 `config_schema=` ⇒ `TypeError`）· §2.2 方法面差集空集回归守卫（上游缺席 skip）· B1 `compile` 关键字面（`tracer` additive 在案）· B2 `validate` 顺序（源→入口→目标→interrupt + X-5 空图更严）· B3 保留字符 · B4 名字推断（`.name` 不参与）· B6 一行糖结构等价 · B7 `add_sequence` 文案逐字 · B8 `set_node_defaults` 记录面 + timeout 调用时 coerce · B9 缺/多传 `action` ⇒ `TypeError`（X-4 维持）· FR-022 六关键字 + 别名 warning 映射 + 未知关键字 `TypeError` · FR-026 defer 零告警。RD-INC-1：快照签名行未触碰 · 基线测试文件未改 |
+| 8 | 全量验证（T069 / IF-8） | quickstart §9：`test_b29f1_builder` **19 passed** · `TestEntryFinishPointSugar` **3 passed** · `test_b28f1_no_warning` **4 passed** · `tests/gates` **43 passed** · acceptance **40/40** · 差分 ✓ · 全量回归 **3577 passed · 9 skipped（203.96s）** |
+| 9 | `tasks.md` / `spec.md` §6 / `plan.md`（T070） | T062…T070 标 [X]（**71/71 全完成 · 0 未勾选**）· SC→Tasks 表扩展（SC-006 ⊢ T067/T068 · SC-008 ⊢ T069 · SC-014 ⊢ T066）· Phase 12 反向追溯表追加 · spec §6 义务表闭环注记（#3…#9 完成 · 转历史清单）· plan Project Structure 标记更新 |
+
+> **零漂移结论**：审计测试 24 项全绿（开发过程中 3 处失败均为**测试代码自身问题**——
+> `inspect.signature` 的 `self` 参数 ×2 · `_edges` 内部容器形态 ×1 ——修正于测试侧 · 非产品漂移）
+> ⇒ spec 增量节 §2 审计结论（**零新增缺口**）在测试层面成立。
+> **冻结断言同批扫描（承接义务 ①）**：`test_b24f1_compat` 6 passed · COMPAT 引用测试组 60 passed ·
+> B29F1/B28F1 冻结守卫 22 passed —— 全绿。
+> **发起者追认**：本阶段为文档 / 测试同步义务（裁定 16 · 无新判据、无破冻结面）⇒ 不需新追认；
+> EV-1 追认维持 2026-11-15 签署。

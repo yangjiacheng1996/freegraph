@@ -227,3 +227,48 @@ assert calls == {"node": 0, "router": 0}
 - 形状 / 校验：`data-model.md` · `contracts/builder-contract.md`
 - 上游证据 / 差分：`contracts/upstream-parity.md`
 - 验收：`harness/verification/B6F1/acceptance.py` · `manual-verification.md`
+
+---
+
+## 9. 增量验证（2026-12-13 · 合并销账与完整性审计 · 纯 spec 轮）
+
+> 本增量为**纯 spec 轮**（零代码改动）；验证 = 复核已交付行为的判据锚点（spec FR-022…FR-027）。
+> 前置：同 §1。上游缺席时差分自动 skip（不算失败）。
+
+```bash
+# 1) 差分 builder 场景（D-50…D-73 判词复核 · IF-7 的一部分）
+.venv/bin/python -m pytest tests/differential/test_parity_probe.py -q -k builder
+
+# 2) B29F1 判据锚点（FR-022 六关键字 + 废弃别名 / FR-023 add_sequence / FR-024 set_node_defaults）
+.venv/bin/python -m pytest tests/facade/test_b29f1_builder.py -q
+
+# 3) 一行糖三件套等价（FR-025）
+.venv/bin/python -m pytest tests/facade/test_facade.py -q -k TestEntryFinishPointSugar
+
+# 4) defer 去告警（FR-026 · B28F1 判据）
+.venv/bin/python -m pytest tests/facade/test_b28f1_no_warning.py -q
+
+# 5) 零依赖门禁（FR-027 · SC-008）
+.venv/bin/python -m pytest tests/gates -q
+
+# 6) 一键验收（IF-5 现状核对入口）
+.venv/bin/python harness/verification/B6F1/acceptance.py
+
+# 7) 全量回归（绿基线 · IF-8）
+.venv/bin/python -m pytest -q
+```
+
+**预期（增量后）**：
+
+- 命令 1…6 全绿（差分在上游缺席时 skip = 合法）；
+- 命令 7 全量回归绿（预登记基线见 `plan.md` 增量「Green Baseline」节 · 2026-12-13 实测）；
+- 本增量**零代码改动** ⇒ 任何红都意味着环境漂移或既有腐烂 ⇒ 按 RD-INC 台账（plan 增量节）
+  同批扫描定位，MUST NOT 静默修。
+
+**人工核对项（原则 V）**：
+
+- `spec.md` Status = 「已交付（62/62 · 2026-11-15 基线）+ 增量审计轮（2026-12-13）」；
+- `spec.md` 增量节 §0…§9 完整（裁定 12…16 · FR-022…027 · 义务表 9 项）；
+- 旧 MUST 历史标注在位（抽查：FR-011 defer 注记 / FR-021 ④ 桩退役注记 / Out of Scope 两桩与
+  六关键字注记）；
+- `checklists/requirements.md` round 12 = 16/16。

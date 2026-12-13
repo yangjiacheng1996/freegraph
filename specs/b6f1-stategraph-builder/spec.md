@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-15
 
-**Status**: Draft
+**Status**: 已交付（62/62 任务 · 2026-11-15 基线）+ 增量审计轮（2026-12-13 · 合并销账与完整性审计 · 纯 spec）
 
 **Input**: User description: "B6F1 · `StateGraph` 构建器 —— 交付与 LangGraph **同名同签名**的图定义 API：`StateGraph(schema)` / `add_node(name, fn)` / `add_edge(src, dst)` / `add_conditional_edges(src, path_fn, path_map)`。构建器只**记录并校验**节点、静态边、条件边与 schema 适配结果，产出可供 B7F2 `compile()` 消费的内部规格；本 feature **不执行**任何节点、**不实现** `compile()` / `invoke()` / `stream()`。判定 = `harness/demo/target.py` 第 142–155 行建图代码原样可用，且 `path_map` 的 list 与 dict 两形态各一例通过。"
 
@@ -13,6 +13,13 @@
 > 只记录、不实现），当前契约以 B8F3 spec / B2F2 facade / 本 spec 的后续修订块为准。
 > 另：差分场景 **D-74**（alias）已**迁移到 B8F3 D-142**，不再由 `tests/differential/parity_probe.py`
 > 承载；本 spec 的 D-74 行保留为历史墓碑，active 差分范围 = **D-50…D-73**。
+>
+> **2026-12-13 后续修订（合并销账与完整性审计轮 · Session 2026-12-13 · 裁定 12…16）**：
+> 本 spec 已吸收基线后的接力交付——**B29F1**（2026-12-13 · `add_node` 六关键字 +
+> `add_sequence` / `set_node_defaults` 两桩退役）· **B28F1**（2026-12-12 · `defer=True`
+> 去告警 · X-7 销账）· **P4 对齐批次**（2026-11-26 · 一行糖三件套 + `validate`）。
+> 权威落点 = 文末 `## 2026-12-13 B6F1 合并销账与完整性审计（增量）`；被替代的旧 MUST
+> 已就地标注「历史 · 被增量替代」（拆分而不删 · 不留两套矛盾的现行 MUST）。
 
 ---
 
@@ -46,6 +53,50 @@
 ---
 
 ## Clarifications
+
+### Session 2026-12-13（合并销账与完整性审计轮 · clarify）
+
+> **clarify 纪律（发起者 2026-12-13 指示）**：① 先自查上游 ⇒ **上游有答案 ⇒ 照抄 ⇒ 不许问**；
+> 只许问「上游没答案」的点（必须自研区 / 上游自身无定论）；MUST NOT 把「可以照抄但抄起来
+> 麻烦」的点当决策点问。② **项目管理类问题不必问**（按推荐选项直接执行）；**代码功能实现类
+> 问题 MUST 提问**（发起者可能讨论）。
+
+- Q: 本轮范围定位——spec 已 62/62 交付、COMPAT 交付级已销账（N-3「步 19 无余量」），
+  本轮做什么？ → **A：选项 A —— 合并销账 + 完整性审计轮（纯 spec · 无新实现预期）**：
+  吸收 B28F1 / B29F1 / P4 接力交付进 spec 增量节 + 上游全量审计登记 + X-1…X-7 偏离复审 +
+  行业报告镜头对位 + 余量登记；审计发现**真实缺口**（签名漂移 / 行为分叉）⇒ **登记为增量任务**
+  （下一轮实现或本 feature 补做，按缺口规模另裁），**本轮不动 `src/` / `tests/`**。
+  理由：spec = 判据权威（宪法原则 XI），交付已跑在前面 ⇒ spec 必须追上；公开方法面差集
+  已实测为空（`inspect.getmembers` 双向）⇒ 大概率零新实现；与 B7F1 clarify 先例同构。
+  ⇒ 落点：本增量节（`## 2026-12-13 B6F1 合并销账与完整性审计（增量）`）· 裁定 12。
+- Q: 上游全量完整性审计的深度——签名级 + 行为级双轨，还是仅签名级？ →
+  **A：选项 A —— 签名级 + 行为级双轨**：签名 / 参数 / 缺省 / 关键字性逐行对上游
+  `state.py`（行号本轮重核实 · 见增量节 §2）；行为级复跑 D-50…D-73 三态 + 新增取证点
+  （构造四参数形态 / `validate` 顺序 / 保留字符集 / `_get_node_name` 名字推断 / 一行糖
+  等价性）。理由：「方法名对齐」≠「签名对齐」≠「行为对齐」；v1 圆满 = runtime 能力全对齐
+  （原则 XI 逐字含怪癖）⇒ 三层都要有登记。
+  ⇒ 落点：增量节 §2（上游全量完整性审计登记）· 裁定 13。
+- Q: 三条「比上游更严」的失败信号（X-2 / X-4 / X-5）复审后维持还是放宽到上游？ →
+  **A：选项 A —— 维持 + 复审登记**：逐条对「上游 1.2.11 现状（本轮重核实）+ 圆满定义」
+  复核并写结论——X-2 / X-4 / X-5 **维持**（更严 = 允许方向 · 既有差分断言
+  D-56 / D-58 / D-59 / D-62…66 / D-72 锁住 · Q12 发起者确认继续有效 · 不得静默放宽）；
+  X-6 按宪法 II 维持（Runnable 边界承接有 owner = B30F1 · COMPAT :39）；X-1 tombstone /
+  X-3 结构映射 = 复核通过；X-7 = 已销账（B28F1 2026-12-12）。
+  ⇒ 落点：增量节 §3（X-1…X-7 复审结论）· 裁定 14。
+- Q: 图描述交换格式（行业报告 §3.2「⚠️ 部分」缺口）纳入本增量还是登记余量 + owner？ →
+  **A：选项 A —— 登记余量 + owner · 本增量不做**（依发起者 2026-12-13 授权：项目管理类
+  问题不再提问 · 按推荐选项执行）。构建器侧钩子面已齐（`get_graph()` 数据类 / mermaid /
+  7-mode 事件流 / `trace_policy` / OTLP 导出均已交付）；「可编辑 JSON + 反向构建」=
+  新契约面 ⇒ 登记为后续 feature 候选（owner 由发起者拍板 · 候选 = B34F1 IDE SDK 系归并
+  或独立立项；**已拍板（2026-12-13）：owner = B34F1 IDE SDK 系归并 · 见 §4**）· **v1 有 owner · 不留 v2**（v2 已取消 · COMPAT 设计决定 1）。
+  ⇒ 落点：增量节 §4（圆满定义三点对位表）· 裁定 15。
+- Q: 差分 / 验收面的同步处置——登记同步义务还是本轮顺带重建全部差分场景？ →
+  **A：选项 A —— 登记同步义务（实现轮同批）**（依发起者 2026-12-13 授权：项目管理类
+  问题不再提问 · 按推荐选项执行）。D-50…D-73 三态判词与行号锚点复核（upstream-parity
+  §5 清单）+ `harness/verification/B6F1/acceptance.py` 现状核对（承接义务 ②：腐烂即
+  同批修）+ 上游锚点行号重核实清单落 spec——本轮纯 spec ⇒ 同步动作登记为义务，
+  B29F1 已示范「acceptance 同批同步」纪律。
+  ⇒ 落点：增量节 §6（回溯修订义务表）· 裁定 16。
 
 ### Session 2026-11-15（设计裁定 · spec 阶段写死，plan 不得再翻）
 
@@ -112,6 +163,8 @@
   > ⇒ 桩掉零收益、且是上游经验用户迁移时最易踩的坑）；**`add_sequence` /
   > `set_node_defaults` 仍为显式桩**（后者的 `retry_policy` / `cache_policy` /
   > `error_handler` / `timeout` 等节点策略本版**不存在** ⇒ 不得假装实现）。
+  > （⚠️ **2026-12-13 增量**：「仍为显式桩」为**历史文字**——B29F1 已把两桩退役（2026-12-13 ·
+  > 节点策略随 B29F1 交付）；见增量节 §1.2。）
 - **Q10（接口载体的发起者确认）**：构建器把结果交给 B7F2 时，用私有 `_build_spec()` +
   `_BuilderSpec`、直接返回 `GraphSpec` + 独立分支规格，还是新增公开 `build()`？
   → **A：选项 A —— 私有 `_build_spec()` + 冻结 `_BuilderSpec`**。不新增公开 API，
@@ -144,9 +197,14 @@
 | **裁定 6** | 静态边按源聚合；单源 `str`、多源 `tuple`；目标保序去重；相同边幂等 | Q6 · H-5 · D-1 |
 | **裁定 7** | 支持 `add_node(fn)`；`defer` / `metadata` 记录；**`alias` 已随 C25 正式作废**；`defer` 屏障不实现；返回形态透传 | Q7 · H-3 / H-4 · D-3（已撤回） |
 | **裁定 8** | 静态断点关键字仍属 `compile()`；构建器不新增 / 不改名 / 不丢弃 | Q8 · H-6 |
-| **裁定 9** | 只交付 4 个核心方法与 `validate()`；其余上游同款构建方法保持显式未实现 | Q9 · Out of Scope |
+| **裁定 9** | 只交付 4 个核心方法与 `validate()`；其余上游同款构建方法保持显式未实现（⚠️ **历史**：P4 2026-11-26 收窄为 2 桩 · B29F1 2026-12-13 两桩退役 ⇒ 10 个公开方法全部交付 · 见增量节 §1.2 / §2.2） | Q9 · Out of Scope |
 | **裁定 10** | 构建期不执行任何用户函数；`path` / 节点函数 / 归约器均只在 `_build_spec()` 中被**持有**，不被调用 | FR-008 / FR-009 |
 | **裁定 11** | B6F1 只交付「最小图可构造」（建图环节）；G22「场景②」的运行期断言由 B7F3 点亮；本 feature MUST NOT 新增门禁编号 | H-7 · B3F1 裁定 22 |
+| **裁定 12** | 本轮 = **合并销账 + 完整性审计轮**（纯 spec · 无新实现预期）；审计发现真实缺口 ⇒ 登记为增量任务（按缺口规模另裁） | Session 2026-12-13 Q1（发起者确认） |
+| **裁定 13** | 审计深度 = **签名级 + 行为级双轨**（构造四参数 / 10 方法 / `compile()` 关键字面 / `validate` 顺序 / 保留字符 / 名字推断 / 一行糖等价性逐条登记 · 上游行号本轮重核实） | Session 2026-12-13 Q2（发起者确认） |
+| **裁定 14** | X-2 / X-4 / X-5 **维持**更严失败信号（不得静默放宽）；X-6 维持（宪法 II · 承接 owner = B30F1）；X-1 / X-3 复核通过；X-7 = 已销账（B28F1） | Session 2026-12-13 Q3（发起者确认） |
+| **裁定 15** | 图描述交换格式 = **登记余量 + owner · 本增量不做**（v1 有 owner · 不留 v2） | Session 2026-12-13 Q4（项目管理类 · 按推荐执行） |
+| **裁定 16** | 差分 / 验收面 = **登记同步义务（实现轮同批）**（upstream-parity §5 执行 + acceptance.py 核对 + 行号重核实清单） | Session 2026-12-13 Q5（项目管理类 · 按推荐执行） |
 
 ### 引文差异（提示词初稿 vs 本 spec）
 
@@ -321,6 +379,9 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   MUST NOT 因此改变边 / 触发语义。B6F1 的路由通道对 defer 目标仍用 `EphemeralValue`；
   上游对 defer 目标用 `LastValueAfterFinish`，该差异登记为 **X-7**（已知不支持），
   由 B7F4 X-03 在 defer 落地时一并处理。
+  （⚠️ **2026-12-13 增量**：本条为**历史文字**——B28F1 已兑现 defer 运行期语义
+  （2026-12-12 · 全局静默门 · 版本门接线）· `warnings.warn` 已移除 · **X-7 已销账**；
+  见增量节 §1.4 / §3。）
 - **`metadata`**：接受并原样记录；本 feature 不消费。
 - **单源边指向尚不存在的节点**：允许先登记边、后登记节点（上游同款）；到
   `validate()` / `_build_spec()` 才报错。
@@ -369,7 +430,11 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 - **`add_sequence` / `set_node_defaults`**：本 feature 不交付；保持显式 `NotImplementedError`。
   （⚠️ **2026-11-26 · 上游对齐 P4**：`set_entry_point` / `set_conditional_entry_point` /
   `set_finish_point` **已交付**为上游同款一行糖 ⇒ 从本条**移出**。）
+  （⚠️ **2026-12-13 增量**：本条为**历史文字**——B29F1 已把两桩**退役**为真实实现
+  （2026-12-13 · T036 / T035 · 差分 D-17…D-20 全 SAME）；见增量节 §1.2。）
 - **`compile()`**：本 feature 不交付；仍为显式 `NotImplementedError`，消息点名 B7F2。
+  （⚠️ **2026-12-13 增量**：历史文字——`compile()` 已由 **B7F2** 交付；本条描述 B6F1
+  交付时点的范围边界 · 构建器侧职责冻结不变。）
 
 ---
 
@@ -404,7 +469,7 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 | P-11 | 构建器内部规格 | `langgraph/graph/state.py:1242-1247` / `:1374-1399`（`compile()` 读取自身 `nodes` / `edges` / `branches`） | freegraph 冻结 `_build_spec() -> _BuilderSpec` 供 B7F2 消费 | DIFF（分层接缝） | L3 构建器与 L2 运行时物理分层 ⇒ X-3（原则 XII 形态优化） |
 | P-12 | 静态断点关键字 | `langgraph/graph/state.py:1177-1188`（`compile(..., interrupt_before=, interrupt_after=)`） | 构建器不拦截；`compile()` 由 B7F2 接受 | SAME | H-6 · D-7 |
 | P-13 | 条件边路由通道的类型与 guard（非 defer） | `langgraph/graph/state.py:1525-1530`（非 defer 用 `EphemeralValue(Any, guard=False)`） | `EphemeralValue(key="branch:to:<target>", value_type=Any, guard=False)` | SAME | 与上游**非 defer** 路由通道同款；`guard=False` 允许一步内多写取末值。该行为面由 B5F1 的 `EphemeralValue` 差分覆盖；B6F1 只验证构造形态 |
-| P-13b | `defer=True` 目标的路由通道类型 | `langgraph/graph/state.py:1525-1530`（defer 用 `LastValueAfterFinish(Any)`） | B6F1 因不实现 defer 屏障，统一用 `EphemeralValue` | DIFF（已知不支持） | defer 屏障不在 v1 本 feature 实现 ⇒ B7F4 X-03 同源；本 feature 登记 **X-7**，B7F4 MUST 在其 defer 落地时一并处理 |
+| P-13b | `defer=True` 目标的路由通道类型 | `langgraph/graph/state.py:1525-1530`（defer 用 `LastValueAfterFinish(Any)` · 本轮重核 `:1527` / `:1529`） | B6F1 因不实现 defer 屏障，统一用 `EphemeralValue` | DIFF（已知不支持） | defer 屏障不在 v1 本 feature 实现 ⇒ B7F4 X-03 同源；本 feature 登记 **X-7**，B7F4 MUST 在其 defer 落地时一并处理（⚠️ **2026-12-13 增量**：已销账——B28F1 兑现 defer 语义（2026-12-12 · 零新增通道 · 版本门接线）· X-7 销账；本行为**历史文字** · 见增量节 §3） |
 | P-14 | 空节点表 / `START -> END` 空图 | `langgraph/graph/state.py:1138-1168`（实测 E-20） | 空节点表 ⇒ `ValueError` | STRICTER | 与 L2 `GraphSpec` V-3 一致 ⇒ X-5 |
 
 > **实测覆盖说明**：P-03 / P-05 分别由 E-18 / E-19 支撑；P-02c / P-08 的「普通 callable
@@ -456,7 +521,7 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 | **X-4** | 更严失败信号 | `add_node` 缺 `action` / 单 callable 形态同时传 `action` ⇒ `TypeError` | 上游缺 `action` 抛 `RuntimeError`，单 callable 时静默忽略 `action`；freegraph 统一用 `TypeError` 明确拒绝，避免「参数被静默忽略」 | 本 feature 内闭合 · **Q12 发起者确认选项 A** · 差分 D-58 / D-66 |
 | **X-5** | 更严失败信号 | 空节点表 ⇒ `ValueError` | 上游 `START -> END` 空图可通过 `validate()`；freegraph 的 L2 `GraphSpec` V-3 要求节点表非空，且空图无可执行语义 ⇒ 提前显式失败。`validate()` 顺序已与上游一致，本项仅保留「空表更严」 | 本 feature 内闭合 · 差分 D-72 · E-20 |
 | **X-6** | 必须自研区（零依赖 duck-typing 边界） | 非 callable `Runnable` / Runnable-like 对象 | freegraph MUST NOT import langchain / langchain-core；只接受**普通 callable**（`__call__`）。上游对 Runnable 的 `.get_name()` / `.name` 取值不承载；非 callable 对象不承载 | 本 feature 内登记 · 差分 D-73 |
-| **X-7** | 结构差异（DIFF） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | ⚠️ **2026-11-26 · 上游对齐 P4**：状态由「已知不支持」精确化为「**v1 不兑现 · v2 候选**」——`add_node(defer=True)` **发 `warnings.warn`**（MUST NOT 静默）；关键字与 `metadata["defer"]` 标记**保留**；运行期语义归 **立项书 §4.6**（触发条件已写） | 本 feature 只记录 + 告警 · 由 **B7F4 X-03** 在 defer 落地时一并处理 · 差分 D-50…D-74 不含该运行期行为 |
+| **X-7** | 结构差异（DIFF） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | ⚠️ **2026-11-26 · 上游对齐 P4**：状态由「已知不支持」精确化为「**v1 不兑现 · v2 候选**」——`add_node(defer=True)` **发 `warnings.warn`**（MUST NOT 静默）；关键字与 `metadata["defer"]` 标记**保留**；运行期语义归 **立项书 §4.6**（触发条件已写） | 本 feature 只记录 + 告警 · 由 **B7F4 X-03** 在 defer 落地时一并处理 · 差分 D-50…D-74 不含该运行期行为 · ✅ **已销账（2026-12-12 · B28F1 已交付）**：defer 运行期语义已兑现（全局静默门 · 版本门接线 · 零新增通道）· `warnings.warn` 已移除 · 等价映射见 `specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md` §3 · 载体并存治理维持登记 = 非语义缺口 · 复审结论 = **已销账**（增量节 §3 · 裁定 14） |
 
 ### 破冻结面的回溯修订清单
 
@@ -466,6 +531,12 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 - `StateGraph` 的公开方法签名不变（B2F2 快照仍成立）；
 - B7F1 的 `GraphSpec` / `NodeSpec` 签名与语义不变；
 - B4F1 / B5F1 的解析与通道接口不变。
+
+> ⚠️ **2026-12-13 增量注记**：上表为 B6F1 交付时点口径（**历史**）。现行口径（承接义务 ③）：
+> 门面 **10**（B2F2 增量 2026-12-06 · `src/freegraph/graph.py` `__all__` 实测 2026-12-13）/
+> 契约层 **38**（B29F1 31→38）/ runtime **32**。「`StateGraph` 的公开方法签名不变」亦为
+> **历史文字**——公开方法面已按 P4 / B22F1 / B29F1 扩至上游 10 方法形状（签名级登记见
+> 增量节 §2.2；破冻结面的追认链 = 各该 feature 的增量轮）。
 
 **既有测试口径更新（非公开冻结面 · 按宪法 v1.11.0 记录）**：
 
@@ -492,6 +563,12 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   ② **第三个**位置参数 MUST 抛 `TypeError`（B2F2 冻结面；第二个位置参数 `context_schema`
   仍合法）。
   ③ 构造期 MUST NOT 抛因 schema 内容导致的异常。
+  > ⚠️ **2026-12-13 增量注记（拆分而不删）**：① 中「`context_schema` … MUST 一律忽略」
+  > 已被 **B8F3 FR-025 替代**（2026-12-10 增量）：`context_schema` 已激活为第二位置参数
+  > （构造期保存 → 经 `_BuilderSpec` 传递 → 运行入口 coerce · B8F3 FR-025 / FR-026）；
+  > `input_schema` / `output_schema` 仍忽略（图级类型收窄声明面 · 无运行期语义）。
+  > 上游构造的 `config_schema` 弃用关键字（`state.py:225-232`）**不接** ⇒ `TypeError`
+  > （登记决定 · B8F3 FR-025 · 非缺口）。见增量节 §2.1。
 
 - **FR-002（节点登记）**：系统 MUST 提供
   `add_node(node, action=None, *, defer=False, metadata=None) -> Self`（`alias` 已随 C25 正式作废）。
@@ -509,6 +586,12 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   类型（如 `defer="yes"`、非 Mapping 的 `metadata`）⇒ 只原样记录；
   `alias` 已随 C25 正式作废，不再接受。
   ⑤ 返回 `Self`（链式）。
+  > ⚠️ **2026-12-13 增量注记（拆分而不删）**：上列签名为 2026-11-15 基线（**历史**）。
+  > 现行签名已扩至上游形状：六关键字 `input_schema` / `retry_policy` / `cache_policy` /
+  > `error_handler` / `timeout` / `trace_policy`（**B29F1** T013 · 2026-12-13）+
+  > `destinations`（B22F1）+ 废弃别名 `retry=` / `input=`（warning + 映射 · 上游
+  > `state.py:761-776`）+ 未知关键字 ⇒ `TypeError`（STRICTER · B29F1 S-01）。
+  > 见增量节 §1.1 / §2.2 / FR-022。
 
 - **FR-003（静态边）**：系统 MUST 提供
   `add_edge(start_key, end_key) -> Self`，`start_key` 可为 `str` / `list[str]` / `tuple[str, ...]`，
@@ -643,6 +726,13 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   > 5. **若最终决定永不兑现**：正确做法是**从签名删除 `defer`**（让 `TypeError` 早炸）——
   >    **留着接受却沉默是三者中最差的**。
 
+  > ⚠️ **2026-12-13 增量注记（拆分而不删 · 替代上方 P4 注记）**：**B28F1 已交付**
+  > （2026-12-12）——`defer` 运行期语义**已兑现**（全局静默门 · 版本门接线 · 零新增通道 ·
+  > 等价映射见 `specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md` §3）；
+  > `warnings.warn` **已移除**（兑现后告警即误导）；**X-7 / B7F4 X-03 同步销账**；
+  > `metadata["defer"]` 标记保留（`get_graph()` 渲染 · B22F1）。上方 P4 注记的「v1 不兑现 ·
+  > v2 候选」与「MUST 发 `warnings.warn`」均为**历史口径**。见增量节 §1.4 / §3 / FR-026。
+
 - **FR-012（静态断点透传）**：构建器 MUST NOT 新增 `interrupt_before` / `interrupt_after`
   字段或校验；其 `add_node` / `add_edge` / `add_conditional_edges` 方法不接收这两个配置
   ⇒ 不存在「丢弃 / 改名 / 改写」的路径。它们仍是 `compile()` 的关键字，由 B7F2 接受并
@@ -696,6 +786,11 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   `set_entry_point` / `set_conditional_entry_point` / `set_finish_point` **已交付**
   （上游同款一行糖）⇒ 本条范围**收窄为 2 个**；交付的 3 个 MUST 与显式写法**逐点等价**
   （由 `tests/facade/test_facade.py::TestEntryFinishPointSugar` 可判定）。
+  > ⚠️ **2026-12-13 增量注记（拆分而不删 · 替代上方 P4 注记的「收窄为 2 个」）**：
+  > **B29F1 已交付**（2026-12-13）——`add_sequence` / `set_node_defaults` **桩退役**
+  > （真实实现 · T036 / T035 · 差分 D-17…D-20 全 SAME · `NotImplementedError` 计数 == 0）。
+  > 本条 ④ 的范围随之**收敛为空集**：10 个公开方法全部交付（签名级登记见增量节 §2.2）。
+  > 见增量节 §1.2 / FR-023 / FR-024。
 
 ### Key Entities
 
@@ -734,6 +829,12 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 | FR-019 | SC-012 | A1 |
 | FR-020 | SC-002 / SC-005 | A2 |
 | FR-021 | SC-003 / SC-010 / SC-013 | A1 |
+| FR-022 | SC-006 | 增量节 §8（D-21 + B29F1 测试族 + warning 捕获） |
+| FR-023 | SC-006 | 增量节 §8（D-19 / D-20） |
+| FR-024 | SC-006 | 增量节 §8（D-17 / D-18） |
+| FR-025 | SC-006 | 增量节 §8（`TestEntryFinishPointSugar`） |
+| FR-026 | SC-014 | 增量节 §8（B28F1 测试族 + 零告警断言） |
+| FR-027 | SC-008 | 增量节 §8（SC-008 既有门禁） |
 
 ### Out of Scope
 
@@ -749,11 +850,18 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 - `add_sequence` / `set_node_defaults` —— 本 feature 不交付（裁定 9）。
   ⚠️ **2026-11-26 · 上游对齐批次 P4**：`set_entry_point` / `set_conditional_entry_point` /
   `set_finish_point` **已交付**（上游同款一行糖 · 见 Q9 的 P4 注记）。
+  （⚠️ **2026-12-13 增量**：本条为**历史文字**——B29F1 已把两桩退役（2026-12-13 ·
+  真实实现）；见增量节 §1.2。）
 - 上游 `add_node` 的可选关键字 `input_schema` / `retry_policy` / `cache_policy` /
   `error_handler` / `timeout` / `trace_policy` / `destinations` —— **不在 B2F2 冻结签名内**，
   本 feature 不交付；`NodeSpec.subscribes` 固定为**全部状态通道**，不实现上游的窄
   `input_schema` 自动推断。若未来需要窄订阅，另行立项。
-- 子图 —— v2（C26）。
+  （⚠️ **2026-12-13 增量**：本条为**历史文字**——六关键字已由 **B29F1** 交付（2026-12-13 ·
+  T013 · 上游形状调用零 `TypeError`）；`destinations` 已由 **B22F1** 交付；`input_schema`
+  每节点收窄已由 B29F1 FR-006 交付（承接 B4F1 FR-104 · 2026-12-13 已回填）；见增量节 §1.1。）
+- 子图 —— 不在本 feature 范围（仍有效）。
+  （⚠️ **2026-12-13 增量**：原文「v2（C26）」的「v2」标签**已过时**——v2 已取消（COMPAT 设计决定 1）；
+  子图 = **B27F1（v1 · 串行步 22 · COMPAT §2）**，C26 编号沿用。）
 - 任何运行期行为 / checkpoint / trace / persistence。
 
 ---
@@ -782,6 +890,8 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   **MUST NOT** 把「一致」解释为全部 keyword-only 参数、默认值或注解逐字相同：
   **C25 已正式作废**；freegraph 不再接受 `alias`；上游可选 `add_node` 关键字不承载；非 callable `Runnable`
   不承载（X-6）。
+  （⚠️ **2026-12-13 增量**：「上游可选 `add_node` 关键字不承载」为**历史文字**——六关键字
+  已由 B29F1 交付（签名级登记见增量节 §2.2）；C25 / X-6 结论继续有效。）
 - **SC-007**：构建期节点函数、路由函数、归约器调用计数全部为 0；返回形态
   `dict` / `Command` / 命令列表 / `None` / `Send` 列表均不被拒绝。
 - **SC-008**：依赖门禁通过：0 个 `langchain*` / `langgraph*` / `langsmith` import；
@@ -836,9 +946,14 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   ⚠️ **2026-11-26 · 上游对齐 P4**：已**归档 v2**（立项书 §4.6）⇒ `add_node(defer=True)`
   **发 `warnings.warn`**（不再静默）；关键字与 `metadata["defer"]` 标记保留。`defer=True` 目标的
   路由通道类型差异登记为 **X-7**（已知不支持），由 B7F4 X-03 在 defer 落地时一并处理。
+  （⚠️ **2026-12-13 增量**：本条与 P4 注记均为**历史文字**——B28F1 已兑现 defer 语义
+  （2026-12-12）· 去告警 · **X-7 已销账**；见增量节 §1.4 / §3。）
 - `add_node` 的签名以 B2F2 快照为准；上游额外的 `input_schema` / `retry_policy` 等可选
   关键字不属于宪法原则 III 的「同名同签名」硬要求，本 feature 不交付，也不据此扩展
   `_BuilderSpec`。`NodeSpec.subscribes` = 全部状态通道。
+  （⚠️ **2026-12-13 增量**：本条为**历史文字**——签名已按 B29F1 扩至上游形状（六关键字 ·
+  `NodeSpec.subscribes` 收窄 = B29F1 FR-006 `input_schema` · 经 B4F1 通用判据）；
+  见增量节 §1.1 / §2.2。）
 - 普通 callable 取名 = `__name__` → 类型名；`.name` 不参与（上游同款）。非 callable
   `Runnable` / Runnable-like 对象不承载（X-6 · 零依赖 duck-typing 边界）。
 - 空节点表保留为比上游更严的失败（X-5）；上游 `START -> END` 空图可通过 `validate()`。
@@ -869,3 +984,215 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
   `specs/b4f1-schema-reducer-parse/spec.md` FR-002 / 裁定 6。
 - 验收脚本：`harness/demo/target.py:142-155`（只读基准）·
   `harness/demo/graph_core.py`（C7 list / dict 建图用例）。
+
+---
+
+## 2026-12-13 B6F1 合并销账与完整性审计（增量）
+
+> **本节性质**（Session 2026-12-13 · 裁定 12）：**合并销账 + 完整性审计轮（纯 spec · 无新实现预期）**。
+> 本 feature 的范围条目在 2026-11-15 基线后被多批次接力扩展交付——**B29F1**（2026-12-13 ·
+> `add_node` 六关键字 + `add_sequence` / `set_node_defaults` 两桩退役）· **B28F1**（2026-12-12 ·
+> `defer=True` 去告警 · X-7 销账）· **P4 对齐批次**（2026-11-26 · 一行糖三件套 + `validate`）——
+> COMPAT 交付级销账已齐（`COMPAT.md` B6F1 行 :35 · N-3「步 19 无余量」；`StateGraph` 行 :185
+> 段末 N-4），但 spec 本体未跟上（宪法原则 XI：spec = 判据权威）。本节 = **spec 级合并** +
+> **v1.0 完整性审计**（发起者圆满定义镜头 · `COMPAT.md ## v1 圆满清单` 设计决定：runtime 第一
+> 目标 / 可视化三点 / 数据可导出可被调用 = 圆满 / v2 取消）。
+>
+> **纪律**：① **拆分而不删**——旧文保留，被本增量替代处已就地标注「历史 · 被增量替代」；
+> ② 本轮**只改 spec**——`src/` / `tests/` / `COMPAT.md` / `plan.md` / `tasks.md` 一律未动
+> （回溯义务登记于 §6）；③ 上游行号**全部经本轮（2026-12-13）重新核实**（`langgraph 1.2.11` ·
+> `contracts/upstream-parity.md` §5 换版本复核清单入口 · 原则 XI / VIII）。
+
+### §0 现行口径与公开面事实
+
+- **Status 口径**：`Draft` → **已交付（62/62 任务 · 2026-11-15 基线）+ 增量审计轮（2026-12-13）**。
+- **现行口径**（承接义务 ③）：门面 **10**（`src/freegraph/graph.py` `__all__` 实测 2026-12-13）/
+  契约层 **38**（B29F1 31→38）/ runtime **32**（COMPAT 机读段以实测为准）。本 spec 旧文的
+  「7 个导出符号」= B6F1 交付时点口径（**历史** · 破冻结面清单已加注）。
+- **公开方法面差集 = 空集**（双向 · `inspect.getmembers` 实测 2026-12-13）：freegraph 与上游
+  `StateGraph` 公开方法同 10 个 = `add_conditional_edges` / `add_edge` / `add_node` /
+  `add_sequence` / `compile` / `set_conditional_entry_point` / `set_entry_point` /
+  `set_finish_point` / `set_node_defaults` / `validate`。本审计 = 把该事实展开为
+  **签名级 + 行为级**逐条登记（裁定 13 · 双轨），不是重新发现。
+
+### §1 合并销账增量条目（六条 · 每条 = 交付方 + 判据锚点 + 本 spec FR 映射）
+
+| # | 条目 | 交付方 / 日期 | 判据锚点（上游 `langgraph 1.2.11` · 本轮重核） | 本 spec 映射 |
+|---|---|---|---|---|
+| **1.1** | `add_node` **六关键字**（`input_schema` / `retry_policy` / `cache_policy` / `error_handler` / `timeout` / `trace_policy`）+ `destinations` + **废弃别名** `retry=` / `input=` ⇒ warning + 映射 | **B29F1** T013 · 2026-12-13 | 上游完整签名 `graph/state.py:667-682` · 别名映射 `:761-776`（实测 · B29F1 FR-009 照抄）· `error_handler` 隐藏节点 `__error_handler__{node}` `:866-880`（命名行 `:868`）· `timeout` 调用时 coerce `:776` · 差分 **D-21**（上游形状调用零 `TypeError` · 登记形态一致 · SAME）· COMPAT `StateGraph` 行 :185 段末 **N-4 销账** · freegraph `src/freegraph/_stategraph.py:1440-1500`（六关键字 + 别名 warning + 未知关键字 `TypeError` = B29F1 S-01 STRICTER） | FR-002（签名扩展 · 已注历史）· **FR-022** |
+| **1.2** | `add_sequence` / `set_node_defaults` **桩退役**（真实实现） | **B29F1** T036 / T035 · 2026-12-13 | 上游 `add_sequence` `graph/state.py:1032-1077`（空序列 `ValueError("Sequence requires at least one node.")` `:1055-1056` · 重名文案逐字 `:1065-1069` · 名字推断 `_get_node_name` `:124-128`）· `set_node_defaults` `:272-335`（keyword-only 四参 · 矩阵四行语义）· B29F1 FR-007 / FR-008 · 差分 **D-17…D-20**（per-node 恒优先 · 顺序无关 · 文案逐字 · 全 SAME）· freegraph `_stategraph.py:1670` / `:1782` | FR-021 ④（历史 · 被本条替代）· **FR-023 / FR-024** |
+| **1.3** | **一行糖三件套** `set_entry_point` / `set_conditional_entry_point` / `set_finish_point`（≡ 边糖等价）+ `validate` 交付 | **P4 对齐批次** · 2026-11-26 | 上游 `state.py:1079` / `:1092` / `:1116`（docstring 逐字 "Equivalent to calling `add_edge(START, key)`" 等 · 本轮重核）· `validate` `:1129-1175`（顺序 源→入口→目标→interrupt→`compiled=True` `:1174`）· 判据 `tests/facade/test_facade.py::TestEntryFinishPointSugar` · freegraph `_stategraph.py:1711` / `:1723` / `:1738` / `:1775` | Q9 的 P4 注记（现行）· FR-021 ①–③ · **FR-025** |
+| **1.4** | `defer=True` **去告警**（运行期语义兑现） | **B28F1** · 2026-12-12 | B28F1 spec FR-006（去告警 + 前提登记）· `contracts/defer-gate-contract.md` §3（join 语义等价映射表）· **X-7 同步销账**（`contracts/upstream-parity.md` §4 注记在案）· COMPAT 串行步 16 / `StateGraph` 行 :185 · freegraph `_stategraph.py:1578`（「不兑现才告警」前提消失 ⇒ `warnings.warn` 移除） | FR-011（P4 注记历史 · 被本条替代）· **FR-026** |
+| **1.5** | `path_map` **三形态**（list / dict / None）+ **更严失败信号族**（X-2 / X-4 / X-5） | 本 feature 原基线（2026-11 交付）· 本轮复核 | 上游 `graph/_branch.py:89-120`（`BranchSpec.from_path`）· 上游 1.2.11 现状仍静默接受（E-03 / E-15 / E-16 / E-17 同构复核）· 复审结论 = **维持**（裁定 14 · §3）· 差分 D-56 / D-58 / D-59 / D-62…D-66 / D-72（断言锁住） | FR-004 / FR-002 / FR-006 · §3 |
+| **1.6** | `alias` / **C25 作废** | **B8F3** · 2026-11-20 | X-1 tombstone（原文保留为历史）· D-74 迁移 **B8F3 D-142** · 上游签名无 `alias`（`state.py:667-682` 重核）、运行时经 `**kwargs` 静默忽略（E-24）· freegraph `TypeError`（STRICTER） | FR-010（历史保留） |
+
+### §2 上游全量完整性审计登记（裁定 13 · 签名级 + 行为级双轨）
+
+> 上游版本 `langgraph 1.2.11` · 取证环境 `.venv/lib/python3.11/site-packages/langgraph` ·
+> **全部行号本轮（2026-12-13）重新核实**（宪法原则 XI / VIII · upstream-parity §5 入口）。
+
+#### §2.1 构造参数（四参数）
+
+| 语义点 | 上游锚点（本轮重核） | freegraph 口径 | 判词 |
+|---|---|---|---|
+| 四参数 `state_schema` / `context_schema=None` / `* input_schema=None` / `output_schema=None` | `graph/state.py:216-224` | FR-001 同名同序（恰一个必填位置参数；第三个位置参数 ⇒ `TypeError`） | SAME |
+| `config_schema` 弃用关键字（warning + 映射到 `context_schema`） | `graph/state.py:225-232`（`**kwargs: Unpack[DeprecatedKwargs]` 分支） | **不接** ⇒ `TypeError`——**登记决定**：B8F3 FR-025（「freegraph 从无该历史参数名 ⇒ 弃用警告分支不接」） | STRICTER（已登记 · 非缺口） |
+| `DeprecatedKwargs` 类型面 | `langgraph/_internal/_typing.py:49-50`（**空 TypedDict** · 弃用键由实现手工处置） | freegraph `add_node` 手工处置 `retry=` / `input=` + 未知 ⇒ `TypeError`（B29F1 S-01） | 见 §1.1 |
+| `input_schema` / `output_schema`（图级） | 构造期仅承载类型收窄（`InputT` / `OutputT` 泛型 · 无运行期行为） | 忽略（FR-001 ①）· 运行期可观察行为一致 | SAME（运行期） |
+
+⚠️ **历史口径订正**：FR-001 ①「`context_schema` … 一律忽略」已被 **B8F3 FR-025 替代**
+（2026-12-10 增量）：`context_schema` 已激活为第二位置参数（构造期保存 → 经 `_BuilderSpec`
+传递 → 运行入口 coerce · B8F3 FR-025 / FR-026）。
+
+#### §2.2 公开方法面（10 方法 · 签名级登记）
+
+| 方法 | 上游锚点（本轮重核） | 签名要点（参数名 / 缺省 / 关键字性） | freegraph 锚点 | 判词 |
+|---|---|---|---|---|
+| `add_conditional_edges` | `state.py:982-989` | `(source, path, path_map=None)` | `_stategraph.py:1638` | SAME |
+| `add_edge` | `state.py:928` | `(start_key: str \| list[str], end_key: str) -> Self` | `_stategraph.py:1593` | SAME |
+| `add_node` | `state.py:667-682` | 完整签名 = 基线 + 六关键字 + `destinations` + `**kwargs`（§1.1 / §2.1） | `_stategraph.py:1440` | SAME（关键字形态 · B29F1 P-34） |
+| `add_sequence` | `state.py:1032-1077` | `(nodes: Sequence[StateNode \| tuple[str, StateNode]]) -> Self` | `_stategraph.py:1670` | SAME（B29F1 FR-008） |
+| `compile` | `state.py:1177-1188` | `(checkpointer=None, *, cache, store, interrupt_before, interrupt_after, debug, name, transformers)` | `_stategraph.py:2037`（B7F2 交付） | SAME + freegraph 专有 `tracer` 关键字（additive · §2.4-③） |
+| `set_conditional_entry_point` | `state.py:1092` | `(path, path_map=None)` 一行糖 | `_stategraph.py:1723` | SAME（P4） |
+| `set_entry_point` | `state.py:1079` | `(key: str) -> Self` 一行糖 | `_stategraph.py:1711` | SAME（P4） |
+| `set_finish_point` | `state.py:1116` | `(key: str) -> Self` 一行糖 | `_stategraph.py:1738` | SAME（P4） |
+| `set_node_defaults` | `state.py:272-335` | `(*, retry_policy, cache_policy, error_handler, timeout)` keyword-only 四参 | `_stategraph.py:1782` | SAME（B29F1 FR-007） |
+| `validate` | `state.py:1129-1175` | `(interrupt: Sequence[str] \| None = None) -> Self` | `_stategraph.py:1775` | SAME（FR-021） |
+
+#### §2.3 行为级取证点（登记）
+
+| # | 取证点 | 上游锚点（本轮重核） | freegraph 口径 / 判据 | 判词 |
+|---|---|---|---|---|
+| B1 | `compile()` 关键字面（`checkpointer` 可位置 + 七 keyword-only） | `state.py:1177-1188` | B7F2 同形 + `tracer` additive（owner = B7F2 / 可观测批次 · 非 B6F1 缺口） | SAME（构建器侧零动作 · H-6） |
+| B2 | `validate()` 顺序 = 源 → 入口 → 目标 → interrupt → `compiled=True` | `state.py:1138-1145`（源/入口）· `:1147-1168`（目标）· `:1168-1173`（interrupt）· `:1174`（置位） | FR-006 同顺序（D-71 判词 SAME）；`compiled` 副作用**不复制**——freegraph 无 `compiled` 标志（`_stategraph.py:2057`「可重复编译；不设 compiled 标志」· P-09 范围边界延续 · owner = B7F2 设计） | SAME（校验顺序）· 副作用差异 = 登记设计 |
+| B3 | 保留字符集 `|` / `:` | `langgraph/_internal/_constants.py:87`（`NS_SEP = "|"`）/ `:89`（`NS_END = ":"`） | FR-002 ③ 同集合（E-12 / D-67 族） | SAME |
+| B4 | 节点名推断 `_get_node_name` | `state.py:124-128`（`__name__` → 类名；`AttributeError` ⇒ `TypeError`） | FR-002 ① 同款（E-21 / D-70：普通 callable 的 `.name` 不参与取名） | SAME |
+| B5 | **怪癖登记**：上游 `add_node` 存在第二个取名块（`.name` 优先）——普通 callable 路径经第一块已把 `node` 定为 `str` ⇒ 第二块**不可达**（仅 Runnable `get_name()` 返回非 `str` 时可达）；freegraph「`.name` 不参与」与其全部相关可达路径一致（X-6 不接 Runnable） | `state.py:778-787`（第一块 · 含 Runnable `get_name()`）/ `:793-799`（第二块 · 事实不可达） | E-21 实测 · D-70 | SAME（怪癖照章登记 · 原则 XI · 不复制死代码） |
+| B6 | 一行糖三件套 ≡ 边糖等价 | `state.py:1079-1082` / `:1092` / `:1116-1119`（docstring 逐字） | `TestEntryFinishPointSugar` 判定（FR-025） | SAME |
+| B7 | `add_sequence` 失败文案逐字（空序列 / 重名） | `state.py:1055-1056` / `:1065-1069` | B29F1 D-20（文案逐字 · SAME） | SAME |
+| B8 | `set_node_defaults` 矩阵四行 + per-node 恒优先 | `state.py:272-335` · B29F1 D-17 / D-18 | B29F1 判词（全 SAME） | SAME |
+| B9 | `add_node` 单 callable 形态 + 缺 `action` | `state.py:778-787`（取名）· `:800-801`（缺 action ⇒ `RuntimeError`） | FR-002 ① / X-4（更严 · 维持 · 裁定 14） | STRICTER（X-4） |
+
+#### §2.4 审计结论与缺口登记
+
+1. **方法面**：差集空集（双向实测）⇒ **无方法级缺口**。
+2. **签名级**：构造四参数 + 10 方法逐条登记（§2.1 / §2.2）——**无未登记的签名漂移**；
+   唯一更严点（`config_schema` 不接）有登记决定（B8F3 FR-025）；六关键字 / `destinations` /
+   别名映射均与上游同形（B29F1 / B22F1 判据锚点在案）。
+3. **行为级**：B1…B9 登记——**无新增真实缺口**（无签名漂移 / 行为分叉需要增量实现任务）；
+   两项「freegraph 专有 / 登记设计」归 owner 登记（均非 B6F1 缺口）：① `compile(tracer=)`
+   additive 关键字（owner = B7F2 / 可观测批次）；② `compiled` 标志与「编译后加节点」warning
+   不复制（owner = B7F2 设计 · P-09 范围边界延续为历史依据）。
+4. 按裁定 12：本轮**零增量实现任务**产生；后续换版本 / 复核若发现缺口，按 upstream-parity
+   §5 清单 +「缺口规模另裁」纪律处置。
+
+### §3 X-1…X-7 偏离登记复审结论（裁定 14 · 逐条维持 / 撤销 / 已销账）
+
+> 复审镜头 =「v1.0 圆满定义 + 上游 1.2.11 现状」（现状均本轮重核）。
+
+| # | 类别 | 复审结论 | 理由（含上游现状复核） |
+|---|---|---|---|
+| **X-1** | 必须自研区（`alias` 作废） | **复核通过**（tombstone 保留） | C25 已于 2026-11-20 正式作废（编号不复用）；上游签名无 `alias`（`state.py:667-682` 重核）· 运行时静默忽略（E-24）；D-74 → B8F3 D-142；原文保留为历史 |
+| **X-2** | 更严失败信号 | **维持** | 上游 1.2.11 现状仍静默接受（`_branch.py:89-120` 重核 · E-03 / E-15 / E-16 / E-17 同构）；更严 = 允许方向（宪法「更严」列 + COMPAT §0「非法输入显式失败」基线）；D-56 / D-59 / D-62 / D-63 / D-64 断言锁住；Q12 发起者确认继续有效 · **不得静默放宽** |
+| **X-3** | 形态优化（原则 XII） | **维持** | 结构映射成立：上游 `compile()` 仍直接读自身字段（`state.py:1374-1375` `compiled.attach_node` 本轮重核）；`_BuilderSpec` = L3→L2 唯一交接载体（B7F2 消费方 · D-1 / D-2）；Q10 发起者确认（2026-11-15）继续有效 |
+| **X-4** | 更严失败信号 | **维持** | 上游缺 `action` 仍 `RuntimeError`（`state.py:800-801` 重核）· 单 callable 仍静默忽略 `action`；D-58 / D-66 锁住；Q12 确认继续有效 |
+| **X-5** | 更严失败信号 | **维持** | 上游空图仍通过 `validate()`（E-20 · `state.py:1138-1168` 重核）；L2 `GraphSpec` V-3 要求节点表非空；D-72 锁住 |
+| **X-6** | 必须自研区（零依赖鸭子边界） | **维持** | 宪法 II / IX 红线继续有效；freegraph 只接受普通 callable；上游 Runnable 面的承接 owner = **B30F1**（COMPAT :39 · async callable + 同步鸭子 Runnable · 2026-12-11 发起者拍板）⇒ 边界承接有 owner · 不留 v2 措辞 |
+| **X-7** | 结构差异（defer 路由通道） | **已销账**（2026-12-12 · B28F1） | defer 运行期语义已兑现（全局静默门 · 版本门接线 · 零新增通道 · B5F1 载体运行期不实例化）；`warnings.warn` 已移除；等价映射 = `specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md` §3；载体并存治理维持登记 = **非语义缺口**；upstream-parity §4 注记在案 |
+
+### §4 v1.0 圆满定义三点 × 构建器侧钩子面对位（裁定 15 · Q4 = A）
+
+> 圆满定义（发起者 · `COMPAT.md ## v1 圆满清单` 设计决定 2 / 3 / 5）。B6F1 的位置：构建器 =
+> **用户定义图的唯一入口**（同名同签名 = 上游图定义代码零摩擦迁移）+ **runtime 能力的声明面**
+> （六关键字 = 节点策略的声明入口）+ mermaid / 第三方工具的**数据源头**（L1 底座）。
+> 行业报告（`harness/reports/图框架的行业定位.md`）仅取分析框架——旧定位已被 COMPAT v1 清单取代。
+
+| 圆满点 | 构建器侧钩子面对位 | 证据锚点 | 状态 |
+|---|---|---|---|
+| ① mermaid 导出 | `get_graph()` 数据类（`Graph` / `Node` / `Edge`）→ `draw_mermaid()`（零出站 · metadata 渲染含 `defer` 标记） | B22F1 已交付 · COMPAT `Graph` / `Node` / `Edge` 行 · B33F1 渲染内核 | ✓ 已交付 |
+| ② 运行时事件流可导出到第三方 | 7-mode 事件流 + `stream_events`（v3 投影）+ trace/span 本地存储 + **OTLP** | B8F2（2026-12-10）· B18F1–B21F1 · **B35F1**（2026-12-11 · OTLP 生产验证 + Langfuse / Phoenix / OpenLIT 三后端对接）· `trace_policy`（B29F1 · `_trace_payload` 异常安全） | ✓ 已交付 |
+| ③ 钩子可被调用（不实现 IDE 本体） | `get_graph()` 数据类 + 事件流 + `get_state_history` / `update_state` + trace 查询——第三方可据此开发 IDE / RPA 工具 | B22F1 / B33F1（数据类 + 渲染）· B8F2 · B16F1 · **B34F1**（IDE SDK · 串行步 28 · 排期中） | ✓ 面已满足 |
+| **余量**：图描述交换格式 | 「编辑器友好的可编辑 JSON schema + 反向构建」= **新契约面**（编辑器交换协议设计） | 行业报告 §3.2 :117「⚠️ 部分」（仅分析框架） | **余量登记 + owner**：Q4 = A 本增量不做；owner = **B34F1 IDE SDK 系归并**（发起者 2026-12-13 拍板 · B34F1 立项时作为其契约面之一闭环）· **v1 有 owner · 不留 v2** |
+
+**v1.0 完整性结论**：本对位**无「留给 v2」的 runtime 项**（v2 已取消 · COMPAT 设计决定 1）；
+唯一余量（交换格式）有 v1 owner 路径；`MessageGraph` = 「不做」登记（§5 · 非缺口）。
+
+### §5 `MessageGraph` 「不做」登记
+
+- **上游锚点**（本轮重核）：`langgraph/graph/message.py:312-316`——
+  `@deprecated("MessageGraph is deprecated in langgraph 1.0.0, to be removed in 2.0.0. Please use StateGraph with a messages key instead.")`。
+- **先例**：`harness/proposals/上游对齐审计.md` P3-7（:480）「`MessageGraph` 上游已弃用 ⇒ 不补」。
+- **结论**：**「不做」登记（非缺口）**——上游自身已弃用（2.0 移除）；freegraph 的等价载体 =
+  `StateGraph(MessagesState)`（B2F2 增量已交付 · COMPAT `MessagesState` 行 · `messages` key 同款）。
+
+### §6 回溯修订义务表（裁定 16 · Q5 = A · 本轮只登记 · 不执行）
+
+| # | 文件 | 义务 | 批次 |
+|---|---|---|---|
+| 1 | `specs/b6f1-stategraph-builder/spec.md` | 本轮落点（本增量节 + 历史标注 + Status 口径 + FR-022…FR-027） | ✅ 本轮已完成 |
+| 2 | `specs/b6f1-stategraph-builder/checklists/requirements.md` | 按更新后 spec 重新校验（round 12 · 见其 Notes） | ✅ 本轮已完成 |
+| 3 | `contracts/upstream-parity.md` | §1 行号重核实结果回写（本轮重核实表 = 本增量 §2）· §5 复核清单执行登记 · §4 X 表复审注记（X-2…X-5 维持 / X-7 已销账结论） | 实现轮同批 |
+| 4 | `COMPAT.md` | B6F1 行 :35 状态口径 · 串行步 19 :104 · `StateGraph` 行 :185 中段历史文字与段末 N-4 一致性复核 · 依赖边 :147（N-6）· 功能域 A 行 :257——**本轮不动** | 登记义务（专项批次 / 下一 feature） |
+| 5 | `specs/b29f1-node-policies/` | 承接注记交叉核对（双向锚点：本增量 §1.1 / §1.2 ↔ B29F1 FR-007…FR-009 / T013 / T035 / T036 / D-17…D-21） | 实现轮同批 |
+| 6 | `specs/b28f1-defer-global-finalizer/` | 承接注记交叉核对（本增量 §1.4 ↔ B28F1 FR-006 / X-7 销账 / `defer-gate-contract.md` §3） | 实现轮同批 |
+| 7 | `harness/verification/B6F1/acceptance.py` + `manual-verification.md` | 现状核对（**承接义务 ②**：腐烂即同批修） | 实现轮同批 |
+| 8 | `plan.md` / `tasks.md` | 增量任务化（§1…§7 义务转任务）· Status 口径更新 | ✅ 已完成（plan 增量节 + tasks Phase 12 · T062…T070 · 2026-12-13） |
+| 9 | 差分 D-50…D-73 + 新增取证点 | 三态判词与行号锚点复核（upstream-parity §5 清单）+ §2.3 B1…B9 取证点测试化 | 实现轮同批 |
+
+**承接义务三条（登记）**：
+
+- **① 既有冻结断言扫描清单**（实现轮触碰面）：破冻结面前 MUST 同批扫描既有冻结断言——
+  先例 = B5F1 增量教训（15 处 / 11 文件）· B29F1 RED-3 / RED-5（五处同批 ·
+  `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt:39-45` 签名行）；
+- **② acceptance.py 同批同步**（上表 #7）；
+- **③ 现行口径重读**：门面 **10** / 契约层 **38** / runtime **32**（本 spec 旧文引用公开面处
+  均按此口径重读；「7 个导出符号」等为历史口径）。
+
+> **2026-12-13 实现轮执行登记（tasks T062…T070 / IF-1…IF-8）**：#3–#9 **全部完成**
+> （落点 = `tasks.md`「执行记录 · Phase 12」；#3 = upstream-parity §1 重核注记 + §1.1b 新增取证点
+> N-01…N-07 + §4 复审注记 + §5 执行登记 · #9 = 审计测试化 `tests/facade/test_stategraph_audit.py`
+> 24 项全绿 · 零漂移）· #1/#2 clarify 轮已完成。本表由活清单转为**历史清单**（闭环）。
+
+### §7 零依赖红线复核（宪法 v1.7.0 / v1.17.0 · 原则 II / IX）
+
+- 构建器实现路径（`src/freegraph/_stategraph.py` + `src/freegraph/graph.py`）**零第三方
+  import**；X-6 鸭子边界 = 宪法 II 的构成面（§3 X-6）；依赖闭包空集恒绿（FR-013 / SC-008
+  门禁继续有效）。
+- 本增量为**纯 spec** ⇒ 零新增依赖、零代码改动，红线不破。
+
+### §8 新增 FR（可测试 · 判据锚点 = 行为级断言 + 差分场景）
+
+- **FR-022（六关键字接受面 · 合并销账）**：`add_node` MUST 接受六关键字
+  `input_schema` / `retry_policy` / `cache_policy` / `error_handler` / `timeout` /
+  `trace_policy`（+ `destinations` · B22F1），上游形状调用**零 `TypeError`**；废弃别名
+  `retry=` / `input=` MUST 发 warning 并映射到 `retry_policy` / `input_schema`（上游
+  `state.py:761-776` 实测映射 · B29F1 FR-009 照抄）；未知关键字 ⇒ `TypeError`（STRICTER ·
+  B29F1 S-01 判词 · 上游运行期静默忽略不承接）。`error_handler=fn` ⇒ 隐藏节点
+  `__error_handler__{name}`（上游 `state.py:866-880` 同款 · 冲突文案逐字）；`timeout`
+  调用时 coerce（≤0 ⇒ `ValueError` 文案逐字 · 上游 `:776` 时机）。
+  **验收**：D-21 + B29F1 测试族 + warning 捕获断言（零 `TypeError` + 映射正确）。
+- **FR-023（`add_sequence` 行为判据）**：真实实现（桩退役 · `NotImplementedError` 计数 == 0）；
+  空序列 ⇒ `ValueError` 文案逐字 `"Sequence requires at least one node."`（上游
+  `state.py:1055-1056`）；序列内重名 / 与既有重名 ⇒ 文案逐字（上游 `:1065-1069`）；名字
+  推断 = `_get_node_name` 同款（§2.3 B4）；顺序边 + 链式返回。**验收**：D-19 / D-20。
+- **FR-024（`set_node_defaults` 行为判据）**：keyword-only 四参（`retry_policy` /
+  `cache_policy` / `error_handler` / `timeout` · 上游 `state.py:272-335`）；矩阵四行语义；
+  **per-node 恒优先**；顺序无关。**验收**：D-17 / D-18。
+- **FR-025（一行糖三件套等价）**：`set_entry_point(key)` ≡ `add_edge(START, key)`；
+  `set_conditional_entry_point(path, path_map)` ≡ `add_conditional_edges(START, path,
+  path_map)`；`set_finish_point(key)` ≡ `add_edge(key, END)`——逐点等价（上游 docstring
+  逐字 `state.py:1079-1082` / `:1116-1119`）。**验收**：
+  `tests/facade/test_facade.py::TestEntryFinishPointSugar`。
+- **FR-026（`defer` 去告警）**：`add_node(..., defer=True)` MUST NOT 发 warning（B28F1 已
+  移除 · 运行期语义由全局静默门兑现 · 等价映射 `defer-gate-contract.md` §3）；
+  `metadata["defer"]` 标记保留（`get_graph()` 渲染 · B22F1）。**验收**：B28F1 测试族 +
+  零告警断言。
+- **FR-027（零依赖红线复核）**：构建器路径零第三方 import（AST / `sys.modules` 门禁 ·
+  依赖闭包空集恒绿）。**验收**：SC-008 既有门禁。
+
+### §9 下一棒预告
+
+- **串行步 20 = B31F1**（`MemoryStore` · `Runtime.store` · `compile(store=)` 生效 ·
+  COMPAT §4.1 :105）；依赖边 `B31F1 → B7F2`（`store` 生效面 · COMPAT :151）。
+- 本 feature 的下一步 = `/speckit.plan`（或先更新 `plan.md` / `tasks.md` 把 §6 义务任务化）；
+  **本轮只改 spec · 尚未实现**。

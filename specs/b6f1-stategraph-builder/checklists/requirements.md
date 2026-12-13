@@ -92,6 +92,14 @@ T033 方法级 docstring / 未交付方法消息；无 checkbox 状态变化）�
 澄清静态断点“构建器侧零动作、正向透传归 B7F2”；补 research / quickstart / parity 标题
 的一致性；无 checkbox 状态变化）。
 
+**Validation round 12 — 2026-12-13（`/speckit.clarify` · 合并销账与完整性审计轮）· 结果：16 / 16 项保持通过**
+（Session 2026-12-13 · 裁定 12…16：Q1…Q3 发起者逐个确认（均选项 A）· Q4 / Q5 属项目管理类
+按发起者授权依推荐执行（均选项 A）。spec 新增增量节 `## 2026-12-13 B6F1 合并销账与完整性审计
+（增量）`（§0…§9 · 含 FR-022…FR-027）；Status 口径 Draft → 已交付+增量审计轮；被接力交付
+（B29F1 / B28F1 / P4）替代的旧 MUST 逐条就地标注「历史 · 被增量替代」（拆分而不删）；
+上游行号全部本轮重核实（`langgraph 1.2.11`）；无 `[NEEDS CLARIFICATION]`；
+无 checkbox 状态变化）。
+
 - All checklist items pass on the first validation pass.
 - The specification intentionally freezes internal interface names (`_build_spec`,
   `_BuilderSpec`, `_ConditionalEdgeSpec`, `_NodeRecord`) because the user prompt requires

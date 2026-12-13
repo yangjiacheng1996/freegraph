@@ -107,3 +107,30 @@
   （+ B7F4 屏障变体）⇒ 约 1 个 feature（M 档）。
 - **若最终永不兑现**：正确做法是**从签名删除 `defer`**（让 `TypeError` 早炸）——**留着接受却沉默最差**。
 - 实测：`tests/facade/test_stategraph_builder.py`（`pytest.warns` 两条）· `tests/` 全绿。
+
+---
+
+## 增量审计轮记录（2026-12-13 · B6F1 合并销账与完整性审计轮 · tasks T066…T069 / IF-5…IF-8）
+
+> 承接义务 ② 现状核对：验收判据面与现状一致 · **无腐烂**。上方 P4 追认块为 2026-11-26
+> 历史记录（拆分而不删）——其中「`defer` v1 只接受不兑现 · `warnings.warn` · v2 归档」已被
+> **B28F1（2026-12-12）取代**：defer 运行期语义已兑现（全局静默门 · 版本门接线）· 告警已移除 · X-7 已销账。
+
+| # | 核对项 | 结果（2026-12-13 实测） |
+|---|---|---|
+| 1 | `acceptance.py` 复跑 | **40 条断言 · 失败 0 条 · `B6F1 acceptance: PASS`** |
+| 2 | 基线一致性 | 本文档主体记录为 2026-11-15 基线轮；基线未引用「门面 7 / 契约层 31」等旧公开面计数 ⇒ 无腐烂 · 无需修正 |
+| 3 | 现行口径（承接义务 ③） | 门面 **10**（`src/freegraph/graph.py` `__all__` 实测）/ 契约层 **38**（B29F1 31→38）/ runtime **32** —— 本 feature 文档引用公开面时按现行口径 |
+| 4 | 差分复跑（T067） | `pytest tests/differential/test_parity_probe.py -k builder` = **1 passed**（D-50…D-73 判词按 upstream-parity §3 重判 · 上游 `langgraph 1.2.11` 在场） |
+| 5 | 审计测试化（T068） | `tests/facade/test_stategraph_audit.py` = **24 passed**（spec 增量节 §2 B1…B9 取证点 · FR-022…FR-027 锚点 · 零漂移验证） |
+| 6 | quickstart §9 快速命令 | `test_b29f1_builder` **19 passed** · `TestEntryFinishPointSugar` **3 passed** · `test_b28f1_no_warning` **4 passed** · `tests/gates` **43 passed** |
+| 7 | 全量回归（T069） | **3577 passed · 9 skipped · 16 warnings（203.96s · 2026-12-13）** = 基线 3553 + 新增审计测试 24（只增不减 ✓ · 零回归） |
+
+## 人工验收确认（2026-12-13 · 增量审计轮 · Phase 12 收尾）
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| `acceptance.py` 一键验收（发起者执行并确认） | **共 40 条断言 · 失败 0 条 · `B6F1 acceptance: PASS`** —— **人工验收通过** | 杨家成（发起者） | 2026-12-13 |
+
+> Phase 12 = 文档 / 测试同步义务（裁定 16 · 无新判据 · 无破冻结面）⇒ 无需新追认；
+> EV-1 追认维持 2026-11-15 签署。B6F1（串行步 19）至此**全链路闭环**；下一棒 = 步 20 B31F1。

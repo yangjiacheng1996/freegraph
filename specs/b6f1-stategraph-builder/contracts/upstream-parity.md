@@ -14,6 +14,8 @@
 
 ## §1 上游对照表（P-01…P-14）
 
+> **2026-12-13 重核实（B6F1 增量轮 · 裁定 13）**：本表全部行号已对 `langgraph 1.2.11` 本轮重核实并一致（**未换版本 ⇒ 无数字变更**）；重核范围 = 构造四参数 + 10 个公开方法（签名级）+ 行为级（B1…B9）· 重核实表 = `spec.md` 增量节 §2。新增取证点见 §1.1b。
+
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|
 | P-01 | `StateGraph` 类与构造参数名 | `langgraph/graph/state.py:131` · `:216-225` | 同名同签名；`state_schema` 唯一必填位置参数；其余可选 | SAME | 宪法原则 III 第 2 项 |
@@ -52,6 +54,18 @@
 - SAME：P-01 / P-02 / P-02c / P-03 / P-03c / P-04 / P-04d / P-05 / P-06 / P-07 / P-07b / P-08 /
   P-09（顺序）/ P-12 / P-13（非 defer）；
 - 无孤行、无漏行；同一分叉只保留一个关系判词。
+
+### §1.1b 2026-12-13 新增取证点（B6F1 增量轮 · 重核补登）
+
+| # | 取证点 | 上游锚点（2026-12-13 重核） | freegraph 口径 | 判词 |
+|---|---|---|---|---|
+| N-01 | 公开方法面差集空集（双向） | `inspect.getmembers` 实测 2026-12-13 | 同 10 方法（`add_conditional_edges` / `add_edge` / `add_node` / `add_sequence` / `compile` / `set_conditional_entry_point` / `set_entry_point` / `set_finish_point` / `set_node_defaults` / `validate`） | SAME（审计展开依据 · spec 增量 §0） |
+| N-02 | 构造 `config_schema` 弃用关键字（warning + 映射到 `context_schema`） | `graph/state.py:225-232` | **不接** ⇒ `TypeError`（登记决定 · B8F3 FR-025 · freegraph 从无该历史参数名） | STRICTER（已登记 · 非缺口） |
+| N-03 | `DeprecatedKwargs` = 空 TypedDict（弃用键由实现手工处置） | `langgraph/_internal/_typing.py:49-50` | `retry=` / `input=` warning + 映射（上游 `state.py:761-776` 照抄 · B29F1 FR-009）+ 未知关键字 ⇒ `TypeError`（B29F1 S-01） | SAME（关键字形态）+ STRICTER（未知） |
+| N-04 | `add_node` 第二个取名块事实不可达（`.name` 优先 · 仅 Runnable `get_name()` 返回非 `str` 时可达） | `graph/state.py:778-787`（第一块）/ `:793-799`（第二块） | `.name` 不参与取名（与普通 callable 全部相关可达路径一致 · X-6 不接 Runnable） | SAME（怪癖登记 · 原则 XI · 不复制死代码） |
+| N-05 | `compiled` 副作用点（init False / add_* warning / validate 置位） | `graph/state.py:258` / `:788` / `:945` / `:1012` / `:1174` | 不复制（可重复编译 · `_stategraph.py:2057`「不设 compiled 标志」· P-09 范围边界 · owner = B7F2 设计） | 登记设计（非缺口） |
+| N-06 | `compile(tracer=)` 为 freegraph additive 关键字 | 上游 `state.py:1177-1188` 无 · freegraph `_stategraph.py:2037-2049` 有 | additive（owner = B7F2 / 可观测批次 · 非 B6F1 缺口） | freegraph 专有（已登记） |
+| N-07 | `MessageGraph` 上游已弃用 | `graph/message.py:312-316`（`@deprecated` 逐字 · 1.0.0 弃用 / 2.0.0 移除） | 「不做」登记（非缺口 · 先例 = 上游对齐审计 P3-7 · 等价载体 = `StateGraph(MessagesState)`） | 不做（已登记 · spec 增量 §5） |
 
 ---
 
@@ -136,6 +150,8 @@
 | X-6 | 必须自研区（零依赖 duck-typing 边界） | 非 callable `Runnable` / Runnable-like 对象 | freegraph MUST NOT import langchain / langchain-core；只接受普通 callable。上游对 Runnable 的 `.get_name()` / `.name` 取值不承载 | 本 feature 内登记 · D-73 · E-23 |
 | X-7 | 结构差异（DIFF · 已知不支持） | `defer=True` 目标的路由通道类型：freegraph 用 `EphemeralValue`；上游用 `LastValueAfterFinish` | defer 节点屏障不在 v1 本 feature 实现（B7F4 X-03 同源）；只接受并记录 `defer=True`，不改变路由通道类型 | 本 feature 只记录 · B7F4 X-03 在 defer 落地时一并处理 —— ✅ **已销账（2026-12-12 · B28F1 已交付）**：defer 运行期语义已兑现（全局静默门 · **版本门接线** · 零新增通道 · B5F1 载体运行期不实例化 · 并存登记与 B7F4 同款 · 等价映射见 `specs/b28f1-defer-global-finalizer/contracts/defer-gate-contract.md` §3）；原「路由通道类型 DIFF」随载体并存治理**维持登记**（非语义缺口） |
 
+> **2026-12-13 复审结论（B6F1 增量轮 · 裁定 14 · 详情 = `spec.md` 增量节 §3）**：X-2 / X-4 / X-5 = **维持**更严失败信号（上游 1.2.11 现状本轮重核：`path_map` 非法形态仍静默 · 缺 `action` 仍 `RuntimeError`（`state.py:800-801`）· 空图仍通过 `validate()`；D-56 / D-58 / D-59 / D-62…66 / D-72 断言锁住 · **不得静默放宽**）· X-6 = 维持（宪法 II 零依赖鸭子边界 · Runnable 面承接 owner = **B30F1** · COMPAT :39）· X-1 / X-3 = 复核通过（tombstone 保留 / 结构映射成立 · 上游 `compile()` 仍直读自身字段 `state.py:1374-1375`）· X-7 = **已销账**（B28F1 · 见该行注记）。
+
 ---
 
 ## §5 换版本复核清单
@@ -147,3 +163,11 @@
 5. 复核 `add_node` 的单 callable / 缺 action / 多传 action / `.name` 不参与取名 / `alias` 已被 C25 正式作废（拒绝形态）；
 6. 复核 `validate()` 的「源 → 入口 → 目标」顺序与空图接受行为；
 7. 复核保留字符集合（当前 `|` / `:`）。
+
+> **2026-12-13 执行登记（B6F1 增量轮 · tasks T062 / IF-1）**：**未换版本 ⇒ 本清单非强制触发**；本轮主动执行——
+> 第 1 项（§1 行号复核）✅ 全部一致（含 §1.1b 新增取证点 N-01…N-07）；
+> 第 4 项（`path_map` 三形态 + `Literal` 推断）✅ 源码级复核一致（`_branch.py:89-120` · 更严形态 X-2 维持）；
+> 第 5 项（`add_node` 单 callable / 缺 action / 多传 action / `.name` 不参与 / alias 拒绝形态）✅ 源码级复核一致（alias = C25 作废 `TypeError` · 六关键字 + 别名映射已由 B29F1 交付 · N-03 / N-04）；
+> 第 6 项（`validate()` 顺序 + 空图）✅ 源码级复核一致（源 → 入口 → 目标 → interrupt → `compiled=True` `:1174` · 空图更严 X-5 维持）；
+> 第 7 项（保留字符集）✅ `|` / `:` 一致（`_constants.py:87` / `:89`）。
+> **第 2 项（E-01…E-24 全量重跑）与第 3 项（D-50…D-74 三态重判）委 T067（IF-7 · 实现轮同批）**。
