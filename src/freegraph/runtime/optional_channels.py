@@ -440,3 +440,42 @@ class DeltaChannel(Channel):
         )
         new._value = self._value if self._value is _MISSING else _copy.copy(self._value)
         return new
+
+
+# ── B27F1 · T043：DeltaChannel 写侧时机（R-10 · FR-029 · Q6 = A · I-11）──
+#
+# 上游母版：``pregel/_checkpoint.py:50-71`` ``delta_channels_to_snapshot``
+# （纯谓词 · 无变更）+ ``_internal/_config.py:33-35``
+# ``DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT``。
+#
+# ⚠️ **零环境变量红线**（自研区① · ``recursion_limit=10007`` 内置先例同款）：
+# 上游经 ``getenv("LANGGRAPH_DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT", "5000")``
+# 读取 —— freegraph **MUST NOT** 读任何环境变量 ⇒ **源码内置常量**。
+
+#: 快照双触发的 superstep 上限（上游 ``_internal/_config.py:33-35`` 缺省
+#: **5000** · 源码内置 · 零 env）。
+DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT = 5000
+
+
+def delta_channels_to_snapshot(
+    channels: Any,
+    counters_since_delta_snapshot: Any,
+) -> set[str]:
+    """**双触发快照谓词**（上游 ``pregel/_checkpoint.py:50-71`` **逐字**对位 ·
+    纯函数 · 无变更）。
+
+    通道快照时机 = ``updates >= ch.snapshot_frequency`` **或**
+    ``supersteps >= DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT``；**不可用**
+    （无值）通道不触发（上游 ``is_available()`` 守卫同款）。
+    """
+    result: set[str] = set()
+    for name, ch in channels.items():
+        if not isinstance(ch, DeltaChannel) or not ch.is_available():
+            continue
+        updates, supersteps = counters_since_delta_snapshot.get(name, (0, 0))
+        if (
+            updates >= ch.snapshot_frequency
+            or supersteps >= DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT
+        ):
+            result.add(name)
+    return result

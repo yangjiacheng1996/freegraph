@@ -70,6 +70,9 @@ def test_no_new_l1_exception_types() -> None:
     # ⚠️ 2026-12-13 B31F1 增量基线更新：+``InvalidNamespaceError``（合法加性 ·
     # 上游 ``store/base/__init__.py:540`` 对位 · 继承族逐字 ``ValueError`` ·
     # **不进** ``FreegraphError`` 家族 · 精确集合断言保持不弱化）
+    # ⚠️ 2026-12-15 B27F1 增量基线更新：+``ParentCommand``（合法加性 ·
+    # 上游 ``errors.py:129`` 对位 · 父类适配 = 结构 DIFF ② · spec
+    # b27f1-subgraph T035 · 精确集合断言保持不弱化）
     assert exception_names == {
         "FreegraphError",
         "InvalidUpdateError",
@@ -77,6 +80,7 @@ def test_no_new_l1_exception_types() -> None:
         "GraphInterrupt",
         "NodeTimeoutError",
         "InvalidNamespaceError",
+        "ParentCommand",
     }
 
 

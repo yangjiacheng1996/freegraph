@@ -84,6 +84,10 @@ def test_no_new_contract_exceptions() -> None:
     # 上游 ``langgraph/store/base/__init__.py:540`` 对位 · **继承族逐字 ``ValueError``** ·
     # **不进** ``FreegraphError`` 家族（上游归属对位）· spec b31f1-store C-7）；
     # 精确集合断言保持不弱化。
+    # ⚠️ 2026-12-15 B27F1 增量基线更新：+``ParentCommand``（**合法加性** ——
+    # 上游 ``langgraph/errors.py:129`` ``ParentCommand ⊂ GraphBubbleUp`` 对位 ·
+    # 父类适配 = 结构 DIFF ②（freegraph 挂 ``FreegraphError`` 族）· spec
+    # b27f1-subgraph T035 · 追认逐条列明）；精确集合断言保持不弱化。
     assert exception_names == {
         "FreegraphError",
         "InvalidUpdateError",
@@ -91,6 +95,7 @@ def test_no_new_contract_exceptions() -> None:
         "GraphInterrupt",
         "NodeTimeoutError",
         "InvalidNamespaceError",
+        "ParentCommand",
     }
 
 

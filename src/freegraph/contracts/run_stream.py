@@ -18,7 +18,9 @@
 （freegraph 自有等价物 · 对齐上游 ``LangChainBetaWarning``）承载。
 
 ⚠️ **投影数据源边界**（与既有判据一致）：``.messages`` 恒空（FR-018 · 无 LLM 源 ·
-freechain）；``.subgraphs`` 恒空（B27F1 承接子图本体）；``.extensions`` 恒空
+freechain）；``.subgraphs`` 恒空（⚠️ 2026-12-15 B27F1 措辞重读 · Q7/C1：B27F1
+**不承接** v3 投影面 ⇒ 恒空 = **能力边界现状** · 具名承接方 = B8F2 后续增量
+（sync v3 StreamMux）· 承接清单第 15 条）；``.extensions`` 恒空
 （无用户 transformer）。**MUST NOT** 伪造数据。
 
 **契约权威**：``specs/b8f2-stream-modes/contracts/stream-contract.md`` §11.3 ·
@@ -63,7 +65,7 @@ class GraphRunStream:
     ``.messages``       迭代器        恒空（FR-018 · 无 LLM 源）
     ``.interrupts``     值（幂等）    收尾 values 事件 ``interrupts`` 键的 Interrupt 元组
     ``.interrupted``    值（幂等）    bool（运行是否因中断暂停）
-    ``.subgraphs``      迭代器        恒空（B27F1 承接）
+    ``.subgraphs``      迭代器        恒空（Q7/C1 · B27F1 不承接 · 承接方 = B8F2 后续增量）
     ``.extensions``     Mapping       恒空（无用户 transformer）
     原始 ``iter()``      迭代器        v2 统一信封事件（**单消费者**）
     ================== ============= ==================================================
@@ -120,7 +122,9 @@ class GraphRunStream:
 
     @property
     def subgraphs(self) -> Iterator[Any]:
-        """子图运行流 —— **恒空**（B27F1 承接子图本体 · MUST NOT 伪造）。"""
+        """子图运行流 —— **恒空**（⚠️ 2026-12-15 措辞重读 · Q7/C1：B27F1
+        **不承接** v3 投影面 ⇒ 恒空 = 能力边界现状 · 具名承接方 = B8F2
+        后续增量（sync v3 StreamMux）· MUST NOT 伪造）。"""
         return iter(())
 
     @property

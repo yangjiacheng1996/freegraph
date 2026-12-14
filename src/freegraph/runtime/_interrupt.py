@@ -60,6 +60,8 @@ from typing import Any
 from freegraph.contracts.errors import GraphInterrupt
 from freegraph.contracts.types import Interrupt
 
+from ._execution_info import get_execution_info
+from ._ns import current_task_ns
 from .errors import InterruptError
 
 #: **私有模块** ⇒ ``__all__`` **恒空**（不进 ``freegraph.runtime.__all__``
@@ -145,6 +147,17 @@ def current_run_table() -> dict[str, _TaskScratchpad] | None:
     ⇒ ⇒ 调用方 MUST 把结果**显式**交给工作线程（见 :func:`bind_task`）。
     """
     return _RUN.get()
+
+
+def current_scratchpad() -> _TaskScratchpad | None:
+    """取**当前任务**的现场（任务级 contextvar · 图运行之外 ⇒ ``None``）。
+
+    ⚠️ **2026-12-15 B27F1 增量（T012 · 加性访问器）**：子图 wrapper 的
+    resume 种子读取 / 冒泡载荷写回（``existing``）/ 消费语义（清空 ``resume``
+    · 上游 ``get_null_resume(consume=True)`` 先例）的唯一读取点 ⇒ MUST NOT
+    另立第二套现场载体（契约 §3 两级 contextvar 不变）。
+    """
+    return _TASK.get()
 
 
 @contextmanager
@@ -242,6 +255,16 @@ def interrupt(value: Any) -> Any:
     仍**复用**同一个 ``.id``（spec **F-1**）。
 
     ⚠️ **``.id`` MUST NOT** 由用户自带（spec **FR-003** · C17）。
+
+    ⚠️ **2026-12-15 B27F1 增量（T024 · from_ns 语义激活 · 拆分而不删）**：
+    ② 的派生输入**优先 = ``f"{task_ns}|{轮起点 checkpoint_id}"``**
+    （:func:`freegraph.runtime._ns.current_task_ns` + 运行现场 EI · 上游
+    ``Interrupt.from_ns(value, ns=conf[CHECKPOINT_NS])``
+    （``types.py:967-974``）对位 —— 轮次判别量对位上游 task_id 哈希的
+    checkpoint_id 成分（``_algo.py:616-623``）· B1F1 载体激活 · blake2b vs
+    xxh3 的 **X-4 DIFF 登记保持**）；任务 ns **未绑定**或 cid **缺席**
+    （低层直调 / 无 saver / 桩）⇒ 回落 legacy ``scratchpad.namespace``
+    派生（既有行为逐字 · 「会话连续 id 可变」B10F1 签制判据保持）。
     """
     scratchpad = _TASK.get()
     if scratchpad is None:
@@ -253,11 +276,26 @@ def interrupt(value: Any) -> Any:
     if scratchpad.existing is not None:
         interrupt_id = scratchpad.existing.id
     else:
-        namespace = scratchpad.namespace
-        if namespace is None:
-            namespace = make_namespace("")
-            scratchpad.namespace = namespace
-        interrupt_id = make_interrupt_id(namespace)
+        # ── B27F1 · T024：任务 ns 在场 ⇒ from_ns 语义（I-5.1 · P-hitl 对位）
+        # 派生输入 = ``f"{task_ns}|{轮起点 checkpoint_id}"`` —— 轮次判别量
+        # 对位上游 task_id 哈希的「checkpoint_id+step+name」成分（上游
+        # ``_algo.py:616-623``）：真 saver 链路 ⇒ 确定性派生（跨会话连续轮
+        # **可变** · B10F1 签制判据保持）；**无 saver / 桩**（cid 未绑定）
+        # ⇒ 回落 legacy ``scratchpad.namespace``（uuid · 每现场唯一 ⇒
+        # 「会话连续 id 可变」判据同样保持 · 既有机制逐字）。──
+        task_ns = current_task_ns()
+        _cid = None
+        if task_ns:
+            _ei = get_execution_info()
+            _cid = getattr(_ei, "checkpoint_id", None) if _ei is not None else None
+        if task_ns and _cid:
+            interrupt_id = make_interrupt_id(f"{task_ns}|{_cid}")
+        else:
+            namespace = scratchpad.namespace
+            if namespace is None:
+                namespace = make_namespace("")
+                scratchpad.namespace = namespace
+            interrupt_id = make_interrupt_id(namespace)
     produced = Interrupt(value=value, id=interrupt_id)
     # ⚠️ **写回** ``existing`` ⇒ ⇒ 同一节点**再次挂起**时**复用**同一个 ``.id``
     # （spec **F-1** · **跨恢复稳定**）⇒ ⇒ 同时成为「运行级」现场表里的

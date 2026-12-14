@@ -125,7 +125,7 @@
 > 命名 + `Overwrite` 落位 DIFF · 见 `verification/B5F1/manual-verification.md` §8.4 ·
 > 阻断合入）⇒ **下游立项时核对承接**：**B7F1**（全局 `finish()` 收官接线 —— 其 spec 承接节已登记）·
 > **B28F1**（defer 四件套 —— 载体已交付 · 只剩其余三件）· **B29F1**（`Topic` 等消费方 —— ✅ 2026-12-13 已交付 · 核实结果：**未消费** `Topic`（缓存/重试引擎自建结构 · research R-4 裁决 · 可选通道保持未消费现状））·
-> **B27F1**（`DeltaChannel` 潜在消费方）· **B8F2**（stream v2 潜在）· **B14F1**（saver 载荷
+> **B27F1**（`DeltaChannel` 潜在消费方 —— ✅ 2026-12-15 已交付：写侧 FR-029 · 双触发 + blob + 账本）· **B8F2**（stream v2 潜在）· **B14F1**（saver 载荷
 > 持久化 + `DeltaChannel` 快照集成 + `get_delta_channel_history` 真实现 · 载荷形状已冻结
 > 于契约 §8）。
 >
@@ -138,7 +138,7 @@
 > **B28F1**（defer 端到端 + 端到端 defer 场景差分 + dry-run 谓词随通道可用性触发的扩展）·
 > **B14F1 + B15F1**（checkpoint `finished` 位持久化 · 版本位上游形状登记）· **B6F1**
 > （`defer=True` 去告警 · 构建器侧接线消费面）· **B27F1**（`checkpoint_ns` 载体 · 步 22 ·
-> owner 仍挂 B7F1）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
+> owner 仍挂 B7F1 —— ✅ 2026-12-15 B27F1 已交付 · 依赖解锁）⇒ 各立项 / 补做时核对承接（宪法 v1.8.0 · 只接线）。
 >
 > **状态更新（2026-12-11 · B16F1 时间旅行增量已交付）**：`update_state(task_id=)`
 > **真实行为**（不透明 `str` 归属键 + `_freegraph_task_writes` 标记 · B2F1 FR-204
@@ -178,7 +178,7 @@
 > `Runtime` 本体已交付 ⇒ 只剩此二件 · 见 `specs/b8f3-node-alias-context/spec.md` 边界注记）
 > —— ✅ **2026-12-10 已交付**（关键字 + coerce + 优先级合并 · 全量 3102 passed ·
 > acceptance 8/8 · G-2 已签署 ⇒ L-7 / L-8 销账 · B7F3 §6 回登）·
-> **B27F1**（`checkpoint_ns` 载体 ⇒ **L-1 生效** · 由常量 `""` 升真实值）。
+> **B27F1**（`checkpoint_ns` 载体 ⇒ **L-1 生效** · 由常量 `""` 升真实值 —— ✅ 2026-12-15 已交付 · L-1 兑现）。
 >
 > **状态更新（2026-12-08 · B15F1 SqliteSaver 十三法真实现 + 序列化面增量已交付）**：
 > `SqliteSaver` 的**六 stub 全部移除**（十三法无一 `NotImplementedError` · 乙档三法自研
@@ -194,10 +194,10 @@
 > 生效条件」表**：本 spec L-1…L-4 + B14F1 spec L-1…L-4 · 对应关系 本 L-1 ↔ B14F1 L-1 ·
 > 本 L-2 ↔ B14F1 L-4 · 本 L-3 ↔ B14F1 L-3）：
 > **B28F1**（`finished` 语义消费 · Sqlite 侧往返已交付 ⇒ 消费面落地时两侧同款生效）·
-> **B27F1**（`ns` 载体 + DeltaChannel 写侧 · 步 22 ⇒ **L-1 / L-3 / L-4 生效**）·
+> **B27F1**（`ns` 载体 + DeltaChannel 写侧 · 步 22 ⇒ **L-1 / L-3 / L-4 生效** —— ✅ 2026-12-15 已交付：seed 真实可读 · 账本键落地）·
 > **B30F1**（async 十法的 Sqlite 侧变体 · 步 29 · 本增量零 async 实现）·
 > **B16F1**（`run_id` 运行期填充 ⇒ `delete_for_runs` 真实数据 · **L-2 生效**）·
-> **B7F1 余量**（DeltaChannel 写侧时机 · ⇒ **L-1 / L-3 / L-4 生效**）·
+> **B7F1 余量**（DeltaChannel 写侧时机 · ⇒ **L-1 / L-3 / L-4 生效** —— ✅ 2026-12-15 已由 B27F1 承接交付 · Q6 裁定 2026-12-14 owner 收敛）·
 > **B5F1 补做**（`DeltaChannel.from_checkpoint` 识别 `_DeltaSnapshot` · Sqlite 侧编码
 > 能力已就位 ⇒ 识别落地后自动可用）。
 >
@@ -214,10 +214,10 @@
 > （宪法 v1.8.0 · 只接线 · **并核对 spec 增量节「当前限制与判据生效条件」L-1…L-4 表**）：
 > **B15F1**（I-3 `SqliteSaver` 同款十三法真实现 + I-7 允许清单作用面 ⇒ **L-2 生效**）·
 > **B28F1**（I-2 `finished` 位语义消费 · defer 兑现的门）· **B27F1**（I-5 `checkpoint_ns`
-> 载体 ⇒ **L-1 / L-3 生效** · 与 B7F1 余量共同承接 DeltaChannel 写侧）· **B30F1**
+> 载体 ⇒ **L-1 / L-3 生效** · 与 B7F1 余量共同承接 DeltaChannel 写侧 —— ✅ 2026-12-15 B27F1 已交付 · DeltaChannel 写侧 owner = B27F1（Q6 裁定 2026-12-14 收敛 · 共同承接已由本步吸收））· **B30F1**
 > （I-4 async 十法）· **B16F1**（I-6 `run_id` 运行期填充 + `update_state(task_id=)` 行为
 > ⇒ **L-4 生效**）· **B7F1 余量**（I-1 / I-10 DeltaChannel 写侧时机 +
-> `scheduler["delta_channels"]` 键写入 ⇒ **L-1 / L-3 生效**）· **B5F1 补做**（⑤
+> `scheduler["delta_channels"]` 键写入 ⇒ **L-1 / L-3 生效** —— ✅ 2026-12-15 已由 B27F1 代为交付：账本键落点 = L2 `SchedulerState.to_checkpoint`）· **B5F1 补做**（⑤
 > `DeltaChannel.from_checkpoint` 识别 `_DeltaSnapshot` blob · I-1）· **B7F3**（I-9
 > `consume()` 运行期消费 · DR-3 余量）。
 >
@@ -244,6 +244,7 @@
 | 15 | **B35F1** OTLP 验证 | [B35F1_OTLP生产验证与第三方对接.md](B35F1_OTLP生产验证与第三方对接.md) | **新** | 11 | ✅ **已交付（2026-12-11 · GAP-5 收口 · 一键验收 A1–A6 全绿 51 项 · 人工验收通过 · 追认 A-1…A-5 已签署）** |
 | 16 | **B28F1** defer | [B28F1_defer全局finalizer.md](B28F1_defer全局finalizer.md) | **新** | 7,8,9,10 | ✅ **已交付（2026-12-12 · 版本门接线 · 一键验收 6/6 PASS · 全量回归 3364 passed 零回退 · 人工验收通过 · CI run #96 全绿）** |
 | 18 | **B29F1** 节点策略 | [B29F1_节点策略.md](B29F1_节点策略.md) | **新** | 5 | ✅ **已交付（2026-12-13 · 六能力 + 两桩退役 + GAP-1 拒绝面 · 一键验收 7/7 PASS · 全量回归 3553 passed 零回退 · 人工验收通过（发起者签署）· 差分 D-01…D-26 全 SAME · CI 终态 run #101 全绿（7/7 作业 · 历史：#98 因 fake_round.py 署名头缺失全红 ⇒ G30-01 修复 · #100 arm G28 偶发（兄弟取消端到端断言竞态 2.25% · SC-028 纪律对齐修复 ⇒ #101 转绿））** |
+| 22 | **B27F1** 子图（C26） | [B27F1_子图与checkpoint_ns.md](B27F1_子图与checkpoint_ns.md) | **新** | 8,9,10 | ✅ **已交付（2026-12-15 · 两形态 + ns 全链 + 跨层 HITL + checkpointer 继承 + xray 递归 + PARENT 载体级传播通道 + DeltaChannel 写侧 · 一键验收 A1…A8 全 PASS · 全量回归 3835 passed 零回退 · 人工验收通过（发起者签署 §6.8）· 差分 D-01…D-19 判词 19/19（DIFF 2 处 = Q1 冻结裁定边界）· 契约层 49 → 50）** |
 
 ---
 
@@ -364,7 +365,7 @@
 > 承接**（宪法 v1.8.0 · 只接线）：**B8F2**（transformers 消费面 = sync v3 StreamMux +
 > `stream_events` kwarg 扩签名 · W-2）· **B30F1**（async 面：`ache` / `atransformers` /
 > cache `aget` / `aset` / `aclear` / `astream_events`）· **B27F1**（上游 `True`+覆盖的
-> 子图路径 `KeyError('checkpoint_ns')` · E-56b · 子图落地时核对）· **B7F2 后续增量**
+> 子图路径 `KeyError('checkpoint_ns')` · E-56b · 子图落地时核对 —— ✅ 2026-12-15 已核对：上游同款行为自然成立（T028 · D-17 判词 SAME · X-01 无需偏离登记））· **B7F2 后续增量**
 > （cache config 级覆盖键 `__pregel_cache` · 登记缺口 · DD-22）· **B29F1**（持久化缓存
 > 后端对位注入面契约 · W-3）· **B7F3**（resolver 单点复用 · W-1）· **B14F1**（X-06
 > `True` 半翻转已注记 · W-4）。COMPAT B7F2 行 / 串行步 21 / 依赖边 :147 / :151 /

@@ -279,4 +279,4 @@ class TestPrivateSymbols:
     def test_contract_surface_38(self) -> None:
         import freegraph.contracts as contracts
 
-        assert len(contracts.__all__) == 49  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）
+        assert len(contracts.__all__) == 50  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）

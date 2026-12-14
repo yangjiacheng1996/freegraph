@@ -89,6 +89,8 @@ from freegraph.contracts import (
     Result,                # batch 结果联合（上游 :538 逐字）
     IndexConfig,           # 向量索引配置（上游 :578-671 对位 · embed = 鸭子 callable · X-01）
     InvalidNamespaceError, # 非法命名空间异常（上游 :540-541 对位 · 继承族逐字 ValueError · 不进 FreegraphError 家族）
+    # ── B27F1 增量（2026-12-15）新增的 1 个（G7 49 → 50 · PARENT 载体 · 上游 errors.py:129 对位 · 只增不改 · 追认逐条列明）──
+    ParentCommand,         # PARENT 命令载体（上游 errors.py:129 对位 · 结构 DIFF ②：⊂ FreegraphError · 载体级语义 Q1 = A · 投递归步 23 B9F1）
 )
 ```
 

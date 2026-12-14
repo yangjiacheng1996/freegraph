@@ -24,7 +24,9 @@
 
 * ④ **写侧时机**（``snapshot_frequency`` / ``DELTA_MAX_SUPERSTEPS_SINCE_SNAPSHOT``
   双触发 · 上游 ``pregel/_checkpoint.py:50-79`` · blob 写入点 ``:201``）⇒
-  owner = **B7F1 余量 / B27F1**；
+  ~~owner = **B7F1 余量 / B27F1**~~ owner = **B27F1**（⚠️ 2026-12-15 收敛 ·
+  Q6 裁定 2026-12-14 · F5 · **已交付**：双触发常量源码内置（零 env）+ blob
+  写位 + 计数器账本 · spec b27f1-subgraph T042–T045）；
 * ⑤ **通道识别 blob**（``DeltaChannel.from_checkpoint`` 识别 ``_DeltaSnapshot`` ·
   上游 ``channels/delta.py:133-134``）⇒ owner = **B5F1 补做**。
   本模块只交付 ①读侧（``MemorySaver.get_delta_channel_history``）②blob 载体

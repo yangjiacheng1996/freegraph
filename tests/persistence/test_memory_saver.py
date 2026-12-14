@@ -757,7 +757,9 @@ def test_prune_keep_latest_leaves_no_dangling_writes() -> None:
             task_path="n",
         )
     saver.prune(["t-dw"], strategy="keep_latest")
-    store = saver._threads["t-dw"]
+    # B27F1 · T017（拆分而不删）：_threads 键 = (thread_id, checkpoint_ns)
+    # —— 原 ``saver._threads["t-dw"]``；根维度 = ``""``（判据不变）。
+    store = saver._threads[("t-dw", "")]
     dangling = set(store.writes) - set(store.snapshots)
     assert dangling == set(), f"悬挂写入（有写入无快照）：{dangling}"
     # 最新快照及其写入完好

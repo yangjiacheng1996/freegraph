@@ -130,6 +130,15 @@ class TestExecutionInfoFields:
         ``time.time()`` · 恒定）；``node_attempt`` 单次尝试仍 == 1（**断言不变** ·
         多尝试推进判据由 ``tests/runtime/test_b29f1_retry.py`` 承载）。
         ``checkpoint_ns``（L-1 → B27F1）登记不变。
+
+        ⚠️ **2026-12-15 B27F1 增量语义注记（RED-1 · L-1 销账 · 拆分而不删）**：
+        上行 ``checkpoint_ns == ""`` **已兑现翻转**（P-EI 实测 · L-1 生效）——
+        ``checkpoint_ns`` = **任务级全链 ns**（根节点亦非空 = ``'节点名:task-id段'``
+        · task-id 段载体 = 结构 DIFF ④ 登记 · blake2b 派生跨轮稳定）。本用例
+        （节点 ``a`` · 无 saver 普通 invoke）的断言翻转为**段结构判据**
+        （``'a:<段>'`` 非空 · 判据只可更严：原「恒空」是能力边界断言，现锁
+        「非空 + 段结构 + 节点名对位」）；全链 / 嵌套判据由
+        ``tests/runtime/test_b27f1_ns.py`` 承载。
         """
         seen: list[Any] = []
 
@@ -140,7 +149,12 @@ class TestExecutionInfoFields:
         _run_single(a)
         info = seen[0].execution_info
         assert isinstance(info, ExecutionInfo)
-        assert info.checkpoint_ns == ""
+        # B27F1（RED-1 · L-1 销账）：常量 "" → 任务级全链 ns（段结构判据 ·
+        # 原判词「恒空」保留为历史注记 · 见 docstring）
+        assert info.checkpoint_ns, "P-EI：根图节点 ns 亦非空"
+        _ns_name, _ns_segment = info.checkpoint_ns.split(":", 1)
+        assert _ns_name == "a"
+        assert _ns_segment
         # 无 run 上下文（无 tracer）⇒ None（语义注记见 docstring · RED-Δ8）
         assert info.run_id is None
         assert info.node_attempt == 1

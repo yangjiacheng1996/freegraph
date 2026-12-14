@@ -109,11 +109,20 @@ def test_goto_parent_fails_explicitly_at_runtime() -> None:
 
     message = str(excinfo.value)
     assert "__parent__" in message
-    assert "v2" in message
+    # ⚠️ **2026-12-15 B27F1 增量（T036 · F2 · 拆分而不删）**：原断言
+    # ``assert "v2" in message`` —— 过期文案「子图属 v2 能力」已修正
+    # （v2 已取消 · COMPAT v1 圆满清单）⇒ 能力边界点名改判 **B9F1**
+    # （判词本体 NotImplementedError · V-14 标签不变 · 原判词保留为历史注记）。
+    assert "B9F1" in message
 
 
 def test_the_parent_failure_message_names_the_v2_subgraph_boundary() -> None:
-    """**SC-005**：消息点名「子图属 v2 能力」⇒ 用户知道**缺的是哪块能力**。"""
+    """**SC-005**：消息点名能力边界 ⇒ 用户知道**缺的是哪块能力**。
+
+    ⚠️ **2026-12-15 B27F1 增量（T036 · F2 · 拆分而不删）**：原点名对象
+    「子图属 v2 能力」已过期修正（v2 已取消）⇒ 现点名 **B9F1**（语义兑现
+    承接方）；判据本质不变（消息**点名能力边界** · 测试名保留为历史标识）。
+    """
     channels = _channels()
     channels["seed"].update([1])
     spec = _graph(
@@ -129,7 +138,7 @@ def test_the_parent_failure_message_names_the_v2_subgraph_boundary() -> None:
     with pytest.raises(NotImplementedError) as excinfo:
         run_super_step(spec, SchedulerState())
 
-    assert "子图属 v2 能力" in str(excinfo.value)
+    assert "B9F1" in str(excinfo.value)
 
 
 def test_a_graph_with_a_node_named_parent_fails_at_construction_time() -> None:

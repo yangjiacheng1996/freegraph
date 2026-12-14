@@ -53,7 +53,7 @@ class TestNewSymbolsExist:
         assert expected <= set(contracts.__all__)
 
     def test_contract_count_is_49(self) -> None:
-        assert len(contracts.__all__) == 49
+        assert len(contracts.__all__) == 50
 
 
 class TestItemShape:

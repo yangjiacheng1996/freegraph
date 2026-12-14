@@ -1294,7 +1294,7 @@ runtime **32**（不变 · `ExecutionInfo.run_id` 为字段值语义变化非新
 - **`stream` 回放**（裁定 11 行⑤ · owner = B16F1 后续增量 · D-09 · **v1 内非 v2**）；
 - **async 家族** `aupdate_state` / `abulk_update_state` / saver async 变体（B30F1 · 串行步 29 · D-06）；
 - **`Store`**（B31F1 · 串行步 20）· **Postgres**（第三方 saver 包面 · 零第三方红线 · D-04）；
-- **子图运行期** `checkpoint_ns`（B27F1）· `get_state(subgraphs=)`（B15F1+B27F1）；
+- **子图运行期** `checkpoint_ns`（B27F1）· `get_state(subgraphs=)`（B15F1+B27F1）—— ✅ **2026-12-15 B27F1 已交付**（ns 全链 + 聚合快照 · 本行余量销账）；
 - **SDK / RPA 产品化**（B34F1 · D-07）· **OTLP / LangFuse 对接**（B35F1 · 串行步 15 · D-08）；
 - 分支树 UI（`parent_config` 读取已足 · B34F1 消费）。
 

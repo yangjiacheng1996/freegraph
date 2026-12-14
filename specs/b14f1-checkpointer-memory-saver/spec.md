@@ -1611,16 +1611,16 @@ MUST NOT** 自行决定 blob 写入时机。
 
 | # | 方向 | 对方 | 动作 | 落点 |
 |---|---|---|---|---|
-| **I-1** | 本 feature → 外部 | **B5F1 补做 / B7F1 余量 / B27F1** | DeltaChannel 的**写侧时机**与**通道识别 blob**指名 v1 owner（跨层 / 跨 feature 缺口 · 裁定 16 ④⑤） | FR-115 · SC-109 · 回溯义务 R-3 |
+| **I-1** | 本 feature → 外部 | **B5F1 补做 / B7F1 余量 / B27F1** | DeltaChannel 的**写侧时机**与**通道识别 blob**指名 v1 owner（跨层 / 跨 feature 缺口 · 裁定 16 ④⑤）—— ✅ **2026-12-15 B27F1 已交付**（写侧 = FR-029 双触发 + `_DeltaSnapshot` blob + 计数器账本 · owner 收敛 = **B27F1**（Q6 裁定 2026-12-14）· Sqlite serde 门禁边界登记见 COMPAT B15F1 行） | FR-115 · SC-109 · 回溯义务 R-3 |
 | **I-2** | 本 feature → **B28F1** | `finished` 位的**语义消费**（defer 兑现的门） | 本增量只交付**存取**；消费面指名 B28F1（步 16） | FR-112 · SC-108 |
 | **I-3** | 本 feature → **B15F1** | `SqliteSaver` 侧**同款十三法真实现** | 边界划清：本增量 `SqliteSaver` **零改动**；B15F1（步 10）照本增量的裁定 14 / 15 / 16 实现 Sqlite 侧 + `X-12` 的允许清单作用面 | SC-112 · FR-109 |
 | **I-4** | 本 feature → **B30F1** | async 十法（`aget` / `aput` / … 真值 `:441,453,468,493,516,536,547,565,585,680` · 2026-12-07 重测订正） | 本增量**零 async 实现**；COMPAT :46 的「async 变体」**不销账** | 裁定 18 |
-| **I-5** | 本 feature → **B27F1** | `checkpoint_ns`（`ns`）载体 | COMPAT 步 9 的「载荷加 `finished` / **`ns`**」中 **`ns` 不销账**；owner = B27F1（步 22） | 裁定 18 |
+| **I-5** | 本 feature → **B27F1** | `checkpoint_ns`（`ns`）载体 | COMPAT 步 9 的「载荷加 `finished` / **`ns`**」中 **`ns` 不销账**；owner = B27F1（步 22）—— ✅ **2026-12-15 B27F1 已交付**（`_threads` 键 = `(thread_id, ns)` · D-04 结构判据） | 裁定 18 |
 | **I-6** | 本 feature → **B16F1** | `run_id` 的**运行期填充** + `update_state(task_id=)` 行为 | 本增量只交付 `delete_for_runs` **能力面**（数据源 `metadata["run_id"]`）；COMPAT 功能域 D 行「缺 `task_id`」**不由本增量销账** | FR-104 · 裁定 18 |
 | **I-7** | 本 feature → **B15F1** | `with_allowlist` 的**实际作用面**（序列化允许清单） | 本增量交付方法面 + 浅克隆语义；作用面属 B15F1 序列化职责 | FR-109 · X-12 |
 | **I-8** | 本 feature ⇄ **B5F1** | B5F1 契约 §8.12 **I-8-3** 的**消费侧回填** | 「saver 存取集成 → B14F1」⇒ 改为「①②③ 已兑现 · ④⑤ 指名 v1 owner」 | FR-113…FR-115 · 回溯义务 R-3 |
 | **I-9** | 本 feature → **B7F3** | `consume()` 运行期消费 | DR-3 余量 · 只登记 owner（⚠️ **2026-12-09 · B7F3 增量裁定 17 / L-6 回填**：`consume()` 运行期消费**仍为余量**——owner 保持 **B7F3 后续增量**（不改跨 feature 所有权 · 治理风险最小）· **生效条件 = B28F1（步 16 · `finished` 语义消费）给出消费口径后接线**，接线时与 B28F1 核对 `finished` / `consume()` 关系 · B7F3 增量 §6 L-6「不留死账」） | 裁定 18 |
-| **I-10** | 本 feature → **B7F1 余量 / B27F1** | **`scheduler["delta_channels"]` 键的写入**（第二轮 Q1 = A） | L3 调度侧 MUST 把「本线程用到的 DeltaChannel 通道名集合」**加性写入** `metadata["scheduler"]`（**不改既有键**）；`MemorySaver` 只读；**写入方未接线时 `prune` 按保守缺省跳过该线程** ⇒ 不阻塞本增量验收 | FR-107 · SC-104 · 裁定 14 第 5 条 |
+| **I-10** | 本 feature → **B7F1 余量 / B27F1** | **`scheduler["delta_channels"]` 键的写入**（第二轮 Q1 = A） | L3 调度侧 MUST 把「本线程用到的 DeltaChannel 通道名集合」**加性写入** `metadata["scheduler"]`（**不改既有键**）；`MemorySaver` 只读；**写入方未接线时 `prune` 按保守缺省跳过该线程** ⇒ 不阻塞本增量验收 —— ✅ **2026-12-15 B27F1 已交付**（账本键写侧落地：L2 `SchedulerState.to_checkpoint` · 恒在键 · prune 跳过判定生效） | FR-107 · SC-104 · 裁定 14 第 5 条 |
 
 ---
 

@@ -1143,7 +1143,7 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
   | 字段 | freegraph 处置 | 载体 / 依据 |
   |---|---|---|
   | `checkpoint_id` | **真实填充**（运行现场取） | 既有载体（`_stream_context` / checkpoint 路径） |
-  | `checkpoint_ns` | **常量 `""`** | 无 ns 载体（B14F1 L-1 / I-5 → B27F1） |
+  | `checkpoint_ns` | **常量 `""`** | 无 ns 载体（B14F1 L-1 / I-5 → B27F1）—— ✅ **2026-12-15 B27F1 已交付**（L-1 生效条件兑现 · 升任务 ns 真实值 `child:<段>` / 根图 `""`） |
   | `task_id` | **真实填充**（运行现场取） | 既有载体（`PregelTask` / 调度现场） |
   | `thread_id` | **真实填充**（`resolved_thread_id` 口径 · 无会话时 `None`） | `RunConfig` / `configurable`（既有） |
   | `run_id` | **恒 `None`**（运行期忽略 · 与 `types.py` 现行注记一致） | 填充归 **B16F1**（§6 L-2 · B14F1 I-6 / L-4 同款） ⚠️ **2026-12-11 B16F1 增量销账（拆分而不删）**：`run_id` 运行期填充**已交付**（FR-032 · 同源单 join 键 · 裁定 13 · 写侧单点 `_checkpoint.py::_metadata` · L4 零改动 · X-07：`RunConfig.run_id` 维持忽略）——本行余量登记销账 |

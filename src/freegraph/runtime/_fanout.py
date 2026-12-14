@@ -44,6 +44,8 @@ from typing import Any
 
 from freegraph.contracts.types import Command, Send, TimeoutPolicy
 
+from ._ns import is_nested  # B27F1 · T036：V-20 子图语境通道判据
+
 __all__: list[str] = []
 
 #: 本轮任务的**规范序号**（0 起 · ``int`` 字典序即 TaskId 序）。
@@ -104,12 +106,21 @@ def validate_send(send: Any, node_names: Container[str], producer: str) -> None:
     if node == "":
         raise ValueError("Send.node must not be empty (V-18)")
     if node == _PARENT:
-        # FR-031 / SC-028：点名 B27F1（v1）· **MUST NOT** 出现「v2」
-        raise NotImplementedError(
-            "Send.node == Command.PARENT ('__parent__') is not supported "
-            "in this version: 跨子图 Send / Command.PARENT 归 B27F1"
-            "（v1 · 当前未实现）(V-20)"
-        )
+        # ── B27F1 · T036（R-6⑥ · I1 · Q1 = A · 拆分而不删）：**子图语境**
+        # ⇒ V-20 blanket 拒绝不再触发（「不再 blanket 拒绝」通道 = 落入
+        # 下方 V-19 未知目标显式失败 · freegraph 对 Send 目标的既有更严
+        # 基线保持 · 上游对位 = warning + ignore · 探针 D-13 2026-12-15
+        # 实证 · 判词 DIFF 登记）；**根语境判词不改** —— V-20 raise 保持 ·
+        # 文案指针修正（「归 B27F1（当前未实现）」⇒ 语义归 B9F1 · 载体
+        # 已由 B27F1 交付）。claim/delivery = 步 23 B9F1（MUST NOT 越界）。──
+        if not is_nested():
+            # FR-031 / SC-028：点名承接方 · **MUST NOT** 出现「v2」
+            raise NotImplementedError(
+                "Send.node == Command.PARENT ('__parent__') is not supported "
+                "in this version: Command.PARENT 语义兑现归 B9F1（步 23 · "
+                "运行期载体已由 B27F1 交付）(V-20)"
+            )
+        # 子图语境：落入 V-19（"__parent__" 不在节点表 ⇒ 显式失败）
     if node in (_START_MARKER, _END_MARKER):
         raise ValueError(
             f"Send.node {node!r} is a sentinel, not a callable node (V-21)"

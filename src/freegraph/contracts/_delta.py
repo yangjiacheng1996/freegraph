@@ -18,7 +18,10 @@
 **写入方 / 读取方**（均不在本模块 · spec I-1 / FR-115）：
 
 * 写入 = **L3**（上游对应 ``pregel/_checkpoint.py:201`` 的
-  ``values[k] = _DeltaSnapshot(ch.get())``）⇒ owner = **B7F1 余量 / B27F1**；
+  ``values[k] = _DeltaSnapshot(ch.get())``）⇒ ~~owner = **B7F1 余量 / B27F1**~~
+  owner = **B27F1**（⚠️ 2026-12-15 收敛 · Q6 裁定 2026-12-14 · 双归属统一 ·
+  F5 · 措辞独立于交付状态；落点重读 = L2 ``SchedulerState`` 账本 + 双触发
+  谓词 · spec b27f1-subgraph）；
 * 读取 = ``DeltaChannel.from_checkpoint``（上游 ``channels/delta.py:133-134``
   识别 ``_DeltaSnapshot(v)`` ⇒ 取 ``.value``）⇒ owner = **B5F1 补做**。
 

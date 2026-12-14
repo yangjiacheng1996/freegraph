@@ -1250,6 +1250,9 @@ freegraph 口径。
   （additive 关键字参数 · 上游 `pregel/main.py:1392` 同款）；现状：运行期传 `True`
   **显式 `NotImplementedError`**（消息指向 B15F1 / B27F1）——本 feature 落地时以
   真实行为替换该守卫；**子图运行期**（`checkpoint_ns`）关联 **B27F1**。
+  ⚠️ **2026-12-15 B27F1 已交付（拆分而不删）**：`get_state(subgraphs=True)` 聚合
+  快照已落地（子图聚合挂 `task.state` · 上游探针 C 形状 · D-11）· Sqlite ns 维度
+  持久化往返已交付（D-05 判据面 · 本环境上游 sqlite 缺席 skip 登记）。
 - **验收判据**：`isinstance(SqliteSaver(...), Checkpointer)` 为真且无 stub；
   `get_state(subgraphs=True)` 返回子图状态（无子图时语义与 B27F1 对齐）；
   serde 差异保留口径不变（`json` vs msgpack · 登记 DIFF）。

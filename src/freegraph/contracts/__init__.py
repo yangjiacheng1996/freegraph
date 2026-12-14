@@ -53,6 +53,7 @@ from .errors import (
     InvalidNamespaceError,
     InvalidUpdateError,
     NodeTimeoutError,
+    ParentCommand,
 )
 from .graph import Edge, Graph, Node
 from .message import REMOVE_ALL_MESSAGES, Message, MessagesState, RemoveMessage
@@ -147,4 +148,7 @@ __all__ = [
     "Result",
     "IndexConfig",
     "InvalidNamespaceError",
+    # ── B27F1 增量（2026-12-15 · G7 清单 49 → 50 · PARENT 载体 · 上游 errors.py:129 对位 ·
+    #    结构 DIFF ② 登记：⊂ FreegraphError（无 GraphBubbleUp 家族）· 追认逐条列明）──
+    "ParentCommand",
 ]

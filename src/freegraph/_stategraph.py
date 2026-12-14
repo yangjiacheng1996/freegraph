@@ -51,7 +51,7 @@ import inspect
 import types
 import uuid
 import warnings
-from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -105,8 +105,30 @@ from .runtime._stream import StreamSession
 from .runtime._stream_checkpoint import StreamCheckpointWriter
 from .runtime._recursion import resolve_config
 from .runtime._span_hook import current_span_tracer
-from .runtime._stream_context import bind_run_ids, get_stream_writer
+from .runtime._stream_context import (
+    bind_run_ids,
+    bind_sub_modes,
+    bind_subgraph_fanout,
+    current_sub_modes,
+    current_subgraph_streaming,
+    get_stream_writer,
+    push_subgraph_event,
+    take_subgraph_events,
+)
 from .runtime._store_context import _get_store_or_none, bind_store
+from .runtime._interrupt import current_scratchpad
+from .runtime._ns import (
+    CHECKPOINT_NS_KEY,
+    RESUME_SEED_KEY,
+    RESUMING_KEY,
+    assemble_task_ns,
+    bind_nested,
+    current_run_config,
+    current_run_saver,
+    current_task_ns,
+    ns_to_stream_tuple,
+    task_ns_segment,
+)
 from .runtime.superstep import _stream_tick
 
 _START = "__start__"
@@ -181,6 +203,17 @@ def _resolve_run_checkpointer(compiled_checkpointer: Any, config: Any) -> Any:
     B27F1）。状态读取 / 时间旅行入口保持既有 ``require_saver`` 口径（bool ⇒ 显式
     ``ValueError`` · R-20 · 零改动）；L2 ``effective_checkpointer`` 的 bool→None
     保留为直调兜底（零改动 · DR-18）。
+
+    ⚠️ **2026-12-15 B27F1 增量（T028 · E-56b 复核结论 · 拆分而不删）**：
+    子图已交付 ⇒ 上段「freegraph v1 无子图」为**历史口径**。E-56b 复核
+    （FR-021 · Q4 二分支 · 探针 D-17 实证）：freegraph 的子图语境**恒**补丁
+    ``checkpoint_ns`` + ``__pregel_checkpointer``（wrapper · data-model §1.3）
+    ⇒ 子图 ``True`` 旗标经**分支②** 命中（父 saver 覆盖 · 继承合法）⇒
+    **不触达分支③**（根图判词不受波及）；上游 ``KeyError('checkpoint_ns')``
+    路径的触发前提（裸 config 无 ns）在 freegraph 子图语境**不存在** ⇒
+    **复核结论 = 上游同款行为自然成立**（继承合法 · 正常完成）·
+    「KeyError 不复制」注记语义**保持为真** · **X-01 无需偏离登记**
+    （行为面对位 · 载体差异登记于追认包 · D-17 判词 = SAME）。
     """
     if compiled_checkpointer is False:
         return None
@@ -190,6 +223,247 @@ def _resolve_run_checkpointer(compiled_checkpointer: Any, config: Any) -> Any:
     if compiled_checkpointer is True:
         raise RuntimeError("checkpointer=True cannot be used for root graphs.")
     return compiled_checkpointer
+
+
+# ── B27F1 · T012：子图 wrapper（R-1「节点 wrapper 调子图自有执行入口」·
+# 形态① 核心 · 契约 I-3「父循环零感知」—— L2 调度核心零子图分支 ·
+# ns / checkpointer 继承 / stream 扇出全部经**补丁 config + contextvar** 注入）──
+
+
+def _state_channel_keys(channels: Mapping[str, Any]) -> tuple[str, ...]:
+    """非路由通道键集（输入 / 输出过滤判据 · ``_full_state`` 的
+    ``EphemeralValue`` 扣除同款口径 · B27F1）。"""
+    return tuple(
+        key
+        for key, channel in channels.items()
+        if not isinstance(channel, EphemeralValue)
+    )
+
+
+def _drive_child_streamed(
+    child_graph: "CompiledGraph",
+    child_input: StateDict | None,
+    patched: RunConfig,
+    task_ns: str,
+) -> dict[str, Any]:
+    """**stream 父会话下**的子图驱动（R-9 · DuplexStream 等价物）。
+
+    * 驱动路径 = 子图自有 ``_stream_main_loop``（**不持久化** = stream v1
+      语义 · ``StreamSession`` 边界）；模式 = 父模式 ∪ ``{"updates",
+      "values"}``（updates ⇒ 中断信封探测 · values ⇒ 终值捕获）；
+    * 事件**双落**：父模式内的事件 ``push_subgraph_event`` 进收集器（父内环
+      每轮 tick 后排空 · **子层先于父层** · P-hitl / D-09）；收集器未绑定
+      （``subgraphs=False``）⇒ no-op 弃置（I-10「非 subgraphs 路径零改动」）；
+    * 中断信封（updates 档 ``{"__interrupt__": …}``）⇒ **重抬**
+      ``GraphInterrupt``（子层 ``_stream_main_loop`` 把中断转成事件后 break
+      —— wrapper 据此恢复「挂起向上传播」语义 · 根层捕获/抑制零改动 F-9）。
+    """
+    ns_tuple = ns_to_stream_tuple(task_ns)
+    parent_modes = current_sub_modes()
+    modes = tuple(dict.fromkeys((*parent_modes, "updates", "values")))
+    run_id = uuid.uuid4().hex
+    interrupts: tuple[Any, ...] | None = None
+    final: dict[str, Any] | None = None
+    for envelope in child_graph._stream_main_loop(
+        child_input, patched, modes, run_id
+    ):
+        mode = envelope["stream_mode"]
+        payload = envelope["payload"]
+        if (
+            mode == "updates"
+            and isinstance(payload, dict)
+            and "__interrupt__" in payload
+        ):
+            interrupts = tuple(payload["__interrupt__"])
+        elif (
+            mode == "values"
+            and isinstance(payload, dict)
+            and "__interrupt__" not in payload
+        ):
+            final = dict(payload)
+        if mode in parent_modes:
+            push_subgraph_event(ns_tuple, envelope)
+    if interrupts is not None:
+        raise GraphInterrupt(interrupts)
+    return final if final is not None else {}
+
+
+def _make_subgraph_runner(
+    child_graph: "CompiledGraph",
+    *,
+    parent_keys: tuple[str, ...],
+    child_keys: tuple[str, ...],
+) -> Callable[[dict[str, Any]], dict[str, Any]]:
+    """**子图 wrapper 工厂**（T012 · data-model §1.2 六职责逐条落地）。
+
+    返回的 ``NodeSpec.run`` 载体（``run`` callable 语义不变 · 零新增字段）：
+
+    ① 父任务 ns → 子 loop ns（= 本任务 ``task_checkpoint_ns`` ·
+       :func:`~freegraph.runtime._ns.current_task_ns` · T007 绑定）；
+    ② 父已解析 saver → ``__pregel_checkpointer`` 补丁（R-3 · 子图侧
+       :func:`_resolve_run_checkpointer` **分支②** 命中 · 四分支判据零改动
+       F-7 —— 子图 ``True`` 旗标 = 合法继承 · 不触根图失败路径）；
+    ③ stream 扇出（``_drive_child_streamed`` · R-9）；
+    ④ 嵌套旗标置位（:func:`bind_nested` · R-4① 抑制门消费）；
+    ⑤ 调子图自有执行入口（invoke 形态 = L2 ``run_graph`` 持久化谱系 ·
+       stream 形态 = 子图 ``_stream_main_loop`` 不持久化）；
+    ⑥ 子图终值 → 节点结果（**父键过滤** · 上游探针 B 实证：子额外键丢弃 ·
+       既有合并路径零改动）。
+
+    **resume 种子**（R-5）：本任务现场带 ``existing`` 且 ``resume`` 非空
+    ⇒ pinned 模式（输入 ``None`` + ``__pregel_resume_seed__`` /
+    ``__pregel_resuming__`` 补丁键）；成功后**消费**现场 resume
+    （上游 ``get_null_resume(consume=True)`` 先例 · 环回新鲜度）。
+
+    **冒泡写回**：``GraphInterrupt`` 穿透 ⇒ 载荷写回本任务现场
+    ``existing``（根层 ``_produced_interrupts`` 身份判定 / ``_write_suspend``
+    写侧的零改动前提）⇒ 重抬。
+
+    ⚠️ **每次调用独立构造补丁 config**（KR-8 无共享可变态 · 复用安全）。
+    """
+
+    def _subgraph_run(node_input: dict[str, Any]) -> dict[str, Any]:
+        # ⓪ 现场读取（R-1 contextvar 注入 · 每任务 copy_context 继承）
+        run_config = current_run_config()
+        parent_saver = current_run_saver()
+        scratchpad = current_scratchpad()
+        task_ns = current_task_ns()
+        seed = list(scratchpad.resume) if scratchpad is not None else []
+        pinned = (
+            bool(seed)
+            and scratchpad is not None
+            and scratchpad.existing is not None
+        )
+        # ① 补丁 config（data-model §1.3 键表 · thread_id / recursion_limit
+        # **继承不扣减**（上游 merge_configs :711-714 对位 · R-11））
+        configurable = (
+            dict(run_config.configurable) if run_config is not None else {}
+        )
+        configurable.pop("checkpoint_id", None)  # 上游 CHECKPOINT_ID: None 对位
+        configurable[CHECKPOINT_NS_KEY] = task_ns
+        if parent_saver is not None:
+            configurable[_CHECKPOINTER_CONFIG_KEY] = parent_saver
+        if pinned:
+            configurable[RESUME_SEED_KEY] = seed
+            configurable[RESUMING_KEY] = True
+        patched = RunConfig(
+            thread_id=(
+                run_config.resolved_thread_id() if run_config is not None else None
+            ),
+            context=(run_config.context if run_config is not None else None),
+            metadata=(run_config.metadata if run_config is not None else {}),
+            tags=(run_config.tags if run_config is not None else ()),
+            configurable=configurable,
+            max_concurrency=(
+                run_config.max_concurrency if run_config is not None else None
+            ),
+            recursion_limit=(
+                run_config.recursion_limit if run_config is not None else 10007
+            ),
+        )
+        # ② 输入过滤（共享键交集 · 上游探针 B 实证：子只见共享键 ·
+        # pinned ⇒ None = 会话连续 / 恢复重入）
+        child_input: StateDict | None = (
+            None
+            if pinned
+            else {key: node_input[key] for key in child_keys if key in node_input}
+        )
+        # ⑤ 驱动（双路径 · I-3 父循环零感知）
+        try:
+            with bind_nested():
+                if current_subgraph_streaming():
+                    final_state = _drive_child_streamed(
+                        child_graph, child_input, patched, task_ns
+                    )
+                else:
+                    child_saver = _resolve_run_checkpointer(
+                        child_graph.checkpointer, patched
+                    )
+                    result = run_graph(
+                        child_graph._spec,
+                        child_input,
+                        checkpointer=child_saver,
+                        config=patched,
+                        node_cache=child_graph._effective_node_cache(),
+                    )
+                    final_state = dict(result.state)
+        except GraphInterrupt as exc:
+            # 冒泡载荷写回（根层 _produced_interrupts / _write_suspend 的
+            # 零改动前提 · I-5）⇒ 重抬（根层捕获/抑制/挂起路径零改动 F-9）
+            if scratchpad is not None and exc.args and exc.args[0]:
+                scratchpad.existing = exc.args[0][0]
+            raise
+        # resume 消费语义（上游 get_null_resume(consume=True) 先例 ·
+        # 环回新鲜度：成功交付后清空现场 resume ⇒ 下次触发 = 新鲜会话）
+        if scratchpad is not None and seed:
+            scratchpad.resume = []
+        # ⑥ 输出过滤（父键过滤 · 上游探针 B 实证：子额外键丢弃 · MUST NOT
+        # 触发未知键失败）
+        return {
+            key: final_state[key] for key in parent_keys if key in final_state
+        }
+
+    return _subgraph_run
+
+
+def _aggregate_subgraph_states(
+    graph: "CompiledGraph",
+    snapshot: StateSnapshot,
+    saver: Any,
+    cfg: RunConfig,
+) -> StateSnapshot:
+    """**B27F1 · T020**：``get_state(subgraphs=True)`` 的子图聚合
+    （上游 ``main.py:1392-1466`` 母版对位 · 探针 C 2026-12-15 实证形状）。
+
+    * 子图节点（发现面 = ``NodeRecord.action`` 为 ``CompiledGraph`` 直接检查 ·
+      R-7⑤）的 task ``.state`` 挂**子图最新快照**（递归聚合）；
+    * 子层 ns = ``assemble_task_ns(loop_ns, task.name, seg(thread, task_key))``
+      —— task_key 权威 = ``task.id``（next 来源 · ``_state_read`` 头注）；
+    * fan-out 来源 task 的 id 域差异 ⇒ 子层查无 ⇒ ``state=None``（graceful ·
+      登记边界）；
+    * 无子图节点 / 子层查无 ⇒ **原快照逐字返回**（零开销路径）。
+    """
+    thread_id = cfg.resolved_thread_id()
+    loop_ns = cfg.configurable.get("checkpoint_ns") or ""
+    new_tasks: list[Any] = []
+    changed = False
+    for task in snapshot.tasks:
+        record = graph._builder_spec.node_records.get(task.name)
+        child_graph = (
+            record.action
+            if record is not None and isinstance(record.action, CompiledGraph)
+            else None
+        )
+        if child_graph is None:
+            new_tasks.append(task)
+            continue
+        task_key = task.id
+        child_ns = assemble_task_ns(
+            loop_ns, task.name, task_ns_segment(thread_id, task_key)
+        )
+        child_cfg = RunConfig(
+            thread_id=thread_id,
+            configurable={"checkpoint_ns": child_ns},
+        )
+        child_tuple = saver.get_tuple(child_cfg)
+        if child_tuple is None:
+            new_tasks.append(task)
+            continue
+        child_snapshot = _state_read.assemble_snapshot(
+            child_tuple.snapshot,
+            child_tuple.scheduler,
+            child_tuple.pending_writes,
+            apply_values=True,
+            spec=child_graph._spec,
+        )
+        child_snapshot = _aggregate_subgraph_states(
+            child_graph, child_snapshot, saver, child_cfg
+        )
+        new_tasks.append(task._replace(state=child_snapshot))
+        changed = True
+    if not changed:
+        return snapshot
+    return replace(snapshot, tasks=tuple(new_tasks))
 
 
 _TRACE_OWN = "OWN"
@@ -636,11 +910,159 @@ def _export_graph(
     conditional_edges: Mapping[str, tuple[dict[str, Any], ...]],
     interrupt_before: Sequence[str],
     interrupt_after: Sequence[str],
+    *,
+    xray: int | bool = False,
 ) -> Graph:
-    """从编译期冻结快照导出自有 ``Graph``（B22F1 · 零执行）。"""
+    """从编译期冻结快照导出自有 ``Graph``（B22F1 · 零执行）。
+
+    ⚠️ **2026-12-15 B27F1 增量（T031/T032 · 拆分而不删）**：``xray`` 由
+    「仅签名兼容（值被忽略）」升级为**递归数据面**（R-7 · I-8）——
+    ``bool(xray)`` 为真 ⇒ 子图占位节点按上游 ``_draw.py:257-275`` 同构
+    **拍平/替换**（:func:`_flatten_subgraphs`）；深度语义 =
+    ``child_xray = xray if (isinstance(xray, bool) or xray <= 0) else
+    xray - 1``（data-model §2.5 逐字 · P-xray/B3 探针实证：正 int 递减 ·
+    ``True``/负 int 不限 · ``0``/``False`` falsy 不穿透）。缺省路径
+    （``xray=False``）**逐字不变**（KEEP-3）。
+    """
     nodes = _export_nodes(spec, builder_spec, interrupt_before, interrupt_after)
     groups = _export_groups(spec, builder_spec, conditional_edges)
-    return Graph(nodes=tuple(nodes), edges=_export_edges(groups, spec))
+    graph = Graph(nodes=tuple(nodes), edges=_export_edges(groups, spec))
+    if not xray:
+        return graph
+    child_xray: int | bool = (
+        xray if (isinstance(xray, bool) or xray <= 0) else xray - 1
+    )
+    return _flatten_subgraphs(graph, builder_spec, child_xray)
+
+
+def _single_sourceless(
+    node_ids: Iterable[str], edges: Sequence[Edge]
+) -> str | None:
+    """唯一**无入边**节点（上游 ``first_node()`` 语义 ·
+    ``langchain_core/runnables/graph.py:459-469``：多于一个或零个 ⇒
+    ``None``）。"""
+    targets = {edge.target for edge in edges}
+    candidates = [nid for nid in node_ids if nid not in targets]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _single_sinkless(
+    node_ids: Iterable[str], edges: Sequence[Edge]
+) -> str | None:
+    """唯一**无出边**节点（上游 ``last_node()`` 语义 · :471-481）。"""
+    sources = {edge.source for edge in edges}
+    candidates = [nid for nid in node_ids if nid not in sources]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _replace_subgraph_node(
+    name: str,
+    nodes: dict[str, Node],
+    edges: list[Edge],
+    child_graph: Graph,
+) -> bool:
+    """**替换三条件**（上游 ``_draw.py:257-275`` 同构 · data-model §1.6）：
+    子图节点数 > 1 ∧ 占位存在 ∧ trim 首尾后首尾唯一；满足 ⇒ 哨兵按需
+    trim（上游 ``trim_first_node``/``trim_last_node`` 同构：首/尾节点
+    出/入边恰一 ∧ 排除后首/尾仍在）⇒ 前缀拍平 + 占位边重指；否则
+    **保留占位**（MUST NOT 强行拍平 · KR-4）。
+
+    返回是否发生替换。⚠️ 多入口/多出口子图 ⇒ trim 不生效 ⇒ 哨兵**保留**
+    并前缀（上游 B2 探针 2026-12-15 实证同款）。
+    """
+    if len(child_graph.nodes) <= 1:  # 条件①
+        return False
+    c_nodes: dict[str, Node] = {node.id: node for node in child_graph.nodes}
+    c_edges: list[Edge] = list(child_graph.edges)
+    # 条件③：first/last 唯一（含哨兵 —— 上游 first_node/last_node 同语义）
+    first = _single_sourceless(c_nodes, c_edges)
+    last = _single_sinkless(c_nodes, c_edges)
+    if first is None or last is None:
+        return False
+    # trim_first（上游 :483-494 同构：出边恰一 ∧ 排除后仍有唯一无入边）
+    if sum(1 for e in c_edges if e.source == first) == 1:
+        rest_ids = [nid for nid in c_nodes if nid != first]
+        rest_edges = [
+            e
+            for e in c_edges
+            if e.source != first and e.target != first
+        ]
+        if _single_sourceless(rest_ids, rest_edges) is not None:
+            del c_nodes[first]
+            c_edges = rest_edges
+    # trim_last（上游 :496-507 同构）
+    if sum(1 for e in c_edges if e.target == last) == 1:
+        rest_ids = [nid for nid in c_nodes if nid != last]
+        rest_edges = [
+            e for e in c_edges if e.source != last and e.target != last
+        ]
+        if _single_sinkless(rest_ids, rest_edges) is not None:
+            del c_nodes[last]
+            c_edges = rest_edges
+    # 前缀拍平（id = ``f"{name}:{child_id}"`` · name = 末段 · metadata 搬运）
+    prefixed_nodes: dict[str, Node] = {}
+    for child_id, child_node in c_nodes.items():
+        new_id = f"{name}:{child_id}"
+        prefixed_nodes[new_id] = Node(
+            id=new_id,
+            name=new_id.rsplit(":", 1)[-1],
+            metadata=dict(child_node.metadata or {}),
+        )
+    prefixed_edges = [
+        Edge(
+            source=f"{name}:{edge.source}",
+            target=f"{name}:{edge.target}",
+            data=edge.data,
+            conditional=edge.conditional,
+        )
+        for edge in c_edges
+    ]
+    # 占位边重指（上游 :269-275 同款：source==占位 ⇒ 尾 · target==占位 ⇒ 首）
+    part_first = _single_sourceless(prefixed_nodes, prefixed_edges)
+    part_last = _single_sinkless(prefixed_nodes, prefixed_edges)
+    if part_first is None or part_last is None:
+        return False  # 环等病态形态 ⇒ 保留占位（graceful）
+    for index, edge in enumerate(edges):
+        source, target = edge.source, edge.target
+        if source == name:
+            source = part_last
+        if target == name:
+            target = part_first
+        if (source, target) != (edge.source, edge.target):
+            edges[index] = Edge(
+                source=source,
+                target=target,
+                data=edge.data,
+                conditional=edge.conditional,
+            )
+    # 子图内部边入列（上游 extend 同款 · 父边重指在前 · B2 探针序对位）
+    edges.extend(prefixed_edges)
+    del nodes[name]
+    nodes.update(prefixed_nodes)
+    return True
+
+
+def _flatten_subgraphs(
+    graph: Graph, builder_spec: _BuilderSpec, child_xray: int | bool
+) -> Graph:
+    """**xray 拍平入口**（T032 · R-7）：发现面 = ``NodeRecord.action`` 为
+    ``CompiledGraph`` 的**直接检查**（结构 DIFF ③ 登记 · 上游深 BFS
+    ``find_subgraph_pregel`` 不复制）；wrapper 形态（form②）子图**不进**
+    （用户自管语义 · R-7⑤）。子图导出 = ``child.get_graph(xray=
+    child_xray)``（**递归** · 深度语义逐层递减）。"""
+    nodes = {node.id: node for node in graph.nodes}
+    edges = list(graph.edges)
+    changed = False
+    for name in list(nodes):
+        record = builder_spec.node_records.get(name)
+        if record is None or not isinstance(record.action, CompiledGraph):
+            continue
+        child_graph = record.action.get_graph(xray=child_xray)
+        if _replace_subgraph_node(name, nodes, edges, child_graph):
+            changed = True
+    if not changed:
+        return graph
+    return Graph(nodes=tuple(nodes.values()), edges=tuple(edges))
 
 
 _STREAM_MODES: frozenset[str] = frozenset(
@@ -696,7 +1118,9 @@ def _event(
     }
 
 
-def _v2_envelope(event: dict[str, Any]) -> dict[str, Any]:
+def _v2_envelope(
+    event: dict[str, Any], ns: tuple[str, ...] = ()
+) -> dict[str, Any]:
     """把 v1 四键信封转换为 **v2 统一信封**（FR-038 · D-16 · 契约 §11.1）。
 
     键集以 **E-19 实测为准**（2026-12-10 · `langgraph 1.2.11`）：
@@ -707,12 +1131,15 @@ def _v2_envelope(event: dict[str, Any]) -> dict[str, Any]:
     * 其余六档 ⇒ ``{type, ns, data}`` + ``run_id`` + ``thread_id``（五键）；``updates`` 档
       ``data`` **保留** ``__interrupt__``（上游同款 · 不 pop）。
 
-    ``ns`` 在 v1 恒 ``()``（根图 · 子图命名空间归 B27F1 · FR-204 ④）。**按 ``version``
-    切换形态 · 不混用**（上游同款）；本函数只改信封形态，**不改事件产生顺序**（FR-014）。
+    ⚠️ **2026-12-15 B27F1 增量（T013 · 拆分而不删）**：``ns`` 原在 v1 恒
+    ``()``（根图 · 子图命名空间归 B27F1 · FR-204 ④）——现经 **additive 参数**
+    承载真实层级 ns（``subgraphs=True`` 穿透管道 · 根 = ``()`` 语义保持 ·
+    F-6 形状零破：键集 / 顺序 / 缺省值均不变）。**按 ``version`` 切换形态 ·
+    不混用**（上游同款）；本函数只改信封形态，**不改事件产生顺序**（FR-014）。
     """
     mode = event["stream_mode"]
     data = event["payload"]
-    out: dict[str, Any] = {"type": mode, "ns": (), "data": data}
+    out: dict[str, Any] = {"type": mode, "ns": ns, "data": data}
     if mode == "values":
         if isinstance(data, dict) and "__interrupt__" in data:
             out["interrupts"] = data.pop("__interrupt__")
@@ -1127,16 +1554,62 @@ class CompiledGraph:
         config = self._takeover_context_config(config, context)
         modes = _normalize_stream_modes(stream_mode)
         run_id = uuid.uuid4().hex
-        inner = self._stream_main_loop(input, config, modes, run_id)
         if version == "v2":
+            if subgraphs:
+                # ── B27F1 · T013（拆分而不删）：v2 + subgraphs ⇒ 信封 ``ns`` 键
+                # **真实层级值**（原恒 ``()`` · 键集 / 顺序 / 缺省零变 · F-6）。──
+                return (
+                    _v2_envelope(e, ns)
+                    for ns, e in self._stream_main_loop_tagged(
+                        input, config, modes, run_id
+                    )
+                )
+            inner = self._stream_main_loop(input, config, modes, run_id)
             # FR-038 · D-16：统一信封（ns 在信封键内 · subgraphs 不包裹 · 上游同款
             # E-21 · 只改信封形态、不改事件产生顺序 · FR-014）。
             return (_v2_envelope(e) for e in inner)
         if subgraphs:
-            # FR-039 · D-17：v1 + subgraphs ⇒ (ns, 信封) 二元组（根 ns=() · 单/多 mode
-            # 统一——信封自带 stream_mode · 上游多 mode 三元组差异归 X-1 · P-25）。
-            return (((), e) for e in inner)
-        return inner
+            # ── B27F1 · T013（拆分而不删）：原 ``(((), e) for e in inner)``
+            # **常量 ns** ⇒ 真实层级（根 = ``()`` 语义保持 · F-6 / KEEP-1 ·
+            # 形状零破：仍 ``(ns, 四键信封)`` 二元组 · 单/多 mode 统一 ·
+            # 上游多 mode 三元组差异归 X-1 · P-25 · 子层事件双落 R-9）。──
+            return self._stream_main_loop_tagged(input, config, modes, run_id)
+        return self._stream_main_loop(input, config, modes, run_id)
+
+    def _stream_main_loop_tagged(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None,
+        modes: tuple[str, ...],
+        run_id: str,
+    ) -> Iterator[tuple[tuple[str, ...], dict[str, Any]]]:
+        """**B27F1 · T013**：``subgraphs=True`` 穿透管道（R-9 / I-10）。
+
+        产出 ``(ns, 四键信封)`` 二元组：**根事件** ns =
+        ``ns_to_stream_tuple(本 loop ns)``（普通根 = ``()`` · F-6 / KEEP-1）；
+        **子层事件**来自扇出收集器（wrapper ``push_subgraph_event`` ·
+        每轮 tick 后**先排空收集器再发本层事件** ⇒ 子层先于父层 ·
+        P-hitl / D-09 顺序判词）。
+
+        ``bind_subgraph_fanout`` / ``bind_sub_modes`` 在本生成器体绑定
+        （worker 线程经 ``copy_context()`` 继承 ⇒ wrapper 可写 · 父内环可读）；
+        ``run_config`` / stream 驱动形态由 ``StreamSession`` 绑定（单点）。
+
+        ⚠️ 错误路径：内环异常 ⇒ 收集器残留**弃置**（异常原样传播 · 事件
+        顺序判词不适用）。
+        """
+        run_config = resolve_config(config)
+        root_ns = ns_to_stream_tuple(
+            run_config.configurable.get("checkpoint_ns") or ""
+        )
+        collector: list[tuple[tuple[str, ...], dict[str, Any]]] = []
+        with bind_subgraph_fanout(collector), bind_sub_modes(modes):
+            for envelope in self._stream_main_loop(input, config, modes, run_id):
+                for ns, child_envelope in take_subgraph_events():
+                    yield (ns, child_envelope)
+                yield (root_ns, envelope)
+            for ns, child_envelope in take_subgraph_events():
+                yield (ns, child_envelope)
 
     def stream_events(
         self,
@@ -1239,6 +1712,9 @@ class CompiledGraph:
         ):
             thread_id = session.thread_id
             run_config = resolve_config(config)
+            # B27F1 · T020 补漏：stream 路径的 loop ns（任务 ns 装配式的
+            # parent_ns 输入 · 与 _run_graph_loop 同款口径 · D-07 探针实证）
+            loop_ns = run_config.configurable.get("checkpoint_ns") or ""
             writer: StreamCheckpointWriter | None = None
             if (
                 "checkpoints" in modes
@@ -1279,6 +1755,7 @@ class CompiledGraph:
                         max_concurrency=session.max_concurrency,
                         route_config=session.route_config,
                         node_cache=node_cache,
+                        loop_ns=loop_ns,  # B27F1 · T020 补漏
                     )
                 except GraphInterrupt as exc:
                     if token is not None:
@@ -1370,11 +1847,17 @@ class CompiledGraph:
                         thread_id,
                     )
 
-    def get_graph(self, *, xray: bool = False) -> Graph:
+    def get_graph(self, *, xray: int | bool = False) -> Graph:
         """图结构导出（**B22F1 已交付** · C13）。
 
-        ``xray`` 在 v1 **仅作签名兼容**（无子图 ⇒ ``True`` 与 ``False`` 结果一致）；
-        导出只读编译期冻结快照，**零执行 / 零副作用**，运行前后逐项相等。
+        ⚠️ **2026-12-15 B27F1 增量（T031 · 拆分而不删）**：``xray`` 原
+        「仅作签名兼容（无子图 ⇒ ``True`` 与 ``False`` 结果一致）」——
+        子图已交付 ⇒ **递归数据面**（I-8 · R-7）：``bool(xray)`` ⇒ 拍平
+        （:func:`_export_graph` · 深度语义 ``int|bool`` · P-xray 判词）；
+        无子图图**逐字不变**（值仍被忽略 · KEEP-3）。
+
+        导出只读编译期冻结快照，**零执行 / 零副作用**，运行前后逐项相等
+        （拍平面同为编译期快照递归 · 该判据保持）。
         """
         return _export_graph(
             self._spec,
@@ -1382,6 +1865,7 @@ class CompiledGraph:
             self._conditional_edges,
             self.interrupt_before_nodes,
             self.interrupt_after_nodes,
+            xray=xray,
         )
 
     def get_state(
@@ -1394,15 +1878,17 @@ class CompiledGraph:
         按上游 **next-tasks** 语义重建（不使用存储的完成态 ``snapshot.tasks``）。
 
         ⚠️ **2026-12-04 增量参数（spec FR-204 · research D-27）**：``subgraphs`` 为
-        **additive 关键字参数**——缺省调用行为零变化；传 ``True`` 显式
-        ``NotImplementedError``（子图状态查询的**行为实现**归 **B15F1** ·
-        子图运行期关联 **B27F1**）。
+        **additive 关键字参数**——缺省调用行为零变化。
+
+        ⚠️ **2026-12-15 B27F1 增量（T020 · 拆分而不删）**：原「传 ``True`` 显式
+        ``NotImplementedError``（owner: B15F1 / B27F1）」守卫**已退役** ⇒
+        **真实行为**（上游 ``main.py:1392-1466`` 母版对位）：子图节点的 task
+        ``.state`` 挂**子图聚合快照**（递归 · 发现面 = ``CompiledGraph`` 直接
+        检查 · R-7⑤）；子层 ns = 任务级全链装配式（``_ns.assemble_task_ns`` ·
+        task_key 权威 = ``task.id``）。fan-out 来源 task 的 id 域差异
+        （``_state_read`` 头注）⇒ 子层查无 ⇒ ``state=None``（graceful ·
+        登记边界）。COMPAT :179 机读行同批销账（FR-022）。
         """
-        if subgraphs:
-            raise NotImplementedError(
-                "get_state(subgraphs=True) is not implemented; "
-                "owner: B15F1 / B27F1 (子图状态查询 · spec FR-204 只冻结签名)"
-            )
         cfg = _state_read.resolve_read_config(config)
         saver = _state_read.require_saver(self.checkpointer)
         checkpoint_tuple = saver.get_tuple(cfg)
@@ -1413,13 +1899,17 @@ class CompiledGraph:
             isinstance(configurable, Mapping)
             and configurable.get("checkpoint_id")
         )
-        return _state_read.assemble_snapshot(
+        snapshot = _state_read.assemble_snapshot(
             checkpoint_tuple.snapshot,
             checkpoint_tuple.scheduler,
             checkpoint_tuple.pending_writes,
             apply_values=not has_id,
             spec=self._spec,
         )
+        if not subgraphs:
+            return snapshot
+        # ── B27F1 · T020：subgraphs=True ⇒ 子图聚合（task.state 挂载 · 递归）──
+        return _aggregate_subgraph_states(self, snapshot, saver, cfg)
 
     def get_state_history(
         self,
@@ -1605,8 +2095,23 @@ class StateGraph:
 
         if isinstance(node, str):
             name = node
-            if action is None or not callable(action):
+            # ── B27F1 · T011（拆分而不删）：``action`` 接受面加宽 —— 可调用
+            # **或编译产物**（``CompiledGraph`` · 形态① · 上游
+            # ``graph/state.py:1404-1406`` ``CompiledStateGraph`` = ``Pregel``
+            # 子类 ⇒ 上游按 Runnable 接受 · 探针 A1：``add_node("x", 42)`` ⇒
+            # ``TypeError``（**类型一致** · freegraph 自有文案 = 既有签制口径 ·
+            # 差异登记 D-01 note）。──
+            if action is None or (
+                not callable(action) and not isinstance(action, CompiledGraph)
+            ):
                 raise TypeError("add_node(str_node, action) requires a callable action")
+        elif isinstance(node, CompiledGraph):
+            # ── B27F1 · T011：单形态编译产物（上游探针 A3 **接受** ⇒ 同接受 ·
+            # 名字推断走既有链：``CompiledGraph`` 无 ``__name__`` ⇒ 类型名）。──
+            if action is not None:
+                raise TypeError("add_node(fn) does not accept an explicit action")
+            name = type(node).__name__
+            action = node
         elif callable(node):
             if action is not None:
                 raise TypeError("add_node(fn) does not accept an explicit action")
@@ -2087,10 +2592,26 @@ class StateGraph:
                 if _record.input_schema is not None
                 else self._schema
             )
-        nodes = {
-            name: NodeSpec(
+        # ── B27F1 · T012：形态① 接线 —— ``_NodeRecord.action`` 为编译产物的
+        # 节点 ⇒ ``NodeSpec.run`` = 子图 wrapper（:func:`_make_subgraph_runner`
+        # · R-1）；其余节点 ⇒ 既有 ``_wrap_node_action`` 路径**逐字不变**。
+        # 输入 / 输出过滤键集 = 编译期冻结（父 / 子非路由通道键）。──
+        parent_state_keys = _state_channel_keys(channels)
+        nodes: dict[str, NodeSpec] = {}
+        for name, record in effective.items():
+            if isinstance(record.action, CompiledGraph):
+                run: Callable[..., Any] = _make_subgraph_runner(
+                    record.action,
+                    parent_keys=parent_state_keys,
+                    child_keys=_state_channel_keys(record.action._spec.channels),
+                )
+            else:
+                run = _wrap_node_action(
+                    record.action, mapper=per_node_mappers[name]
+                )
+            nodes[name] = NodeSpec(
                 subscribes=per_node_subs[name],
-                run=_wrap_node_action(record.action, mapper=per_node_mappers[name]),
+                run=run,
                 # B28F1 · defer 搬运（_NodeRecord.defer 已存在 · 仅搬运 · T006）
                 defer=record.defer,
                 # ── B29F1 · 策略字段搬运（T014 · data-model §1.3 · 隐藏 handler
@@ -2103,8 +2624,6 @@ class StateGraph:
                 is_error_handler=record.is_error_handler,
                 error_handler_node=record.error_handler_node,
             )
-            for name, record in effective.items()
-        }
         edges = {key: tuple(targets) for key, targets in self._edges.items()}
         node_records = effective
         conditional_edges: list[_ConditionalEdgeSpec] = []

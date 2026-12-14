@@ -53,8 +53,13 @@ class ExecutionInfo:
     ``checkpoint_id``              ``str | None``   **真实填充**（运行现场取 ·
                                                     未挂 checkpointer ⇒ ``None``；
                                                     上游为必填 ``str``）
-    ``checkpoint_ns``              ``str``          常量 ``""``（无 ns 载体 ·
-                                                    **L-1 → B27F1**）
+    ``checkpoint_ns``              ``str``          **真实填充**（任务级全链 ns ·
+                                                    **L-1 已兑现 2026-12-15
+                                                    B27F1**：根节点 = ``'节点名:
+                                                    task-id段'`` 非空 · 子图节点
+                                                    = 全链 · P-EI 实测。历史：
+                                                    原常量 ``""``（无 ns 载体 ·
+                                                    L-1 → B27F1 登记））
     ``task_id``                    ``int | None``   **真实填充**（freegraph
                                                     ``TaskId`` = ``int`` · 上游为
                                                     ``str`` · 类型适配 = 载体驱动）
@@ -93,7 +98,10 @@ class ExecutionInfo:
     """当前执行的 checkpoint id（未挂 checkpointer ⇒ ``None``）。"""
 
     checkpoint_ns: str
-    """当前执行的 checkpoint 命名空间（v1 恒 ``""`` · L-1 → B27F1）。"""
+    """当前执行的 checkpoint 命名空间（**任务级全链 ns** · 根节点亦非空 =
+    ``'节点名:task-id段'`` · ⚠️ **2026-12-15 B27F1 增量（L-1 兑现 · 拆分而不
+    删）**：原 v1 恒 ``""``（L-1 → B27F1 登记）——现真实填充 · P-EI 实测 ·
+    task-id 段载体 = 结构 DIFF ④ 登记）。"""
 
     task_id: int | None
     """当前任务 id（freegraph ``TaskId`` = ``int`` · 载体 ``_CURRENT_TASK``）。"""

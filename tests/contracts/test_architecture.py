@@ -537,6 +537,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
             elif "B31F1 增量" in stripped:
                 # ── 2026-12-13 B31F1 增量（G7 38 → 49 · Store 载体 · 只增不改）──
                 bucket = new
+            elif "B27F1 增量" in stripped:
+                # ── 2026-12-15 B27F1 增量（G7 49 → 50 · PARENT 载体 · 只增不改）──
+                bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), (
@@ -551,8 +554,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（Q2=A · T-1 · StateUpdate · 追认并入 B16F1 增量轮追认包）
     # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（节点策略载体 7 个 · spec b29f1-node-policies）
     # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（Store 载体 11 个 · spec b31f1-store）
-    assert len(symbols) == 49, (
-        f"{manifest} §0 解析出的符号数 MUST 为 49（2026-12-13 B31F1 增量 +11），"
+    # ⚠️ 2026-12-15 B27F1 增量基线更新：49 → 50（PARENT 载体 1 个 · spec b27f1-subgraph · 追认逐条列明）
+    assert len(symbols) == 50, (
+        f"{manifest} §0 解析出的符号数 MUST 为 50（2026-12-15 B27F1 增量 +1），"
         f"实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
@@ -596,11 +600,14 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "Result",
         "IndexConfig",
         "InvalidNamespaceError",
+        # ── 2026-12-15 B27F1 增量（G7 49 → 50 · PARENT 载体 1）──
+        "ParentCommand",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
         f"上游对齐 2 个 + Send + StreamWriter + B2F2 增量 4 个 + B7F3 增量 2 个 + "
-        f"B8F2 增量 1 个 + B16F1 增量 1 个 + B29F1 增量 7 个，实得 "
+        f"B8F2 增量 1 个 + B16F1 增量 1 个 + B29F1 增量 7 个 + B31F1 增量 11 个 + "
+        f"B27F1 增量 1 个，实得 "
         f"{sorted((set(new) | set(aligned)) ^ expected_new)}（对称差）"
     )
     assert set(aligned) == {"Interrupt", "PregelTask"}, (
@@ -887,6 +894,9 @@ class TestPublicSymbolSurface:
         + **B29F1 增量 7 个**（2026-12-12 · G7 31 → 38 · 节点策略载体 ·
         RetryPolicy / default_retry_on / CachePolicy / TracePolicy / omit_payload /
         NodeError / NodeTimeoutError）
+        + **B31F1 增量 11 个**（2026-12-13 · G7 38 → 49 · Store 载体）
+        + **B27F1 增量 1 个**（2026-12-15 · G7 49 → 50 · PARENT 载体 ·
+        ParentCommand）
         ⚠️ 测试名为历史标签 · 计数以本 docstring 与断言为准）。"""
         existing, new = parse_public_api_symbols(repo_root / PUBLIC_API_MANIFEST)
         assert len(existing) == 8
@@ -928,6 +938,8 @@ class TestPublicSymbolSurface:
             "Result",
             "IndexConfig",
             "InvalidNamespaceError",
+            # ── 2026-12-15 B27F1 增量（PARENT 载体 1 · spec b27f1-subgraph）──
+            "ParentCommand",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1731,7 +1743,8 @@ class TestPublicSymbolAnnotations:
         # ⚠️ 2026-12-11 B16F1 增量：30 → 31（Q2=A · T-1 · StateUpdate）
         # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7 个）
         # ⚠️ 2026-12-13 B31F1 增量：38 → 49（Store 载体 11 个）
-        assert len(symbols) == 49
+        # ⚠️ 2026-12-15 B27F1 增量：49 → 50（PARENT 载体 1 个）
+        assert len(symbols) == 50
 
         for name in symbols:
             symbol = getattr(contracts, name)

@@ -113,7 +113,7 @@ def _a2_compat_and_notices() -> None:
     rows = _compat_rows(text)
     # ⚠️ 2026-12-12 B29F1 增量基线更新：37 → 44（+节点策略载体 7 行 · RetryPolicy/
     #    default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/NodeTimeoutError）
-    check(len(rows) == 56, "A2 机读段 56 行（⚠️ 2026-12-13 B31F1 增量基线更新 · +Store 载体 11 行 + get_store 门面行；此前 2026-12-12 B29F1 · +节点策略载体 7 行 · 原 44 行；此前 2026-12-11 B16F1 · +StateUpdate 行 · 原 37 行 · Q2=A / T-1 · 原 36 行 · 2026-12-10 B8F2 · 原 35 行 · 33 = B7F3 时点 · 28 = B2F2 时点）")
+    check(len(rows) == 57, "A2 机读段 57 行（⚠️ 2026-12-15 B27F1 增量基线更新 · +ParentCommand 契约行 · 50 ∪ 11 · 去重交集 4；此前 2026-12-13 B31F1 · +Store 载体 11 行 + get_store 门面行 · 原 56 行；此前 2026-12-12 B29F1 · +节点策略载体 7 行 · 原 44 行；此前 2026-12-11 B16F1 · +StateUpdate 行 · 原 37 行 · Q2=A / T-1 · 原 36 行 · 2026-12-10 B8F2 · 原 35 行 · 33 = B7F3 时点 · 28 = B2F2 时点）")
     check(rows.get("Command", [None, None, None])[2] == "部分等价", "A2 Command = 部分等价")
     items = _section_rows(text, "## 18 项覆盖表")
     check(len(items) == 18, "A2 18 项覆盖表齐备")

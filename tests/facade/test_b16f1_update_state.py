@@ -172,11 +172,16 @@ def test_update_state_config_carriers_and_failures() -> None:
         compiled.update_state("t", {"x": 1})  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         compiled.update_state(123, {"x": 1})  # type: ignore[arg-type]
-    with pytest.raises(ValueError):
+    # ── B27F1 · T017/RED-5 处置（拆分而不删 · 2026-12-15）：原「ns 非空 ⇒
+    # ValueError」守卫**已退役** —— ns 感知：该 ns 维度无历史 ⇒
+    # fresh-thread 基准（FR-031 同款）⇒ 返回 RunConfig（真实行为）。
+    assert isinstance(
         compiled.update_state(
             {"thread_id": "t", "configurable": {"checkpoint_ns": "sub"}},
             {"x": 1},
-        )
+        ),
+        RunConfig,
+    )
 
 
 def test_update_state_requires_saver_and_existing_base() -> None:

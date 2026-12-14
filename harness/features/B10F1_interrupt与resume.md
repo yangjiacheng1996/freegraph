@@ -220,3 +220,14 @@
   `harness/demo/README.md`（软断言清单）。
 
 > **2026-12-03 B1F1 载体对齐**：`Interrupt` 已改为非 frozen `@dataclass(init=False, slots=True)`，`id` 缺省 `placeholder-id`，补 `from_ns` / `interrupt_id`；中断 / resume 运行期语义不变。
+
+## 下游承接（B27F1 → 本 feature · 2026-12-15 · 只接线）
+
+- **W2（B27F1 → B10F1 · 串行步 24 · 多中断 `resume` map）**：ns 冒泡 / 定向回投
+  机制已由 B27F1 交付（FR-011…013 · 中断 id = ns 派生 blake2b-128 · scratchpad
+  按子层 ns 隔离 · 跨挂起→恢复稳定）。⇒ 本步（余量）兑现**多中断 `resume` map
+  （by id）**——落点 = `_resume_graph` 既有 map-by-id 路径 + ns-hash 源（上游
+  `_algo.py:1312-1314` 对位 · id 同源 = `from_ns` 派生）· **复用 B27F1 机制、
+  MUST NOT 重造**；`.id` 算法 blake2b DIFF 登记保持；无 saver resume 失败信号 =
+  本 feature 既有口径保持（B27F1 差分 D-08 回归绿）。COMPAT :43 行「依赖登记」
+  重读 / `specs/b27f1-subgraph/tasks.md` W2 见。

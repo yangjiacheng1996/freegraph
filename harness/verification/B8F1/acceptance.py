@@ -766,7 +766,8 @@ def _check_a8() -> tuple[bool, str]:
     # ⚠️ 2026-12-11 B16F1 增量基线更新：contracts 30 → 31（+StateUpdate · Q2=A / T-1 · 只增不删）
     # ⚠️ 2026-12-12 B29F1 增量基线更新：contracts 31 → 38（+节点策略载体 7 · 只增不删）
     # ⚠️ 2026-12-13 B31F1 增量基线更新：contracts 38 → 49（+Store 载体 11 · 只增不删）
-    ok = counts == (49, 11, 32)  # ⚠️ B31F1：facade 10 → 11（+get_store）
+    # ⚠️ 2026-12-15 B27F1 增量基线更新：contracts 49 → 50（+ParentCommand · PARENT 载体 · 只增不删）
+    ok = counts == (50, 11, 32)  # ⚠️ B27F1：contracts 49 → 50（+ParentCommand）· B31F1：facade 10 → 11（+get_store）
 
     builder = StateGraph(State)
     builder.add_node("r", lambda state: {})

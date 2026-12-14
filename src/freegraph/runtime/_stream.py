@@ -31,11 +31,13 @@ from freegraph.contracts.types import Command, RunConfig, StateDict
 
 from ._context import bind_context
 from ._interrupt import bind_run, new_run_table
+from ._ns import bind_run_config
 from ._recursion import resolve_config, resolve_limit
 from ._stream_context import (
     _CustomSink,
     _RoundCapture,
     bind_stream,
+    bind_subgraph_streaming,
 )
 from .superstep import (
     SchedulerState,
@@ -72,6 +74,10 @@ class StreamSession:
         self._run_cm: Any = None
         self._context_cm: Any = None
         self._stream_cm: Any = None
+        # B27F1 · T013：现场载体（R-1 wrapper 读父 run_config · stream 驱动
+        # 形态识别 —— 单点绑定覆盖 stream / stream_events / v3 投影三入口）。
+        self._ns_cm: Any = None
+        self._st_cm: Any = None
 
     def __enter__(self) -> "StreamSession":
         spec = self._spec
@@ -114,7 +120,23 @@ class StreamSession:
                     capture=self._capture,
                 )
                 self._stream_cm.__enter__()
+                # ── B27F1 · T013：现场载体（R-1「补丁 config + contextvar
+                # 注入」stream 侧）—— wrapper 经 ``current_run_config`` 读父
+                # 现场；``streaming=True`` 标识驱动形态（子层走
+                # ``_stream_main_loop`` · 不持久化 · stream v1 语义）。──
+                self._ns_cm = bind_run_config(run_config)
+                self._ns_cm.__enter__()
+                self._st_cm = bind_subgraph_streaming(True)
+                self._st_cm.__enter__()
             except BaseException:
+                # B27F1 · T013：按进入逆序展开（原 except 只展开
+                # ``_context_cm`` —— 彼时 ``_stream_cm`` 为末句不可能失败；
+                # 现其后有新增语句 ⇒ 补齐展开是正确性必需）。
+                if self._st_cm is not None:
+                    self._st_cm.__exit__(None, None, None)
+                if self._ns_cm is not None:
+                    self._ns_cm.__exit__(None, None, None)
+                self._stream_cm.__exit__(None, None, None)
                 self._context_cm.__exit__(None, None, None)
                 raise
         except BaseException:
@@ -131,6 +153,11 @@ class StreamSession:
         tb: TracebackType | None,
     ) -> None:
         try:
+            # B27F1 · T013：逆序展开（新增载体先 · 既有链随后）
+            if self._st_cm is not None:
+                self._st_cm.__exit__(exc_type, exc, tb)
+            if self._ns_cm is not None:
+                self._ns_cm.__exit__(exc_type, exc, tb)
             if self._stream_cm is not None:
                 self._stream_cm.__exit__(exc_type, exc, tb)
         finally:

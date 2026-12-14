@@ -291,7 +291,8 @@ print(json.dumps({
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
     # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（+节点策略载体 7）
     # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（+Store 载体 11 · spec b31f1-store）
-    assert payload["contracts"] == 49
+    # ⚠️ 2026-12-15 B27F1 增量基线更新：49 → 50（+PARENT 载体 1 · spec b27f1-subgraph · T035 追认）
+    assert payload["contracts"] == 50
     assert payload["facade"] == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store）
 
 
@@ -407,6 +408,10 @@ def test_the_scheduler_state_constructor_signature_is_unchanged() -> None:
         "dynamic_edges",
         "channels",
         "fanout",
+        # ⚠️ 2026-12-15 B27F1 增量：+``delta_counters``（**带缺省**工厂语义 ·
+        # FR-029 · dataclass field(default_factory=dict) ⇒ 无参构造仍合法 ·
+        # 既有调用方零改动 · spec b27f1-subgraph T043）
+        "delta_counters",
     ]
     for parameter in signature.parameters.values():
         assert parameter.default is not inspect.Parameter.empty

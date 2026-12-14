@@ -126,6 +126,8 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         "Result",
         "IndexConfig",
         "InvalidNamespaceError",
+        # ── 2026-12-15 B27F1 增量（G7 49 → 50 · PARENT 载体 · 只增不改）──
+        "ParentCommand",
     }
     assert set(contracts.__all__) == expected_l1
 

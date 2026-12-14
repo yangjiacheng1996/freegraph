@@ -237,7 +237,12 @@ class Command(Generic[N]):
     resume: Any | None = None
     #: ``graph`` —— 目标图（上游同款 · ``langgraph/types.py:821``）⇒
     #: ``graph=Command.PARENT`` 表示「跳向最近的父图」（上游的跨层传播写法）。
-    #: ⚠️ freegraph v1 **无子图** ⇒ 该槽位的**运行期语义**归 **B10F1**（**不越界**）。
+    #: ⚠️ **2026-12-15 B27F1 增量（T035 · 拆分而不删）**：原注记「freegraph v1
+    #: **无子图** ⇒ 该槽位的**运行期语义**归 **B10F1**（**不越界**）」—— 前半
+    #: 已过期（子图已交付）；后半与 COMPAT :42 / Q1 冻结裁定不符（笔误订正：
+    #: 语义兑现 = 步 23 **B9F1**）。现状：B27F1 交付**运行期载体**
+    #: （``ParentCommand`` 冒泡 · ns 层级 + 父图寻址）；语义兑现与验收 =
+    #: 步 23 B9F1（Q1 · 本槽位不因载体就位而携带投递语义）。
     graph: str | None = None
 
     PARENT: ClassVar[Literal["__parent__"]] = "__parent__"

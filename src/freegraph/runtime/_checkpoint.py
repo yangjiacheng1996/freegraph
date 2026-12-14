@@ -60,10 +60,17 @@ def checkpoint_id_of(config: Any) -> str | None:
 
 
 def config_for_checkpoint(run_config: RunConfig, checkpoint_id: str) -> RunConfig:
-    """构造只带生效 ``thread_id`` + ``checkpoint_id`` 的快照/写入配置。"""
+    """构造只带生效 ``thread_id`` + ``checkpoint_id`` 的快照/写入配置。
+
+    ⚠️ **2026-12-15 B27F1 增量（T008 · 拆分而不删）**：另带 ``checkpoint_ns``
+    键（根 = ``''`` · 子 = 任务级全链 ns · 经 ``run_config.configurable`` 流入）
+    ⇒ saver 双后端的 ``(thread_id, ns)`` 寻址维度（I-9 · FR-007）。缺键 / 空键
+    同款归一 ``''``（存量零回归 · KEEP-4 键访问口径不变）。
+    """
+    ns = run_config.configurable.get("checkpoint_ns") or ""
     return RunConfig(
         thread_id=run_config.resolved_thread_id(),
-        configurable={"checkpoint_id": checkpoint_id},
+        configurable={"checkpoint_id": checkpoint_id, "checkpoint_ns": ns},
     )
 
 

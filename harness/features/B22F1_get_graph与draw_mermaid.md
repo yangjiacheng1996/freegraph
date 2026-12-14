@@ -194,3 +194,14 @@
 
 - **D-4（B8F2 → B22F1 · M2 · 图导出与流式互不影响）**：`get_graph` / `draw_mermaid` MUST NOT 依赖 `stream()` 的副作用；`stream()` MUST NOT 调用图导出。
 - 两者只在「同一张编译产物」上共享只读规格（`_spec` / 条件边载荷）。
+
+## 下游承接（B27F1 → 本 feature · 2026-12-15 · 只接线）
+
+- **W3（B27F1 → B22F1 · 串行步 25 · `xray` 渲染消费）**：`get_graph(xray=…)`
+  **数据面**已由 B27F1 交付（拍平三条件 + 四深度语义 + `get_subgraphs` 等价物
+  直接检查面 · FR-015/016 · 差分 D-10 · `Node(id="父:子", name="子")` 前缀链 ·
+  `0`/`False` 不穿透）。⇒ 本步（余量）兑现**渲染消费核对**：`draw_mermaid()`
+  直接消费拍平结构（`_safe_id` 对 `:` 转义已就位 · 渲染面零改动实证见 B27F1
+  demo §B1-⑤）· **渲染面零重造**（Q3 = A · 样式参数 / PNG 归既有 B22F1/B23F1/
+  B33F1 口径）。COMPAT :50 行销账（数据面已交付 · 渲染消费核对归本步）/
+  `specs/b27f1-subgraph/tasks.md` W3 见。

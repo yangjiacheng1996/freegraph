@@ -86,9 +86,16 @@ def test_get_state_config_carriers_and_failures() -> None:
         compiled.get_state("t")  # type: ignore[arg-type]
     with pytest.raises(TypeError):
         compiled.get_state(123)  # type: ignore[arg-type]
-    # non-empty checkpoint_ns -> ValueError
-    with pytest.raises(ValueError):
-        compiled.get_state({"thread_id": "t", "configurable": {"checkpoint_ns": "sub"}})
+    # ── B27F1 · T008/RED-4 处置（拆分而不删 · 2026-12-15）：原
+    # 「non-empty checkpoint_ns -> ValueError」守卫**已退役** —— ns 感知
+    # 读取：未知 ns 维度查无 ⇒ 空值 ``None``（真实行为更强 · D-11 承载
+    # 子图 ns 的真实聚合判据）。
+    assert (
+        compiled.get_state(
+            {"thread_id": "t", "configurable": {"checkpoint_ns": "sub"}}
+        )
+        is None
+    )
 
 
 def test_get_state_without_saver_raises() -> None:

@@ -623,6 +623,12 @@ def test_the_scheduler_state_constructor_signature_is_unchanged() -> None:
     """**SC-019**：``SchedulerState()`` 的**构造签名逐字不变**（**零新增字段**）。
 
     ⇒ 中断**不落**调度状态（**V-3**）⇒ `SchedulerState()` 的**构造签名与名字逐字不变**。
+
+    ⚠️ **2026-12-15 B27F1 增量基线更新**：+``delta_counters``（**带缺省**工厂
+    语义 · FR-029 · DeltaChannel 计数器账本 · ``field(default_factory=dict)``）
+    ⇒ **零参构造仍合法 / 既有调用方零改动**（与 ``dynamic_edges`` / ``channels``
+    的加性先例同款读法 · spec b27f1-subgraph T043）；原判据「名字与顺序不变 +
+    全部有缺省值」保持不弱化。
     """
     import dataclasses
     import inspect
@@ -637,6 +643,8 @@ def test_the_scheduler_state_constructor_signature_is_unchanged() -> None:
         "dynamic_edges",
         "channels",
         "fanout",
+        # ⚠️ 2026-12-15 B27F1 增量：+delta_counters（带缺省 · FR-029 · 只增不删）
+        "delta_counters",
     ]
     # ⚠️ **构造签名逐字不变** = 字段的**名字与顺序**不变，且**全部有缺省值**
     # ⇒ `SchedulerState()` **零参可构造**（既有调用方零改动）
@@ -649,6 +657,8 @@ def test_the_scheduler_state_constructor_signature_is_unchanged() -> None:
         "dynamic_edges",
         "channels",
         "fanout",
+        # ⚠️ 2026-12-15 B27F1 增量：+delta_counters（带缺省 · FR-029 · 只增不删）
+        "delta_counters",
     ]
     assert all(p.default is not inspect.Parameter.empty for p in parameters)
     SchedulerState()  # 零参可构造

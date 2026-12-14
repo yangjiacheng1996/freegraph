@@ -45,18 +45,20 @@ _INTERRUPT_CHANNEL = "__interrupt__"
 def resolve_read_config(
     config: RunConfig | Mapping[str, Any] | None,
 ) -> RunConfig:
-    """归一读取用 config，并校验 ``thread_id`` / ``checkpoint_ns``。
+    """归一读取用 config，并校验 ``thread_id``。
 
     * ``None`` 仅在类型层接受：解析为空配置后缺 ``thread_id`` ⇒ ``ValueError``；
-    * 裸 ``str`` / 数字 ⇒ ``TypeError``（``resolve_config`` 抛出）；
-    * ``configurable["checkpoint_ns"]`` 非空 ⇒ ``ValueError``（v1 无子图）。
+    * 裸 ``str`` / 数字 ⇒ ``TypeError``（``resolve_config`` 抛出）。
+
+    ⚠️ **2026-12-15 B27F1 增量（T008 · 拆分而不删）**：原有 ``checkpoint_ns``
+    守卫——「非空 ⇒ 显式失败（v1 无子图文案）」——**已退役**：ns 载体就位
+    ⇒ 本函数放行 ns（**ns 感知读取**：get_state / get_state_history /
+    时间旅行三入口同批可达 · 读取落在 ``(thread, ns)`` 维度 · 查无 ⇒
+    既有空值 / "does not exist" 口径 · RED-4/RED-5 联动）。
     """
     resolved = resolve_config(config)
     if not resolved.resolved_thread_id():
         raise ValueError("config.configurable['thread_id'] is required")
-    checkpoint_ns = resolved.configurable.get("checkpoint_ns")
-    if checkpoint_ns not in (None, ""):
-        raise ValueError("checkpoint_ns is not supported in v1 (no subgraphs)")
     return resolved
 
 

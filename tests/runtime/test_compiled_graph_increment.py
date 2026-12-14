@@ -95,7 +95,8 @@ def test_backcompat_get_state_and_update_state_without_new_params() -> None:
 
 
 # ── ② 非缺省值：stream 的 version/subgraphs 已兑现（B8F2 增量翻转）；
-#    get_state / update_state 仍显式失败（owner = B15F1(+B27F1) / B16F1 · 不动） ──
+#    get_state 已兑现（B27F1 T020 增量翻转 · 2026-12-15 · 拆分而不删）；
+#    update_state 仍显式失败（owner = B16F1 · 不动） ──
 
 
 def test_stream_version_v2_now_produces_unified_envelope() -> None:
@@ -139,9 +140,20 @@ def test_stream_subgraphs_true_now_yields_ns_envelope_tuples() -> None:
 
 
 def test_get_state_subgraphs_non_default_raises_with_owner() -> None:
+    # ⚠️ **2026-12-15 B27F1 增量兑现（T020 · RED-3 · 拆分而不删）**：原断言为
+    # ``NotImplementedError(match="B15F1")``（B2F1 增量 D-27 家族的显式失败
+    # 指向 owner）—— 守卫已**替换**为真实行为：``subgraphs=True`` ⇒ 子图
+    # 聚合（task.state 挂载 · 递归 · 上游 ``main.py:1392-1466`` 母版对位）。
+    # 本用例图**无子图节点** ⇒ 零开销路径原样返回（子图聚合判据由
+    # ``tests/differential`` D-11 与 e2e 用例组承载）。
+    # **替换不弱于原断言**（宪法 v1.14.0）：原「显式失败」是行为留空的占位
+    # 判据，现改为**正面断言真实快照 + tasks 结构**（更具体、更强）。
     compiled = _compiled()
-    with pytest.raises(NotImplementedError, match="B15F1"):
-        compiled.get_state({"thread_id": "t"}, subgraphs=True)
+    compiled.invoke({"log": []}, {"thread_id": "t"})
+    snapshot = compiled.get_state({"thread_id": "t"}, subgraphs=True)
+    assert snapshot is not None
+    assert snapshot.next == ()  # 终态
+    assert all(task.state is None for task in snapshot.tasks)
 
 
 def test_update_state_task_id_non_default_raises_with_owner() -> None:

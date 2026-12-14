@@ -55,7 +55,13 @@ import logging
 from typing import Any
 import uuid
 
-from freegraph.contracts.errors import GraphInterrupt, GraphRecursionError, InvalidUpdateError
+from freegraph.contracts._delta import _DeltaSnapshot
+from freegraph.contracts.errors import (
+    GraphInterrupt,
+    GraphRecursionError,
+    InvalidUpdateError,
+    ParentCommand,
+)
 from freegraph.contracts.runtime import ExecutionInfo
 from freegraph.contracts.types import (
     CachePolicy,
@@ -112,11 +118,20 @@ from ._fanout import (
     renumber_fanout,
 )
 from ._node_cache import make_cache_key
+from ._ns import (
+    RESUME_SEED_KEY,
+    assemble_task_ns_for,
+    bind_run_config,
+    bind_run_saver,
+    bind_task_ns,
+    is_nested,
+)
 from ._recursion import resolve_config, resolve_limit
 from ._retry import run_with_retry, sync_timeout_unsupported
 from ._stream_context import (
     bind_current_task,
     bind_run_ids,
+    bind_subgraph_streaming,
     current_stream_ids,
     record_round_tasks,
 )
@@ -138,6 +153,7 @@ from ._static import (
 )
 from .channel import Channel, EphemeralValue
 from .errors import InterruptError, InvalidChannelUpdateError
+from .optional_channels import DeltaChannel, delta_channels_to_snapshot
 from .read import read_channels
 
 logger = logging.getLogger(__name__)
@@ -365,6 +381,14 @@ class SchedulerState:
     dynamic_edges: dict[str, tuple[str, ...]] = field(default_factory=dict)
     channels: dict[str, Channel] = field(default_factory=dict)
     fanout: dict[TaskId, _FanOut] = field(default_factory=dict)
+    #: **B27F1 · T043**（FR-029 · R-10 · I-11 · **加性扩展** · 带缺省 ⇒
+    #: ``SchedulerState()`` 构造签名逐字不变 · B9F1 ``dynamic_edges`` 先例
+    #: 同款读法）：DeltaChannel 计数器账本 ``{通道名: (updates,
+    #: supersteps)}`` —— 上游 ``CheckpointMetadata.counters_since_delta_snapshot``
+    #: （``base/__init__.py:63-86``）对位 · 增量规则 = 上游 ``_loop.py:1111-1124``
+    #: （s 恒 +1 · u 仅写入轮 +1 · 快照后归零 :1154-1155）。serde = 2 元
+    #: list（data-model §1.8 · T019 预登记）。
+    delta_counters: dict[str, tuple[int, int]] = field(default_factory=dict)
 
     def to_checkpoint(self) -> dict[str, Any]:
         """把**调度账本**编码成**纯数据**（**可 JSON 序列化** · C19 ③）。
@@ -387,7 +411,12 @@ class SchedulerState:
         逐字不变** ⇒ ⇒ B7F1 冻结面**零破坏**（B12F1 的 ``dynamic_edges`` 就是
         这么加的 · 裁定 12 / R-3 ①）⇒ ⇒ 零 L1 改动。
         """
-        return {
+        counters_out = {
+            name: [u, s]
+            for name, (u, s) in sorted(self.delta_counters.items())
+            if (u, s) != (0, 0)
+        }
+        payload: dict[str, Any] = {
             "versions_seen": {
                 node_name: [
                     [kind, ident, version]
@@ -402,7 +431,15 @@ class SchedulerState:
                 for node_name, targets in self.dynamic_edges.items()
             },
             "fanout": encode_fanout(self.fanout),
+            # ── B27F1 · T043/T044（F-11 additive · 既有键零改动）──
+            # ``delta_channels`` = 账本键（prune 读侧对位 · **恒在**：空表 ⇒
+            # verdict False ⇒ prune 放行；非空 ⇒ 跳过）；``delta_counters`` =
+            # 非零过滤器（上游 ``_loop.py:1157-1159`` ``non_zero`` 同款）。
+            "delta_channels": sorted(self.delta_counters.keys()),
         }
+        if counters_out:
+            payload["delta_counters"] = counters_out
+        return payload
 
     @classmethod
     def from_checkpoint(cls, data: Mapping[str, Any]) -> "SchedulerState":
@@ -428,6 +465,12 @@ class SchedulerState:
             node_name: tuple(targets)
             for node_name, targets in (data.get("dynamic_edges") or {}).items()
         }
+        # B27F1 · T043：计数器账本还原（宽容解码 · 2 元 list ⇒ tuple ·
+        # 缺项 ⇒ 空 · 纯数据载荷的宽容解码纪律同款）
+        delta_counters: dict[str, tuple[int, int]] = {}
+        for name, pair in (data.get("delta_counters") or {}).items():
+            if isinstance(pair, (list, tuple)) and len(pair) == 2:
+                delta_counters[str(name)] = (int(pair[0]), int(pair[1]))
         return cls(
             versions_seen=versions_seen,
             step=0,
@@ -435,6 +478,7 @@ class SchedulerState:
             node_versions=dict(data.get("node_versions") or {}),
             dynamic_edges=dynamic_edges,
             fanout=decode_fanout(data.get("fanout")),
+            delta_counters=delta_counters,
         )
 
 
@@ -1025,9 +1069,20 @@ def _normalize_command(
 ) -> dict[str, Any]:
     """**归一**单条命令（契约 §2 · FR-003 · FR-004 · FR-010）。"""
     if command.graph == Command.PARENT:
+        if is_nested():
+            # ── B27F1 · T036（R-6② · I-7 · Q1 = A · 拆分而不删）：子图语境
+            # ⇒ **载体级冒泡** —— 不再 V-14 blanket 拒绝，改抬
+            # ``ParentCommand``（上游 ``graph/state.py:1761`` 对位 · 结构
+            # DIFF ②：⊂ FreegraphError）；冒泡经 R-4 嵌套通道；
+            # ``parent_frame_ns`` 重写 helper 就位（``_ns.py`` · 上游
+            # ``_retry.py:544-570`` 对位）—— **claim/delivery = 步 23
+            # B9F1**（MUST NOT 越界实现投递 · 本步销账措辞 = 「载体级传播
+            # 通道」）。根图语境判词一字不改（F-8）。──
+            raise ParentCommand(command)
         raise NotImplementedError(
             "Command.graph == Command.PARENT ('__parent__') is not supported "
-            "in this version: 子图属 v2 能力（跨层传播归 C26 · v2）(V-14)"
+            "in this version: Command.PARENT 语义兑现归 B9F1（步 23 · "
+            "运行期载体已由 B27F1 交付：子图语境冒泡就位）(V-14)"
         )
     update = command.update
     if update is None:
@@ -1146,9 +1201,14 @@ def _parse_goto_target(
       **点名目标**）。
     """
     if target == _RESERVED_NODE_NAME:
+        # ⚠️ **2026-12-15 B27F1 增量（T036 · F2 · 拆分而不删）**：过期文案
+        # 「子图属 v2 能力（跨层传播归 C26 · v2）」修正（v2 已取消）——
+        # 判词本体（NotImplementedError · V-14 标签）不变；goto 语义兑现
+        # = 步 23 B9F1（X-2 · 本步仅 graph=PARENT 载体化 · goto 路径不越界）。
         raise NotImplementedError(
             "Command.goto target '__parent__' (Command.PARENT) is not supported "
-            "in this version: 子图属 v2 能力（跨层传播归 C26 · v2）(V-14)"
+            "in this version: Command.PARENT 语义兑现归 B9F1（步 23 · "
+            "goto 路径不在 B27F1 载体面内）(V-14)"
         )
     if target == _TERMINAL_MARKER:
         return ()
@@ -1548,6 +1608,7 @@ def _run_round(
     route_config: Any = None,
     checkpoint_id: str | None = None,
     node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
+    loop_ns: str = "",  # B27F1 · T007：本 loop 的 ns（根 = "" · 子 = 父任务全链）
 ) -> tuple[
     list[str],
     dict[str, dict[str, tuple[Any, ...]]],
@@ -1690,6 +1751,12 @@ def _run_round(
     ) -> Callable[[], dict[str, Any]]:
         def _inner() -> dict[str, Any]:
             started.append(task_id)
+            # ── B27F1 · T007：任务级全链 ns（L-1 生效 · P-EI 形状：根节点亦非空
+            # = ``'节点名:task-id段'`` · 子图节点 = ``NS_SEP`` 连接全链）——
+            # task-id 段载体 = ``_ns.task_ns_segment``（结构 DIFF ④ · 跨轮稳定 ·
+            # MUST NOT 用轮内 TaskId · 见 _ns.py docstring）。段结构同构判据
+            # （上游 uuid 字节形态差异已登记 · R-2）。──
+            task_ns = assemble_task_ns_for(_thread_id, loop_ns, target, task_key)
             # B7F3 增量（T058 · DD-16）：运行现场信息 —— 任务执行现场绑定；
             # _stategraph 的 wrapper 在调用时惰性构造 Runtime（重跑轮同一注入点 · FR-109）。
             # task_id 取本地参数（与 _CURRENT_TASK 同值）；thread_id 取 current_stream_ids()[1]；
@@ -1697,10 +1764,12 @@ def _run_round(
             # None（B7F3 登记「L-2 → B16F1」）——现取 current_stream_ids()[0]（stream 层
             # per-call 自生成 · 与信封 / span / 快照 metadata 同源单 join 键 · 裁定 13）；
             # 无 run 上下文 ⇒ None；node_attempt / node_first_attempt_time（L-3）；
-            # checkpoint_ns 常量 ""（L-1 → B27F1）。C4 入参构造点零改动（FR-110）。
+            # ⚠️ **2026-12-15 B27F1 增量（L-1 兑现 · 拆分而不删）**：checkpoint_ns 原恒
+            # 常量 ""（B7F3 登记「L-1 → B27F1」）——现为**任务级全链 ns**（P-EI 实测 ·
+            # 根节点 = '节点名:task-id段' 非空 · 子图节点 = 全链）。C4 入参构造点零改动（FR-110）。
             execution_site = ExecutionInfo(
                 checkpoint_id=checkpoint_id,
-                checkpoint_ns="",
+                checkpoint_ns=task_ns,
                 task_id=task_id,
                 thread_id=_thread_id,
                 run_id=current_stream_ids()[0],
@@ -1728,7 +1797,10 @@ def _run_round(
             )
             with bind_current_task(task_id), bind_task(
                 task_key, run_table, node_name=target
-            ), bind_execution_info(execution_site), error_cm:
+            ), bind_execution_info(execution_site), bind_task_ns(
+                task_ns
+            ), error_cm:  # B27F1 · T007/T024：任务 ns 现场（EI 已填 · interrupt
+                # id 派生消费同一载体 · T024 激活）
                 # ── B29F1 · T031：缓存检查（**重试循环之前** · 命中 ⇒ 节点体
                 #    零执行 · 上游 match_cached_writes 先于首尝试同款 ·
                 #    _loop.py:1549-1561 · 值为归一三元组引用 · KR-5 登记）──
@@ -2183,6 +2255,7 @@ def _run_single_step(
     max_steps: int | None = None,
     gate: bool = False,
     node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
+    loop_ns: str = "",  # B27F1 · T020 补漏：stream 路径的 loop ns（D-07 探针实证）
 ) -> SuperStepResult | None:
     """**唯一单轮实现点** —— ``run_super_step`` 与 ``_stream_tick`` 共用。
 
@@ -2218,6 +2291,9 @@ def _run_single_step(
         max_concurrency=max_concurrency,
         route_config=route_config,
         node_cache=node_cache,
+        # B27F1 · T020 补漏：stream 路径同样携带 loop ns（任务 ns 装配式
+        # 的 parent_ns 输入 · D-07 三层探针实证缺此 ⇒ 内层 ns 丢父帧）
+        loop_ns=loop_ns,
     )
     state.step += 1
     return SuperStepResult(
@@ -2237,6 +2313,7 @@ def _stream_tick(
     max_concurrency: int | None = None,
     route_config: Any = None,
     node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
+    loop_ns: str = "",  # B27F1 · T020 补漏（同上 · _stream_main_loop 传入）
 ) -> SuperStepResult | None:
     """L2 私有流式单轮入口（不进 ``__all__``）。"""
     return _run_single_step(
@@ -2246,6 +2323,7 @@ def _stream_tick(
         route_config=route_config,
         max_steps=max_steps,
         node_cache=node_cache,
+        loop_ns=loop_ns,
         # ── B28F1 · stream 路径**必须**接 defer 门控（E7/D-08 · R-5 注记）──
         gate=True,
     )
@@ -2604,6 +2682,71 @@ def _fanout_targets(state: SchedulerState) -> list[str]:
     ]
 
 
+def _bump_delta_counters(
+    spec: GraphSpec,
+    state: SchedulerState,
+    round_pending: dict[str, dict[str, tuple[Any, ...]]],
+) -> None:
+    """**B27F1 · T043**：DeltaChannel 计数器增量（上游 ``_loop.py:1111-1124``
+    逐字对位）—— **s 恒 +1**（每 superstep）· **u 仅写入轮 +1**（本轮有该
+    通道写入）· **exiting 防双计的对位映射** = 挂起/中断轮不写 step 快照
+    ⇒ 不经本函数（计数与 ``put_step`` 对齐）。
+
+    ⚠️ 调用点 = ``_run_graph_loop`` 的 ``put_step`` 前（checkpoint 驱动计数 ·
+    无 checkpointer ⇒ 不计 —— 计数器仅服务持久化判面）。
+    """
+    delta_names = [
+        name
+        for name, channel in spec.channels.items()
+        if isinstance(channel, DeltaChannel)
+    ]
+    if not delta_names:
+        return
+    updated = {
+        key for writes in round_pending.values() for key in writes
+    }
+    for name in delta_names:
+        updates, supersteps = state.delta_counters.get(name, (0, 0))
+        state.delta_counters[name] = (
+            updates + (1 if name in updated else 0),
+            supersteps + 1,
+        )
+
+
+def _delta_blob_values(
+    spec: GraphSpec,
+    state: SchedulerState,
+    values: dict[str, Any],
+) -> dict[str, Any]:
+    """**B27F1 · T043**：双触发谓词（上游 ``_checkpoint.py:50-71`` 纯函数）
+    ⇒ **blob 写位**（上游 :180-201 对位 · ``values[k] =
+    _DeltaSnapshot(ch.get())``）⇒ **快照后归零**（上游 :1154-1155）。
+
+    ⚠️ **channel-version bump 不复现**（偏离登记 · 追认包列明）：freegraph
+    的 ``channel_versions`` 参与触发判定（bump ⇒ 订阅者再触发）· 上游版本
+    机制（``get_next_version``）无 freegraph 对位物 · bump 无可观察判据面。
+
+    ⚠️ **Sqlite serde 门禁边界**（登记 · manual-verification 遗留问题节）：
+    blob = ``_DeltaSnapshot`` 实例 ⇒ SqliteSaver 的 B15F1 裁定 16 门禁
+    （清单外 ⇒ ``TypeError``）**签制面保持不变** ⇒ delta 通道达触发阈值且
+    后端为 Sqlite 时 ⇒ 显式失败（消息点名 ``with_allowlist``）· MemorySaver
+    全链可用（B27F1 判据面全承载）· 门禁放宽归后续增量（发起者决策）。
+
+    ⚠️ **通道实例 = 运行期实例**（``_run_channels(spec, state)`` · P2-b 模型
+    —— ``spec.channels`` 是**模板**不承载写入 ⇒ 谓词与 ``.get()`` 必须取
+    调度状态持有的实例）。
+    """
+    channels = _run_channels(spec, state)
+    keys = delta_channels_to_snapshot(channels, state.delta_counters)
+    if not keys:
+        return values
+    out = dict(values)
+    for key in sorted(keys):
+        out[key] = _DeltaSnapshot(value=channels[key].get())
+        state.delta_counters[key] = (0, 0)
+    return out
+
+
 def _run_graph_loop(
     spec: GraphSpec,
     state: SchedulerState,
@@ -2644,6 +2787,11 @@ def _run_graph_loop(
         if current_checkpoint_id:
             return config_for_checkpoint(run_config, current_checkpoint_id)
         return run_config
+
+    # ── B27F1 · T007：本 loop 的 ns（I-1/I-2）—— 根 = ""（缺键 / 空键同款）·
+    # 子 loop = 补丁 config 携带的父任务 task_checkpoint_ns（wrapper 注入）⇒
+    # 任务级全链 ns 装配的 ``parent_ns`` 输入。──
+    _loop_ns: str = run_config.configurable.get("checkpoint_ns") or ""
 
     triggered: list[str] | None = list(first_round) if first_round is not None else None
     while True:
@@ -2716,6 +2864,8 @@ def _run_graph_loop(
                 route_config=route_config,
                 checkpoint_id=current_checkpoint_id,
                 node_cache=node_cache,
+                # B27F1 · T007：本 loop 的 ns（经补丁 config 流入 · I-1/I-2）
+                loop_ns=_loop_ns,
             )
         except GraphInterrupt as exc:
             reset_error_interrupts(token)
@@ -2734,6 +2884,14 @@ def _run_graph_loop(
                 current_checkpoint_id = (
                     checkpoint_id_of(written) or current_checkpoint_id
                 )
+            if is_nested():
+                # ── B27F1 · T024（R-4② · I-5.2）：嵌套 ⇒ 子层 `__interrupt__`
+                # 已按**子层 ns** 持久化（上方 `_write_suspend` 经 `_put_config()`
+                # 落子层 ns · 挂起态可恢复的基础）⇒ **重抬**（不抑制 · 交根层
+                # 捕获 · 上游 `is_nested` 门 `_loop.py:314/1336` 同构 · 结构
+                # DIFF ① 登记：旗标载体 vs TASK_ID 派生）。根层捕获/抑制/挂起
+                # 路径**零改动**（F-9 · 非嵌套分支逐字不变）。──
+                raise
             return result
         except BaseException:
             pending_interrupts = tuple(collector)
@@ -2801,11 +2959,19 @@ def _run_graph_loop(
                 static_resume and not next_nodes and not state.fanout
             )
             if not skip_step_snapshot:
+                # ── B27F1 · T043：DeltaChannel 写侧（R-10 · FR-029 · Q6 = A ·
+                # I-11）—— 计数增量（与 put_step 对齐 · 挂起/中断轮不计）⇒
+                # 双触发谓词 ⇒ blob 写位 ⇒ 快照后归零（helper 内注释 = 上游
+                # 锚点逐条）──
+                _bump_delta_counters(spec, state, round_pending)
+                _snapshot_values = _delta_blob_values(
+                    spec, state, _sparse_state(spec, state)
+                )
                 written = put_step(
                     _put_config(),
                     checkpointer,
                     state,
-                    _sparse_state(spec, state),
+                    _snapshot_values,
                     next_nodes,
                     round_tasks,
                 )
@@ -3024,7 +3190,19 @@ def run_graph(
         run_ids_cm = bind_run_ids(uuid.uuid4().hex, run_config.resolved_thread_id())
     else:
         run_ids_cm = nullcontext()
-    with run_ids_cm, bind_run(table), bind_context(run_config.context):
+    # ── B27F1 · T007/T012：运行现场载体绑定（R-1「补丁 config + contextvar
+    # 注入」的 invoke 侧）—— wrapper 经 ``current_run_config`` /
+    # ``current_run_saver`` 读父现场；``streaming=False`` **显式遮蔽**（form②
+    # 用户在 stream 父会话内 ``invoke`` 子图 ⇒ 孙层走持久化谱系 · 与父驱动
+    # 形态一致）。──
+    with (
+        run_ids_cm,
+        bind_run(table),
+        bind_context(run_config.context),
+        bind_run_config(run_config),
+        bind_run_saver(checkpointer),
+        bind_subgraph_streaming(False),
+    ):
         if isinstance(input, Command):
             return _resume_graph(
                 spec,
@@ -3092,11 +3270,11 @@ def _first_graph(
     """**首次运行路径**（输入**不是** ``Command`` · spec FR-013 末两行）。"""
     explicit_id = checkpoint_id_of(run_config)
     if explicit_id:
-        checkpoint_ns = run_config.configurable.get("checkpoint_ns")
-        if checkpoint_ns not in (None, ""):
-            raise ValueError(
-                "checkpoint_ns is not supported in v1 (no subgraphs)"
-            )
+        # ── B27F1 · T007（拆分而不删）：此处原有 ns 守卫 ——「显式重放 + 非空
+        # ``checkpoint_ns`` ⇒ 显式失败（v1 无子图文案）」（B2F1 增量 D-27 家族 ·
+        # RED-2/RED-6 联动）。**已退役**：ns 载体就位（T006/T008）⇒ 显式重放
+        # 按 ns 感知读取（``get_tuple`` 落 ``(thread, ns)`` 维度 · 查无 ⇒ 既有
+        # "does not exist" ValueError · 真实行为更强）。──
         if checkpointer is None:
             raise ValueError(
                 "No checkpointer set: replay from checkpoint_id "
@@ -3191,8 +3369,22 @@ def _first_graph(
         # ⇒ ⇒ 结果与挂起时**完全相同** ⇒ ⇒ `.id` **逐字不变**（**上游同款** ·
         # 实测 E-15 / E-26 ① · 补记 **F-1**）⇒ ⇒ **不**消费 `__resume__`。
         # ⚠️ B13F1：空 ``StateDict`` 与 ``input=None`` 同款（静态挂起时）。
+        # ── B27F1 · T025（R-5② · I-6 · 拆分而不删）：**resume 种子** ——
+        # 子图 wrapper 经补丁 config 注入（``__pregel_resume_seed__`` ·
+        # pinned 模式）⇒ 本路径以种子喂 ``prepare_task``（``interrupt()``
+        # 消费 ⇒ **从节点起点重跑**）。⚠️ **单中断判据**（I-6）：多中断
+        # ⇒ 种子不分发（维持挂起 · Q2 边界 = B10F1 余量 · map-by-id
+        # :3295-3310 既有路径**零改动**）。载体注记：freegraph 的种子通道
+        # = config（上游 = 跨 ns pending writes 的 NULL_TASK_ID RESUME 写
+        # · 探针 2026-12-15 实证）—— 可观察行为同构（D-06/D-07 钉死）。──
+        _seed_raw = run_config.configurable.get(RESUME_SEED_KEY)
+        _seed = (
+            list(_seed_raw)
+            if isinstance(_seed_raw, (list, tuple)) and len(interrupts) == 1
+            else []
+        )
         for node_name, payload in interrupts.items():
-            prepare_task(table, node_name, resume=[], existing=payload)
+            prepare_task(table, node_name, resume=_seed, existing=payload)
         return _run_graph_loop(
             spec,
             state,

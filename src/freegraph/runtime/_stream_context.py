@@ -218,3 +218,98 @@ def take_custom() -> list[Any]:
     if sink is None:
         return []
     return sink.take()
+
+
+# ── B27F1 · T013：子图事件扇出（DuplexStream 等价物 · R-9 / I-10）────────
+#
+# 上游对位：父注入自身流写器（``main.py:2933-2934``）+ 子 loop ``DuplexStream``
+# 包装（``_loop.py:323-324`` · 定义 :149-155）⇒ 子事件**双落**（子层自有队列
+# + 父队列）。freegraph 载体：wrapper 把子层事件 push 进**父会话绑定的收集器**
+# （contextvar · 每任务 ``copy_context()`` 继承 ⇒ worker 线程可写 · 列表 append
+# 线程安全）；父内环每轮 tick 后**先排空收集器**再发本层事件（顺序判词：
+# 子层事件先于父层 · P-hitl / D-09）。
+#
+# ⚠️ **非 ``subgraphs=True`` 路径零改动**（I-10）：收集器未绑定 ⇒ push no-op
+# （子层事件弃置 = 既有行为）；``take_*`` 未绑定 ⇒ 空。
+
+#: 子图事件收集器（``(ns 元组, 四键信封)`` 列表 · 未绑定 ⇒ ``None``）。
+_SUB_FANOUT: ContextVar[list[tuple[tuple[str, ...], dict]] | None] = (
+    ContextVar("freegraph_subgraph_fanout", default=None)
+)
+
+#: 父会话是否 **stream 驱动**（wrapper 据此选子图驱动路径：stream ⇒ 子层
+# ``_stream_main_loop``（不持久化 · stream v1 语义）；invoke ⇒ L2 ``run_graph``
+# （持久化）· run_graph 显式绑定 ``False`` 遮蔽嵌套误继承）。
+_SUB_STREAMING: ContextVar[bool] = ContextVar(
+    "freegraph_subgraph_streaming", default=False
+)
+
+#: 父会话的生效 stream modes（wrapper 的子层驱动模式 = 父模式 ∪ 探测集 ·
+# push 过滤 = 父模式）。
+_SUB_MODES: ContextVar[tuple[str, ...]] = ContextVar(
+    "freegraph_subgraph_modes", default=("updates",)
+)
+
+
+@contextmanager
+def bind_subgraph_fanout(
+    collector: list[tuple[tuple[str, ...], dict]] | None,
+) -> Iterator[list[tuple[tuple[str, ...], dict]] | None]:
+    """绑定（或解绑 · ``None``）子图事件收集器（父 stream 内环消费）。"""
+    token = _SUB_FANOUT.set(collector)
+    try:
+        yield collector
+    finally:
+        _SUB_FANOUT.reset(token)
+
+
+def current_subgraph_fanout() -> list[tuple[tuple[str, ...], dict]] | None:
+    """当前收集器（未绑定 ⇒ ``None``）。"""
+    return _SUB_FANOUT.get()
+
+
+def push_subgraph_event(ns: tuple[str, ...], envelope: dict) -> None:
+    """wrapper 推入一条子层事件（未绑定收集器 ⇒ **no-op 弃置** · I-10）。"""
+    collector = _SUB_FANOUT.get()
+    if collector is not None:
+        collector.append((ns, envelope))
+
+
+def take_subgraph_events() -> list[tuple[tuple[str, ...], dict]]:
+    """取出并清空收集器（父内环每轮 tick 后排空 · 未绑定 ⇒ 空）。"""
+    collector = _SUB_FANOUT.get()
+    if collector is None:
+        return []
+    events = list(collector)
+    collector.clear()
+    return events
+
+
+@contextmanager
+def bind_subgraph_streaming(flag: bool) -> Iterator[None]:
+    """绑定父会话驱动形态（stream 内环 ``True`` · ``run_graph`` ``False``）。"""
+    token = _SUB_STREAMING.set(flag)
+    try:
+        yield
+    finally:
+        _SUB_STREAMING.reset(token)
+
+
+def current_subgraph_streaming() -> bool:
+    """父会话是否 stream 驱动（缺省 ``False`` = invoke 形态）。"""
+    return _SUB_STREAMING.get()
+
+
+@contextmanager
+def bind_sub_modes(modes: tuple[str, ...]) -> Iterator[None]:
+    """绑定父会话生效 modes（wrapper 子层驱动模式与 push 过滤的母版）。"""
+    token = _SUB_MODES.set(modes)
+    try:
+        yield
+    finally:
+        _SUB_MODES.reset(token)
+
+
+def current_sub_modes() -> tuple[str, ...]:
+    """父会话生效 modes（未绑定 ⇒ 缺省 ``("updates",)`` = ``stream()`` 缺省）。"""
+    return _SUB_MODES.get()

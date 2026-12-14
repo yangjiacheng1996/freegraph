@@ -107,6 +107,13 @@ def _checkpoint_id(config: Any) -> Any:
     return _configurable(config).get("checkpoint_id")
 
 
+def _checkpoint_ns(config: Any) -> str:
+    """**B27F1 · T017**：从 config 提取 ``checkpoint_ns``（缺键 / 空 / 非
+    ``str`` ⇒ ``''`` = 既有行为逐字 · I-9 缺省零回归）。"""
+    ns = _configurable(config).get("checkpoint_ns")
+    return ns if isinstance(ns, str) else ""
+
+
 def _as_tuple(value: Any) -> tuple[Any, ...]:
     if value is None:
         return ()
@@ -136,7 +143,10 @@ class MemorySaver:
             raise TypeError("on_checkpoint must be callable or None")
         self._on_checkpoint = on_checkpoint
         self._lock = RLock()
-        self._threads: dict[str, _ThreadStore] = {}
+        self._threads: dict[tuple[str, str], _ThreadStore] = {}
+        # ⚠️ **2026-12-15 B27F1 增量（T017 · 拆分而不删）**：键 =
+        # ``(thread_id, checkpoint_ns)`` —— ns 维度就位（I-9 · FR-007）；
+        # 缺省 ``''`` = 既有行为逐字（存量零回归 · KEEP-4）。
         # 附加允许清单（``with_allowlist`` 携带 · X-12 / L-2 —— freegraph 无
         # msgpack serde ⇒ 本增量**只携带不消费**；作用面归 B15F1 · I-7）。
         self._extra_allowlist: tuple[tuple[str, ...], ...] = ()
@@ -164,8 +174,9 @@ class MemorySaver:
     def get_tuple(self, config: RunConfig) -> CheckpointTuple | None:
         thread_id = _require_thread_id(config)
         checkpoint_id = _checkpoint_id(config)
+        ns = _checkpoint_ns(config)  # B27F1 · T017（I-9 寻址维度）
         with self._lock:
-            store = self._threads.get(thread_id)
+            store = self._threads.get((thread_id, ns))
             if store is None:
                 return None
             target = checkpoint_id if checkpoint_id else store.latest_id
@@ -197,17 +208,21 @@ class MemorySaver:
         before_id = _checkpoint_id(before)
 
         with self._lock:
-            thread_ids = (
-                [thread_id]
-                if thread_id is not None
-                else list(self._threads.keys())
-            )
+            # B27F1 · T017（I-9）：``config is None`` ⇒ 全量（thread, ns）；
+            # 指定 thread ⇒ ``(thread, ns)``（ns 缺键 / 空 ⇒ ``''`` = 根维度 ·
+            # 既有行为逐字）。
+            if config is None:
+                items = [(key[0], key[1], store) for key, store in self._threads.items()]
+            else:
+                store = self._threads.get((thread_id, _checkpoint_ns(config)))
+                items = (
+                    [(thread_id, _checkpoint_ns(config), store)]
+                    if store is not None
+                    else []
+                )
             results: list[CheckpointTuple] = []
             remaining = limit
-            for current_thread in thread_ids:
-                store = self._threads.get(current_thread)
-                if store is None:
-                    continue
+            for _key_thread, _ns, store in items:
                 for checkpoint_id in sorted(store.snapshots.keys(), reverse=True):
                     if checkpoint_filter and checkpoint_id != checkpoint_filter:
                         continue
@@ -247,9 +262,11 @@ class MemorySaver:
 
         values_copy = copy.deepcopy(dict(values))
         metadata_copy = copy.deepcopy(dict(metadata))
+        # B27F1 · T017（I-9）：ns 维度（缺省 '' = 既有行为逐字）
+        ns = _checkpoint_ns(config)
 
         with self._lock:
-            store = self._threads.get(thread_id)
+            store = self._threads.get((thread_id, ns))
             explicit = _configurable(config).get("checkpoint_id")
             explicit_id = (
                 explicit if isinstance(explicit, str) and explicit else None
@@ -266,7 +283,7 @@ class MemorySaver:
             else:
                 if store is None:
                     store = _ThreadStore()
-                    self._threads[thread_id] = store
+                    self._threads[(thread_id, ns)] = store
                 if store.latest_id is not None:
                     parent_config = store.snapshots[
                         store.latest_id
@@ -277,9 +294,14 @@ class MemorySaver:
             checkpoint_id = f"{sequence:032d}"
 
             created_at = _now_iso()
+            # B27F1 · T017（拆分而不删）：合成 config 加 ``checkpoint_ns`` 键
+            # （原 ``{"checkpoint_id": …}`` · I-9 子层快照自描述）
             snapshot_config = RunConfig(
                 thread_id=thread_id,
-                configurable={"checkpoint_id": checkpoint_id},
+                configurable={
+                    "checkpoint_id": checkpoint_id,
+                    "checkpoint_ns": ns,
+                },
             )
             snapshot = StateSnapshot(
                 values=values_copy,
@@ -301,9 +323,14 @@ class MemorySaver:
             store.order.append(checkpoint_id)
             store.latest_id = checkpoint_id
 
+            # B27F1 · T017：返回值同带 ns（``_write_suspend`` 的
+            # ``write_config = written`` 路径依赖 ⇒ put_writes 落同 ns 维度）
             result = RunConfig(
                 thread_id=thread_id,
-                configurable={"checkpoint_id": checkpoint_id},
+                configurable={
+                    "checkpoint_id": checkpoint_id,
+                    "checkpoint_ns": ns,
+                },
             )
 
         callback = self._on_checkpoint
@@ -347,7 +374,8 @@ class MemorySaver:
             items.append((channel, copy.deepcopy(value)))
 
         with self._lock:
-            store = self._threads.get(thread_id)
+            # B27F1 · T017（I-9）：写入落 config 的 ns 维度
+            store = self._threads.get((thread_id, _checkpoint_ns(config)))
             if store is None or str(checkpoint_id) not in store.snapshots:
                 raise ValueError("checkpoint_id does not exist in this thread")
             bucket = store.writes.setdefault(str(checkpoint_id), {})
@@ -368,7 +396,9 @@ class MemorySaver:
         if not isinstance(thread_id, str):
             raise TypeError("thread_id must be a str")
         with self._lock:
-            self._threads.pop(thread_id, None)
+            # B27F1 · T017：删除该 thread 的全部 ns 维度存储
+            for key in [key for key in self._threads if key[0] == thread_id]:
+                del self._threads[key]
 
     def delete_for_runs(self, run_ids: Sequence[str]) -> None:
         """按快照 ``metadata["run_id"]`` 删除归属这些 run 的全部快照及写入。
@@ -433,37 +463,46 @@ class MemorySaver:
         if source_thread_id == target_thread_id:
             return  # X-13 · 无操作（MUST NOT 字面自复制 · MUST NOT 报错）
         with self._lock:
-            source = self._threads.get(source_thread_id)
-            if source is None:
+            # B27F1 · T017：复制 source 的**全部 ns 维度**（根 + 子层 ·
+            # 「完整父链」语义在 ns 维度的推广 · 各 ns 独立保留）
+            source_keys = [
+                key
+                for key in self._threads
+                if key[0] == source_thread_id
+            ]
+            if not source_keys:
                 return  # 幂等 · 无操作
-            target = self._threads.get(target_thread_id)
-            if target is None:
-                target = _ThreadStore()
-                self._threads[target_thread_id] = target
-            for checkpoint_id, stored in source.snapshots.items():
-                target.snapshots[checkpoint_id] = _StoredCheckpoint(
-                    snapshot=copy.deepcopy(stored.snapshot),
-                    metadata=copy.deepcopy(stored.metadata),
-                    created_at=stored.created_at,
-                    parent_config=stored.parent_config,
-                )
-                target.order.append(checkpoint_id)
-                bucket = source.writes.get(checkpoint_id)
-                if bucket:
-                    target.writes[checkpoint_id] = {
-                        key: _StoredWrite(
-                            task_id=write.task_id,
-                            channel=write.channel,
-                            value=copy.deepcopy(write.value),
-                            task_path=write.task_path,
-                            idx=write.idx,
-                        )
-                        for key, write in bucket.items()
-                    }
-            if target.snapshots:
-                highest = max(int(item) for item in target.snapshots)
-                target.next_seq = max(target.next_seq, highest + 1)
-                target.latest_id = max(target.snapshots)
+            for source_key in source_keys:
+                ns = source_key[1]
+                source = self._threads[source_key]
+                target = self._threads.get((target_thread_id, ns))
+                if target is None:
+                    target = _ThreadStore()
+                    self._threads[(target_thread_id, ns)] = target
+                for checkpoint_id, stored in source.snapshots.items():
+                    target.snapshots[checkpoint_id] = _StoredCheckpoint(
+                        snapshot=copy.deepcopy(stored.snapshot),
+                        metadata=copy.deepcopy(stored.metadata),
+                        created_at=stored.created_at,
+                        parent_config=stored.parent_config,
+                    )
+                    target.order.append(checkpoint_id)
+                    bucket = source.writes.get(checkpoint_id)
+                    if bucket:
+                        target.writes[checkpoint_id] = {
+                            key: _StoredWrite(
+                                task_id=write.task_id,
+                                channel=write.channel,
+                                value=copy.deepcopy(write.value),
+                                task_path=write.task_path,
+                                idx=write.idx,
+                            )
+                            for key, write in bucket.items()
+                        }
+                if target.snapshots:
+                    highest = max(int(item) for item in target.snapshots)
+                    target.next_seq = max(target.next_seq, highest + 1)
+                    target.latest_id = max(target.snapshots)
 
     def get_next_version(self, current: int | None, channel: None = None) -> int:
         if current is None:
@@ -517,8 +556,10 @@ class MemorySaver:
         * **DeltaChannel 安全策略**（上游三条中取**第三条**「跳过使用了
           DeltaChannel 的线程」· research D-22）：判定依据 = 快照
           ``metadata["scheduler"]`` 的 **``delta_channels`` 键**（加性新键 ·
-          data-model EM-16 · 写入方 = L3 调度侧 · owner B7F1 余量 / B27F1 ·
-          spec I-10 / L-3）——本方法**只读**该键、MUST NOT 解释其内容；
+          data-model EM-16 · 写入方 = 调度侧（⚠️ 2026-12-15 重读：落点 =
+          L2 ``SchedulerState.to_checkpoint`` 账本键 · owner = **B27F1**
+          （Q6 裁定 2026-12-14 · 双归属收敛 · F5）· spec I-10 / L-3）——
+          本方法**只读**该键、MUST NOT 解释其内容；
         * **保守缺省**（K-11 安全底线）：该键**缺席 ⇒ 跳过该线程**
           （无法判定 ⇒ 不动 · MUST NOT 静默裁剪 ⇒ 静默丢失事件数 == 0）；
         * **原子性**（FR-031 口径）：裁剪在锁内一次完成，MUST NOT 留下
@@ -535,28 +576,32 @@ class MemorySaver:
             if not isinstance(item, str):
                 raise TypeError("thread_ids elements must be str")
         with self._lock:
+            # B27F1 · T017（I-9）：按 ``(thread, ns)`` 维度独立裁剪
+            # （各 ns 一个存储单元 · 判定 / keep_latest / delete 逐单元同款）。
             for thread_id in thread_ids:
-                store = self._threads.get(thread_id)
-                if store is None:
-                    continue
-                if self._thread_delta_channels_verdict(store) is not False:
-                    # None（键缺席 ⇒ 无法判定）/ True（在用）⇒ 一律跳过（保守缺省）
-                    continue
-                if strategy == "delete":
-                    del self._threads[thread_id]
-                    continue
-                # keep_latest：只保留最新快照（id 零填充 ⇒ 字典序 == 数值序）
-                if not store.snapshots:
-                    continue
-                latest_id = max(store.snapshots)
-                for checkpoint_id in list(store.snapshots):
-                    if checkpoint_id != latest_id:
-                        del store.snapshots[checkpoint_id]
-                        store.writes.pop(checkpoint_id, None)
-                store.order = [
-                    item for item in store.order if item in store.snapshots
+                thread_keys = [
+                    key for key in self._threads if key[0] == thread_id
                 ]
-                store.latest_id = latest_id
+                for key in thread_keys:
+                    store = self._threads[key]
+                    if self._thread_delta_channels_verdict(store) is not False:
+                        # None（键缺席 ⇒ 无法判定）/ True（在用）⇒ 一律跳过（保守缺省）
+                        continue
+                    if strategy == "delete":
+                        del self._threads[key]
+                        continue
+                    # keep_latest：只保留最新快照（id 零填充 ⇒ 字典序 == 数值序）
+                    if not store.snapshots:
+                        continue
+                    latest_id = max(store.snapshots)
+                    for checkpoint_id in list(store.snapshots):
+                        if checkpoint_id != latest_id:
+                            del store.snapshots[checkpoint_id]
+                            store.writes.pop(checkpoint_id, None)
+                    store.order = [
+                        item for item in store.order if item in store.snapshots
+                    ]
+                    store.latest_id = latest_id
 
     @staticmethod
     def _thread_delta_channels_verdict(store: _ThreadStore) -> bool | None:

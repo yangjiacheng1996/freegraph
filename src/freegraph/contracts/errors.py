@@ -129,6 +129,30 @@ class GraphInterrupt(FreegraphError):
             super().__init__(self.payload, message)
 
 
+class ParentCommand(FreegraphError):
+    """**PARENT 命令载体** —— ``Command(graph=Command.PARENT)`` 的运行期载体。
+
+    ⚠️ **2026-12-15 B27F1 增量（T035 · R-6 · 契约层 49 → 50 唯一计数变更）**：
+
+    * 上游对位：``langgraph/errors.py:129`` ``ParentCommand(GraphBubbleUp)``
+      （``args: tuple[Command]``）—— **结构 DIFF ② 登记**：freegraph 异常族
+      无 ``GraphBubbleUp`` 家族 ⇒ ``ParentCommand ⊂ FreegraphError``
+      （COMPAT :167 异常族判词保持 · 内核异常族兜住承诺）；
+    * ``args[0]`` = 原 ``Command`` 对象（上游同款）· ``.command`` 便捷属性；
+    * **载体级语义**（Q1 = A · 冻结裁定）：冒泡 + 父图寻址能力由 B27F1 提供；
+      **claim/delivery 语义与端到端验收 = 步 23 B9F1**（本类只是载体信号 ·
+      MUST NOT 携带投递含义 · COMPAT :164 语义段② 销账措辞 = 「载体级传播
+      通道」）；
+    * 触达面：**子图语境**节点返回 ``Command(graph=Command.PARENT)`` ⇒
+      ``_normalize_command`` 改抬本类（上游 ``graph/state.py:1761`` 对位）；
+      **根图语境 V-14 判词一字不改**（F-8 · 本类不触达）。
+    """
+
+    def __init__(self, command: Any) -> None:
+        super().__init__(command)
+        self.command = command
+
+
 class NodeTimeoutError(FreegraphError):
     """**节点尝试超时** —— 上游对位（``langgraph/errors.py:190-237`` · B29F1 增量）。
 

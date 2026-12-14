@@ -116,6 +116,13 @@ def _checkpoint_id(config: Any) -> Any:
     return _configurable(config).get("checkpoint_id")
 
 
+def _checkpoint_ns(config: Any) -> str:
+    """**B27F1 · T018**：从 config 提取 ``checkpoint_ns``（缺键 / 空 / 非
+    ``str`` ⇒ ``''`` = 既有行为逐字 · I-9 缺省零回归 · 表结构零改动 F-10）。"""
+    ns = _configurable(config).get("checkpoint_ns")
+    return ns if isinstance(ns, str) else ""
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -247,6 +254,9 @@ class SqliteSaver:
 
     def _snapshot_from_row(self, row: Sequence[Any]) -> tuple[StateSnapshot, dict[str, Any]]:
         thread_id = row[0]
+        # B27F1 · T018（I-9）：ns 列（row[1]）入 config（子层快照自描述 ·
+        # 与 MemorySaver.put 合成口径同款）
+        ns = row[1] if isinstance(row[1], str) else ""
         checkpoint_id = row[2]
         parent_id = row[3]
         values = _json.decode_values(row[4])
@@ -254,12 +264,18 @@ class SqliteSaver:
         created_at = row[6]
         snapshot_config = RunConfig(
             thread_id=thread_id,
-            configurable={"checkpoint_id": checkpoint_id},
+            configurable={
+                "checkpoint_id": checkpoint_id,
+                "checkpoint_ns": ns,
+            },
         )
         parent_config = (
             RunConfig(
                 thread_id=thread_id,
-                configurable={"checkpoint_id": parent_id},
+                configurable={
+                    "checkpoint_id": parent_id,
+                    "checkpoint_ns": ns,
+                },
             )
             if parent_id
             else None
@@ -277,15 +293,17 @@ class SqliteSaver:
         return snapshot, metadata
 
     def _load_writes(
-        self, thread_id: str, checkpoint_id: str
+        self, thread_id: str, ns: str, checkpoint_id: str
     ) -> tuple[tuple[str, str, Any], ...]:
+        # B27F1 · T018（I-9）：开列（原硬编码 ``checkpoint_ns=''`` ·
+        # 缺省 '' 逐字 = 既有行为）
         cursor = self.conn.cursor()
         try:
             rows = cursor.execute(
                 "SELECT task_id, channel, value FROM writes"
-                " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?"
+                " WHERE thread_id=? AND checkpoint_ns=? AND checkpoint_id=?"
                 " ORDER BY task_path, task_id, idx",
-                (thread_id, checkpoint_id),
+                (thread_id, ns, checkpoint_id),
             ).fetchall()
         finally:
             cursor.close()
@@ -298,7 +316,8 @@ class SqliteSaver:
         self, row: Sequence[Any]
     ) -> CheckpointTuple:
         snapshot, metadata = self._snapshot_from_row(row)
-        pending = self._load_writes(row[0], row[2])
+        # B27F1 · T018：pending writes 按行内 ns 维度读取
+        pending = self._load_writes(row[0], row[1] if isinstance(row[1], str) else "", row[2])
         scheduler = metadata.get("scheduler")
         scheduler_copy = copy.deepcopy(dict(scheduler)) if isinstance(scheduler, Mapping) else {}
         return CheckpointTuple(
@@ -312,6 +331,7 @@ class SqliteSaver:
     def get_tuple(self, config: RunConfig) -> CheckpointTuple | None:
         thread_id = _require_thread_id(config)
         checkpoint_id = _checkpoint_id(config)
+        ns = _checkpoint_ns(config)  # B27F1 · T018（I-9 开列）
         with self._lock:
             self._ensure_setup()
             cursor = self.conn.cursor()
@@ -319,15 +339,15 @@ class SqliteSaver:
                 if checkpoint_id:
                     row = cursor.execute(
                         "SELECT * FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
-                        (thread_id, str(checkpoint_id)),
+                        " WHERE thread_id=? AND checkpoint_ns=? AND checkpoint_id=?",
+                        (thread_id, ns, str(checkpoint_id)),
                     ).fetchone()
                 else:
                     row = cursor.execute(
                         "SELECT * FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns=''"
+                        " WHERE thread_id=? AND checkpoint_ns=?"
                         " ORDER BY checkpoint_id DESC LIMIT 1",
-                        (thread_id,),
+                        (thread_id, ns),
                     ).fetchone()
             finally:
                 cursor.close()
@@ -365,25 +385,28 @@ class SqliteSaver:
             self._ensure_setup()
             cursor = self.conn.cursor()
             try:
+                # B27F1 · T018（I-9 开列）：指定 thread ⇒ ``(thread, ns)``
+                # （ns 缺键 / 空 ⇒ '' = 根维度 · 既有行为逐字）；
+                # ``config is None`` ⇒ 全量 ``(thread, ns)`` 对。
                 if thread_id is not None:
-                    thread_ids = [thread_id]
+                    pairs = [(thread_id, _checkpoint_ns(config))]
                 else:
-                    thread_ids = [
-                        row[0]
+                    pairs = [
+                        (row[0], row[1])
                         for row in cursor.execute(
-                            "SELECT thread_id FROM checkpoints"
-                            " WHERE checkpoint_ns=''"
-                            " GROUP BY thread_id ORDER BY MIN(rowid)"
+                            "SELECT thread_id, checkpoint_ns FROM checkpoints"
+                            " GROUP BY thread_id, checkpoint_ns"
+                            " ORDER BY MIN(rowid)"
                         ).fetchall()
                     ]
                 results: list[CheckpointTuple] = []
                 remaining = limit
-                for current_thread in thread_ids:
+                for current_thread, current_ns in pairs:
                     rows = cursor.execute(
                         "SELECT * FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns=''"
+                        " WHERE thread_id=? AND checkpoint_ns=?"
                         " ORDER BY checkpoint_id DESC",
-                        (current_thread,),
+                        (current_thread, current_ns),
                     ).fetchall()
                     for row in rows:
                         cid = row[2]
@@ -423,6 +446,8 @@ class SqliteSaver:
         metadata_json = _json.encode_metadata(metadata)
         explicit = _checkpoint_id(config)
         explicit_id = explicit if isinstance(explicit, str) and explicit else None
+        # B27F1 · T018（I-9 开列 · 缺省 '' = 既有行为逐字）
+        ns = _checkpoint_ns(config)
         parent_id: str | None = None
 
         with self._lock:
@@ -431,16 +456,16 @@ class SqliteSaver:
             try:
                 max_row = cursor.execute(
                     "SELECT MAX(checkpoint_id) FROM checkpoints"
-                    " WHERE thread_id=? AND checkpoint_ns=''",
-                    (thread_id,),
+                    " WHERE thread_id=? AND checkpoint_ns=?",
+                    (thread_id, ns),
                 ).fetchone()
                 max_id = max_row[0] if max_row else None
                 parent_id = max_id
                 if explicit_id is not None:
                     exists = cursor.execute(
                         "SELECT 1 FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
-                        (thread_id, explicit_id),
+                        " WHERE thread_id=? AND checkpoint_ns=? AND checkpoint_id=?",
+                        (thread_id, ns, explicit_id),
                     ).fetchone()
                     if exists is None:
                         raise ValueError(
@@ -455,9 +480,10 @@ class SqliteSaver:
                     "INSERT INTO checkpoints"
                     " (thread_id, checkpoint_ns, checkpoint_id, parent_checkpoint_id,"
                     "  state_values, state_metadata, created_at)"
-                    " VALUES (?, '', ?, ?, ?, ?, ?)",
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         thread_id,
+                        ns,
                         checkpoint_id,
                         parent_id,
                         values_json,
@@ -472,9 +498,14 @@ class SqliteSaver:
             finally:
                 cursor.close()
 
+        # B27F1 · T018：返回值 / 回调快照 config 同带 ns（与 MemorySaver
+        # 同款 · ``_write_suspend`` 的 ``write_config = written`` 路径依赖）
         result = RunConfig(
             thread_id=thread_id,
-            configurable={"checkpoint_id": checkpoint_id},
+            configurable={
+                "checkpoint_id": checkpoint_id,
+                "checkpoint_ns": ns,
+            },
         )
         callback = self._on_checkpoint
         if callback is not None:
@@ -487,7 +518,10 @@ class SqliteSaver:
                 parent_config=(
                     RunConfig(
                         thread_id=thread_id,
-                        configurable={"checkpoint_id": parent_id},
+                        configurable={
+                            "checkpoint_id": parent_id,
+                            "checkpoint_ns": ns,
+                        },
                     )
                     if parent_id
                     else None
@@ -546,10 +580,12 @@ class SqliteSaver:
             self._ensure_setup()
             cursor = self.conn.cursor()
             try:
+                # B27F1 · T018（I-9 开列）：存在性检查与写入均落 ns 维度
+                ns = _checkpoint_ns(config)
                 exists = cursor.execute(
                     "SELECT 1 FROM checkpoints"
-                    " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
-                    (thread_id, str(checkpoint_id)),
+                    " WHERE thread_id=? AND checkpoint_ns=? AND checkpoint_id=?",
+                    (thread_id, ns, str(checkpoint_id)),
                 ).fetchone()
                 if exists is None:
                     raise ValueError("checkpoint_id does not exist in this thread")
@@ -559,9 +595,10 @@ class SqliteSaver:
                         f"{verb} INTO writes"
                         " (thread_id, checkpoint_ns, checkpoint_id, task_id, idx,"
                         "  task_path, channel, value)"
-                        " VALUES (?, '', ?, ?, ?, ?, ?, ?)",
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             thread_id,
+                            ns,
                             str(checkpoint_id),
                             task_id,
                             inner_index,
@@ -627,11 +664,13 @@ class SqliteSaver:
             self._ensure_setup()
             cursor = self.conn.cursor()
             try:
+                # B27F1 · T018：行级 ns 维度（SELECT 带 ns · DELETE 按行删）
                 rows = cursor.execute(
-                    "SELECT thread_id, checkpoint_id, state_metadata FROM checkpoints"
+                    "SELECT thread_id, checkpoint_ns, checkpoint_id,"
+                    " state_metadata FROM checkpoints"
                 ).fetchall()
-                hits: list[tuple[str, str]] = []
-                for thread_id, checkpoint_id, metadata_raw in rows:
+                hits: list[tuple[str, str, str]] = []
+                for thread_id, ns, checkpoint_id, metadata_raw in rows:
                     try:
                         metadata = json.loads(metadata_raw)
                     except ValueError:
@@ -642,17 +681,17 @@ class SqliteSaver:
                         else None
                     )
                     if run_id in targets:
-                        hits.append((thread_id, checkpoint_id))
-                for thread_id, checkpoint_id in hits:
+                        hits.append((thread_id, ns, checkpoint_id))
+                for thread_id, ns, checkpoint_id in hits:
                     cursor.execute(
                         "DELETE FROM writes"
-                        " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
-                        (thread_id, checkpoint_id),
+                        " WHERE thread_id=? AND checkpoint_ns=? AND checkpoint_id=?",
+                        (thread_id, ns, checkpoint_id),
                     )
                     cursor.execute(
                         "DELETE FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns='' AND checkpoint_id=?",
-                        (thread_id, checkpoint_id),
+                        " WHERE thread_id=? AND checkpoint_ns=? AND checkpoint_id=?",
+                        (thread_id, ns, checkpoint_id),
                     )
                 self.conn.commit()
             except BaseException:
@@ -689,9 +728,11 @@ class SqliteSaver:
             self._ensure_setup()
             cursor = self.conn.cursor()
             try:
+                # B27F1 · T018：复制 source 的**全部 ns 维度**（根 + 子层 ·
+                # 「完整父链」语义在 ns 维度的推广 · INSERT 已保留 ns 列）
                 exists = cursor.execute(
                     "SELECT 1 FROM checkpoints"
-                    " WHERE thread_id=? AND checkpoint_ns='' LIMIT 1",
+                    " WHERE thread_id=? LIMIT 1",
                     (source_thread_id,),
                 ).fetchone()
                 if exists is None:
@@ -702,7 +743,7 @@ class SqliteSaver:
                     "  state_values, state_metadata, created_at)"
                     " SELECT ?, checkpoint_ns, checkpoint_id, parent_checkpoint_id,"
                     "  state_values, state_metadata, created_at"
-                    " FROM checkpoints WHERE thread_id=? AND checkpoint_ns=''",
+                    " FROM checkpoints WHERE thread_id=?",
                     (target_thread_id, source_thread_id),
                 )
                 cursor.execute(
@@ -711,7 +752,7 @@ class SqliteSaver:
                     "  task_path, channel, value)"
                     " SELECT ?, checkpoint_ns, checkpoint_id, task_id, idx,"
                     "  task_path, channel, value"
-                    " FROM writes WHERE thread_id=? AND checkpoint_ns=''",
+                    " FROM writes WHERE thread_id=?",
                     (target_thread_id, source_thread_id),
                 )
                 self.conn.commit()
@@ -790,43 +831,51 @@ class SqliteSaver:
             self._ensure_setup()
             cursor = self.conn.cursor()
             try:
+                # B27F1 · T018（I-9）：按 ``(thread, ns)`` 维度独立裁剪
+                # （各 ns 一组行 · 判定 / keep_latest / delete 逐组同款）
                 for thread_id in thread_ids:
-                    rows = cursor.execute(
-                        "SELECT checkpoint_id, state_metadata FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns=''",
+                    ns_rows = cursor.execute(
+                        "SELECT DISTINCT checkpoint_ns FROM checkpoints"
+                        " WHERE thread_id=? ORDER BY checkpoint_ns",
                         (thread_id,),
                     ).fetchall()
-                    if not rows:
-                        continue  # 未知线程 ⇒ 无操作（幂等）
-                    if _delta_channels_verdict(rows) is not False:
-                        # None（键缺席 ⇒ 无法判定）/ True（在用）⇒ 一律跳过
-                        continue
-                    if strategy == "delete":
+                    for (ns,) in ns_rows:
+                        rows = cursor.execute(
+                            "SELECT checkpoint_id, state_metadata FROM checkpoints"
+                            " WHERE thread_id=? AND checkpoint_ns=?",
+                            (thread_id, ns),
+                        ).fetchall()
+                        if not rows:
+                            continue  # 未知线程 ⇒ 无操作（幂等）
+                        if _delta_channels_verdict(rows) is not False:
+                            # None（键缺席 ⇒ 无法判定）/ True（在用）⇒ 一律跳过
+                            continue
+                        if strategy == "delete":
+                            cursor.execute(
+                                "DELETE FROM writes"
+                                " WHERE thread_id=? AND checkpoint_ns=?",
+                                (thread_id, ns),
+                            )
+                            cursor.execute(
+                                "DELETE FROM checkpoints"
+                                " WHERE thread_id=? AND checkpoint_ns=?",
+                                (thread_id, ns),
+                            )
+                            continue
+                        # keep_latest：只保留最新快照（id 零填充 ⇒ 字典序 == 数值序）
+                        latest_id = max(row[0] for row in rows)
                         cursor.execute(
                             "DELETE FROM writes"
-                            " WHERE thread_id=? AND checkpoint_ns=''",
-                            (thread_id,),
+                            " WHERE thread_id=? AND checkpoint_ns=?"
+                            " AND checkpoint_id<>?",
+                            (thread_id, ns, latest_id),
                         )
                         cursor.execute(
                             "DELETE FROM checkpoints"
-                            " WHERE thread_id=? AND checkpoint_ns=''",
-                            (thread_id,),
+                            " WHERE thread_id=? AND checkpoint_ns=?"
+                            " AND checkpoint_id<>?",
+                            (thread_id, ns, latest_id),
                         )
-                        continue
-                    # keep_latest：只保留最新快照（id 零填充 ⇒ 字典序 == 数值序）
-                    latest_id = max(row[0] for row in rows)
-                    cursor.execute(
-                        "DELETE FROM writes"
-                        " WHERE thread_id=? AND checkpoint_ns=''"
-                        " AND checkpoint_id<>?",
-                        (thread_id, latest_id),
-                    )
-                    cursor.execute(
-                        "DELETE FROM checkpoints"
-                        " WHERE thread_id=? AND checkpoint_ns=''"
-                        " AND checkpoint_id<>?",
-                        (thread_id, latest_id),
-                    )
                 self.conn.commit()
             except BaseException:
                 self.conn.rollback()
@@ -850,8 +899,12 @@ class SqliteSaver:
         * 走 **``parent_config``**（非 ``list(before=)``）；每祖先只访问一次；
         * **seed 祖先自身的 writes 参与收集**；空 ``channels`` ⇒ ``{}``。
 
-        **当前限制**（spec L-1）：写侧未接线前 ``seed`` **恒缺省**（blob 写入归
-        B7F1 余量 / B27F1）⇒ 只验形状、不验值；值判据接线后自动生效。
+        **当前限制**（spec L-1）：~~写侧未接线前 ``seed`` **恒缺省**（blob 写入归
+        B7F1 余量 / B27F1）⇒ 只验形状、不验值；值判据接线后自动生效。~~
+        ⚠️ **2026-12-15 B27F1 重读（拆分而不删）**：写侧已交付（owner =
+        **B27F1** · Q6 裁定 2026-12-14 · FR-029 · 双触发 + ``_DeltaSnapshot``
+        blob + 计数器账本）⇒ ``seed`` **可真实可读**（命中最近有值祖先时）；
+        「恒缺省」为接线前历史状态 · Sqlite 侧 serde 门禁边界见 §1 B15F1 行。
         """
         if not channels:
             return {}

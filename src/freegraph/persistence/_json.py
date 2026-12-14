@@ -30,6 +30,22 @@ from freegraph.contracts.types import Interrupt, PregelTask
 
 __all__: list[str] = []
 
+# ── 2026-12-15 B27F1 · T019：serde 边界表同批扩展（X-05 纪律 · 不可互读
+# 形态显式失败口径**不变** · B15F1 裁定 16/17 门禁原样）────────────────
+#
+# ① **``checkpoint_ns`` 纯字符串确认**（I-9 / FR-007）：ns 走 **config 路径**
+#    （``snapshot.config.configurable`` + Sqlite ``checkpoint_ns`` 列 TEXT），
+#    **不进** values / metadata / writes 的 JSON 载荷 ⇒ 天然 JSON 安全 ·
+#    零编解码改动（``_snapshot_from_row`` 从行列重建 · T018）。
+# ② **delta 计数器 2 元 list 预登记**（FR-029 · T043 联动）：计数器账本
+#    ``dict[通道名, (updates, supersteps)]`` 经 ``metadata`` 通用通道持久化
+#    ⇒ 编码 = tuple→list（``dumps`` 标准 JSON 语义 · X-05 同款）· 解码 =
+#    list 原样（消费侧归一为 2 元 tuple · T043 承载）⇒ **无需新增判别键 /
+#    无需清单登记**（纯 JSON 可表达集 · K-16「MUST NOT 因清单收窄」同款）。
+# ③ **门禁不变**：``_DeltaSnapshot`` 判别键 + 允许清单门禁（:36-116）逐字
+#    原样 —— blob 写入（T043）沿用 ``encode_values`` / ``encode_write_value``
+#    既有通道（``with_allowlist`` 口径不变 · B15F1 X-05）。
+
 #: 需要 channel-aware 编码的保留通道名（与 B14F1 冻结口径逐字一致）。
 _INTERRUPT_CHANNEL = "__interrupt__"
 

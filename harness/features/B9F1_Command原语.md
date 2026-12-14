@@ -156,3 +156,16 @@
 - 验收脚本：`harness/demo/graph_core.py`（`Command(update=)` 与 `Command(goto=)` 用例）。
 
 > **2026-12-03 B1F1 载体对齐**：`Command.goto` 缺省已由 `None` 改为 **`()`**；`Command()` **合法**（无构造期校验）。本 feature 的 `goto` / `update` 运行期语义不变。
+
+## 下游承接（B27F1 → 本 feature · 2026-12-15 · 只接线）
+
+- **W1（B27F1 → B9F1 · 串行步 23 · `Command.PARENT` 语义兑现）**：PARENT 语义的
+  **载体**已由 B27F1 交付——`ParentCommand` 符号（契约层 49 → 50 · `args[0]` =
+  原 `Command` · `.command` 便捷属性）+ 子图语境冒泡（`_normalize_command` 抬升）
+  + `parent_frame_ns` 寻址能力（**载体级传播通道** · Q1 = A）。⇒ 本步（余量）
+  兑现 **claim/delivery 语义与端到端验收**（上游母版 `_retry.py:618-631` · 上游
+  投递母版实证见 B27F1 差分 D-13）；**MUST NOT 重造 ns 载体**（复用 B27F1
+  `runtime/_ns.py` 装配式 / recast）；根图语境 V-14 判词已钉死（一字不改）；
+  子图语境 `Send(node="__parent__")` 的 V-20 blanket 拒绝已撤 ⇒ V-19 显式失败面
+  （D-13b · 上游 = warning+ignore · DIFF 登记）。COMPAT :42 行重读 /
+  `specs/b27f1-subgraph/tasks.md` W1 / `harness/verification/B27F1/manual-verification.md` §6.1-② 见。

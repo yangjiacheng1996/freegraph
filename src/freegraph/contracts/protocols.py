@@ -325,7 +325,7 @@ class CompiledGraph(Protocol):
                          ``-> Iterator[dict[str, Any]]``
     ``stream_events``    ``(input, config=None, *, version="v3")``            **v3 类型化投影**
                          ``-> GraphRunStream`` ⚠️ **自 B8F2 增量起**（只承载 v3 · 裁定 12 · X-7）
-    ``get_graph``        ``(*, xray=False) -> Graph``                        **图结构**
+    ``get_graph``        ``(*, xray: int | bool = False) -> Graph``          **图结构**
     ``get_state``        ``(config) -> StateSnapshot | None``                **状态快照**
     ``get_state_history`` ``(config) -> Iterator[StateSnapshot]``            **状态快照迭代器**
     ``update_state``     ``(config, values, as_node=None) -> RunConfig`` **新分支运行配置**
@@ -371,6 +371,15 @@ class CompiledGraph(Protocol):
     · 上行「仍指向 B16F1」对该参数**已销账**；``get_state(subgraphs=)`` 仍指向
     B15F1(+B27F1) 不变）。
 
+    ⚠️ **2026-12-15 B27F1 增量（spec FR-010 / FR-015 · T020/T031 · 拆分而不删）**：
+    ① ``get_state(subgraphs=True)`` 的**行为实现已兑现**（子图聚合 ·
+    task.state 挂载 · 上游 ``main.py:1392-1466`` 母版对位）⇒ 上行两处
+    「仍指向 B15F1(+B27F1)」对该参数**已销账**（历史口径保留）；
+    ② ``get_graph(xray=)`` 由「签名兼容」升级为**递归数据面**（``int |
+    bool`` 加宽 · 拍平/替换 · I-8/R-7 · 上游 ``main.py:845-871`` +
+    ``_draw.py:257-275`` 对位）⇒ 下行「子图实现属 v2 / 只保签名兼容」
+    为**被取代历史注记**（v2 已取消 · COMPAT v1 圆满清单）。
+
     **``stream`` 的元素类型 = ``dict[str, Any]``**（**纯数据字典**，非 ``Any``）；
     ``stream_mode`` 的取值是**字符串**，**mode 枚举全集挂起 B8F2**。
 
@@ -385,6 +394,9 @@ class CompiledGraph(Protocol):
     **挂起**：各方法的**行为细节与实现** —— ``invoke`` → **B7F3（已交付 · 签名已放宽）**、``stream`` →
     B8F2（mode 枚举）、状态查询 → B15F1（已交付）、``update_state`` → B16F1（已交付）。
     **子图实现属 v2**（C26）；v1 只保 ``get_graph(xray=)`` 的**签名兼容**。
+    ⚠️ **上行末句为被取代历史注记（2026-12-15 B27F1 · 拆分而不删）**：子图
+    已交付（C26 兑现 · ``get_state(subgraphs=)`` 真实行为 + ``get_graph
+    (xray=int|bool)`` 递归数据面）；「v2」措辞随 COMPAT v1 圆满清单作废。
 
     **对应契约**：C10（编译）/ C11（执行）/ C12（流式）/ C13（图结构导出）。
     """
@@ -416,7 +428,7 @@ class CompiledGraph(Protocol):
         version: str = "v3",
     ) -> GraphRunStream: ...
 
-    def get_graph(self, *, xray: bool = False) -> Graph: ...
+    def get_graph(self, *, xray: int | bool = False) -> Graph: ...
 
     def get_state(
         self, config: RunConfig | Mapping[str, Any] | None, *, subgraphs: bool = False

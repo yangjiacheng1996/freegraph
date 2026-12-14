@@ -231,12 +231,16 @@ def test_f11_defer_gate_sampling() -> None:
 def test_f12_scheduler_checkpoint_keys() -> None:
     state = SchedulerState()
     payload = state.to_checkpoint()
+    # ⚠️ 2026-12-15 B27F1 增量基线更新：+``delta_channels``（**additive 键** ·
+    # FR-029 · F-11 · prune 读侧对位 —— 账本键**恒在**（空表 ⇒ verdict False ⇒
+    # prune 放行）· spec b27f1-subgraph T043/T044 · 既有 5 键零改动）
     assert set(payload) == {
         "versions_seen",
         "channel_versions",
         "node_versions",
         "dynamic_edges",
         "fanout",
+        "delta_channels",
     }
     json.dumps(payload)  # 纯数据 · JSON 可序列化（C19 ③）
 

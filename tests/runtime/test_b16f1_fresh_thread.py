@@ -145,7 +145,14 @@ def test_fresh_unknown_as_node_raises() -> None:
 
 
 def test_fresh_invariants_unchanged() -> None:
-    """不变项：未挂 saver / 显式 id 不存在 / checkpoint_ns 非空 ⇒ 仍失败。"""
+    """不变项：未挂 saver / 显式 id 不存在 ⇒ 仍失败。
+
+    ⚠️ **2026-12-15 B27F1 增量（RED-2 · 拆分而不删）**：原第三分句
+    「``checkpoint_ns`` 非空 ⇒ 仍失败」**已删除** —— ns 载体就位（T006/T008 ·
+    守卫退役）⇒ 非空 ns 不再失败，而是 **ns 维度真实行为**（读取 / 更新落在
+    ``(thread, ns)`` 维度 · B27F1 已支持 · 见差分 D-11 与
+    ``tests/persistence/test_b27f1_ns_roundtrip.py``）。前两分句逐字保留。
+    """
     no_saver = _linear().compile()
     with pytest.raises(ValueError, match="No checkpointer set"):
         no_saver.update_state({"thread_id": "fresh"}, {"x": 1})
@@ -154,10 +161,5 @@ def test_fresh_invariants_unchanged() -> None:
     with pytest.raises(ValueError, match="checkpoint_id"):
         compiled.update_state(
             {"thread_id": "fresh", "configurable": {"checkpoint_id": "9" * 32}},
-            {"x": 1},
-        )
-    with pytest.raises(ValueError):
-        compiled.update_state(
-            {"thread_id": "fresh", "configurable": {"checkpoint_ns": "ns"}},
             {"x": 1},
         )

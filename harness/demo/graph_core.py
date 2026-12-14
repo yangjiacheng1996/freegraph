@@ -44,7 +44,7 @@ import typing
 from typing import Annotated, Any, TypedDict
 
 try:
-    from freegraph.contracts import GraphRecursionError
+    from freegraph.contracts import GraphRecursionError, ParentCommand
     from freegraph.graph import (
         END,
         START,
@@ -619,6 +619,128 @@ def case_span_production() -> None:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# B1 · 子图（C26 · B27F1 · 2026-12-15）——新增用例组（既有 A 组判据零改动）
+# ─────────────────────────────────────────────────────────────────────────────
+class SubState(TypedDict):
+    """B27F1 子图用例 schema。"""
+
+    x: int
+    log: Annotated[list, operator.add]
+
+
+def case_subgraph() -> None:
+    section("B1 子图 · C26（B27F1）")
+
+    def bump(state: SubState) -> dict:
+        return {"x": state["x"] + 1, "log": ["bump"]}
+
+    def child_graph() -> Any:
+        g = StateGraph(SubState)
+        g.add_node("bump", bump)
+        g.add_edge(START, "bump")
+        g.add_edge("bump", END)
+        return g.compile()
+
+    def parent_of(child: Any) -> Any:
+        par = StateGraph(SubState)
+        par.add_node("child", child)
+        par.add_edge(START, "child")
+        par.add_edge("child", END)
+        return par
+
+    # ① 编译产物作节点：父图 invoke ⇒ 子图收输入 · 终值合并（FR-001）
+    out = parent_of(child_graph()).compile().invoke({"x": 1, "log": []})
+    eq(out.get("x"), 2, "B27F1 编译产物作节点：子图 bump 生效（1+1=2）")
+
+    # ② Send → 子图节点：子图以 Send.arg 为输入（FR-017 · B11F1 契约零破）
+    par2 = StateGraph(SubState)
+    par2.add_node("a", lambda s: {"log": ["a"]})
+    par2.add_node("child", child_graph())
+    par2.add_conditional_edges(
+        "a",
+        lambda s: [Send("child", {"x": 5, "log": ["sent"]})],
+        ["child"],
+    )
+    par2.add_edge(START, "a")
+    par2.add_edge("child", END)
+    out2 = par2.compile().invoke({"x": 0, "log": []})
+    eq(out2.get("x"), 6, "B27F1 Send→子图节点：子图以 Send.arg 为输入（5+1=6）")
+
+    # ③ 跨层 interrupt / resume + checkpointer 继承（FR-011…FR-013 · FR-019）
+    #    子图 compile() **不带** checkpointer ⇒ 挂载父图后继承父 saver
+    #    ⇒ ④ 的 ns 分布同时证明「子层 checkpoint 落父 saver」。
+    saver = MemorySaver()
+
+    def asker(state: SubState) -> dict:
+        answer = interrupt("sub-approve?")
+        return {"x": state["x"] + 10, "log": [f"answer={answer}"]}
+
+    sg = StateGraph(SubState)
+    sg.add_node("ask", asker)
+    sg.add_edge(START, "ask")
+    sg.add_edge("ask", END)
+    app = parent_of(sg.compile()).compile(checkpointer=saver)
+    cfg = RunConfig(thread_id="graph-core-subgraph")
+
+    res = app.invoke({"x": 0, "log": []}, cfg)
+    check(
+        res.get("__interrupt__") is not None,
+        "B27F1 跨层中断：根层 invoke 返回挂起态（不抛）",
+    )
+    out3 = app.invoke(Command(resume="yes"), cfg)
+    check(
+        any("answer=yes" in str(m) for m in (out3.get("log") or [])),
+        "B27F1 resume 定向回投子图中断节点",
+        f"实际 log={out3.get('log')!r}",
+    )
+    eq(out3.get("x"), 10, "B27F1 resume 后子图节点从起点重跑（0+10=10）")
+
+    # ④ checkpoint_ns 贯穿：saver ns 维度 = 根 '' + 子 'child:<段>'（结构判据）
+    #    （内省口径与差分 D-04 同款 · harness 脚本非公开面测试）
+    ns_keys = {key[1] for key in saver._threads if key[0] == "graph-core-subgraph"}
+    check("" in ns_keys, "B27F1 ns 贯穿：根维度 '' 在位", f"实际 {ns_keys!r}")
+    child_ns = ns_keys - {""}
+    check(
+        len(child_ns) == 1 and next(iter(child_ns)).startswith("child:"),
+        "B27F1 ns 贯穿：子层 'child:<段>' 恰一（继承父 saver 的证据）",
+        f"实际 {child_ns!r}",
+    )
+
+    # ⑤ get_graph(xray=True) 拍平（FR-015 · Q3 数据面）
+    xray_nodes = app.get_graph(xray=True).nodes
+    xray_ids = sorted(n.id for n in (xray_nodes.values() if hasattr(xray_nodes, "values") else xray_nodes))
+    check(
+        any(i.startswith("child:") for i in xray_ids),
+        "B27F1 xray=True：子图节点以 'child:' 前缀拍平进父图",
+        f"实际 {xray_ids!r}",
+    )
+    flat_nodes = app.get_graph().nodes
+    flat_ids = sorted(n.id for n in (flat_nodes.values() if hasattr(flat_nodes, "values") else flat_nodes))
+    check(
+        not any(":" in i for i in flat_ids),
+        "B27F1 默认深度：子图内部不穿透（占位节点保持）",
+        f"实际 {flat_ids!r}",
+    )
+
+    # ⑥ 子图语境 Command(graph=PARENT) ⇒ ParentCommand 冒泡（FR-018 · Q1 载体级）
+    def to_parent(state: SubState) -> Command:
+        return Command(graph=Command.PARENT, update={"log": ["to-parent"]})
+
+    pg = StateGraph(SubState)
+    pg.add_node("send", to_parent)
+    pg.add_edge(START, "send")
+    pg.add_edge("send", END)
+    try:
+        parent_of(pg.compile()).compile().invoke({"x": 0, "log": []})
+        check(False, "B27F1 子图语境 Command(PARENT) ⇒ ParentCommand 冒泡", "未抛异常")
+    except ParentCommand as exc:
+        check(
+            exc.command.graph == Command.PARENT,
+            "B27F1 ParentCommand 载体携带原 Command（claim/delivery = B9F1）",
+        )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 def _invoke_ready() -> bool:
     """探测 ``invoke()`` 是否已就绪（B7F3）；MUST NOT 用「6 方法能力面」当判据。"""
 
@@ -674,6 +796,7 @@ def main() -> int:
         case_recursion_limit,
         case_run_config_and_context,
         case_span_production,
+        case_subgraph,
     ):
         try:
             case()

@@ -68,7 +68,9 @@ EXPECTED_INVARIANTS = tuple(f"I-{index}" for index in range(1, 12))
 # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（+Store 载体 11 · Item/SearchItem/
 #    GetOp/SearchOp/PutOp/ListNamespacesOp/MatchCondition/Op/Result/IndexConfig/
 #    InvalidNamespaceError · spec b31f1-store）
-CONTRACT_SYMBOL_COUNT = 49
+# ⚠️ 2026-12-15 B27F1 增量基线更新：49 → 50（+ParentCommand · PARENT 载体 ·
+#    F-3 唯一计数变更 · spec b27f1-subgraph T035）
+CONTRACT_SYMBOL_COUNT = 50
 
 #: 门面（``freegraph.graph``）的**冻结符号数**（⚠️ 2026-12-06 B2F2 增量 8 → 10 · R2）。
 FACADE_SYMBOL_COUNT = 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store · Q4 追认 X-03）

@@ -598,6 +598,13 @@ class TestCompatMatrixCoversTheFacade:
         "NodeFunc", "Checkpointer", "CompiledGraph", "Span", "Send",
     })
 
+    #: ⚠️ **B27F1 白名单** —— 2026-12-15 · 子图本体轮（spec b27f1-subgraph T038）：
+    #: `GraphRunStream` 行「差异说明」列的 `.subgraphs` 措辞重读（Q7/C1：
+    #: 「恒空（B27F1 承接）」→ 能力边界现状 + 具名承接方 = B8F2 后续增量
+    #: （sync v3 StreamMux）· 承接清单第 15 条）。**只放行「差异说明」列措辞**；
+    #: 等价程度列不变（部分等价保持 · 判据不弱化）。
+    MATRIX_ROWS_UPDATABLE_BY_B27F1 = frozenset({"GraphRunStream"})
+
     def test_existing_contract_rows_are_unchanged(self, repo_root: Path) -> None:
         """**既有契约层行逐字未改** —— 与 git 中**上一版**逐字节比对。
 
@@ -649,6 +656,7 @@ class TestCompatMatrixCoversTheFacade:
             | self.MATRIX_ROWS_UPDATABLE_BY_B23F1
             | self.MATRIX_ROWS_UPDATABLE_BY_B16F1
             | self.MATRIX_ROWS_UPDATABLE_BY_P4
+            | self.MATRIX_ROWS_UPDATABLE_BY_B27F1
         )
         changed = sorted(
             name
@@ -791,8 +799,8 @@ class TestMessagesIncrementGates:
         assert set(contracts_mod.__all__) == contract_manifest, (
             "契约层 __all__ 与 B2F1 public-api.md §0 清单不同步（G7）"
         )
-        assert len(contract_manifest) == 49, (  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）
-            f"G7 清单 != 38（实得 {len(contract_manifest)}）——增量冻结预期"
+        assert len(contract_manifest) == 50, (  # ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）
+            f"G7 清单 != 50（实得 {len(contract_manifest)}）——增量冻结预期"
             "（⚠️ 2026-12-12 B29F1 增量：31 → 38 · 节点策略载体 7；"
             "此前 2026-12-11 B16F1 增量：30 → 31 · Q2=A / T-1 · StateUpdate；"
             "再此前 2026-12-10 B8F2 增量：29 → 30 · 裁定 14 / T-8）"

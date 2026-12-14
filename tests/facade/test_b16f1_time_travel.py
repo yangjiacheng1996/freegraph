@@ -124,7 +124,11 @@ def test_replay_requires_saver_and_rejects_checkpoint_ns() -> None:
 
     compiled, _ = _run()
     base = next(s for s in _history(compiled) if s.next == ("b",))
-    with pytest.raises(ValueError, match="checkpoint_ns"):
+    # ── B27F1 · T007/RED-6 处置（拆分而不删 · 2026-12-15）：原
+    # match="checkpoint_ns"（ns 守卫文案）**已退役** —— ns 感知重放：
+    # 该 ns 维度查无此 checkpoint ⇒ 既有 "does not exist" ValueError
+    # （真实行为更强 · 守卫文案断言保留为历史注记）。
+    with pytest.raises(ValueError, match="does not exist"):
         compiled.invoke(
             None,
             {
