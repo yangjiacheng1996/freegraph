@@ -44,7 +44,7 @@ import typing
 from typing import Annotated, Any, TypedDict
 
 try:
-    from freegraph.contracts import GraphRecursionError, ParentCommand
+    from freegraph.contracts import GraphRecursionError
     from freegraph.graph import (
         END,
         START,
@@ -722,7 +722,11 @@ def case_subgraph() -> None:
         f"实际 {flat_ids!r}",
     )
 
-    # ⑥ 子图语境 Command(graph=PARENT) ⇒ ParentCommand 冒泡（FR-018 · Q1 载体级）
+    # ⑥ 子图语境 Command(graph=PARENT) ⇒ **投递父图**（B9F1 增量兑现 · FR-024）
+    # ⚠️ **2026-12-15 翻转记录（拆分而不删 · T047 实测清单第 7 项）**：原判词为
+    # 「ParentCommand 冒泡（Q1 载体级 · 断言不含投递语义）」—— B9F1 增量兑现
+    # claim/delivery 后翻转为**投递**（父终态含投递值 · 上游 P1 母版对位 ·
+    # 裁定 28 · D-13 升级值对拍）。
     def to_parent(state: SubState) -> Command:
         return Command(graph=Command.PARENT, update={"log": ["to-parent"]})
 
@@ -730,14 +734,12 @@ def case_subgraph() -> None:
     pg.add_node("send", to_parent)
     pg.add_edge(START, "send")
     pg.add_edge("send", END)
-    try:
-        parent_of(pg.compile()).compile().invoke({"x": 0, "log": []})
-        check(False, "B27F1 子图语境 Command(PARENT) ⇒ ParentCommand 冒泡", "未抛异常")
-    except ParentCommand as exc:
-        check(
-            exc.command.graph == Command.PARENT,
-            "B27F1 ParentCommand 载体携带原 Command（claim/delivery = B9F1）",
-        )
+    out6 = parent_of(pg.compile()).compile().invoke({"x": 0, "log": []})
+    check(
+        "to-parent" in out6.get("log", []),
+        "B9F1 子图语境 Command(PARENT) ⇒ 投递父图（父终态含投递值）",
+        f"实际 {out6}",
+    )
 
 
 # ─────────────────────────────────────────────────────────────────────────────

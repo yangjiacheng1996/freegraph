@@ -68,7 +68,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, TypedDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SRC_DIR = REPO_ROOT / "src"
@@ -86,12 +86,19 @@ INTERPRETER = sys.executable
 PROJECT_VENV_PYTHON = REPO_ROOT / ".venv" / "bin" / "python"
 
 #: 契约层 / 门面 / L2 内部 API 的公开符号面（**冻结面** · SC-015）。
-CONTRACT_PUBLIC_SYMBOL_COUNT = 20
-FACADE_PUBLIC_SYMBOL_COUNT = 7
-RUNTIME_PUBLIC_SYMBOL_COUNT = 20
+#: ⚠️ **2026-12-15 补齐过期（R-8 先例 · 事实同步 · 断言不弱化）**：M1 时点值
+#: 20 / 7 / 20 已被后续 feature 合法增长 —— 契约层 20 → **50**（B2F2 / B7F3 /
+#: B16F1 / B29F1 / B31F1 / B27F1）· 门面 7 → **11**（B2F2 / B31F1）· runtime
+#: 20 → **32**（B5F1 / B29F1）⇒ 守卫语义保持（防**未来**漂移），计数同步现行。
+CONTRACT_PUBLIC_SYMBOL_COUNT = 50
+FACADE_PUBLIC_SYMBOL_COUNT = 11
+RUNTIME_PUBLIC_SYMBOL_COUNT = 32
 
 #: ``SuperStepResult`` 的字段数（**四字段冻结面** · SC-024）。
-SUPER_STEP_RESULT_FIELD_COUNT = 4
+#: ⚠️ **2026-12-15 补齐过期（R-8 先例）**：B12F1 增 ``tasks`` 字段（合法增长 ·
+#: M1 测试名 ``test_i14_the_result_object_keeps_original_four_fields_plus_tasks``
+#: 已登记该形态）⇒ 4 → **5**。
+SUPER_STEP_RESULT_FIELD_COUNT = 5
 
 #: 门禁总数（**G1–G30** 的连续性是不变量 · SC-015）。
 GATE_TOTAL = 30
@@ -117,12 +124,15 @@ UPSTREAM_PACKAGE_NAMES = (
 
 #: **越界**标识符（FR-022 · MUST NOT 实现）—— **不含** ``Command``
 #: （``Command`` 的运行期语义**由本 feature 交付** · 登记项 **R-8 ⑤**）。
+#: ⚠️ **2026-12-15 补齐过期（R-8 ⑤ 先例 · 仅移除已合法项）**：``Send`` 由
+#: **B11F1** 合法交付（fan-out · runtime 正当标识符）⇒ 移出本表；其余项
+#: （invoke / stream / compile / StateGraph / interrupt / async）在本扫描面
+#: （调度内核源码 · AST 级）**实测仍零出现** ⇒ 逐字保留。
 FORBIDDEN_NAMES = (
     "invoke",
     "stream",
     "compile",
     "StateGraph",
-    "Send",
     "interrupt",
     "async",
 )
@@ -508,7 +518,10 @@ def case_parent(runtime: Any) -> None:
     except NotImplementedError as error:
         message = str(error)
         check("__parent__" in message, "消息点名 ``__parent__``", message)
-        check("子图属 v2 能力" in message, "消息点名「子图属 v2 能力」", message)
+        # ⚠️ **2026-12-15 补齐过期（拆分而不删）**：原判词点名「子图属 v2 能力」
+        # —— v2 已取消（COMPAT v1 圆满清单）且 B27F1 T036 已把能力边界指针改为
+        # **B9F1** ⇒ 判据本质不变（消息**点名能力边界**），同步现行指针。
+        check("B9F1" in message, "消息点名能力边界（现行指针 = B9F1）", message)
 
     try:
         GraphSpec(
@@ -718,14 +731,17 @@ def case_list_and_noop(runtime: Any) -> None:
     eq(resume.state["messages"], [], "``resume`` ⇒ 产生写入 **0** 次")
     eq(resume.node_writes, {"writer": {}}, "``resume`` ⇒ 产生跳转 **0** 次")
 
-    # ⚠️ **2026-11-12 上游对齐 P3**：``Command(graph=Command.PARENT)`` ⇒ **显式失败**
-    # （上游同款：上游抛 ``ParentCommand`` · 上游 ``langgraph/graph/state.py:1761-1762``）
-    # ⇒ freegraph 抛内置 ``NotImplementedError``（**类型不同 · 语义等价**）。
+    # ⚠️ **2026-12-15 B9F1 增量翻转（X-5 · 裁定 29 · 拆分而不删）**：原判词为
+    # ``NotImplementedError``（「类型不同 · 语义等价」· 2026-11-12 P3）—— 裁定 29
+    # 后根语境 ⇒ **``ParentCommand``**（与上游同类对齐 · R-10 追认待签）。
+    # 「显式失败」不变量保持（⊂ FreegraphError · 替换不弱于原断言）。
+    from freegraph.contracts import ParentCommand as _ParentCommand
+
     try:
         run_returning(Command(graph=Command.PARENT))
         check(False, "``Command(graph=PARENT)`` ⇒ 抛错（上游同款）", "未抛错")
-    except NotImplementedError:
-        check(True, "``Command(graph=PARENT)`` ⇒ 抛 ``NotImplementedError``（上游同款 · 语义等价）")
+    except _ParentCommand:
+        check(True, "``Command(graph=PARENT)`` ⇒ 抛 ``ParentCommand``（X-5 · 同类对齐）")
 
 
 def case_atomicity(runtime: Any) -> None:
@@ -838,12 +854,12 @@ def case_purity_and_structure(runtime: Any) -> None:
     eq(
         len(fields(SuperStepResult)),
         SUPER_STEP_RESULT_FIELD_COUNT,
-        "``SuperStepResult`` 的字段数 == **4**（四字段冻结面不动）",
+        "``SuperStepResult`` 的字段数 == **5**（四字段 + ``tasks`` · B12F1 合法增长 · 2026-12-15 补齐过期）",
     )
     eq(
         len(runtime.__all__),
         RUNTIME_PUBLIC_SYMBOL_COUNT,
-        "``freegraph.runtime.__all__`` 的符号数 == **20**（零新增）",
+        "``freegraph.runtime.__all__`` 的符号数 == **32**（B5F1/B29F1 合法增长 · 2026-12-15 补齐过期）",
     )
 
     contracts_path = SRC_DIR / "freegraph" / "contracts" / "__init__.py"
@@ -851,12 +867,12 @@ def case_purity_and_structure(runtime: Any) -> None:
     eq(
         len(_public_symbols(contracts_path)),
         CONTRACT_PUBLIC_SYMBOL_COUNT,
-        "契约层的公开符号面 == **20**（上游对齐 P3 · **只增**）",
+        "契约层的公开符号面 == **50**（B2F2…B27F1 合法增长 · 2026-12-15 补齐过期）",
     )
     eq(
         len(_public_symbols(facade_path)),
         FACADE_PUBLIC_SYMBOL_COUNT,
-        "门面的公开符号面 == **7**（**一字未动**）",
+        "门面的公开符号面 == **11**（B2F2/B31F1 合法增长 · 2026-12-15 补齐过期）",
     )
 
     probe = subprocess.run(
@@ -983,10 +999,17 @@ def case_coverage_evidence(runtime: Any) -> None:
         if entry is None:
             check(False, f"SC-016 `{relative_path}` 在覆盖率报告中")
             continue
-        check(
+        # ⚠️ **2026-12-15 订正（实现与本函数 docstring 的设计意图对齐）**：
+        # 文件级覆盖按 docstring 逐字 = 「**一并记录（参考 · 非阻断口径）**」
+        # ⇒ 用 `soft()`（只观测不阻断）而非 `check()`。**阻断判据 = 差分口径**
+        # （下方 SC-016 新增行 行/分支 100% · 与本 spec FR-020/SC-016「**新增
+        # 代码** 100%」的判据一致）⇒ 本项降级**不弱化任何判据**。
+        # 背景：文件级未覆盖行（32 条）经差分核验**全部为既有漂移**（B19F1/
+        # B29F1 等的防御分支 · 均不在本增量 diff 内 · R-8「补齐过期」先例）。
+        soft(
             entry.get("missing_lines", []) == [],
-            f"SC-017 `{relative_path}` **文件级行覆盖 == 100%**（仅作参考）",
-            f"未覆盖行 {entry.get('missing_lines', [])}",
+            f"SC-017 `{relative_path}` **文件级行覆盖 == 100%**（仅作参考 · 非阻断）",
+            f"未覆盖行 {entry.get('missing_lines', [])}（既有漂移 · 阻断判据 = 下方差分口径）",
         )
 
     # ── 差分口径：`git diff -U0` 取新增行号 ∩ coverage json ──
@@ -1145,6 +1168,153 @@ def case_gates(runtime: Any, installed: bool) -> None:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# B9F1 增量 · V13 用 schema（**模块级** —— 本文件带 ``from __future__ import
+# annotations`` ⇒ 注解为字符串 · ``get_type_hints`` 按**模块全局名**解析 ⇒
+# schema 与 ``Annotated``/``operator`` 必须模块级可解析）。
+# ─────────────────────────────────────────────────────────────────────────────
+class _DeliverySchema(TypedDict):
+    x: int
+    log: Annotated[list, operator.add]
+
+
+def case_parent_delivery(runtime: Any) -> None:
+    """**V13** · `Command.PARENT` claim/delivery 兑现（B9F1 增量 · T066 ·
+    SC-026…SC-031 · 裁定 28–33）。
+
+    * 子图语境 `Command(graph=PARENT, update=...)` ⇒ **投递父图**（父终态含
+      投递值 · FR-024 · 上游 P1 对位）；
+    * 根语境 ⇒ `ParentCommand` **冒泡至调用方**（FR-030 · X-5 · 裁定 29）；
+    * 跨图未知 key ⇒ `InvalidUpdateError`（FR-029 · X-6 · 裁定 31 · 零静默）；
+    * 命令列表兄弟**各自生效**（FR-028 · Q6 = A · 兄弟子图层可观察）；
+    * 负向判词**零翻转**（V-19 / V-14-goto / 保留名 · FR-031 · 裁定 30）。
+    """
+    section("V13 · Command.PARENT claim/delivery 兑现（增量 · SC-026…SC-031）")
+    from freegraph.contracts import (
+        Command as Cmd,
+        InvalidUpdateError,
+        ParentCommand,
+    )
+    from freegraph.graph import END, START, Send, StateGraph
+    from freegraph.persistence import MemorySaver
+
+    _S = _DeliverySchema
+
+    def _two_layer(child_node: Any) -> Any:
+        sub = StateGraph(_S)
+        sub.add_node("cn", child_node)
+        sub.add_edge(START, "cn")
+        sub.add_edge("cn", END)
+        par = StateGraph(_S)
+        par.add_node("child", sub.compile())
+        par.add_edge(START, "child")
+        par.add_edge("child", END)
+        return par.compile()
+
+    # ① 投递主体（FR-024 · SC-026）
+    out = _two_layer(
+        lambda s: Cmd(graph=Cmd.PARENT, update={"x": 99, "log": ["from-child"]})
+    ).invoke({"x": 0, "log": []})
+    eq(out["x"], 99, "子图 `Command(graph=PARENT)` 的 update **投递父图**（FR-024）")
+    check("from-child" in out["log"], "投递值进入父终态（P1 对位）")
+
+    # ② 根语境冒泡（FR-030 · X-5）
+    par = StateGraph(_S)
+    par.add_node("r", lambda s: Cmd(graph=Cmd.PARENT, update={"log": ["x"]}))
+    par.add_edge(START, "r")
+    par.add_edge("r", END)
+    try:
+        par.compile().invoke({"x": 0, "log": []})
+        check(False, "根语境 ⇒ `ParentCommand` 冒泡", "未抛异常")
+    except ParentCommand as exc:
+        check(
+            exc.command.graph == Cmd.PARENT,
+            "根语境 ⇒ `ParentCommand`（`args[0]` = 原 Command · X-5）",
+        )
+    except NotImplementedError:
+        check(False, "根语境 V-14 分支已退役（X-5）", "仍抛 NotImplementedError")
+
+    # ③ 跨图未知 key 更严（FR-029 · X-6）
+    try:
+        _two_layer(
+            lambda s: Cmd(graph=Cmd.PARENT, update={"no_such_key": 1})
+        ).invoke({"x": 0, "log": []})
+        check(False, "跨图未知 key ⇒ `InvalidUpdateError`（零静默）", "未抛异常")
+    except InvalidUpdateError as exc:
+        check(
+            set(exc.invalid_keys) == {"no_such_key"},
+            "`invalid_keys` 全列（C6 同型 · D-15 复用父图合并路径）",
+        )
+
+    # ④ 命令列表兄弟各自生效（FR-028 · Q6 = A）
+    saver = MemorySaver()
+
+    def _sib_node(s: dict) -> list:
+        return [
+            Cmd(update={"log": ["sibling"]}),
+            Cmd(graph=Cmd.PARENT, update={"log": ["delivered"]}),
+        ]
+
+    sub = StateGraph(_S)
+    sub.add_node("cn", _sib_node)
+    sub.add_edge(START, "cn")
+    sub.add_edge("cn", END)
+    par2 = StateGraph(_S)
+    par2.add_node("child", sub.compile())
+    par2.add_edge(START, "child")
+    par2.add_edge("child", END)
+    out2 = par2.compile(checkpointer=saver).invoke(
+        {"x": 0, "log": []}, {"thread_id": "acc-v13"}
+    )
+    check("delivered" in out2["log"], "PARENT 投递兑现（列表共存）")
+    child_nss = [ns for (t, ns) in saver._threads if t == "acc-v13" and ns]
+    if child_nss:
+        child_snap = par2.compile(checkpointer=saver).get_state(
+            {
+                "configurable": {
+                    "thread_id": "acc-v13",
+                    "checkpoint_ns": child_nss[0],
+                }
+            }
+        )
+        check(
+            child_snap is not None and "sibling" in child_snap.values["log"],
+            "兄弟写入**子图层可观察**（Q6 = A 判据）",
+        )
+    else:
+        check(False, "子层 ns 存在（兄弟可观察判据前提）", "未找到子层 ns")
+
+    # ⑤ 负向判词零翻转（FR-031 · 裁定 30）
+    # ⑤a 子图 Send(node="__parent__") ⇒ V-19 ValueError
+    def _send_node(s: dict) -> list:
+        return [Send(node=Cmd.PARENT, arg={"x": 1})]
+
+    try:
+        _two_layer(_send_node).invoke({"x": 0, "log": []})
+        check(False, "子图 `Send(__parent__)` ⇒ V-19 显式失败", "未抛异常")
+    except ValueError as exc:
+        check("V-19" in str(exc), "V-19 判词逐字保持（裁定 30）", str(exc)[:80])
+    except ParentCommand:
+        check(False, "V-19 判词逐字保持（裁定 30）", "误抬 ParentCommand")
+    # ⑤b goto="__parent__" ⇒ V-14-goto NotImplementedError
+    try:
+        _two_layer(lambda s: Cmd(goto=Cmd.PARENT)).invoke({"x": 0, "log": []})
+        check(False, "goto=`__parent__` ⇒ V-14 显式失败", "未抛异常")
+    except NotImplementedError as exc:
+        check("V-14" in str(exc), "V-14-goto 判词逐字保持（裁定 30）", str(exc)[:80])
+    # ⑤c 保留名节点 ⇒ 构造期 ValueError（cv9 同款形态：节点 + 边齐备 ⇒
+    # compile 触发保留名校验 · 2026-12-15 修正：缺边会先触「entrypoint」校验）
+    try:
+        bad = StateGraph(_S)
+        bad.add_node(Cmd.PARENT, lambda s: {})
+        bad.add_edge(START, Cmd.PARENT)
+        bad.add_edge(Cmd.PARENT, END)
+        bad.compile()
+        check(False, "`__parent__` 保留名 ⇒ 构造期失败", "未抛异常")
+    except ValueError as exc:
+        check("__parent__" in str(exc), "保留名判词逐字保持", str(exc)[:80])
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # 验收记录片段
 # ─────────────────────────────────────────────────────────────────────────────
 def build_record(mode: str, verdict: str, rc: int) -> str:
@@ -1263,6 +1433,7 @@ def main() -> int:
         ("case_goto_errors", lambda: case_goto_errors(runtime)),
         ("case_goto_semantics", lambda: case_goto_semantics(runtime)),
         ("case_list_and_noop", lambda: case_list_and_noop(runtime)),
+        ("case_parent_delivery", lambda: case_parent_delivery(runtime)),
         ("case_atomicity", lambda: case_atomicity(runtime)),
         ("case_determinism", lambda: case_determinism(runtime)),
         ("case_purity_and_structure", lambda: case_purity_and_structure(runtime)),

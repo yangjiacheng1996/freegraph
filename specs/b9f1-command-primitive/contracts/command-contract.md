@@ -191,3 +191,43 @@ vs 上游 `ParentCommand`）· **语义等价（都是失败）** ⇒ 与 **V-14
 | 并发下的合并顺序 | **B12F1**（下游承接 **D-1**） |
 | `compile()` / `invoke()` / `StateGraph` | **B7F2 / B7F3 / B6F1** |
 | checkpoint / 状态历史 | **B14F1 / B15F1 / B16F1** |
+
+---
+
+## 11. 增量契约（2026-12-15 · `Command.PARENT` claim/delivery · I-15…I-23 续 §9）
+
+> 权威同 §1（唯一权威）；编号续接 I-1…I-14（拆分而不删 · M1 各条**逐字不变**）。
+> 行为契约全文见 spec 增量节 §3/§6；实现落点见 plan 增量节 / research §5。
+
+- **I-15（投递主体 · 单跳）**：子图语境节点返回 `Command(graph=Command.PARENT, update=...)`
+  ⇒ `update` MUST 投递**直接父图**通道（父图通道语义归约）；`goto` MUST 作用于父图
+  （动态边 · producer = 载体节点名 · 「下一轮」同款）；多层嵌套 MUST 单跳逐层合成
+  （MUST NOT 远程跳转）。上游锚点：`pregel/_retry.py:618-632` / `:753-777` ·
+  `graph/state.py:1761-1762`（`langgraph 1.2.11` · 2026-12-15 重核）。
+- **I-16（统一抬升 · 根语境冒泡）**：`graph=Command.PARENT` MUST **一律抬 `ParentCommand`**
+  （根/子分支统一 · V-14 根分支退役 · **X-5**）；认领判据 = **`cmd.graph == Command.PARENT`
+  哨兵 且 本任务为子图 wrapper 任务**（实现轮探针订正 · 任意非 PARENT 图值**不产生异常**
+  ——槽位忽略 · 图内生效 · 上游同形 · 见 I-22）；无父帧 ⇒ 冒泡至调用方（`args[0]` = 原
+  `Command`）；未 catch ⇒ invoke 显式失败（⊂ `FreegraphError`）。
+- **I-17（stream 信封）**：投递产物 MUST 出现在**父 ns** updates 信封 · 键 = **载体节点名**；
+  子层 ns MUST NOT 因该命令产生 updates 事件（上游 P4 对位）。
+- **I-18（checkpoint 归属）**：投递值 MUST 写**父层 ns** checkpoint；子层 ns 快照 MUST NOT
+  含投递值（上游 P5 对位 · ns 维度 = B27F1 `(thread_id, ns)` 键复用）。
+- **I-19（resume 交互 · D-2 边界）**：投递 MUST 先于父图 interrupt 完成并随父层 checkpoint
+  落盘；resume 流程不受扰动（恢复后节点读得到投递值 · P12）；`Command.resume` 槽位语义
+  MUST 仍归 **B10F1**（本契约不规定 · MUST NOT 改写）。
+- **I-20（列表兄弟各自生效 · Q6 = A）**：命令列表含 PARENT ⇒ PARENT 投递 + 兄弟写入
+  **本轮合并进子图状态**（子层 checkpoint 可观察）后 re-raise 中断子图；`ParentCommand`
+  抬升 = 控制流信号 ≠ 错误轮（§5 合并路径的**限定注记**：「出错轮不合并」仅适用真错误）；
+  MUST NOT 发明「子图跑完再投递」时序（上游 P7 = 兄弟丢弃 · **X-7** 不照抄）。
+- **I-21（跨图未知 key 更严）**：投递 `update` 含父图 schema 未知 key ⇒ MUST 抛
+  `InvalidUpdateError`（`invalid_keys` 全列 · C6 同型 · 复用父图既有合并路径 ⇒ 零新增校验）；
+  MUST NOT 静默丢弃（上游 P3 = 完全静默 · **X-6** STRICTER）；图内路径（§6）逐字不变。
+- **I-22（负向判词保持）**：`Send(node="__parent__")` ⇒ V-19 / `goto="__parent__"` ⇒
+  V-14-goto / `__parent__` 保留名 ⇒ 构造期 `ValueError` —— 三面**一字不改**（裁定 30 ·
+  零翻转）；B27F1 已撤的子图语境 V-20 blanket 拒绝 MUST NOT 回退；`Command(graph=<任意
+  非 PARENT 字符串>)` ⇒ **跟随上游：忽略槽位 · `goto`/`update` 照常图内生效 · 不抛错**
+  （实现轮探针订正 · `graph/state.py:1761` 只检查 PARENT 哨兵 · 上游 ns/任务名路由不复制）。
+- **I-23（载体零重造 + 计数恒定）**：认领/投递 MUST 复用 `ParentCommand` /
+  `parent_frame_ns` / `_ns.py` 装配式（新增 ns 装配路径 == 0）；契约层 `__all__` == 50 ·
+  门面 == 11 · runtime == 32 · 门禁 == 30（B27F1 W1 红线）。

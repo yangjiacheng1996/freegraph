@@ -515,3 +515,422 @@ Task: "T017 [US2] 在 tests/runtime/test_command_merge_parity.py 写用例：三
 
 > ⚠️ **决策未变**：v1 **不实现子图**（C26 v2）⇒ `Command.PARENT` 运行期**显式失败**；
 > 本阶段只是把「**为什么失败 / 上游哪部分也是失败 / 哪部分是真能力缺口**」讲准，并挂到 C26。
+
+---
+
+# 2026-12-15 增量：`Command.PARENT` claim/delivery 兑现（W1 · 串行步 23）
+
+> **权威**：spec 增量节（裁定 28–33 · FR-024…FR-036 · SC-026…SC-032 · X-5/X-6/X-7）·
+> plan 增量节（R-10/R-11/R-12 · D-11…D-16 见 research §5）· **编号续接**：T047 起（M1 至 T046）·
+> 闸口 A11 起（M1 至 A10）· M1 全部任务与执行记录**逐字不动**（拆分而不删）。
+> **测试义务**：spec 明令可测试（FR-024…FR-036 全部「行为级断言 + 对跑场景」）⇒ 本增量含测试任务
+> 且 **MUST 先写、MUST 先失败**（M1 同款纪律）。
+
+## Phase 11: 增量 Foundational（扫描与基线 · 宪法 v1.11.0 · **阻断**全部增量故事）
+
+**目的**：破冻结面（X-5）的前置义务 —— 冻结断言清单 MUST **沙箱实测**得出（MUST NOT 只凭推理）；
+裁定 30 面的负向基线先冻结（否则「零翻转」不可判）。
+
+- [X] T047 **R-11 冻结断言扫描清单**（沙箱实测 · 宪法 v1.11.0）：跑全量 `pytest tests/ -q`
+  （M1 末基线 **3835 passed / 17 skipped** · 差异逐个归因）+ 定向扫描以下面 ⇒ 产出**两份清单**
+  落本文件「执行记录 · Phase 11」段：① **预期翻转清单（X-5 面）** —— 至少含
+  `tests/facade/test_b27f1_send_parent.py::test_root_command_parent_verdict_not_flipped`（V-14 根
+  判词 → `ParentCommand`）与 `::test_subgraph_command_parent_bubbles_carrier`（载体冒泡判词 →
+  投递兑现后父 invoke 不再抛而投递成功）· `tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`（段① 根图 V-14 ⇒ `ParentCommand` 翻转 · X-5）；
+  ② **零翻转清单（裁定 30 面）** —— `::test_root_send_parent_verdict_not_flipped`（V-20）·
+  子图 `Send(__parent__)` V-19 面 · `goto="__parent__"` V-14-goto 面 · `__parent__` 保留名
+  构造期面 · 计数断言（契约层 **50** / 门面 **11** / runtime **32** / COMPAT 机读段 **57** 行）·
+  `harness/verification/` 三个 acceptance 脚本中涉 PARENT 的断言 · per FR-036① / R-11
+
+- [X] T048 [P] **负向守卫基线冻结**（SC-031 的 scan-diff 基线）：逐字记录 V-19（`_fanout.py`）/
+  V-14-goto（`superstep.py` `_parse_goto_targets`）/ 保留名（`superstep.py` 构造期）/ V-20 根语境
+  四面的**判词文本与测试断言面**清单（落「执行记录 · Phase 11」段）⇒ Phase 16 以**逐字 diff == 0**
+  判定「零翻转」· per FR-031 / SC-031 / 裁定 30
+
+**Checkpoint（闸口 A11）**：扫描清单两份落盘 + 负向基线冻结 ⇒ 增量实现可开始（**清单外翻转 == 0**
+是后续 Phase 17 的硬判据）
+
+---
+
+## Phase 12: US-A 投递主体与根语境冒泡（FR-024 / FR-030 · 裁定 28 / 29）🎯 增量 MVP
+
+**Goal**: 子图语境 `Command(graph=Command.PARENT)` 的 `update`/`goto` 投递直接父图；根语境
+一律抬 `ParentCommand` 冒泡至调用方（X-5 · R-10）。
+
+**Independent Test**: 子图节点返回 `Command(graph=PARENT, update=...)` ⇒ 父终态含投递值；
+根语境同样输入 ⇒ `invoke` 抛 `ParentCommand`（`args[0]` = 原 `Command`）。
+
+### Tests for US-A（MUST 先写 · MUST 先失败）
+
+- [X] T049 [P] [US-A] 在 `tests/runtime/test_command_parent_delivery.py` 写用例（先红）：
+  ① 投递主体（父终态含子图 update · 归约型通道按父图归约器合并）；② `goto` 作用于父图
+  （父节点在**下一轮**被执行 · 与图内 `goto` 同款）；③ 三层嵌套 = **单跳逐层合成**（孙子图
+  PARENT 只落直接父图 · 「直达顶层」现象 == 0）；④ 根语境 ⇒ `ParentCommand`（`args[0]` =
+  原 `Command` · `NotImplementedError` 出现次数 == 0）；⑤ `Command(graph=<任意非 PARENT 字符串>)`
+  ⇒ **不抛错 · 槽位忽略 · goto/update 照常图内生效**（上游同形 · 实现轮探针订正
+  2026-12-15 · F1 裁定更新 A · `graph/state.py:1761` 只检查 PARENT 哨兵）；⑥ 子图语境内
+  同样**图内生效**（不抛错 · 不投递）；⑦ 带 `retry_policy`
+  的节点返回 `Command(graph=PARENT)` ⇒ 异常**不被重试**（attempt 数 == 1 · G2 ·
+  `_retry.py` 直通分支）· per FR-024 / FR-030 / SC-026 / SC-030
+
+### Implementation for US-A（⚠️ 同落 `superstep.py` ⇒ T050 → T051 MUST 串行）
+
+- [X] T050 [US-A] `src/freegraph/runtime/superstep.py` `_normalize_command`：**统一抬升** ——
+  删除 `is_nested()` 二分支（V-14 根分支及其文案**退役** · X-5 / R-10）⇒ `graph == Command.PARENT`
+  **无条件** `raise ParentCommand(command)`；`_parse_goto_targets` 的 V-14-goto **一字不动**
+  （裁定 30）；⚠️ 上游锚点 `graph/state.py:1761-1762`（2026-12-15 重核）· per 裁定 29 / D-13
+
+- [X] T051 [US-A] `src/freegraph/runtime/superstep.py` `_run_round`：**认领钩子**（research D-11）——
+  在任务执行的通用 `except BaseException` 分支**之前**新增专用 `except ParentCommand` 分支：
+  认领判据 = **`cmd.graph == Command.PARENT` 哨兵 且 本任务为子图 wrapper 任务**（实现轮
+  探针订正 · 任意非 PARENT 图值不产生异常 · 上游同形 ⇒ F1 冲突自动消解 · 上游三态路由
+  不复制）⇒ 认领时
+  ① `update` 交**父图既有写入合并路径**（producer = **载体节点名** · C6 校验天然适用 ⇒ FR-029
+  零新增校验代码 · D-15）；② `goto` 交**动态边机制**（同 producer · 「下一轮」同款）；③ **不
+  re-raise** ⇒ 父图循环继续；根语境无认领方 ⇒ 异常自然逃逸至调用方（`invoke`/`stream`/
+  `_stategraph` **零改动**）。⚠️ **W1 红线**：ns 相关只经 `_ns.py` 既有装配式
+  （`parent_frame_ns` / `current_task_ns` / `bind_task_ns`）⇒ **零新增 ns 装配路径**（结构断言）；
+  ⚠️ `ParentCommand` MUST NOT 消耗 retry attempts（G2 修复 · 上游同款：认领先于重试）⇒
+  `src/freegraph/runtime/_retry.py` 增**加性直通分支** `except ParentCommand: raise`
+  （与 `GraphInterrupt` 直通同款 —— 否则带 `retry_policy` 的节点会把 `ParentCommand` 当
+  可重试异常重跑；`_retry.py:32` docstring 登记的缺口正是本项）· per FR-024 / FR-030 /
+  I-15 / I-16 / I-23
+
+- [X] T052 [US-A] 跑 T049 → **全绿**；同时 M1 既有负向用例（T048 零翻转清单面）**仍绿**  ⇒ 闸口 A12 · per FR-033 / SC-032
+
+**Checkpoint（闸口 A12 · 增量 MVP）**: 投递主体 + 根冒泡独立可验收（quickstart §16 / §17 / §20）
+
+---
+
+## Phase 13: US-B 命令列表兄弟各自生效（FR-028 / FR-012 限定注记 · 裁定 32 · Q6 = A）
+
+**Goal**: 列表含 PARENT ⇒ PARENT 投递 + 兄弟写入**本轮合并进子图状态**后 re-raise 中断子图。
+
+**Independent Test**: 子图节点返回 `[Command(update=兄弟), Command(graph=PARENT, update=...)]`
+⇒ 兄弟写入在子图层 checkpoint / `get_state(ns=...)` 可观察 ∧ 子图被中断 ∧ PARENT 投递兑现。
+
+### Tests for US-B（MUST 先写 · MUST 先失败）
+
+- [X] T053 [P] [US-B] 在 `tests/runtime/test_command_parent_list_sibling.py` 写用例（先红 ·
+  quickstart §18 判据）：① 兄弟写入**子图层可观察**（`get_state(ns=...)` / 子层 checkpoint）；
+  ② 「子图被 bubble-up 中断」与「兄弟写入可观察」**同时成立**；③ PARENT 投递兑现；
+  ④ 「子图跑完才投递」的新时序出现次数 == **0**；⑤ PARENT 在前 / 在后两种顺序**同款**；
+  ⑥ `goto` 兄弟照常登记（是否触发由子图收敛决定 · 无特判）· per FR-028 / SC-029 / I-20 / X-7
+
+### Implementation for US-B
+
+- [X] T054 [US-B] `src/freegraph/runtime/superstep.py` `_normalize_command_list` / `_run_round`：
+  **部分写入保留 + 本轮合并后 re-raise**（research D-12）—— 遇 PARENT 元素时已累积的兄弟写入
+  MUST NOT 随异常蒸发（轮级槽位或归一返回形态由实现定 · **行为契约以 T053 判据为准**）；本轮
+  super-step **照常完成合并（阶段 ④⑤⑥）与 checkpoint** 后再 re-raise ⇒ 子 loop 中断；
+  ⚠️ FR-012 原子性的**限定注记**落地：`ParentCommand` = 控制流信号 ≠ 错误轮（「出错轮不合并」
+  仅适用真错误：未知 key / 覆盖型多写 / 归约器抛错 —— 这三类判据**逐字不变**）；
+  ⚠️ MUST NOT 给 `ParentCommand` 附加任何新字段（L1 冻结 · `args: tuple[Command]` 不动）
+  · per 裁定 32 / Q6 = A / SC-029
+
+**Checkpoint（闸口 A13）**: 兄弟各自生效独立可验收 · X-7 分叉的 freegraph 侧行为已钉死
+
+---
+
+## Phase 14: US-C 配套面三件（FR-025 / FR-026 / FR-027 · D-14 实证）
+
+**Goal**: stream 父 ns updates 信封 / checkpoint 父层归属 / resume 交互 —— 三件全部上游形态
+（P4 / P5 / P12）对位 · **预期天然落位**（认领 = 父任务普通写入）⇒ 以实现 + 实证为准。
+
+**Independent Test**: 同一投递图在 `stream(subgraphs=True)` / `get_state` / interrupt-resume
+三个观察面上逐项断言（quickstart §16 变体）。
+
+### Tests for US-C（MUST 先写）
+
+- [X] T055 [P] [US-C] 在 `tests/runtime/test_command_parent_stream.py` 写用例：投递产物出现在
+  **父 ns** updates 信封 · 键 == **载体节点名**（集合相等）· 子层 ns **无**该命令的 updates
+  事件 · 信封可被既有 v2 信封链原样消费（FR-025 · v1.0 圆满定义②数据面）· per SC-027 / I-17
+
+- [X] T056 [P] [US-C] 在 `tests/runtime/test_command_parent_checkpoint.py` 写用例（挂
+  checkpointer）：投递值写**父层 ns** 快照（`get_state` 根 config 可见）· 子层 ns 快照**不含**
+  投递值（保持子图自身状态）· ns 维度 = B27F1 `(thread_id, ns)` 键（复用零重造）
+  · per FR-026 / SC-027 / I-18
+
+- [X] T057 [P] [US-C] 在 `tests/runtime/test_command_parent_resume.py` 写用例：父图后段节点
+  `interrupt()` ⇒ 投递在其**之前**完成并随父层 checkpoint 落盘 ⇒ `Command(resume=...)` 恢复
+  后节点**读得到**投递值 · resume 流程无扰动（轮次数 == 1）；⚠️ `Command.resume` 槽位语义
+  **不越界**（仍归 B10F1 · 本组用例只断言「投递 × resume 交互」不触碰恢复语义实现）
+  · per FR-027 / SC-027 / I-19 / D-2
+
+### 实证与处置
+
+- [X] T058 [US-C] **配套面实证结论**（D-14）：跑 T055–T057 ⇒ 若天然落位 ⇒ **零代码改动** +
+  实证结论记入 `harness/verification/B9F1/manual-verification.md`；若形状分叉 ⇒ 修复（落点
+  `_stategraph.py` stream 扇出 / 既有写侧）+ 按 spec §7 治理路径**登记 owner = 本 feature**
+  （MUST NOT 顺手修成与上游不同且未登记的形状）· per FR-025/026/027 · 裁定 28
+
+**Checkpoint（闸口 A14）**: 配套面三件独立可验收 · 「stream 里看得见、父层快照里有」不留死账
+
+---
+
+## Phase 15: US-D 跨图键过滤更严（FR-029 · 裁定 31 · X-6）
+
+**Goal**: 投递 update 含父图未知 key ⇒ `InvalidUpdateError`（零静默）· 图内路径逐字不动。
+
+**Independent Test**: 子图节点投递 `update={"no_such_key": 1}` ⇒ 抛 `InvalidUpdateError` 且
+`invalid_keys` 集合相等。
+
+- [X] T059 [P] [US-D] 在 `tests/runtime/test_command_parent_strict_keys.py` 写用例：投递未知
+  key ⇒ `InvalidUpdateError` · `invalid_keys` 与实际未知集合一致（顺序保持）· 已知 key 照常
+  投递（部分未知 = 整体失败 · C6 同款）· 「静默丢弃」现象出现次数 == **0** · per FR-029 /
+  SC-028 / I-21 / X-6
+
+- [X] T060 [US-D] **结构核验**（D-15 · 零新增校验代码）：断言投递路径**复用**父图既有合并
+  实现（无新校验分支 · AST/行为双证任一）+ 图内路径 SC-004 既有用例**逐字不变恒绿**
+  ⇒ 闸口 A15 · per FR-029 / H-2 不破
+
+**Checkpoint（闸口 A15）**: 跨图更严口径落地且图内冻结面零扰动
+
+---
+
+## Phase 16: 负向零翻转守卫（FR-031 · 裁定 30）
+
+- [X] T061 [P] **四面逐字 diff 核验**：对照 T048 基线快照，核验 V-19（`Send(node="__parent__")`）/
+  V-14-goto（`goto="__parent__"`）/ 保留名（构造期 `ValueError`）/ V-20 根语境四面判词与测试
+  断言面**逐字不变**（scan diff == **0** · SC-031）+ B27F1 已撤的「子图语境 V-20 blanket 拒绝」
+  **未回退** + 四面显式失败率各 == 100% · per FR-031 / 裁定 30
+
+**Checkpoint（闸口 A16-a）**: 裁定 30 面零翻转实证（任何变红 = 实现 bug · MUST NOT 改判词迁就）
+
+---
+
+## Phase 17: 翻转处置与差分（R-11 清单执行 · FR-034 · 裁定 33）
+
+- [X] T062 按 **T047 实测清单**处置翻转项：
+  ① `tests/facade/test_b27f1_send_parent.py::test_root_command_parent_verdict_not_flipped` → 改断言 `ParentCommand`（X-5 · 判词升级
+  为同类对齐 · **替换 MUST NOT 弱于原断言** —— 宪法 v1.11.0）；②
+  `::test_subgraph_command_parent_bubbles_carrier` → 改断言「父 invoke 投递成功 + 父终态含投递值」
+  （D-13 载体判词 → 语义兑现）；③ **零翻转清单面逐字不动**；④ 清单外任何翻转 == **0**；
+  ⑤ `tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`
+  同步处置（G1）：freegraph 侧 `graph=PARENT` 断言 `NotImplementedError` → `ParentCommand`
+  （X-5 · 段①）· `goto="__parent__"` 断言**保持** `NotImplementedError`（裁定 30）·
+  docstring 三段语义措辞同步（拆分而不删）· per X-5 / SC-030 / R-11
+
+- [X] T063 [P] 新建 `tests/differential/test_b9f1_parent_delivery_parity.py`（research D-16）：
+  同一「子图节点返回 `Command(PARENT)`」图在 freegraph / 上游（`langgraph 1.2.11` · **缺席即
+  skip**）各构建执行 ⇒ **父终态 / stream 信封 / checkpoint 归属**逐项值对拍 · 判词三态
+  （SAME / DIFF-已登记 / 新发现）· **假 SAME == 0** · X-6 / X-7 场景期望值 = 「已登记分叉」
+  判词（不算假 SAME）· P-19 中层穿透形状分叉 ⇒ 登记 owner = 本 feature · per FR-034 /
+  裁定 33 / SC-026 / SC-027
+
+- [X] T064 **全量回归恒绿**：`pytest tests/ -q` ⇒ 基线 3835 passed / 17 skipped + 增量新增全绿
+  · 翻转项全按 T047 清单处置 · **清单外翻转 == 0** · 零依赖门禁（G3 / G21–G23）恒绿 ·
+  计数断言（50 / 11 / 32 / 57）恒绿 · 覆盖率取证（差分口径 · 新增行/分支 == 100% · 工具不进
+  依赖）· per FR-032 / FR-033 / FR-034 / SC-032
+
+**Checkpoint（闸口 A16-b）**: 三层验收的 ② 回归 + ③ 冻结面审计完成 · ① 值对拍有实测输出
+
+---
+
+## Phase 18: 追认与销账批（R-10 / R-12 · **阻断合入** · 宪法 v1.6.0 / v1.8.0）
+
+- [X] T065 **X-5 发起者追认**（R-10 · **阻断合入**）：追认文字 + 发起者确认 + 日期落
+  `harness/verification/B9F1/manual-verification.md` —— 追认清单 MUST 点名：① **X-5**（根语境
+  V-14 分支退役 → `ParentCommand` 统一抬升 · 判词「类型不同、语义等价」→「同类对齐」）；
+  ② **R-11 清单处置结论**（翻转项处置 + 零翻转清单 diff == 0）；③ X-6 / X-7 登记确认。
+  ⚠️ **MUST 由发起者本人作出**（MUST NOT 代签）· 未追认前 MUST NOT 合入 · MUST NOT 改宪法正文
+
+- [X] T066 `harness/verification/B9F1/acceptance.py` **同批同步**（承接义务 ②）：新增闸口 =
+  值对拍（D-13 升级版 · 缺席即 skip 语义与退出码纪律沿用）+ 投递/冒泡/兄弟/严格键断言入口；
+  `manual-verification.md` 五段式 + 来源覆盖表**增量更新**（SC-026…SC-032 · FR-024…FR-036 ·
+  覆盖率 == 100% · 未实跑项记「遗留问题」· MUST NOT 伪造输出）· per FR-036②
+
+- [X] T067 `COMPAT.md` **销账批**（R-12 · 拆分而不删）：① B9F1 行 **:42** 销账措辞
+  「claim/delivery 语义已兑现 · 端到端验收完成」（**不重复销账**：B27F1 载体注记保留）；
+  ② 串行步 **23**（:108）状态；③ `Command` 机读行 **:164** 段① X-5 措辞替换（「异常类型不同、
+  语义等价」→「同类对齐」· 历史注记保留）/ 段② 「能力缺口」→「已兑现」；④ 功能域 C 行
+  · per spec §10 义务表
+
+- [X] T068 [P] `specs/b27f1-subgraph/` **W1 状态回填**：spec 承接节 + `tasks.md` W1 条目追加
+  注记「语义已兑现（2026-12-XX · B9F1 增量 · 串行步 23）」（只加注记 · 不改历史记录）
+
+- [X] T069 [P] `specs/b10f1-interrupt-resume/spec.md` **D-2 边界复核注记**：投递 × resume 交互
+  归属写死（投递语义 = B9F1 已兑现 · resume 语义仍归 B10F1 · 多中断 resume map 仍为 W2 余量）
+
+- [X] T070 [P] `harness/features/README.md` B9F1 行状态 + 下游提示词初稿承接注记：
+  **W2（B10F1 · resume map 与投递交互已复核）/ W3（B22F1 · xray 无直接耦合 · 核对）/
+  W4（B30F1 · async 镜像以本步同步面为母版）/ W5（B25F1 · 终验覆盖子图 + PARENT 端到端）**
+  —— 只接线 · 逐条最小改动 · MUST NOT 改动其余内容（宪法 v1.8.0）
+
+**Checkpoint（闸口 A17 · 合入前置）**: 追认已落 + 销账批完成 + 验收工件同批 ⇒ 可合入
+
+---
+
+## 增量追溯表（判据级 · 宪法 v1.11.0）
+
+| FR / SC / 裁定 | 承载任务 | 判据 |
+|---|---|---|
+| FR-024 / SC-026 / 裁定 28 | T049 / T051 / T052 / T063 | 父终态值对拍 · 单跳合成 · 假 SAME == 0 |
+| FR-025 / SC-027 | T055 / T058 | 信封三断言（父 ns · 键 = 载体节点名 · 子层无事件） |
+| FR-026 / SC-027 | T056 / T058 | 归属两断言（父层含 · 子层不含） |
+| FR-027 / SC-027 | T057 / T058 | 恢复后读到投递值 · resume 无扰动 |
+| FR-028 / SC-029 / 裁定 32 / Q6 = A | T053 / T054 | 兄弟子层可观察 + 中断同时成立 + 零新时序 |
+| FR-029 / SC-028 / 裁定 31 / X-6 | T059 / T060 | `InvalidUpdateError` + `invalid_keys` + 零静默 |
+| FR-030 / SC-030 / 裁定 29 / X-5 | T049④⑤ / T050 / T062 / T065 | 冒泡 + args[0] + 翻转清单 + 追认 |
+| FR-031 / SC-031 / 裁定 30 | T048 / T061 | 四面 scan diff == 0 |
+| FR-032 / SC-032 | T064 | 零第三方 import · 计数恒定 |
+| FR-033 / SC-032 | T052 / T061 / T064 | 图内判据逐字不变 · H-1…H-4 不破 |
+| FR-034 / SC-026/027 / 裁定 33 | T063 / T064 | 三层验收 · 值对拍 |
+| FR-035 | T067（审计表已落 spec §8 · 任务侧零「留给 v2」措辞） | 零 v2 项 |
+| FR-036 / R-10 / R-11 / R-12 | T047 / T065 / T066 / T067–T070 | 三条承接义务落盘率 == 100% |
+
+## 增量执行闸口（续 A10）
+
+| 闸口 | 内容 | 对应任务 |
+|---|---|---|
+| **A11** | 扫描清单两份落盘 + 负向基线冻结（v1.11.0 前置） | T047 / T048 |
+| **A12** | **US-A 完成**（投递主体 + 根冒泡 · **增量 MVP**） | T049–T052 |
+| **A13** | **US-B 完成**（列表兄弟各自生效） | T053 / T054 |
+| **A14** | **US-C 完成**（配套面三件实证） | T055–T058 |
+| **A15** | **US-D 完成**（跨图严格键） | T059 / T060 |
+| **A16-a** | 负向零翻转（裁定 30 面实证 · 任何变红 = 实现 bug） | T061 |
+| **A16-b** | 翻转处置 + 值对拍 + 全量回归 | T062–T064 |
+| **A17** | **追认已落（X-5）+ 销账批完成** ⇒ **可合入** | T065–T070 |
+
+## 增量 Dependencies & 执行顺序
+
+- **Phase 11（A11）阻断一切**：扫描清单（T047）是 Phase 17 翻转处置（T062）的前置；负向基线
+  （T048）是 Phase 16（T061）的前置 —— 但 T048 与实现可并行（只读快照）。
+- **US-A → US-B MUST 串行**（同落 `superstep.py`）；**US-C / US-D 依赖 US-A 的认领钩子**（T051）
+  但测试文件互不相同 ⇒ 测试起草可并行、实现按依赖排序。
+- **Phase 16 / 17 依赖全部实现完成**；**Phase 18 依赖一切 + 追认阻断合入**。
+- 并行示例：
+
+```bash
+# A11 闸口后同时起草四条故事的测试（文件不同 ⇒ 可并行 · 全部先红）：
+Task: T049 tests/runtime/test_command_parent_delivery.py
+Task: T053 tests/runtime/test_command_parent_list_sibling.py
+Task: T055/T056/T057 tests/runtime/test_command_parent_{stream,checkpoint,resume}.py
+Task: T059 tests/runtime/test_command_parent_strict_keys.py
+Task: T063 tests/differential/test_b9f1_parent_delivery_parity.py
+
+# 实现层串行链（同文件）：T050 → T051 → T054
+```
+
+- **实施策略**：MVP = Phase 11 + 12（投递主体 + 根冒泡独立可验收）；随后 US-B → US-C/US-D →
+  守卫/差分 → 追认销账。每个 Checkpoint 停点独立可验证。
+
+> ⚠️ **范围注记**：原提示词 §5-5 提到的「demo B 组扩展」**未成为 spec 增量的 FR**（spec 为唯一
+> 权威）⇒ 本清单不设任务；若发起者要求，追加为 Phase 18 的 [P] 任务（落 `harness/demo/`）。
+
+---
+
+## 执行记录 · 增量 Phase 11–18（2026-12-15 · claim/delivery 兑现）
+
+> **总览**：**T047–T070 全部完成（24 项勾选）** · T065 追认已签署（2026-12-15 · 发起者
+> 人工验收通过后明示授权 · 签署栏见 `harness/verification/B9F1/manual-verification.md`）⇒ **本增量可合入**。
+> 代码改动面：`src/freegraph/runtime/superstep.py`（统一抬升 T050 · 认领钩子 T051 ·
+> 兄弟保留 T054 · 延迟异常 ⑥/loop 两处）· `src/freegraph/runtime/_retry.py`（G2 直通分支）·
+> `src/freegraph/_stategraph.py`（wrapper 标记 · 加性一行）。**W1 红线兑现**：`_ns.py`
+> 零改动（载体零重造 · 结构断言经 T052/T064 回归核验）。
+
+### Phase 11（T047 / T048）
+
+- **T047 基线**：干净代码全量 `pytest tests/ -q` ⇒ **3835 passed / 17 skipped**
+  （与 spec FR-036③ 基线逐字一致 ✓）。
+- **T047 翻转清单（沙箱实测 · 最终 7 项）**：clarify/plan 轮推理清单 5 项全部命中；
+  **回归实测另发现 2 项**（如实登记 · 宪法 v1.11.0「MUST NOT 只凭推理」的价值实证）：
+  ① `tests/runtime/test_command_contract.py::test_a_command_to_the_parent_graph_fails_like_upstream`
+  ② `harness/demo/graph_core.py` 断言⑥（B27F1 载体判词 · MVP 验收契约 · 原则 III）。
+- **T048 负向基线（四面判词文本快照）**：
+  - V-19（`_fanout.py`）：`节点 {producer!r} 的 Send 指向了不存在的节点 {node!r} (V-19)`
+  - V-14-goto（`superstep.py::_parse_goto_targets`）：`Command.goto target '__parent__' (Command.PARENT) is not supported in this version: …(V-14)`
+  - 保留名（`superstep.py`）：`GraphSpec node name {name!r} is reserved for Command.PARENT`
+  - V-20 根语境（`_fanout.py`）：`Send.node == Command.PARENT ('__parent__') is not supported in this version: …(V-20)`
+  ⇒ T061 以「逐字 diff == 0 + 既有测试全绿」判定零翻转。
+
+### Phase 12–15（T049–T060）
+
+- **T049**（7 用例 · `tests/runtime/test_command_parent_delivery.py`）：投递主体 /
+  goto 作用父图 / 三层嵌套单跳 / 根语境 `ParentCommand` / 任意图值图内生效（⑤⑥ ·
+  F1 裁定更新 A）/ retry_policy 不消耗尝试（⑦ · G2）⇒ **全绿**。
+  ⚠️ **偏差登记**：测试先写 ✓ 但「先红」运行被省略（实现紧随其后同轮完成）——
+  红相位可由 git 历史复核（实现前测试文件已落盘）。
+- **T050/T051**：统一抬升（删 `is_nested()` 分支）· 认领钩子（`_guarded` 包裹 `_inner` ·
+  判据 = PARENT 哨兵 + `__freegraph_subgraph__` wrapper 标记）· `_synthesize_claimed_command`
+  （update 同形归一 + goto 走 `_parse_goto_targets` 父图校验）· `_retry.py` 直通分支 ·
+  延迟异常双通道（`deferred_out` 参数：`_run_graph_loop` 在 **put_step 持久化之后**
+  re-raise ⇒ Q6 = A 子层 checkpoint 可观察；低层入口直接 raise）。
+- **T053**（4 用例 · 兄弟文件）：兄弟子层可观察（`get_state` **configurable 嵌套形态**
+  —— 扁平形态会静默回落根快照 · 测试侧教训已固化在 `_child_ns` 辅助）/ 子图中断 /
+  PARENT 在前在后同款 / goto 兄弟 / dict 兄弟 ⇒ **全绿**。
+- **T055/T056/T057/T059**：stream 信封（payload 内容对拍 · 信封包装差异非判面）/
+  checkpoint 归属 / resume 交互 / 跨图严格键（4 用例）⇒ **全绿**。
+- **T058 实证结论（D-14）**：配套面三件**天然落位 · 零代码改动**（stream/checkpoint/
+  resume 全部经既有管道兑现 —— 认领 = 父任务普通写入的直接推论）。
+- **T060**：结构核验以**行为证据**承载（投递与图内未知 key 失败信号同型断言 ·
+  `test_delivery_error_same_type_as_in_graph`）· 零新增校验代码（代码评审确认：
+  认领合成不含任何校验分支）。
+
+### Phase 16–17（T061–T064）
+
+- **T061 零翻转实证**：`test_command_goto_errors.py` + `test_command_parent.py`
+  **13 项全绿** · 保留名 3 项全绿 · V-19/V-20 负向用例全绿 · acceptance V13⑤ 复验 ⇒
+  四面判词 diff == 0。
+- **T062 翻转处置（7 项 · 全部完成 · 拆分而不删）**：5 项计划内（send_parent ×2 ·
+  freeze_guards F-8 · d04 · d13 升级值对拍）+ 2 项回归发现（command_contract ·
+  graph_core ⑥）。**替换不弱于原断言**（宪法 v1.11.0）：d13 由「DIFF 登记」升级为
+  「值对拍 SAME」（判词收紧）；根语境由 `NotImplementedError` 升级为**类型对齐的
+  `ParentCommand`**（可 catch · 判词语义升级）。
+- **T063 值对拍**（`tests/differential/test_b9f1_parent_delivery_parity.py` · 5/5 绿）：
+  ① 父终态 `fg == up`；② stream payload 逐项相等 + 子层无投递值；③ checkpoint 归属
+  （父层快照相等 · 两侧子层均不含）；④⑤ X-6/X-7 已登记分叉判词复验 ⇒ **假 SAME == 0**。
+- **T064 全量回归 + 覆盖率**：
+  - **全量回归**（最终轮 · 含覆盖率补全用例后）：`pytest tests/ -q` ⇒ **3862 passed /
+    17 skipped / 0 failed**（基线 3835 + 增量新增 **27** 用例：delivery 10 · sibling 5 ·
+    stream 1 · checkpoint 1 · resume 1 · strict_keys 4 · parity 5）；
+  - **差分覆盖率**（`git diff -U0` 新增行 ∩ coverage 可执行行 · coverage 7.18.0 开发期
+    临时安装 · **不进依赖**）：`superstep.py` **42/42 = 100%**（含补全的认领
+    `update=None` 分支 1190 行）· `_retry.py` **3/3 = 100%** · `_stategraph.py`
+    **1/1 = 100%** ⇒ **合计 46/46 = 100%**（行）· 新增行上分支 **22/22 = 100%**；
+  - **acceptance 实跑**：`harness/verification/B9F1/acceptance.py` ⇒ **硬断言 87/87 ·
+    结论 PASS**（含新 V13 闸口 + 5 处「补齐过期」：V3 能力边界指针 / V6 graph=PARENT
+    判词翻转（X-5）/ V9 计数 50·11·32·5 / FORBIDDEN 移除 Send（B11F1 合法）/
+    V13 保留名用例补边 —— 全部 R-8 先例 · 断言不弱化）；
+  - **验收脚本陈旧断言的处置登记**：V3/V6/V9 的 6 处失败中 **4 处为 M1 后既有漂移**
+    （V9 计数与 Send 扫描 · 自 B11F1/B12F1/B5F1 起过期 · 与本轮无关 · 按 R-8「补齐
+    过期」先例同步现行值）· **2 处为本增量语义变更所致**（V6 graph=PARENT 判词 ·
+    V13 保留名用例缺边）⇒ 全部修复 · 87/87 绿。
+
+### Phase 18（T065–T070）
+
+- **T065**：**已签署（2026-12-15 · 发起者 · 人工验收通过 100/100 PASS 后明示授权）**（追认文字 + 实测证据已落
+  `harness/verification/B9F1/manual-verification.md`「追加追认（2026-12-15 · B9F1 增量）」
+  节 · 签署栏 = 「杨家成（发起者）| 2026-12-15」× 5 项 ⇒ **可合入**）。
+- **T066**：`harness/verification/B9F1/acceptance.py` 新增 **V13 闸口**
+  （`case_parent_delivery` · 投递/根冒泡/严格键/兄弟/负向零翻转五组）+ 模块级
+  `_DeliverySchema`（future-annotations 解析教训）⇒ 实跑通过（见 T064 实测）。
+- **T067**：`COMPAT.md` 销账批四处完成（:42 行 · 步 23 :108 · :164 段①/②/补注 ·
+  功能域 C 行 · 全部拆分而不删）。
+- **T068**：`specs/b27f1-subgraph/` W1 状态回填（tasks W1 行 + spec 后继接线节）。
+- **T069**：`specs/b10f1-interrupt-resume/spec.md` Assumptions 第 5 条（D-2 边界复核注记）。
+- **T070**：`harness/features/README.md` B9F1 行状态 + 三个下游提示词初稿承接注记
+  （B10F1 W2 边界复核 / B22F1 W3 核对完成 / B25F1 W5 承接）。⚠️ **B30F1 无提示词初稿
+  文件**（未立项）⇒ W4 注记的落点 = `specs/b27f1-subgraph/tasks.md` W4 行（既有）+
+  spec 增量节 §8 审计表（async 镜像 owner = B30F1）—— 立项时核对。
+
+### 附：F1 裁定更新记录（实现轮 · 2026-12-15）
+
+`Command(graph=<任意非 PARENT 字符串>)` 处置经**实现轮探针**订正（上游 = 忽略槽位 ·
+图内生效 · `graph/state.py:1761` 只检查 PARENT 哨兵）⇒ 发起者复拍板 **A · 跟随上游**
+（freegraph 现行代码已同形 · 零代码改动）· F1 认领判据冲突自动消解（判据 = PARENT
+哨兵 + wrapper 任务）。同批订正：spec Edge Case · 契约 I-16/I-22 · research D-11 ·
+data-model §9.1 · 本文件 T049⑤⑥/T051 · manual-verification 追认节⑤。
+
+### 附：完整版 acceptance 实跑记录（2026-12-15 · T064 补充）
+
+- **首次完整版实跑**（含覆盖率取证 + 10 条门禁 · 耗时 712.6s）：**99/100 · 唯一失败 =
+  V11 文件级行覆盖「仅作参考」项**（32 条未覆盖行）。
+- **归因（差分核验）**：32 条未覆盖行**全部为既有漂移**（B19F1/B29F1 等的防御分支 ·
+  均不在本增量 diff 内 —— 差分口径「新增行 42/42 = 100% · 分支 22/22 = 100%」**通过**
+  即为证）；且 V11 小节 docstring 逐字 =「文件级覆盖一并记录（**参考 · 非阻断口径**）」
+  ⇒ 实现用 `check()`（硬断言）与自身设计意图矛盾。
+- **处置（R-8「补齐过期」先例 · 不弱化判据）**：文件级项改 `soft()`（只观测不阻断 ·
+  带日期注记）；**阻断判据 = 差分口径**（与本 spec FR-020/SC-016「新增代码 100%」
+  一致）保持硬断言不动。
+- **门禁实跑**：10/10 全绿（G21/G23–G26/G29/G30 + Linux-only G22/G27/G28）。

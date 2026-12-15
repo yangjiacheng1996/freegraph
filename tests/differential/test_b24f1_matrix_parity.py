@@ -88,6 +88,11 @@ def test_b24f1_d04_command_parent_semantics_are_three_way() -> None:
        ⇒ 异常类型不同 · 语义等价（都失败）；
     ② **子图** `graph=PARENT` 才是上游真能力（本版无子图 · **C26 v2**）；
     ③ `goto="__parent__"` ⇒ 上游 **warning + 静默忽略**，本版**显式失败** ⇒ **STRICTER**。
+
+    ⚠️ **2026-12-15 B9F1 增量注记（拆分而不删）**：段① 的 freegraph 侧判词已按
+    **裁定 29（X-5）** 翻转为 `ParentCommand`（同类对齐 · 本文件断言已同步）；
+    段② 子图能力已由 B27F1 交付 + 本增量兑现 claim/delivery；段③ **保持** STRICTER
+    （裁定 30 · 零翻转）。
     """
     pytest.importorskip("langgraph")
     from typing import TypedDict
@@ -149,7 +154,14 @@ def test_b24f1_d04_command_parent_semantics_are_three_way() -> None:
         builder.add_edge("b", FEND)
         return builder.compile()
 
-    with pytest.raises(NotImplementedError):
+    # ⚠️ **2026-12-15 B9F1 增量（X-5 · 裁定 29 · 拆分而不删）**：段① 根图
+    # ``graph=PARENT`` 的 freegraph 侧判词 ``NotImplementedError`` →
+    # **``ParentCommand``**（与上游同类对齐 · T047 实测清单 · R-10 追认）；
+    # 段③ ``goto="__parent__"`` 判词**保持** ``NotImplementedError``
+    # （裁定 30 · STRICTER 零翻转）。
+    from freegraph.contracts import ParentCommand as _FGParentCommand
+
+    with pytest.raises(_FGParentCommand):
         fg_graph(False).invoke({"x": 0})
     with pytest.raises(NotImplementedError):
         fg_graph(True).invoke({"x": 0})

@@ -599,6 +599,14 @@ def test_a_command_to_the_parent_graph_fails_like_upstream() -> None:
     ⚠️ **2026-11-12 上游对齐 P3**：上游 ``langgraph/graph/state.py:1761-1762``
     抛 ``ParentCommand``（上游 ``errors.py:129-133``）⇒ freegraph 抛内置
     ``NotImplementedError``（**类型不同 · 语义等价（都失败）**）。
+
+    ⚠️ **2026-12-15 B9F1 增量翻转（X-5 · 裁定 29 · 拆分而不删 · T047 实测
+    清单第 6 项 · 沙箱回归发现）**：freegraph 改抛 **``ParentCommand``**
+    （与上游**同类对齐** · 根/子分支统一 · research D-13）。「显式失败」
+    不变量**保持**（``ParentCommand`` ⊂ ``FreegraphError`` · 替换不弱于原
+    断言 · 宪法 v1.11.0 · 追认见 R-10）。
     """
-    with pytest.raises(NotImplementedError):
+    from freegraph.contracts import ParentCommand
+
+    with pytest.raises(ParentCommand):
         _run_returning(Command(graph=Command.PARENT))

@@ -205,3 +205,9 @@
   demo §B1-⑤）· **渲染面零重造**（Q3 = A · 样式参数 / PNG 归既有 B22F1/B23F1/
   B33F1 口径）。COMPAT :50 行销账（数据面已交付 · 渲染消费核对归本步）/
   `specs/b27f1-subgraph/tasks.md` W3 见。
+
+**承接注记（B9F1 增量 → 本 feature · 2026-12-15 · W3 核对 · 只接线）**：
+B9F1 增量（`Command.PARENT` claim/delivery 兑现 · 串行步 23）与 `xray` 渲染**无直接
+耦合**（投递不产生新图结构 · 节点/边集合零变化）⇒ W3 口径不变：只消费 B27F1 的
+FR-015/R-7 xray 数据面（拍平结构 · 渲染面零重造 · Q3 = A）。本注记 = W3「核对」动作
+的完成记录（`specs/b27f1-subgraph/tasks.md` W3）。

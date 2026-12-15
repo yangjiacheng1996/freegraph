@@ -75,6 +75,10 @@
   （`ValueError` / `TypeError`）」⇒ B9F1 引入**第三种**（`NotImplementedError`）⇒
   **刻意偏离 · 已登记**（理由 = 「合法常量但能力未实现」与「值写错了」是**两种**语义，
   且仓库已有 `NotImplementedError` 的既有用法）⇒ MUST NOT 被当成实现漂移。
+  **2026-12-15 增量注记（理由已变 · 拆分而不删）**：本裁定的**理由**「本版本还没实现
+  子图」已失效（子图 = B27F1 已交付）；`Command(graph=PARENT)` 的**根语境** `NotImplementedError`
+  判词已被**裁定 29 替换**为 `ParentCommand` 冒泡（X-5 · 破冻结面 · 发起者拍板 2026-12-15）；
+  **`goto="__parent__"` 路径**的 `NotImplementedError` 判词由**裁定 30 保持**（V-14-goto）。
 - **Q3**：节点返回 `Command(goto=END)` 时，`END` 应该表示「这一轮之后不再往下走、整张图就此结束」，
   还是「这个槽位不产生动作、不影响别的触发源继续推进」？
   → A: **不产生动作** —— `END` 只是「**这一位没有下一站**」（**空动作**）⇒ 不影响别的触发源
@@ -138,6 +142,9 @@
   `Command`（**B1F1 冻结**）**非泛型** ⇒ 图渲染侧**无法逐字照抄**上游写法；
   ② 上游另有 `graph=` 字段承载 `Command.PARENT` ⇒ freegraph **无此字段**（`PARENT` 只能作
   `goto` 目标）⇒ 已在**裁定 7** 登记。
+  **2026-12-15 增量注记**：本行为 **P3 对齐前历史口径** —— 2026-11-12 P3 已交付四语义槽
+  `goto`/`update`/`resume`/`graph` **同名同义**（COMPAT :164 · freegraph `Command` 已有
+  `graph` 字段）；`graph=Command.PARENT` 的运行期语义由本 spec 增量节兑现（裁定 28–31）。
 - **Q2**：节点返回 `Command(update=...)` 时，这次写入在「**按节点分组的待写入**」（`node_writes`）里
   应该**记在谁名下**？
   → A: **归到返回该命令的节点名下**（上游同款 · 写入挂在产生它的那个节点上）
@@ -236,6 +243,96 @@
   ⚠️ **附带登记（既有偏差 · 不在本 feature 修）**：L1 允许 `None` 而 B7F1 运行时拒绝它 ⇒ 登记为遗留
   （**MUST NOT** 顺带放宽 B7F1 的 V-4 判据）。
 
+### Session 2026-12-15（澄清轮 · 增量：`Command.PARENT` claim/delivery 兑现 · W1 · 串行步 23 · 发起者拍板）
+
+> **证据基座**：本轮上游探针实跑（`langgraph 1.2.11` · P1…P12 · 详见增量节「上游证据」）+
+> 源码重核。**订正**：claim/delivery 母版 = **`langgraph/pregel/_retry.py:618-632`（sync）/
+> `:753-777`（async）**（提示词初值 `_internal/_retry.py:618-631` 有误 · `_internal/_retry.py`
+> 仅 29 行为废弃 shim）；`pregel/_io.py:56-59` = **图输入侧** `InvalidUpdateError("There is no
+> parent graph")` 母版（**不是** `ParentCommand` 冒泡母版 · 冒泡母版 = `graph/state.py:1761-1762`）。
+
+- **Q1**：claim/delivery 兑现的范围边界——「单跳投递全链」还是「只做 invoke 路径 + 配套面余量」？
+  → **A：单跳投递全链**（发起者拍板 2026-12-15）——claim/delivery 主体 + 配套面（stream 父 ns
+  updates 信封 / checkpoint 父层归属 / 命令列表共存 / resume 交互判定）**一次做完**、每面独立
+  可验收；**多层嵌套 = 单跳逐层合成**（上游实测：孙子图 PARENT 只投**直接父图** · 无远程跳转 ·
+  `pregel/_retry.py:622-631` 逐层认领）；远程跳转不做（上游无对位物 · 违 H-1）。
+  ⇒ 理由：① 悬空的 stream/checkpoint 面 = 死账（违「不留死账」纪律）；② 配套面形态已全部上游
+  实测钉死（P4 父 ns 信封归**载体节点名** / P5 投递值归**父层 ns** 快照 / P7 命令列表兄弟元素
+  丢失怪癖 / P12 与 resume 无冲突）⇒ 增量成本可控；③ 单跳合成与上游逐字对位。
+  ⇒ 落点：增量节 FR 段（本轮续接编号）· 裁定 28。
+- **Q2**：根图语境判词（V-14 保持 vs 对齐上游 `ParentCommand` 冒泡）？
+  → **B：对齐上游冒泡**（发起者拍板 2026-12-15 · **破已签冻结面** · 发起者论据驱动）——
+  节点返回 `Command(graph=Command.PARENT)` **一律抬 `ParentCommand`**（根图/子图分支统一 ·
+  `superstep.py` 根语境 V-14 分支退役）；**有父帧 ⇒ 运行期认领投递**（Q1 = A）；**无父帧
+  （根语境）⇒ 冒泡至调用方**（上游母版 `graph/state.py:1761-1762` + `pregel/_retry.py:628-631` ·
+  本轮 P10 实证 `args=(Command,)`）。
+  ⇒ **发起者论据（逐条采纳）**：① `NotImplementedError` 在 B27F1 已交付子图后是**假信号**
+  （宣告「能力缺失」已不成立 · 类型级契约撒谎）；② freegraph **有消费方**——v1.0 圆满定义
+  第③点「留下可调用的钩子 / SDK · 让用户开发自己的 IDE / RPA 工具」⇒ 用户的上游应用 =
+  调用方 = 冒泡的承接面（上游 `remote.py:828-830` 同款靠重抬 `ParentCommand` 实现远程协同）。
+  ⇒ **不变量保持**：不 catch 的用户 `invoke` 照样抛 `ParentCommand`（⊂ `FreegraphError`）⇒
+  「显式失败优于静默」不破；「都失败」对普通用户依然成立（判词从「异常类型不同、语义等价」
+  升级为「**同类对齐**」· 只换不放宽）。
+  ⇒ **边界**：`goto="__parent__"`（V-14 goto 路径）与 `Send` 的 V-19/V-20 判词**不在本裁定**
+  （归 Q3）；`__parent__` 保留名构造期 `ValueError` 不变；图输入侧 `invoke(Command(PARENT))`
+  归 **B7F3 / B10F1**（上游对位 = `InvalidUpdateError("There is no parent graph")` ·
+  `pregel/_io.py:58-59` · 本轮 P11 实证）⇒ 本 feature MUST NOT 越界。
+  ⇒ **破冻结面程序**：COMPAT :164 段① 措辞替换（拆分而不删）· 既有断言翻转清单
+  （至少 `test_b27f1_send_parent.py::test_root_command_parent_verdict_not_flipped` · 沙箱实测
+  列全）· 追认文字落 `harness/verification/B9F1/manual-verification.md`（tasks 登记阻断合入项）。
+  ⇒ 落点：增量节 FR 段 · 裁定 29。
+- **Q3**：`Send(node="__parent__")` / `goto="__parent__"` 的失败信号（STRICTER 保持 vs 怪癖照抄）？
+  → **A：保持两条显式失败**（发起者拍板 2026-12-15 · V-19 + V-14-goto 判词**一字不改**）——
+  上游实测（本轮 P8/P9）：`Command(goto=Send("__parent__",...))` ⇒ 仅 `logger.warning`
+  「Ignoring unknown node name __parent__ in pending sends」（`pregel/_algo.py:977-979`）
+  + 忽略；`goto="__parent__"` ⇒ 仅 `logger.warning`「Task … wrote to unknown channel
+  `branch:to:__parent__`, ignoring it.」（`pregel/_algo.py:311-313`）+ 忽略 · 图照常跑完。
+  ⇒ **怪癖不照抄的理由（登记 · 原则 XI 例外通道 = 已签更严判词优先）**：
+  ① 上游两条忽略均为**通用容错路径的副产品**（「未知通道」/「未知节点名」通用消息 ·
+  无 PARENT 专属认领逻辑 · 上游未设计「忽略 `__parent__`」语义）⇒ 属怪癖而非设计意图；
+  ② 照抄 = **静默数据丢失**进入内核（用户写了 PARENT 意图、图正常返回、什么都没发生 ·
+  必现编程错误被藏起来 · 最难排查）；③ **同族一致性**：裁定 8（M1 已签：`goto` 指向不存在
+  节点 ⇒ `ValueError` 而非上游的 warning+忽略）· US3（「静默失效」红线）· B27F1 D-13b
+  （更严基线保持）三条已签判词同族 ⇒ 照抄将自相矛盾（同一图内「拼错的名字」报错、
+  「`__parent__`」静默）；④ 与 Q2 = B **不矛盾**：Q2 对齐的 `graph=` 槽位在上游有真认领
+  路径（可对齐语义）；本两条上游**无语义只有丢弃** ⇒ 为它们发明投递 = 另造第三种跳转
+  语义（违 H-1）。
+  ⇒ 落点：增量节 FR 段 · 裁定 30 · 负向判据逐字不动（既有测试零翻转）。
+- **Q4**：投递 update 的键过滤与未知 key 口径？
+  → **B：更严口径**（发起者拍板 2026-12-15）——投递给父图的 `update` 含**父图 schema 不存在**
+  的 key ⇒ MUST 抛 **`InvalidUpdateError`**（`invalid_keys` 列出全部 · 与图内 C6 / H-2 **同型**）；
+  **MUST NOT** 静默丢弃。上游实测（本轮 P3/P3b + 开 WARNING 级日志复跑）= **完全静默**（不抛错 ·
+  连 `logger.warning` 都无 · key 凭空消失）⇒ 登记 **STRICTER DIFF（X-6）**。
+  ⇒ 发起者理由（逐字）：「**否则用户以为程序跑着跑着卡住了，数据被卡没了**」——与 Q3 = A
+  同一条哲学（静默丢失 = 必拦的 bug）；图内路径（H-2 / FR-004）**逐字不动**（跨图口径 = 新增
+  更严判据 · 判据只可更严）。
+  ⇒ 落点：增量节 FR-029 · 裁定 31 · SC-028。
+- **Q5**：命令列表中含 PARENT 命令时，**兄弟命令**（普通 update / goto）如何处置？
+  → **B：各自生效**（发起者拍板 2026-12-15）——兄弟命令照常走图内写入路径（裁定 15「列表按序
+  依次生效」的**自然延伸** · 零新概念）+ PARENT 命令兑现投递；上游实测（本轮 P7 两组对照）=
+  **兄弟元素静默丢失**（`_control_branch` 遇 PARENT 即 raise · `graph/state.py:1760-1762` ·
+  `_write.py:123` 注释自证上游主动选择不持久化）⇒ **不照抄** · 登记 **DIFF（X-7）**。
+  ⇒ 理由：① 裁定 15 已签「每条命令按列表顺序生效」⇒ 照抄丢弃会让「列表依次生效」与「含
+  PARENT 时兄弟蒸发」自相矛盾；② 与 Q4 = B 哲学一致（零静默丢失）；③ 值对拍时该场景按
+  「已登记分叉」判词处理（不算假 SAME）。
+  ⇒ 落点：增量节 FR-028 · 裁定 32 · SC-029。
+- **Q6**（补充拍板 · 发起者复核轮 2026-12-15 · 残留点①）：命令列表含 PARENT 时，兄弟命令
+  「生效」的**可观察判据**定为哪种？（Q5 = B 未写死判据 ⇒ SC-029 原不可测）
+  → **A：子图层生效 + 中断**（发起者拍板）——兄弟写入 MUST 在**本轮照常合并进子图状态**
+  （子图层 checkpoint / `get_state(ns=...)` 可观察 · 非静默丢失）；`ParentCommand` 冒泡是
+  **控制流信号、不是错误轮** ⇒ FR-012 原子性（「一轮出错 ⇒ 整轮写入不合并」）**不适用于本
+  组合**（限定注记 · 只限定不放宽）；随后子图执行**按 bubble-up 中断**（与上游 P6 机制同形）
+  ⇒ 兄弟写入 MUST NOT 被期待回传父图终态；PARENT 投递照常完成。
+  ⇒ 落点：增量节 FR-028（判据写死）· FR-012（限定注记）· SC-029（可测化）· Edge Cases。
+
+> **验收深度（发起者原提示词 Q5 · 项目管理面 · 按收窄纪律直接采纳推荐 A · 未占提问配额）**：
+> **三层验收**——① 投递行为**值对拍**（同一「子图节点返回 `Command(PARENT)`」图在
+> freegraph / 上游各跑一遍 ⇒ 父终态 / stream 信封 / checkpoint 归属逐项值对拍 · D-13 从
+> 「DIFF 登记」升级为值对拍 · 缺席即 skip 纪律保留 · **假 SAME == 0**）；② **回归恒绿**
+> （既有 goto/update/命令列表/resume 判据逐字不变 + 负向守卫按裁定 29/30 处置 + 零依赖门禁）；
+> ③ **冻结面审计**（ns 载体零重造 · V-14/V-19/V-20 判词按裁定处置 · 契约层 50 恒定论证）。
+> ⇒ 落点：增量节 FR-034 · 裁定 33。
+
 ---
 
 ## User Scenarios & Testing *(mandatory)*
@@ -283,6 +380,12 @@
 ---
 
 ### User Story 3 - `Command.PARENT` 被识别但不越界（Priority: P3）
+
+> ⚠️ **2026-12-15 增量注记（拆分而不删）**：本故事是 **v1 无子图时代的旧判词**。现状：子图已由
+> **B27F1 交付**、`Command.PARENT` 的 **`graph=` 槽位语义**由本 spec 增量节兑现
+> （子图语境 = claim/delivery 投递 · 根语境 = `ParentCommand` 冒泡 · 裁定 28–31）；
+> **`goto` 路径**的显式失败判词（`NotImplementedError`）由**裁定 30 保持**；
+> `__parent__` **保留名**构造期 `ValueError` 不变。本故事全文保留为历史记录。
 
 作为实现者，我希望 `Command.PARENT` 在 v1（**无子图**）时被**明确处理** —— 要么按普通跳转处理并给出
 **可判定结果**，要么抛**明确异常** —— 而不是**静默失效**（流程悄悄跑偏、用户无从察觉）。
@@ -389,6 +492,22 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
 - **命令列表的元素类型非法**（如 `[1, 2]`）⇒ MUST **显式失败**（内置 `TypeError`）。
 - **空命令列表**（`[]`）⇒ **明确无操作**（零写入 + 零跳转 · 节点仍计入执行记录）。
 - **命令列表里含 `Command.PARENT`** ⇒ 与单条命令**同款**（`NotImplementedError` · 子图属 v2 能力）。
+  ⚠️ **2026-12-15 增量替代**：子图语境下命令列表含 PARENT 命令 ⇒ **PARENT 兑现投递 + 兄弟命令
+  各自生效**（FR-028 · 裁定 32 · 上游 = 兄弟丢弃 · DIFF X-7 登记）；根语境 ⇒ `ParentCommand`
+  冒泡（FR-030 · 裁定 29）。原句保留为历史记录。
+- **`Command(graph=<非 PARENT 的任意字符串>)`**（2026-12-15 · **实现轮探针订正** · F1 裁定更新）：
+  L1 `graph: str | None` 无构造期校验 ⇒ 任意字符串可构造。上游实测（2026-12-15 实现轮 ·
+  `graph/state.py:1761` 只检查 `== Command.PARENT` 哨兵）= **忽略槽位 · `goto`/`update`
+  照常图内生效 · 不抛错**（根图与子图语境同形 · 两组探针实证）⇒ freegraph **跟随上游**
+  （现行代码已同形 · **零代码改动**）；上游的「`cmd.graph` 匹配 ns / 任务名 ⇒ 本地认领」
+  路径（`pregel/_retry.py:622` · 平台向 / 远程图用）MUST NOT 复制（freegraph 无对位物）。
+  ⚠️ **订正记录（拆分而不删）**：clarify 轮初版派生「一律抬 `ParentCommand` 冒泡至调用方」
+  系**误派生**（当时未探此 case · 「上游同形」声称不成立）⇒ 2026-12-15 实现轮探针发现后
+  经发起者复拍板（选项 A · 跟随上游）订正；**F1 认领判据冲突由此自动消解**（只有 PARENT
+  哨兵会产生 `ParentCommand` 异常 · 认领判据 = 哨兵 + wrapper 任务 · 见契约 I-16）。
+- **命令列表「兄弟 + PARENT」的生效判据**（2026-12-15 · Q6 = A）：兄弟写入本轮合并进**子图
+  状态**（子层 checkpoint 可观察）· 子图按 bubble-up **中断**（不回传父图终态 · 上游 P6 同形）·
+  PARENT 照常投递；`ParentCommand` 抬升 = 控制流信号 ≠ 错误轮（FR-012 限定注记）。
 - **`Command(update=["a"])`**（`update` 非 `dict`）⇒ MUST **显式失败**（类型错误）。
 - **`Command(update={"未知 key": 1})`** ⇒ MUST 抛 `InvalidUpdateError`，`invalid_keys` 列出**全部**未知 key。
 - **`Command.update` 与同轮**其它**节点写同一个覆盖型通道** ⇒ MUST 抛 `InvalidChannelUpdateError`
@@ -489,6 +608,9 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
   （内置 **`ValueError`** —— 属「规格写错了」· 与 B7F1 的 V-1 / V-2 / V-3 同族）
   ⇒ 杜绝「用户自建一个叫 `__parent__` 的节点 ⇒ `Command.PARENT` 跳到它」的歧义。
   ⚠️ **跨层传播（子图 → 父图）属 v2**（C26）⇒ 本 feature **MUST NOT** 实现它。
+  ⚠️ **2026-12-15 增量注记（拆分而不删）**：「跨层传播属 v2」已作废（v2 取消 · 子图 = B27F1
+  已交付 · 本增量兑现 claim/delivery）；本条的 **`goto` 路径**显式失败判词由**裁定 30 保持**；
+  **`graph=` 槽位**语义由增量节 FR-024（子图投递）/ FR-030（根语境冒泡 · 裁定 29）接管。
 
 - **FR-006（「`Command` 但 `goto` 与 `update` 均为空」⇒ 明确无操作）**：节点返回 `Command` 而
   `goto` 与 `update` **均为空**（`goto` 为 `None` / 空序列 · `update` 为 `None` / 空映射）⇒
@@ -519,6 +641,9 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
   > ③ `goto="__parent__"`：上游 **warning + 静默忽略**（图正常返回），本版**显式失败** ⇒ **STRICTER**。
   > ⇒ 可判定落点：`tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`；
   > ⇒ **实现 C26（子图）即同时兑现 `Command.PARENT`**。
+  > **2026-12-15 增量注记**：① 已被**裁定 29 替换**（根语境改抬 `ParentCommand` 冒泡 ·
+  > X-5 破冻结面 · 发起者拍板）；② 能力缺口已由**本增量兑现**（FR-024 投递 · B27F1 载体 +
+  > 步 23 语义 · COMPAT :42 销账）。
   ⚠️ **终止标记** = 字符串 `"__end__"`（与门面 `END` **逐字相等**）⇒ `goto=END` ⇒ **不产生跳转**
   （该位不产生动作 = 「**这一位没有下一站**」）；**更新照常生效**。
   ⚠️ **`END` 不终止整张图**（澄清轮 Q3 · 发起者拍板）：其它触发源（静态边 / 条件边）照常推进
@@ -558,6 +683,9 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
   （未知 key · 覆盖型多写 · 归约器抛错）⇒ 与普通返回值**同款**处置：一轮 super-step MUST **原子**
   （本轮产生的**全部**待写入不合并 · 通道的正式值 MUST 保持**本轮开始前**的样子 ·
   通道的**写入版本 MUST NOT** 推进）⇒ MUST NOT 出现「一半更新、一半没更新」的中间态。
+  ⚠️ **2026-12-15 限定注记（Q6 = A · 只限定不放宽）**：`ParentCommand` 的抬升是**控制流信号、
+  不是错误** ⇒ 命令列表「兄弟写入 + PARENT 命令」并存时，兄弟写入 MUST 照常合并（FR-028）；
+  本条「出错轮不合并」判据仅适用于**真错误**（未知 key / 覆盖型多写 / 归约器抛错）。
 
 - **FR-013（节点入参与调度状态口径 MUST 照写 · 承接 H-3）**：本 feature MUST **NOT** 改写节点入参的
   构造口径（入参 MUST 等于 `read_channels(子映射)` 的结果；子映射 MUST 按「**通道映射的顺序**」构造
@@ -633,6 +761,8 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
   `invoke()` / `stream()` 的对外 API（**B7F3 / B8F2**）· `compile()`（**B7F2**）·
   `StateGraph` 构建器（**B6F1**）· **并发**节点执行（**B12F1**）· checkpoint 中 pending writes 的
   持久化（**B14F1**）· `interrupt`（**B10F1**）· 条件边路由（**B8F1**）· async。
+  ⚠️ **2026-12-15 增量注记**：「子图与 `Command.PARENT` 的跨层传播（C26 · v2）」一项**已被本
+  增量承接**（见增量节）· 其余不越界项**不变**（async 镜像仍归 B30F1 · resume 语义仍归 B10F1）。
 
 - **FR-023（零新增门禁编号）**：本 feature MUST **NOT** 新增门禁编号（**G1–G30** 恒成立 ·
   编号连续是不变量）；新增代码 MUST 被既有门禁**自动覆盖**。
@@ -645,6 +775,9 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
 > **未指明处的合理默认**所做出的**裁定**。每条含「背景与候选 / 选定 / 理由 / 落点」。
 > **全部裁定均已闭合，正文无未闭合的澄清标记残留。**
 > ⚠️ **本表的裁定内容是唯一权威落点**；修改任一条裁定时 MUST 回写对应条目。
+> ⚠️ **2026-12-15 增量注记**：本表（裁定 1–27）之后的**裁定 28–33** 落在文末增量节
+> §2（`Command.PARENT` claim/delivery 兑现）；其中**裁定 7** 的「`graph=` 槽位」部分被
+> 裁定 29/31 接管（`goto` 路径部分由裁定 30 保持）——拆分而不删。
 
 | # | 主题 | 背景与候选 | 选定 | 理由 | 落点 |
 |---|---|---|---|---|---|
@@ -731,6 +864,9 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
   **运行期语义**由本 feature 交付（`goto` = 跳转 · `update` = 状态更新 · `resume` = 本轮只被接受）。
 - **`Command.PARENT`（保留标记）**：「跳向最近的父图」的字符串哨兵（`"__parent__"`）——
   v1 **无子图** ⇒ 显式失败；`__parent__` 同时是**保留节点名**。
+  ⚠️ **2026-12-15 增量注记**：「v1 无子图 ⇒ 显式失败」为历史口径——`graph=` 槽位语义 =
+  子图语境投递（FR-024）/ 根语境 `ParentCommand` 冒泡（FR-030）；`goto` 路径显式失败保持
+  （裁定 30）；保留名规则不变。
 - **节点返回值**：节点的产出，合法形态 = **`dict`（部分状态）**、**`Command`**（命令）或
   **`list[Command | dict]`**（命令列表 · 上游同款）—— 三者**并列**，且**共用同一条写入路径**；
   命令列表按**列表顺序**依次生效（写入按序合并 · `goto` 各自成边）。
@@ -752,6 +888,9 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
 
 - **子图与 `Command.PARENT` 的跨层传播** —— 属 **v2**（**C26**）；本 feature 只保证常量**存在且被识别**、
   行为**可判定**（显式失败）。
+  ⚠️ **2026-12-15 增量注记（历史口径 · 拆分而不删）**：v2 已取消（2026-11-26）；子图 = **B27F1
+  已交付**、`Command.PARENT` 跨层传播的 claim/delivery 语义 = **本增量兑现**（FR-024…FR-030）
+  ⇒ 本条不再是 Out of Scope。
 - **`Command(resume=...)` 的恢复效果** —— 属 **B10F1**；本 feature 只承诺「被接受」。
 - **`Send` 动态 fan-out（带自定义入参）** —— 属 **B11F1**。
 - **`invoke()` / `stream()` 的对外 API** —— 属 **B7F3 / B8F2**。
@@ -956,3 +1095,261 @@ freegraph 的红线是「显式失败优于静默」⇒ 这条故事把上游的
 `Command.goto` 的缺省值已由 `None` 改为 **`()`**（B1F1 2026-12-03 · 撤销 Y-01）；
 `Command()` 合法、无构造期校验；显式 `goto=None` 仍容忍。
 运行期 `_parse_goto_targets` / `goto` 语义**不变**（B9F1 实现无需改动）。
+
+---
+
+## 2026-12-15 B9F1 `Command.PARENT` claim/delivery 兑现（增量 · W1 · 串行步 23）
+
+> **Status**: 澄清完成 · 6 个决策点全部拍板（Q1 = A · Q2 = B · Q3 = A · Q4 = B · Q5 = B ·
+> Q6 = A · 2026-12-15 · 发起者）· `/speckit.plan` 与 `/speckit.tasks` 已完成（2026-12-15 ·
+> 增量任务 T047–T070 · 闸口 A11–A17）· **实现已完成并闭合（2026-12-15 · T047–T070 全部 24 项 ·
+> 全量回归 3862 passed / 0 failed · acceptance 完整版 100/100 PASS · 差分覆盖率 100% ·
+> T065 X-5 发起者追认已签署 ⇒ 可合入）**。
+> **依据**：`COMPAT.md` B9F1 行（:42 ·「claim/delivery 语义与端到端验收仍归本步」· 不重复销账
+> 纪律）· 串行步 23（:108）· 依赖边（:148 · B27F1 → B9F1 解锁）· `Command` 机读行（:164 语义段）·
+> **B27F1 W1 指名承接**（`specs/b27f1-subgraph/tasks.md` W1 · Q1 = A 冻结裁定 ·
+> `contracts/subgraph-runtime-contract.md` I-7 · FR-018/R-6 载体口径 · **MUST NOT 重造 ns 载体**）·
+> **v1.0 圆满定义**（发起者：runtime 第一目标 · 不允许留给 v2 · 数据可导出、可被调用）。
+> **本轮只改 spec**（`src/` / `tests/` / `COMPAT.md` / `plan.md` / `tasks.md` 未动 · 后续义务见 §10）。
+
+### 0. 增量定位与编号纪律（clarify 轮写死）
+
+- **定位**：B27F1（2026-12-15 · 步 22 ✅）已交付**载体**（`ParentCommand` 符号 · 契约层 49 → 50 ·
+  子图语境冒泡 · `parent_frame_ns` · `runtime/_ns.py`）；**本增量兑现语义**（claim/delivery）
+  并做端到端验收（**不重复销账**：B27F1 只销「载体」）。
+- **编号续接（实测本 spec 现状后写死 · 订正提示词初值）**：
+  - 本 spec 自身 FR 最大 = **FR-023**（提示词「FR 至 FR-032」系误记 —— FR-032 是 **B7F1** 的 FR ·
+    见承接条款 H-2 引文）⇒ 增量 FR 自 **FR-024** 起续接（不跳号）；
+  - 裁定续接 **27** ⇒ 本增量新增**裁定 28–33**；SC 续接 **SC-025** ⇒ 新增 **SC-026–SC-032**；
+  - 偏离/差异编号 X 现最大 = **X-4** ⇒ 本增量新增 **X-5 / X-6 / X-7**（见 §7）。
+- **上游锚点订正（2026-12-15 clarify 轮重核 · `langgraph 1.2.11`）**：
+  - claim/delivery 母版 = **`langgraph/pregel/_retry.py:618-632`（sync）/ `:753-777`（async）**
+    —— 提示词初值 `langgraph/_internal/_retry.py:618-631` **有误**（`_internal/_retry.py` 全文件
+    仅 29 行 · 是废弃 shim · 无任何 ParentCommand 逻辑）；
+  - 父 ns 计算 = `pregel/_retry.py:544-570`（`_checkpoint_ns_for_parent_command` · 剥数字段 →
+    剥当前帧段 → 剥尾数字）；
+  - raise 点 = `graph/state.py:1761-1762`（`_control_branch` 内 `if command.graph ==
+    Command.PARENT: raise ParentCommand(command)`）；
+  - `pregel/_io.py:56-59` = **图输入侧**母版：`map_command` 的
+    `if cmd.graph == Command.PARENT: raise InvalidUpdateError("There is no parent graph")`
+    （:58-59）—— **不是** `ParentCommand` 冒泡母版（根语境节点返回侧的冒泡 = §1 P10 ·
+    归 B7F3 / B10F1 的输入路径锚点另计）。
+
+### 1. 上游证据（2026-12-15 clarify 轮 · 源码重核 + 实跑双证 · `langgraph 1.2.11`）
+
+> 探针脚本**不进仓库**（Assumptions「上游取证环境」同款纪律）；下表 = 本轮实测事实全集。
+
+| # | 探针 | 上游实测行为 | 源码锚点（重核） |
+|---|---|---|---|
+| P1 | 子图节点 `Command(graph=PARENT, update=...)` | **投递父图通道**（父终态含子图 update · 按父图通道语义归约） | `pregel/_retry.py:618-632`（认领判据 `cmd.graph in (ns, recast(ns), task.name)` ⇒ `task.writers` 本地认领）· `graph/state.py:1761-1762`（raise） |
+| P2 | `Command(graph=PARENT, goto="pn")` | 投递命令的 `goto` **作用于父图**（父节点 pn 被触发） | 同上（认领后命令经父图写入通道全语义生效） |
+| P3 | 投递 update 含父图**未知 key** | **完全静默丢弃**（不抛错 · 开 WARNING 级日志复跑亦**零告警** · key 凭空消失） | 通用「未知通道」容错路径（对照 `pregel/_algo.py:311-313`） |
+| P4 | stream（`updates` · `subgraphs=True`） | 投递产物出现在**父 ns 的 updates 信封**、键 = **父图载体节点名**（`ns=(), {'child': {...}}`）；子层 ns **无**该命令的 updates 事件 | — |
+| P5 | checkpoint 归属 | 投递值写**父层 ns** 快照（root `values` 含投递值）；子层 ns 快照保持子图自身状态（**不含**投递值） | — |
+| P6 | 多层嵌套（三层） | 孙子图 PARENT **只投直接父图**（spy 实证进入中层状态 · goto 亦作用于中层节点）；**无远程跳转**；⚠️ 怪癖：中层节点再投顶层时**穿透中层循环**（bubble-up 中断中层正常收官）⇒ 中层本地状态**不回传顶层** | `pregel/_retry.py:628-631`（逐层重写 + re-raise）· `pregel/_write.py:123-125`（注释自证「命中 ParentCommand 前发现的写入不持久化」） |
+| P7 | 命令列表含 PARENT 命令 | ⚠️ 怪癖：**兄弟元素写入全部静默丢失**（PARENT 在前在后皆然 · 仅 PARENT 命令本身被投递） | `graph/state.py:1760-1762`（遇 PARENT 即 raise · 先前累积丢弃）· `_write.py:123` |
+| P8 | `Command(goto=Send("__parent__",...))`（子图内） | `logger.warning`「**Ignoring unknown node name __parent__ in pending sends**」+ 忽略 · 图照常跑完 · 零投递 | `pregel/_algo.py:977-979` |
+| P9 | 子图内 `goto="__parent__"` | `logger.warning`「Task … wrote to unknown channel `branch:to:__parent__`, ignoring it.」+ 忽略 · 图照常跑完 | `pregel/_algo.py:311-313` |
+| P10 | **根图节点返回** `Command(graph=PARENT)` | `ParentCommand` **冒泡至调用方**（`args = (Command,)`） | `graph/state.py:1761-1762` + `pregel/_retry.py:628-631`（根语境无认领方 ⇒ re-raise 逃逸至调用方）· `errors.py:129-133`（`ParentCommand(GraphBubbleUp)` · `args: tuple[Command]`） |
+| P11 | **根图输入侧** `invoke(Command(graph=PARENT))` | `InvalidUpdateError("There is no parent graph")` | `pregel/_io.py:58-59`（`map_command`） |
+| P12 | 投递 × interrupt/resume | 投递在父图 interrupt **之前**完成、随父层 checkpoint 落盘；`Command(resume=...)` 流程不受影响、恢复后节点**读得到**投递值 | — |
+
+### 2. 裁定（续接 27 · 全部发起者拍板 2026-12-15）
+
+| # | 主题 | 选定 | 理由（摘要 · 全文见 Clarifications Session 2026-12-15） |
+|---|---|---|---|
+| **裁定 28** | 范围边界（Q1） | **A · 单跳投递全链**：claim/delivery 主体 + stream 父 ns 信封 + checkpoint 父层归属 + 命令列表共存 + resume 交互判定一次做完；**多层嵌套 = 单跳逐层合成**（只投直接父图 · MUST NOT 远程跳转） | 悬空配套面 = 死账；四配套面已全部上游实测钉死；远程跳转上游无对位物（违 H-1） |
+| **裁定 29** | 根图语境判词（Q2 · **破已签冻结面**） | **B · 对齐上游冒泡**：节点返回 `Command(graph=PARENT)` **一律抬 `ParentCommand`**（根/子分支统一 · V-14 根图分支退役）；有父帧 ⇒ 认领投递；无父帧 ⇒ **冒泡至调用方** | 发起者论据：① `NotImplementedError` 在子图已交付后是假信号；② v1.0 圆满定义第③点「可调用的钩子」⇒ 用户应用 = 调用方。不 catch 的用户照样显式失败（⊂ `FreegraphError`）⇒「显式失败优于静默」不破；判词从「类型不同、语义等价」升级为「**同类对齐**」（只换不放宽） |
+| **裁定 30** | `Send` / `goto` 的 `__parent__`（Q3） | **A · 保持两条显式失败**（V-19 + V-14-goto 判词**一字不改** · 负向判据零翻转） | 上游两条忽略均为通用容错副产品（怪癖非设计）；照抄 = 静默丢失入内核；裁定 8 / US3 / D-13b 三条已签同族判词优先（原则 XI 例外通道 = 判据只可更严） |
+| **裁定 31** | 投递未知 key（Q4） | **B · 更严口径**：父图 schema 未知 key ⇒ `InvalidUpdateError`（含 `invalid_keys`）+ 登记 STRICTER（X-6）；图内路径（H-2）逐字不动 | 发起者：「否则用户以为程序跑着跑着卡住了，数据被卡没了」；与 Q3 同哲学、与 C6/H-2 同族 |
+| **裁定 32** | 命令列表兄弟处置（Q5） | **B · 各自生效**：兄弟照常图内写入 + PARENT 投递；登记 DIFF（X-7 · 上游 = 丢弃） | 裁定 15「列表按序依次生效」的自然延伸；零静默丢失；照抄会与裁定 15 自相矛盾 |
+| **裁定 33** | 验收深度（发起者原 Q5 · 项目管理面 · 直接采纳推荐） | **三层**：① D-13 升级**值对拍**（缺席即 skip · 假 SAME == 0）② 回归恒绿 ③ 冻结面审计 | 投递是运行期行为 · 源码参照不足以定值语义（B7F3 Q5 同款论证） |
+
+### 3. 增量功能需求（FR-024 起续接 · 全部可测试）
+
+- **FR-024（claim/delivery 主体 · 单跳投递）**：子图语境节点返回
+  `Command(graph=Command.PARENT, update=...)` ⇒ 其 `update` MUST 投递**直接父图**的通道
+  （按**父图通道语义**归约：有归约器走归约器 · 无则覆盖）；投递命令的 `goto` MUST 作用于
+  **父图**（父图节点被触发 · 与图内 `goto` 同款「下一轮」口径）；多层嵌套 MUST 为**单跳逐层
+  合成**（孙子图 PARENT 只投直接父图 · MUST NOT 远程跳转 —— H-1 同款纪律）。
+  ⚠️ **载体零重造（W1 红线）**：MUST 复用 B27F1 已交付的 `ParentCommand`（L1 · 契约层第 50
+  符号）/ `parent_frame_ns` / `runtime/_ns.py` 装配式 ⇒ 结构断言：**零新增 ns 装配路径**。
+  上游锚点：`pregel/_retry.py:618-632` / `:753-777` · `graph/state.py:1761-1762` ·
+  `_retry.py:544-570`（`langgraph 1.2.11` · 2026-12-15 重核）。
+- **FR-025（stream 信封 · v1.0 圆满定义②数据面）**：投递产物 MUST 出现在**父 ns** 的
+  updates 信封 · 键 = **父图载体节点名**；子层 ns MUST NOT 因该命令产生 updates 事件
+  （上游实测 P4）。此信封 = 第三方平台（如 LangFuse）消费父子协同的**唯一窗口** ⇒
+  MUST 可被事件流导出链（B8F2 v2 信封 / B34F1 SDK）原样消费。
+- **FR-026（checkpoint 归属）**：投递值 MUST 写入**父层 ns** 的 checkpoint；子层 ns 的
+  checkpoint MUST 保持子图自身状态、MUST NOT 含投递值（上游实测 P5）。ns 维度 = B27F1
+  已交付的 `(thread_id, ns)` 键（**复用零重造**）。
+- **FR-027（resume 交互判定 · D-2 边界不越界）**：投递 MUST 在父图 interrupt **之前**完成并
+  随父层 checkpoint 落盘；恢复流程不受影响（恢复后被触发的节点 MUST 读得到投递值 · 上游实测
+  P12）；`Command.resume` 槽位本身的语义 MUST 仍归 **B10F1**（本增量 MUST NOT 改写 ·
+  下游承接 D-2 边界复核注记落 `specs/b10f1-interrupt-resume/spec.md`）。
+- **FR-028（命令列表共存 · 裁定 32）**：命令列表中含 PARENT 命令 ⇒ PARENT 命令 MUST 兑现
+  投递（FR-024）· 兄弟命令（普通 update / goto / dict）MUST **照常生效**（图内写入路径 ·
+  裁定 15 延伸）；MUST NOT 照抄上游「兄弟丢弃」怪癖（DIFF 登记 X-7 · 值对拍该场景按已登记
+  分叉判词处理）。
+  ⚠️ **「生效」的可观察判据**（2026-12-15 补充拍板 Q6 = A · 残留点①闭合）：兄弟写入 MUST 在
+  **本轮照常合并进子图状态**（子图层 checkpoint / `get_state(ns=...)` 可观察）；`ParentCommand`
+  的抬升是**控制流信号、不是错误轮** ⇒ FR-012 原子性**不适用于本组合**（限定注记见 FR-012）；
+  随后子图执行 MUST 按 **bubble-up 中断**（与上游 P6 机制同形 · MUST NOT 发明「子图跑完再
+  投递」的新时序）⇒ 兄弟写入 MUST NOT 被期待回传父图终态；PARENT 投递照常完成。
+  `goto` 兄弟 = 照常登记（图内判据同款）· 其是否触发由子图收敛决定（子图已中断 · 无特判）。
+- **FR-029（投递键过滤 · 跨图更严 · 裁定 31）**：投递 `update` 含**父图 schema 不存在**的
+  key ⇒ MUST 抛 **`InvalidUpdateError`**（`invalid_keys` 列出全部未知 key · 与图内 C6 同型）；
+  MUST NOT 静默丢弃（上游 = 完全静默 · STRICTER 登记 X-6）；**图内路径（H-2 / FR-004）
+  逐字不动**（本条只约束跨图投递路径）。
+- **FR-030（根图语境冒泡 · 裁定 29 · 破冻结面）**：节点返回 `Command(graph=Command.PARENT)`
+  MUST **一律抬 `ParentCommand`**（根图/子图语境分支统一 · 现 `superstep.py` 根语境 V-14
+  `NotImplementedError` 分支**退役**）；**有父帧** ⇒ 运行期认领投递（FR-024）；**无父帧**
+  （根语境）⇒ MUST **冒泡至调用方**（`args[0]` = 原 `Command` · 上游 P10 对位）；调用方未
+  catch ⇒ `invoke` MUST 显式失败（`ParentCommand` ⊂ `FreegraphError` · 「显式失败优于静默」
+  保持）。⚠️ **破冻结面程序**：X-5 登记 + 既有断言翻转清单（**沙箱实测列全** · 至少含
+  `tests/facade/test_b27f1_send_parent.py::test_root_command_parent_verdict_not_flipped`）+
+  追认文字落 `harness/verification/B9F1/manual-verification.md`（tasks 登记**阻断合入**项）+
+  `COMPAT.md` :164 段① 措辞替换（拆分而不删）。⚠️ 图输入侧 `invoke(Command(PARENT))` 归
+  **B7F3 / B10F1**（上游对位 `InvalidUpdateError("There is no parent graph")` ·
+  `pregel/_io.py:58-59` · P11）⇒ 本 feature MUST NOT 越界。
+- **FR-031（`Send` / `goto` 的 `__parent__` 判词保持 · 裁定 30）**：子图语境
+  `Send(node="__parent__")` ⇒ V-19 显式失败**一字不改**；`goto="__parent__"` ⇒ V-14-goto
+  显式失败**一字不改**；`__parent__` 保留名构造期 `ValueError` 不变 ⇒ 相关负向判据与测试
+  **逐字不动**（零翻转）。B27F1 已撤的「子图语境 V-20 blanket 拒绝」MUST NOT 回退。
+- **FR-032（零依赖红线）**：投递路径（claim/delivery 接线全部代码）MUST **零第三方 import**
+  · `dependencies = []` 不变 · 零出站、零环境变量（FR-014 同款 · 门禁照旧）。
+- **FR-033（既有冻结面零破）**：图内 `goto` / `update` / `resume` 判据**逐字不变**；
+  承接条款 **H-1…H-4 不破**（`goto` 仍落边触发源空间 · 图内写入路径不动 · 入参/调度口径照写 ·
+  L1 `Command` 类型面不动）；契约层 `__all__` **恒 50**（`ParentCommand` 已就位 ⇒ **零新增**
+  L1 符号）· 门面 **11** / runtime **32** 不变 · 门禁 **G1–G30** 编号与判据不变（FR-023 同款）。
+- **FR-034（验收三层 · 裁定 33）**：① **D-13 升级为值对拍**——同一「子图节点返回
+  `Command(PARENT)`」图在 freegraph / 上游（`langgraph 1.2.11` · 缺席即 skip）各跑一遍 ⇒
+  父终态 / stream 信封 / checkpoint 归属**逐项值对拍** · 判词三态 · **假 SAME == 0**；
+  ② **回归恒绿**——既有 goto/update/命令列表/resume 判据逐字不变 + 负向守卫按裁定 29/30
+  处置（裁定 30 面零翻转 · 裁定 29 面按翻转清单）+ 零依赖门禁；③ **冻结面审计**——ns 载体
+  零重造（结构断言）· V-14/V-19/V-20 判词处置逐条列明 · 契约层 50 恒定。
+- **FR-035（v1.0 完整性审计）**：本 spec MUST NOT 把任何 runtime 缺口写成「留给 v2 / 平台化
+  再说」；每条缺口 MUST 给 **v1 owner**（本 feature / B10F1 / B30F1 / B25F1 / 登记生效条件的
+  后续增量）——审计表见 §8。
+- **FR-036（回溯修订义务 · 承接义务三条已登记）**：① **既有冻结断言扫描清单** MUST 沙箱实测
+  补全（MUST NOT 只凭推理 · 宪法 v1.11.0）——扫描面至少含 `test_b27f1_send_parent.py` /
+  freeze guards / 计数断言 / 三个 acceptance 脚本；② **`harness/verification/B9F1/acceptance.py`
+  + `manual-verification.md` 同批同步**（新闸口/断言 + 覆盖率基线处置）；③ 引用公开面按
+  **现行口径**重读（门面 **11** / 契约层 **50** / runtime **32** / COMPAT 机读段 **57** 行 ·
+  差分基线 3835 passed / 17 skipped）。清单见 §10。
+
+### 4. 增量成功标准（SC-026 起续接）
+
+- **SC-026（投递生效 · 值对拍）**：子图节点 `Command(graph=PARENT, update=...)` 的用例中，
+  「父终态与上游值对拍逐项相等」的比率 == **100%**；「投递未生效（父终态缺投递值）」的现象
+  出现次数 == **0**；投递命令 `goto` 作用于父图（父节点被执行）的比率 == **100%**；
+  多层嵌套「只投直接父图」（远程跳出现象 == **0** · 逐层合成逐跳相等）的比率 == **100%**。
+- **SC-027（配套面三件）**：stream 信封断言（父 ns · 键 = 载体节点名 · 子层无该命令 updates
+  事件）成立率 == **100%**；checkpoint 归属断言（投递值在父层 ns 快照 · 子层 ns 快照不含）
+  成立率 == **100%**；resume 交互断言（恢复后节点读得到投递值 · resume 流程无扰动）成立率
+  == **100%**。
+- **SC-028（跨图未知 key 更严）**：投递 `update` 含父图未知 key ⇒ 抛 `InvalidUpdateError`
+  且 `invalid_keys` 与实际未知集合一致的比率 == **100%**；「静默丢弃」的出现次数 == **0**；
+  图内路径未知 key 判据（SC-004）逐字不变恒绿。
+- **SC-029（列表兄弟各自生效）**：命令列表含 PARENT 命令时，兄弟命令写入照常生效的比率 ==
+  **100%**；「兄弟静默丢失」的出现次数 == **0**；PARENT 命令投递兑现的比率 == **100%**。
+  ⚠️ **判据（2026-12-15 · Q6 = A 写死）**：「生效」= 兄弟写入在**子图层 checkpoint / 子图状态
+  可观察**（`get_state(ns=...)` 可查）；「子图被 bubble-up 中断」与「兄弟写入可观察」两条
+  **同时成立**的比率 == **100%**；「子图跑完才投递」的新时序出现次数 == **0**；「兄弟写入
+  未合并（静默丢失）」的出现次数 == **0**。
+- **SC-030（根图冒泡）**：根语境节点返回 `Command(graph=PARENT)` ⇒ 抛 `ParentCommand`
+  （`args[0]` = 原 `Command`）的比率 == **100%**；根语境出现 `NotImplementedError` 的次数
+  == **0**（裁定 29 翻转后）；调用方未 catch 时 `invoke` 显式失败的比率 == **100%**；
+  翻转清单内断言全部按清单处置（清单外翻转 == **0**）。
+- **SC-031（负向守卫零翻转 · 裁定 30 面）**：`Send("__parent__")` / `goto="__parent__"` /
+  `__parent__` 保留名三面既有判据与测试**逐字不动**（扫描 diff == **0**）；显式失败率
+  （V-19 / V-14-goto / 构造期 `ValueError`）各 == **100%**。
+- **SC-032（载体零重造 + 零依赖 + 计数恒定）**：新增 ns 装配路径数 == **0**（结构断言：
+  复用 `ParentCommand` / `parent_frame_ns` / `_ns.py`）；投递路径第三方 import 数 == **0**；
+  契约层 `__all__` == **50** · 门面 == **11** · runtime == **32** · 门禁编号 == **30** 且连续。
+
+### 5. 增量追溯表（FR ↔ SC · 续接）
+
+| FR | 主题 | 对应 SC | 主要判据 |
+|---|---|---|---|
+| FR-024 | claim/delivery 主体 · 单跳投递 · 载体零重造 | SC-026 / SC-032 | 父终态值对拍 · 零新增 ns 装配路径 |
+| FR-025 | stream 父 ns 信封 | SC-027 | 信封三断言 |
+| FR-026 | checkpoint 父层归属 | SC-027 | 归属两断言 |
+| FR-027 | resume 交互判定（D-2 边界） | SC-027 | 恢复后读到投递值 |
+| FR-028 | 命令列表兄弟各自生效 | SC-029 | 兄弟生效 + 零丢失 |
+| FR-029 | 跨图未知 key 更严 | SC-028 | `InvalidUpdateError` + 零静默 |
+| FR-030 | 根图语境冒泡（破冻结面） | SC-030 | `ParentCommand` 冒泡 + 翻转清单 |
+| FR-031 | Send / goto `__parent__` 判词保持 | SC-031 | 负向判据零翻转 |
+| FR-032 | 零依赖红线 | SC-032 | 第三方 import == 0 |
+| FR-033 | 既有冻结面零破 | SC-032 | 计数恒定 · H-1…H-4 不破 |
+| FR-034 | 验收三层 · D-13 值对拍 | SC-026 / SC-027 | 假 SAME == 0 |
+| FR-035 | v1.0 完整性审计 | （审计表 §8） | 零「留给 v2」项 |
+| FR-036 | 回溯修订义务三条 | （义务表 §10） | 清单落盘率 == 100% |
+
+> **总计数（本增量后）**：**FR 36 条**（FR-001…FR-036 连续）· **SC 32 条**
+> （SC-001…SC-032 连续）· **裁定 33 条**（1…33 连续）· 双向覆盖无空缺。
+
+### 6. 三条 PARENT 系失败信号处置总表（写死）
+
+| 输入形态 | 上游（实测） | freegraph（本增量后） | 处置 |
+|---|---|---|---|
+| 节点返回 `Command(graph=PARENT)` · **子图语境** | 投递父图（P1/P2） | **投递直接父图**（FR-024 · 认领判据对位 `pregel/_retry.py:622`） | 语义兑现 |
+| 节点返回 `Command(graph=PARENT)` · **根语境** | `ParentCommand` 冒泡至调用方（P10） | **同型冒泡**（FR-030 · 裁定 29 · X-5 破冻结面登记） | 对齐（判词替换） |
+| `Command(goto=Send("__parent__",...))` | warning + 忽略（P8 · `_algo.py:977-979`） | **V-19 显式失败**（FR-031 · 裁定 30 · D-13b 保持） | STRICTER 保持 |
+| `goto="__parent__"`（字符串） | warning + 忽略（P9 · `_algo.py:311-313`） | **V-14-goto 显式失败**（FR-031 · 裁定 30 · COMPAT :164 段③ 保持） | STRICTER 保持 |
+| `__parent__` 作为用户节点名 | —（上游无保留名概念） | **构造期 `ValueError`**（保留名 · 不变） | 不变 |
+| 图输入侧 `invoke(Command(graph=PARENT))` | `InvalidUpdateError("There is no parent graph")`（P11 · `_io.py:58-59`） | 归 **B7F3 / B10F1**（本 feature MUST NOT 越界 · 锚点已登记） | 边界注记 |
+
+### 7. 怪癖 / 差异登记（X 编号续接 X-4）
+
+| # | 类型 | 内容 | 处置 |
+|---|---|---|---|
+| **X-5** | **破冻结面（裁定 29）** | 根语境 `Command(graph=PARENT)` 判词从 V-14 `NotImplementedError` 替换为 `ParentCommand` 冒泡（原签「异常类型不同、语义等价（都失败）」升级为「同类对齐」） | 发起者拍板 2026-12-15 · 翻转清单沙箱实测 · 追认落 manual-verification · COMPAT :164 段① 措辞替换（拆分而不删） |
+| **X-6** | **STRICTER（裁定 31）** | 跨图投递未知 key：freegraph `InvalidUpdateError` vs 上游完全静默（P3 · 零信号） | 登记差异 · 图内路径不动 · 值对拍该场景按已登记分叉判词 |
+| **X-7** | **DIFF（裁定 32）** | 命令列表含 PARENT：freegraph 兄弟各自生效 vs 上游兄弟静默丢弃（P7 · `_write.py:123` 自证） | 登记差异 · 裁定 15 延伸 · 值对拍按已登记分叉判词 |
+| （登记 · 不占 X） | **机制怪癖对位** | 多层嵌套：中层节点向顶层投递时 bubble-up 穿透中层循环 ⇒ 中层本地状态不回传顶层（P6） | freegraph 实现若因 bubble-up 机制**自然得出同形** ⇒ 值对拍 SAME；若形状分叉 ⇒ 增量内登记并给 owner（**本 feature**）· MUST NOT 顺手「修」成与上游不同且未登记的形状 |
+
+### 8. v1.0 完整性审计（零「留给 v2」项）
+
+| runtime 能力 | 状态 / owner |
+|---|---|
+| `Command.PARENT` claim/delivery 主体 + 配套面（stream / checkpoint / 列表 / resume 交互） | **本 feature**（步 23 · FR-024…FR-029） |
+| 根图语境 `ParentCommand` 冒泡（可被调用面） | **本 feature**（FR-030 · 裁定 29） |
+| 多中断 `resume` map（by id） | **B10F1**（步 24 · W2 · 复用 ns 机制 · D-2 边界注记同批落） |
+| `xray` 渲染消费 PARENT 数据 | **B22F1**（步 25 · W3 · 无直接耦合 · 核对） |
+| async 子图变体镜像（投递路径的 async 面） | **B30F1**（步 29 · W4 · 本步同步面为母版） |
+| 最终验收覆盖子图 + PARENT 端到端 | **B25F1**（步 30 · W5） |
+| v3 `.subgraphs` 投影 | **B8F2 后续增量**（B27F1 Q7 = A 裁定保持 · 本增量不承接、不重开） |
+| 图输入侧 `Command`（`invoke(Command(...))` 全形态） | **B7F3 / B10F1**（P11 锚点已登记） |
+
+⇒ **无任何项写「留给 v2」**（v2 已取消 · 2026-11-26）；治理机制（原则 XI 版本重核实 / 原则 XII
+最优设计 / COMPAT 维护规则）已在 · 照章执行。
+
+### 9. 历史判词处置清单（拆分而不删 · 本轮已在正文就地标注）
+
+| 旧口径位置 | 处置 |
+|---|---|
+| **US3**「`Command.PARENT` 被识别但不越界」（v1 无子图时代） | **标注历史**（判词对 `goto` 路径仍有效 · 子图语境投递语义由本增量替代 · 已就地加注） |
+| Session 2026-11-11 **Q2 裁定**（:63-77 ·「子图属 v2 能力」理由） | **理由注记更新**（理由失效：子图已有 + 根语境判词被裁定 29 替换 · 判词演进链已就地加注） |
+| **FR-005**（v1 无子图行为可判定 · 「跨层传播属 v2」） | **增量替代注记**（`goto` 路径判词保持 · `graph=` 槽位由裁定 28–31 接管） |
+| **FR-007 P4 注记①②**（根图 V-14 / 子图能力缺口） | **注记更新**（① 被裁定 29 替换 · ② 由本增量兑现 · 已就地加注） |
+| spec **:139-140**「freegraph 无 `graph=` 字段」 | **P3 前历史口径注记**（P3 已对齐四语义槽 · COMPAT :164） |
+| **裁定 7**（`Command.PARENT` v1 行为 = 显式失败） | **注记**：其「`graph=` 槽位」部分被裁定 29/31 接管；`goto` 路径部分由裁定 30 保持 |
+| **Edge Cases**「命令列表里含 `Command.PARENT` ⇒ 同款 `NotImplementedError`」 | **增量替代**（子图语境 = 投递 + 兄弟各自生效 · FR-028 · 已就地加注） |
+| **Out of Scope**「子图与 `Command.PARENT` 跨层传播属 v2（C26）」 | **历史注记**（v2 已取消 · 本子图 + 本增量兑现） |
+| **FR-022**（「子图与 `Command.PARENT` 跨层传播（C26 · v2）」不越界清单） | **注记**：该项已被本增量承接 · 其余不越界项不变 |
+| **Key Entities**「`Command.PARENT`：v1 无子图 ⇒ 显式失败」 | **注记**（`goto` 路径保持 · `graph=` 槽位语义见增量节） |
+
+### 10. 回溯修订义务表（登记给 plan / tasks · 本轮不动）
+
+| 文件 | 义务 |
+|---|---|
+| `specs/b9f1-command-primitive/spec.md` | **本轮落点**（已完成） |
+| `COMPAT.md` | B9F1 行 :42 状态销账（「claim/delivery 已兑现」· 不重复销账纪律）· 串行步 23 :108 · `Command` 机读行 :164 段①（X-5 措辞替换 · 拆分而不删）/ 段②（兑现措辞）· 功能域 C 行 |
+| `specs/b27f1-subgraph/` | **W1 状态回填**（spec 承接节 + tasks W1 注记「语义已兑现」） |
+| `specs/b10f1-interrupt-resume/spec.md` | **D-2 边界复核注记**（投递 × resume 交互归属写死：投递语义归 B9F1 已兑现 · resume 语义仍归 B10F1） |
+| `harness/verification/B9F1/acceptance.py` + `manual-verification.md` | **同批同步（承接义务 ②）**：新闸口/断言（值对拍 D-13 升级版）+ 覆盖率基线处置 + X-5 追认文字（**阻断合入**） |
+| `harness/features/README.md` + 下游提示词初稿 | B9F1 行状态 + **B10F1 W2 / B22F1 W3 / B30F1 W4 / B25F1 W5** 承接注记（只接线 · 逐条最小改动） |
+| `src/freegraph/runtime/`（`superstep.py` / `_fanout.py` / `_ns.py` 等） | claim/delivery 接线落点（**登记给 tasks · 本轮不动** · W1 红线：复用 `_ns.py` 装配式零重造） |
+| `tests/` | 投递行为单测 + 上游实跑对照（D-13 值对拍）+ **既有冻结断言扫描清单**（承接义务 ① · **沙箱实测补全 · MUST NOT 只凭推理** · 扫描面至少：`test_b27f1_send_parent.py` / freeze guards / 计数断言 / 三个 acceptance 脚本 · 预期翻转项 = X-5 面 · 零翻转项 = 裁定 30 面） |
+| `plan.md` / `tasks.md`（本 feature） | 增量任务化（FR-024…FR-036 / SC-026…SC-032 / 裁定 28–33 落任务 + X-5 追认任务阻断合入） |

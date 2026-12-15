@@ -981,26 +981,29 @@ def _lg_command(*, graph, update):
 
 
 def test_d13_command_parent_carrier_parity() -> None:
-    """D-13 · **判词 = DIFF（Q1 边界登记 · 非 SAME）**：
+    """D-13 · **判词 = SAME（B9F1 增量 · 值对拍升级 · 拆分而不删）**：
 
     * 上游：子图节点 ``Command(graph=PARENT)`` ⇒ **投递**父状态
-      （``_retry.py:618-631`` claim/delivery 已就位 · 探针 2026-12-15）；
-    * freegraph：**载体级冒泡**（``ParentCommand`` raise · 无投递）——
-      claim/delivery 与端到端验收 = 步 23 B9F1（Q1 = A 冻结裁定 ·
-      本步销账措辞 = 「载体级传播通道」）。
+      （``pregel/_retry.py:618-632`` claim/delivery · 探针 2026-12-15）；
+    * freegraph：**同型投递**（B9F1 增量兑现 · 裁定 28 · research D-11 认领
+      钩子 · 父终态与上游逐项相等）。
 
-    本用例钉死两侧**各自的登记行为**（freegraph 侧断言不含投递语义）。
+    ⚠️ **2026-12-15 升级记录（拆分而不删 · T047 实测清单）**：原判词 =
+    **DIFF（Q1 边界登记）** —— freegraph 侧为**载体级冒泡**（``ParentCommand``
+    raise · 无投递 · Q1 = A 冻结裁定「claim/delivery = 步 23 B9F1」）。本增量
+    兑现后 ⇒ D-13 从「DIFF 登记」升级为**投递行为值对拍**（裁定 33 ·
+    FR-034）。
     """
-    from freegraph.contracts import ParentCommand
-
-    # freegraph 侧：载体级冒泡（ParentCommand raise）
-    with pytest.raises(ParentCommand) as excinfo:
-        _command_parent_graphs(True).invoke({"x": 0, "log": []})
-    assert excinfo.value.command.graph == "__parent__"
+    # freegraph 侧：投递兑现（父终态含投递值）
+    fg_out = _command_parent_graphs(True).invoke({"x": 0, "log": []})
+    assert "from-child" in fg_out["log"], f"freegraph 投递: {fg_out}"
 
     # 上游侧：投递母版（父状态收到 from-child）
     up_out = _command_parent_graphs(False).invoke({"x": 0, "log": []})
     assert "from-child" in up_out["log"], f"上游投递母版: {up_out}"
+
+    # 值对拍：父终态逐项相等（裁定 33 · 假 SAME == 0）
+    assert fg_out == up_out, f"值对拍分叉: fg={fg_out} up={up_out}"
 
 
 # ── D-13b · Send(__parent__) 上游对位（warning + 忽略 vs V-19 显式失败）──

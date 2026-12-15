@@ -1069,21 +1069,23 @@ def _normalize_command(
 ) -> dict[str, Any]:
     """**归一**单条命令（契约 §2 · FR-003 · FR-004 · FR-010）。"""
     if command.graph == Command.PARENT:
-        if is_nested():
-            # ── B27F1 · T036（R-6② · I-7 · Q1 = A · 拆分而不删）：子图语境
-            # ⇒ **载体级冒泡** —— 不再 V-14 blanket 拒绝，改抬
-            # ``ParentCommand``（上游 ``graph/state.py:1761`` 对位 · 结构
-            # DIFF ②：⊂ FreegraphError）；冒泡经 R-4 嵌套通道；
-            # ``parent_frame_ns`` 重写 helper 就位（``_ns.py`` · 上游
-            # ``_retry.py:544-570`` 对位）—— **claim/delivery = 步 23
-            # B9F1**（MUST NOT 越界实现投递 · 本步销账措辞 = 「载体级传播
-            # 通道」）。根图语境判词一字不改（F-8）。──
-            raise ParentCommand(command)
-        raise NotImplementedError(
-            "Command.graph == Command.PARENT ('__parent__') is not supported "
-            "in this version: Command.PARENT 语义兑现归 B9F1（步 23 · "
-            "运行期载体已由 B27F1 交付：子图语境冒泡就位）(V-14)"
-        )
+        # ── B9F1 增量 · T050（裁定 29 · X-5 · 拆分而不删）：**根/子分支统一**
+        # —— **无条件**抬 ``ParentCommand``（上游 ``graph/state.py:1761-1762``
+        # 对位 · 2026-12-15 重核）：**有父帧**（本任务为子图 wrapper）⇒ 父图
+        # 任务执行现场认领投递（T051 · research D-11 · 上游
+        # ``pregel/_retry.py:618-632`` 同构）；**无父帧**（根语境）⇒ 冒泡至
+        # 调用方（上游 P10 对位 · ``args[0]`` = 原 ``Command``）。
+        # ⚠️ 原 V-14 根分支（``NotImplementedError`` · 「语义兑现归 B9F1」文案）
+        # **退役** —— X-5 破冻结面（登记项 R-10 · 追认阻断合入 · 发起者论据：
+        # ① 子图已交付后 ``NotImplementedError`` 是假信号；② v1.0 圆满定义③
+        # 「可调用的钩子」⇒ 用户应用 = 调用方）。不 catch 的用户照样显式失败
+        # （⊂ FreegraphError · 「显式失败优于静默」不破）。
+        # ⚠️ ``graph=<任意非 PARENT 字符串>`` **不走本分支** —— 上游只检查
+        # PARENT 哨兵（实现轮探针订正 2026-12-15 · F1 裁定更新 A）：忽略槽位 ·
+        # 图内生效（下方正常归一路径）。
+        # ⚠️ ``goto="__parent__"``（V-14-goto · ``_parse_goto_targets``）**一字
+        # 不动**（裁定 30）。──
+        raise ParentCommand(command)
     update = command.update
     if update is None:
         writes: dict[str, tuple[Any, ...]] = {}
@@ -1116,13 +1118,25 @@ def _normalize_command_list(
     writes: dict[str, tuple[Any, ...]] = {}
     gotos: list[str] = []
     fanout: list[_FanOutTask] = []
+    # ── B9F1 增量 · T054（裁定 32 · Q6 = A · X-7 · 拆分而不删）：PARENT 命令
+    # **不中断**列表归一 —— 记录**首条** PARENT（投递由认领钩子承载 · T051），
+    # 其余元素**照常归一**（兄弟各自生效 = 裁定 15「列表按序依次生效」的自然
+    # 延伸）。上游「遇 PARENT 即 raise · 兄弟丢弃」怪癖**不照抄**（P7 探针 ·
+    # ``_write.py:123`` 自证）⇒ 兄弟部分写入随异常实例带出（**实例属性** ·
+    # L1 类零改动 · 异常对象同一性保持）⇒ 认领钩子保留为本任务结果
+    # （本轮合并 · FR-012 限定注记：控制流信号 ≠ 错误轮）。──
+    parent_cmd: Command | None = None
     for element in commands:
         if isinstance(element, Send):
             raise TypeError(
                 "Command list elements must be a Command or a dict, "
-                "got Send (V-10)"
+                f"got Send (V-10)"
             )
         if isinstance(element, Command):
+            if element.graph == Command.PARENT:
+                if parent_cmd is None:
+                    parent_cmd = element
+                continue
             part = _normalize_command(element, node_names, producer)
         elif isinstance(element, dict):
             part = {
@@ -1141,7 +1155,52 @@ def _normalize_command_list(
             if target not in gotos:
                 gotos.append(target)
         fanout.extend(part["fanout"])
+    if parent_cmd is not None:
+        exc = ParentCommand(parent_cmd)
+        exc.__freegraph_partial__ = {  # noqa: SLF001 —— 实例属性载体（见上注）
+            "writes": writes,
+            "gotos": tuple(gotos),
+            "fanout": tuple(fanout),
+        }
+        raise exc
     return {"writes": writes, "gotos": tuple(gotos), "fanout": tuple(fanout)}
+
+
+def _synthesize_claimed_command(
+    spec: GraphSpec,
+    producer: str,
+    command: Command,
+) -> dict[str, Any]:
+    """**认领合成** —— 被认领的 PARENT 命令 ⇒ 本任务的归一结果（B9F1 增量 ·
+    T051 · research D-11 · 上游 ``pregel/_retry.py:618-632`` 认领对位）。
+
+    * ``update`` ⇒ **与 ``_normalize_command`` 同形**的待写入（C6 校验在
+      **合并处**天然适用 ⇒ 跨图未知 key 同信号 ``InvalidUpdateError`` ·
+      FR-029 / D-15 **零新增校验代码**）；
+    * ``goto`` ⇒ ``_parse_goto_targets``（**父图**节点表 · V-13 校验同形 ⇒
+      未知父图目标显式失败 · 与图内判据一致）；
+    * producer = **载体节点名** ⇒ stream 父 ns updates 信封键（P4 对位）与
+      动态边登记同源（「下一轮」同款 · P2 对位）。
+
+    ⚠️ **W1 红线**：本函数零 ns 装配（ns 载体复用 B27F1 ``_ns.py`` 装配式 ·
+    认领发生在父图任务执行现场 ⇒ ns 现场由既有 ``bind_task_ns`` 承载）。
+    """
+    update = command.update
+    if update is None:
+        writes: dict[str, tuple[Any, ...]] = {}
+    elif isinstance(update, dict):
+        writes = {key: (value,) for key, value in update.items()}
+    elif isinstance(update, (list, tuple)) and all(
+        isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], str)
+        for item in update
+    ):
+        writes = {key: (value,) for key, value in update}
+    else:
+        raise TypeError(
+            f"Command.update must be a dict or None, got {type(update).__name__} (V-11)"
+        )
+    gotos, fanout = _parse_goto_targets(command.goto, spec.nodes, producer)
+    return {"writes": writes, "gotos": gotos, "fanout": fanout}
 
 
 def _parse_goto_targets(
@@ -1609,6 +1668,12 @@ def _run_round(
     checkpoint_id: str | None = None,
     node_cache: Any = None,  # B29F1 · T015 贯穿（消费 = T031 · _inner 缓存检查）
     loop_ns: str = "",  # B27F1 · T007：本 loop 的 ns（根 = "" · 子 = 父任务全链）
+    deferred_out: dict[TaskId, BaseException] | None = None,
+    # ↑ B9F1 增量 · T051（Q6 = A · FR-012 限定注记）：``ParentCommand`` =
+    # **控制流信号 ≠ 错误轮** —— 给定 dict ⇒ 延迟异常**记入**（本轮写入含
+    # 兄弟部分写入照常合并 + 持久化后，由调用方在**轮完成之后** re-raise ·
+    # _run_graph_loop 消费）；缺省 ``None`` ⇒ 本轮合并完成后**直接 re-raise**
+    # （run_super_step / run_super_steps / stream 路径 · 无持久化关注点）。
 ) -> tuple[
     list[str],
     dict[str, dict[str, tuple[Any, ...]]],
@@ -1736,6 +1801,9 @@ def _run_round(
     _thread_id = current_stream_ids()[1]
     if _thread_id is None:
         _thread_id = resolve_config(route_config).resolved_thread_id()
+
+    # ── B9F1 增量 · T051：轮级延迟异常账本（Q6 = A · 认领钩子写 · ⑥ 消费）──
+    deferred: dict[TaskId, BaseException] = {}
 
     def _bind(
         task_id: TaskId,
@@ -1905,7 +1973,40 @@ def _run_round(
                     node_cache.set({cache_key: (normalized, node.cache_policy.ttl)})
                 return normalized
 
-        return _inner
+        def _guarded() -> dict[str, Any]:
+            """B9F1 增量 · T051：**认领钩子**（research D-11 · 上游
+            ``pregel/_retry.py:618-632`` 任务执行现场认领对位）。
+
+            认领判据 = **``cmd.graph == Command.PARENT`` 哨兵 且 本任务为子图
+            wrapper 任务**（``__freegraph_subgraph__`` 标记 · _stategraph 装配）：
+
+            * **认领**（判据命中）⇒ 命令交本图：``update``/``goto`` 经
+              :func:`_synthesize_claimed_command` 合成本任务归一结果（producer =
+              载体节点名 · C6/V-13 校验在合并/解析处天然适用）⇒ **不 re-raise**
+              ⇒ 本图循环继续（上游 ``task.writers`` 认领同构）；
+            * **不认领**（根语境 / 非 wrapper 任务）⇒ 兄弟部分写入（若列表归一
+              带出 · T054）保留为**本任务结果**（本轮照常合并 · Q6 = A）⇒ 异常
+              记入 ``deferred``（轮合并 + 持久化完成后 re-raise ⇒ 子图被
+              bubble-up 中断 · 上游 P6 同形）。
+
+            ⚠️ ``graph=<任意非 PARENT 字符串>`` **不会到达此处**（归一只对
+            PARENT 哨兵抬 ``ParentCommand`` · F1 裁定更新 A · 上游同形）。
+            """
+            try:
+                return _inner()
+            except ParentCommand as exc:
+                cmd = exc.args[0]
+                if cmd.graph == Command.PARENT and getattr(
+                    node.run, "__freegraph_subgraph__", False
+                ):
+                    return _synthesize_claimed_command(spec, target, cmd)
+                deferred[task_id] = exc
+                partial = getattr(exc, "__freegraph_partial__", None)
+                if partial is not None:
+                    return dict(partial)
+                return {"writes": {}, "gotos": (), "fanout": ()}
+
+        return _guarded
 
     cap = _resolve_cap(len(records), max_concurrency)
     # ── B29F1 · 2026-12-13（发起者拍板选项 A · X-06 关联）：handler **可达**
@@ -2170,6 +2271,16 @@ def _run_round(
     if interrupts:
         record_round_tasks(task_snapshot)
         raise GraphInterrupt(interrupts)
+    if deferred:
+        # ── B9F1 增量 · T051（Q6 = A · FR-012 限定注记）：``ParentCommand`` =
+        # 控制流信号 ≠ 错误轮 ⇒ 本轮写入（含兄弟部分写入 · T054）已在 ⑤ 照常
+        # 合并；此处按 **TaskId 序**移交延迟异常。⚠️ 优先级 = **真错误 > 中断 >
+        # 控制流信号**（确定性处置 · 登记）。``deferred_out`` 给定 ⇒ 交调用方
+        # 在轮完成 + 持久化之后 re-raise（_run_graph_loop）；缺省 ⇒ 直接 raise。──
+        if deferred_out is not None:
+            deferred_out.update(deferred)
+        else:
+            raise deferred[min(deferred)]
     return list(executed), pending, task_snapshot
 
 
@@ -2855,6 +2966,10 @@ def _run_graph_loop(
                 checkpoint_id_of(written) or current_checkpoint_id
             )
         collector, token = bind_error_interrupts()
+        # ── B9F1 增量 · T051（Q6 = A）：轮级延迟异常账本 —— ``ParentCommand``
+        # 不在轮内直接抛（兄弟部分写入须先合并 + 持久化）⇒ 轮完成 + checkpoint
+        # 之后在本层 re-raise（下方 put_step 之后）。──
+        round_deferred: dict[TaskId, BaseException] = {}
         try:
             round_executed, round_pending, round_tasks = _run_round(
                 spec,
@@ -2866,6 +2981,7 @@ def _run_graph_loop(
                 node_cache=node_cache,
                 # B27F1 · T007：本 loop 的 ns（经补丁 config 流入 · I-1/I-2）
                 loop_ns=_loop_ns,
+                deferred_out=round_deferred,
             )
         except GraphInterrupt as exc:
             reset_error_interrupts(token)
@@ -2978,6 +3094,13 @@ def _run_graph_loop(
                 current_checkpoint_id = (
                     checkpoint_id_of(written) or current_checkpoint_id
                 )
+        if round_deferred:
+            # ── B9F1 增量 · T051（Q6 = A · 拆分而不删）：控制流信号 —— 本轮
+            # 写入（含兄弟部分写入 · T054）已经**普通轮路径**合并 + 持久化
+            # （上方 put_step · 子层 checkpoint 可观察 = Q6 = A 判据）⇒ 此处按
+            # TaskId 序 re-raise ⇒ 子图被 bubble-up 中断（上游 P6 同形 ·
+            # ``_write.py:123`` 注释自证的「不持久化」怪癖**不照抄** · X-7）。──
+            raise round_deferred[min(round_deferred)]
         triggered = None
     result = SuperStepResult(
         state=_sparse_state(spec, state),

@@ -616,6 +616,8 @@ runtime 价值 ⇒ P3；其判据（零遗漏 / 零回归 / 单签署）全部�
   实现轮如触达则登记）。
 - **后继接线**（宪法 v1.8.0 承接通则 · 本 feature 冻结的接口 / 口径由下一棒承接）：
   步 23 B9F1 MUST 按 FR-018 载体口径兑现 `Command.PARENT` 语义（不得重造 ns 载体）；
+  ✅ **2026-12-15 B9F1 增量已兑现**（claim/delivery · 裁定 28–33 · 载体零重造 ·
+  详见 `specs/b9f1-command-primitive/spec.md` 增量节 · W1 状态已回填 tasks）；
   步 24 B10F1 MUST 复用 FR-011/FR-012 的 ns 冒泡 / 回投机制实现 resume map（by id）；
   步 25 B22F1 MUST 只消费 FR-015 的结构载体（渲染面零重造）——对应 plan/tasks MUST 留
   可勾选接线条目。

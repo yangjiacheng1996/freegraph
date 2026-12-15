@@ -840,6 +840,13 @@
    四字段**已冻结** ⇒ 本 feature **另立**入口、不改既有面。
 4. **上游 `langgraph 1.2.11` 是唯一权威**（宪法原则 XI）⇒ 本 spec 的所有上游锚点已带
    版本 + `路径:行号`，行为断言已**实测**（E-1…E-26）。
+5. **B9F1 增量（2026-12-15）D-2 边界复核注记**：`Command.PARENT` 的 claim/delivery
+   语义已由 B9F1 增量兑现（**投递 × resume 交互已实证**：投递在父图 interrupt **之前**
+   完成并随父层 checkpoint 落盘 · resume 流程无扰动 · 恢复后节点读得到投递值 ·
+   判据 = `specs/b9f1-command-primitive/tests` 之
+   `tests/runtime/test_command_parent_resume.py`）⇒ `Command.resume` 槽位的**运行期语义
+   仍归本 feature**（B10F1 多中断 resume map = W2 不变）· 本增量 **MUST NOT 亦未**改写
+   resume 语义（D-2 边界保持）。
 5. **零第三方运行时依赖**（宪法依赖白名单）⇒ `.id` 的摘要 MUST 用标准库
    （`hashlib.blake2b`）⇒ 与上游的 `xxhash` **不同**（偏离登记 **X-4**）⇒ id 的
    **长度与唯一性**与上游**同款**。

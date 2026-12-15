@@ -342,3 +342,88 @@ this step」；计算处 `pregel/main.py:1379-1390`：`tuple(t.name for t in nex
 | 1 | **重新核实** 本文件 §1 引用的全部**上游行号**（`types.py:683-701` / `:798-848` · `graph/state.py:98` / `:1456-1493` / `:1498-1504` / `:1525-1530` / `:1551-1558` / `:1749-1775` / `:1778-1789` · `pregel/_io.py:56-78` · `pregel/main.py:1379-1390` · `pregel/_write.py:172-192` · `prebuilt/tool_node.py:895-910`） | 换上游版本时 | spec **FR-017** · SC-020 |
 | 2 | **重跑** 一次性取证脚本（`/tmp/opencode/lg_b9f1_probe.py` · **不进仓库**）复核 **E-01…E-08** 的输出 | 换上游版本时 | 本文件 §1 |
 | 3 | **把 freegraph 侧的实现放到 CI 最低档 3.11 上跑**（上游取证用的是 3.12 ⇒ **行为取证**与 freegraph 的 **3.11 承诺**是**两件事**） | 实现阶段（tasks） | spec **FR-017** / Assumptions「Python 基线」 |
+
+---
+
+## §5 增量研究（2026-12-15 · claim/delivery 兑现 · D-11…D-16）
+
+> **输入**：spec 增量节 §1（上游探针 P1–P12 · `langgraph 1.2.11` 源码重核 + 实跑双证）·
+> 当前代码勘察（`superstep.py` / `_stategraph.py` / `_ns.py` / `_fanout.py` · 2026-12-15）。
+> **纪律**：每条 = 决策 / 理由 / 被否方案；行为契约以 spec 为准 · 本节只定**实现落点**。
+
+### D-11 · 认领钩子的落点 = **父图循环的任务执行现场**
+
+- **决策**：在 `_run_round` 的任务执行处（`superstep.py` 现 `except BaseException` 通用分支
+  **之前**）新增**专用 `except ParentCommand` 分支**：捕获 ⇒ **认领判据 =
+  `cmd.graph == Command.PARENT` 哨兵 且 本任务为子图 wrapper 任务**（实现轮探针订正 ·
+  2026-12-15 发起者复拍板 A：任意非 PARENT 图值**不产生异常**——上游忽略槽位 · 图内生效 ·
+  freegraph 现行代码已同形 ⇒ F1 冲突自动消解；上游 ns/任务名匹配认领路径不复制）⇒ 认领时
+  把携带命令的 `update` 交**父图既有写入合并路径**（作为
+  本任务的写入 · producer = **载体节点名**）、`goto` 交**动态边机制**（同 producer · 「下一轮」
+  同款）⇒ **不 re-raise** ⇒ 父图循环继续。
+- **理由**：① 与上游**同构**——上游母版 `pregel/_retry.py:618-632` 就是在**任务执行现场**
+  （`task.proc.invoke` 外）`except ParentCommand` 并经 `task.writers` 认领；② freegraph 的
+  `_run_round` 任务执行处**手上有** producer/TaskId ⇒ stream updates 信封「键 = 载体节点名」
+  （P4 对位）**天然满足**；③ **多层嵌套自动逐层合成**——每层循环都在自己这层认领（孙子图异常
+  先被中层循环认领 · 认领后不再上行 = 单跳语义 · P6 对位）；④ 根语境**无认领方** ⇒ 异常自然
+  逃逸出 `run_graph` → `invoke` → 调用方（P10 对位 · 零额外代码）。
+- **被否方案**：
+  - **A · `_stategraph.py` wrapper 层捕获**：producer/轮次上下文丢失（信封键、动态边登记都要
+    重建）· 与上游机制不同构 ⇒ 否。
+  - **B · `run_graph` / invoke 层捕获**：太晚——轮级状态（待写入/版本账本）已在 `_run_round`
+    失败路径回滚 ⇒ 认领时无轮可挂 ⇒ 否。
+  - **C · 照抄上游 `cmd.graph in (ns, recast(ns), task.name)` 三态匹配**：那是上游**远程图 /
+    平台层**的路由能力（freegraph 无对位物）⇒ freegraph 认领判据 = **「本循环是否父帧」**
+    单态即可（`graph=PARENT` 恒指向直接父图）⇒ 不复制（Edge Case「任意字符串 ⇒ 冒泡」由
+    统一抬升自然派生 · spec 增量节 Edge Cases）。
+
+### D-12 · 兄弟写入的合并时机 = **本轮合并完成后 re-raise**（Q6 = A）
+
+- **决策**：`_normalize_command_list` 遇 PARENT 元素时**不再让部分写入随异常蒸发**——归一阶段
+  把已累积的部分写入**保留**（轮级槽位 / 归一返回形态由 tasks 定 · 行为契约见下），本轮
+  super-step **照常完成写入合并（阶段 ④⑤⑥）与 checkpoint**，随后**再 re-raise** `ParentCommand`
+  中断子图后续轮次。单条 `Command(graph=PARENT)`（无兄弟）同机理（部分写入为空）。
+- **理由**：① Q6 = A 的可观察判据 = 「兄弟写入在子图层 checkpoint / `get_state(ns=...)` 可观察」
+  ⇒ 必须在子 loop 死亡前完成合并 + 落盘；② `ParentCommand` = **控制流信号 ≠ 错误轮**
+  （FR-012 限定注记）⇒ 不走「出错轮回滚」路径；③ 「子图跑完再投递」的新时序被**明令禁止**
+  （SC-029 · 与上游 P6 中断形态同形）。
+- **被否方案**：
+  - **A · 把部分写入附在 `ParentCommand` 异常对象上带出去**：污染 L1 载体（`args: tuple[Command]`
+    是 B27F1 已签结构 + 上游对位）⇒ 否。
+  - **B · 立即 raise、兄弟随轮失败丢弃**：= 上游怪癖（X-7）· 违反裁定 32 与 Q6 ⇒ 否。
+
+### D-13 · 根语境统一抬升 = **删 `is_nested()` 分支**（X-5 · R-10）
+
+- **决策**：`_normalize_command` 的 PARENT 分支改为**无条件** `raise ParentCommand(command)`
+  （V-14 根分支及其文案退役）；`_parse_goto_targets` 的 V-14-goto **不动**（裁定 30）。
+- **理由**：① 根/子分支统一后模型更简（「一律抬升 · 有父帧认领 · 无父帧逃逸」）；② 上游 P10
+  对位（`args=(Command,)` 已由 B27F1 载体保持）；③ `invoke` / `stream` / `_stategraph` 全链
+  **零改动**（异常本就穿透——B27F1 测试已证子图语境能逃逸到调用方）。
+- **代价（已登记）**：破 V-14 已签判词 ⇒ X-5 + R-10（追认阻断合入）+ R-11 翻转清单沙箱实测。
+
+### D-14 · stream / checkpoint 配套面 = **预期天然落位 · 值对拍实证**
+
+- **决策**：不为此增量**新写** stream / checkpoint 代码——投递写入走父图**既有**合并路径 ⇒
+  ① updates 信封：父 loop 的既有事件管道按任务写入发信封 ⇒ 键 = producer = 载体节点名
+  （P4 对位）；② checkpoint：父 loop 的既有 saver 写侧按父 ns 落盘（P5 对位）；③ 子层 ns
+  不含投递值（认领发生在父层 · 子 loop 已中断）。**实现轮以值对拍实证**；若形状分叉 ⇒
+  按 spec §7 治理路径登记（owner = 本 feature）· MUST NOT 顺手修成未登记形状。
+- **理由**：W1 红线（载体零重造）+ 「上游机制同构 ⇒ freegraph 既有机制应同形」原则 XII。
+
+### D-15 · 跨图键过滤更严 = **零新增校验代码**（X-6）
+
+- **决策**：投递 `update` 直接交父图**既有写入合并路径**（H-2 的同一条）⇒ 父图未知 key 在
+  合并处自然抛 `InvalidUpdateError`（C6 · `invalid_keys` 全列）——**不写任何新校验**。
+- **理由**：① FR-029 的「更严」= freegraph 图内口径的**自然延伸**（同一条路径 ⇒ 同一失败
+  信号）；② 上游「完全静默」是通用容错分支的副产品（P3 · 零信号）⇒ 不复制；③ 图内路径
+  逐字不动（H-2 冻结面不破）。
+
+### D-16 · 值对拍 harness = **differential 同款 + 缺席即 skip**
+
+- **决策**：新增 `tests/differential/test_b9f1_parent_delivery_parity.py`——同一「子图节点
+  返回 `Command(PARENT)`」图在 freegraph / 上游各构建执行 ⇒ **父终态 / stream 信封 /
+  checkpoint 归属**逐项值对拍；`langgraph` 缺席（本环境用户 site-packages 有 ⇒ 实跑；CI 无 ⇒
+  skip）即 skip；判词三态（SAME / DIFF-已登记 / 新发现）· **假 SAME == 0**；X-6 / X-7 场景
+  的期望值 = 「已登记分叉」判词（不算假 SAME）。
+- **理由**：裁定 33（三层验收①）· B27F1 D-13 从「DIFF 登记」升级窗口的兑现 · B7F3 Q5 同款
+  论证（运行期行为源码参照不足以定值语义）。

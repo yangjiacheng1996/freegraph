@@ -792,3 +792,34 @@ harness/verification/B7F1/acceptance.py:135:FORBIDDEN_NAMES = (
   warning `wrote to unknown channel branch:to:__parent__, ignoring it.` + 正常返回；子图
   `graph=PARENT, goto="after"` ⇒ `{'log': ['child','after']}`（跳回父图）。
 - **可判定**：`tests/differential/test_b24f1_matrix_parity.py::test_b24f1_d04_command_parent_semantics_are_three_way`。
+
+---
+
+## 追加追认（2026-12-15 · B9F1 增量 · `Command.PARENT` claim/delivery 兑现 · 串行步 23）
+
+> **状态**：**已签署（2026-12-15 · 发起者）** —— 发起者在本会话中确认「人工验收通过」
+> 并明示授权签署（完整版 acceptance 实跑 100/100 PASS · 全量回归 3862 passed / 0 failed ·
+> 差分覆盖率 100% 为其证据基础）。tasks T065 已闭合 ⇒ 本增量**可合入**。
+
+### 追认事项清单（逐项点名 · 宪法 v1.6.0）
+
+| # | 事项 | 内容 | 签署人 | 日期 |
+|---|---|---|---|---|
+| ① | **X-5 破冻结面**（裁定 29 · R-10） | 根语境 `Command(graph=PARENT)` 判词从 V-14 `NotImplementedError` **替换**为 `ParentCommand` 冒泡至调用方（上游 P10 对位 · 判词「异常类型不同、语义等价（都失败）」升级为「**同类对齐**」）。发起者论据：① 子图已交付（B27F1）后 `NotImplementedError` 是**假信号**；② v1.0 圆满定义③「可调用的钩子 / SDK」⇒ 用户应用 = 调用方。**不变量保持**：不 catch 的用户照样显式失败（⊂ `FreegraphError`）·「显式失败优于静默」不破 · **替换不弱于原断言**（宪法 v1.11.0）。 | 杨家成（发起者） | 2026-12-15 |
+| ② | **R-11 翻转清单处置结论** | 沙箱实测清单（**7 项** · 比 clarify 轮推理清单多 2 项——回归实测发现 · 如实登记）：`test_b27f1_send_parent.py::test_root_command_parent_verdict_not_flipped`（→ `test_root_command_parent_raises_to_caller`）· `::test_subgraph_command_parent_bubbles_carrier`（→ `::test_subgraph_command_parent_delivers_to_parent`）· `test_b27f1_freeze_guards.py::test_f8_v14_root_verdict_unchanged`（→ `::test_f8_root_verdict_parent_command`）· `test_b24f1_matrix_parity.py::test_b24f1_d04_...`（段①断言翻转）· `test_b27f1_subgraph_parity.py::test_d13_command_parent_carrier_parity`（DIFF → 值对拍 SAME）· `test_command_contract.py::test_a_command_to_the_parent_graph_fails_like_upstream`（回归发现）· `harness/demo/graph_core.py` 断言⑥（回归发现）。**全部处置完毕 · 清单外翻转 == 0**（全量回归实测）。 | 杨家成（发起者） | 2026-12-15 |
+| ③ | **零翻转清单确认**（裁定 30） | V-19（`Send(__parent__)`）/ V-14-goto（`goto="__parent__"`）/ 保留名（构造期 `ValueError`）/ V-20 根语境四面判词与测试**逐字不动**（实测：`test_command_goto_errors.py` + `test_command_parent.py` 13 项全绿 · 保留名 3 项全绿 · acceptance V13⑤ 复验）。 | 杨家成（发起者） | 2026-12-15 |
+| ④ | **X-6 / X-7 登记确认**（裁定 31 / 32） | X-6：跨图投递未知 key ⇒ freegraph `InvalidUpdateError` vs 上游**完全静默**（P3 探针 · 发起者理由：「否则用户以为程序跑着跑着卡住了，数据被卡没了」）。X-7：命令列表含 PARENT ⇒ freegraph 兄弟**各自生效**（Q6 = A · 子图层 checkpoint 可观察）vs 上游兄弟**静默丢弃**（P7 探针 · `_write.py:123` 自证）。 | 杨家成（发起者） | 2026-12-15 |
+| ⑤ | **F1 裁定更新记录**（实现轮探针订正） | `Command(graph=<任意非 PARENT 字符串>)` 处置：clarify 轮初版派生「一律抬 `ParentCommand` 冒泡」系**误派生**（当时未探此 case）——实现轮探针实证上游真实行为 = **忽略槽位 · goto/update 照常图内生效**（`graph/state.py:1761` 只检查 PARENT 哨兵 · 根/子图语境两组探针）⇒ 发起者复拍板（选项 A · **跟随上游** · freegraph 现行代码已同形 · 零代码改动）。F1 认领判据冲突由此自动消解（认领判据 = PARENT 哨兵 + wrapper 任务）。spec Edge Case / 契约 I-16 / I-22 / research D-11 / data-model §9.1 / tasks T049⑤⑥ 已同批订正。 | 杨家成（发起者） | 2026-12-15 |
+
+### 实测证据（2026-12-15 · 本增量实现轮）
+
+- **全量回归**：`pytest tests/ -q` ⇒ 见 tasks.md 执行记录 · Phase 17（T064）实测数字。
+- **值对拍**（`tests/differential/test_b9f1_parent_delivery_parity.py` · 5/5 绿）：
+  ① 父终态 `fg == up`；② stream 信封 payload 逐项相等（父 ns · 键 = 载体节点名 ·
+  子层无投递值）；③ checkpoint 归属（父层快照相等 · 两侧子层均不含投递值）；
+  ④ X-6 / ⑤ X-7 已登记分叉判词复验。
+- **acceptance V13**（`harness/verification/B9F1/acceptance.py::case_parent_delivery`）：
+  投递主体 / 根冒泡 / 跨图严格键 / 列表兄弟 / 负向零翻转五组断言。
+- **上游锚点**（`langgraph 1.2.11` · 2026-12-15 重核）：`pregel/_retry.py:618-632`（认领）·
+  `graph/state.py:1761-1762`（raise）· `_retry.py:544-570`（父 ns 计算）·
+  `pregel/_algo.py:311-313` / `:977-979`（P8/P9 warning 路径）· `pregel/_io.py:58-59`（输入侧）。

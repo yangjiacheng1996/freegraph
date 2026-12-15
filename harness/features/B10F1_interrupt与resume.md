@@ -231,3 +231,12 @@
   MUST NOT 重造**；`.id` 算法 blake2b DIFF 登记保持；无 saver resume 失败信号 =
   本 feature 既有口径保持（B27F1 差分 D-08 回归绿）。COMPAT :43 行「依赖登记」
   重读 / `specs/b27f1-subgraph/tasks.md` W2 见。
+
+**承接注记（B9F1 增量 → 本 feature · 2026-12-15 · W2 边界复核 · 只接线）**：
+B9F1 增量（`Command.PARENT` claim/delivery 兑现 · 串行步 23）已实证**投递 × resume
+交互**——投递在父图 interrupt **之前**完成并随父层 checkpoint 落盘 · resume 流程无扰动
+· 恢复后节点读得到投递值（判据 = `tests/runtime/test_command_parent_resume.py` ·
+spec 增量节 FR-027 / 契约 I-19）。⇒ `Command.resume` 槽位的**运行期语义仍归本
+feature**（多中断 resume map by id = W2 不变 · `specs/b27f1-subgraph/tasks.md` W2）·
+B9F1 增量 **MUST NOT 亦未**改写 resume 语义（D-2 边界保持 · 复核注记已落
+`specs/b10f1-interrupt-resume/spec.md` Assumptions 第 5 条）。

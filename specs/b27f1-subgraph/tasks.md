@@ -351,7 +351,7 @@ claim/delivery = 步 23 B9F1（边界守卫）。
 > 母版 = [plan.md](./plan.md)「Downstream Handoff」节（本节为其**可勾选落地** ·
 > T038/T039 销账批完成后勾选 · W 编号独立于 T 编号 · 不占差分 D- 编号空间）。
 
-- [X] W1 **B9F1（步 23）**：MUST 按 FR-018/R-6 载体口径兑现 `Command.PARENT` **claim/delivery 语义**（`ParentCommand` 符号 + `parent_frame_ns` + 冒泡通道已就位 · **MUST NOT 重造 ns 载体**）· 根图语境 V-14 判词已钉死（本步一字未改）· COMPAT :42 行销账归该步（Q1 · 本步不重复销账）
+- [X] W1 **B9F1（步 23）**：MUST 按 FR-018/R-6 载体口径兑现 `Command.PARENT` **claim/delivery 语义**（`ParentCommand` 符号 + `parent_frame_ns` + 冒泡通道已就位 · **MUST NOT 重造 ns 载体**）· 根图语境 V-14 判词已钉死（本步一字未改）· COMPAT :42 行销账归该步（Q1 · 本步不重复销账） —— ✅ **2026-12-15 B9F1 增量已兑现（W1 状态回填 · 拆分而不删）**：claim/delivery 语义兑现（投递父图 update/goto · 单跳逐层合成 · stream 父 ns 信封 · checkpoint 父层归属 · 列表兄弟各自生效 X-7 · 跨图未知 key 更严 X-6 · 裁定 28–33）· 根图语境判词已按**裁定 29（X-5）**替换为 `ParentCommand` 冒泡（R-10 追认待签 · 本行「判词已钉死」为 B27F1 时点历史口径）· 载体零重造（W1 红线兑现 · `_ns.py` 复用）· COMPAT :42 已销账 · 详见 `specs/b9f1-command-primitive/spec.md` 增量节
 - [X] W2 **B10F1（步 24）**：MUST 复用 FR-011/FR-012 的 ns 冒泡/回投机制实现多中断 `resume` map（by id）——落点 = `_resume_graph:3295-3310` 既有路径 + ns-hash 源（上游 `_algo.py:1312-1314` 对位 · id 同源 = `from_ns` 派生）· COMPAT :43 行按 Q2 重读为「依赖登记」
 - [X] W3 **B22F1（步 25）**：MUST 只消费 FR-015/R-7 的 xray 数据面（拍平结构 · `get_subgraphs` 等价物）· 渲染面零重造（Q3）· COMPAT :50 行销账措辞 = 「数据面已交付 · 渲染消费核对」
 - [X] W4 **B30F1（步 29）**：async 子图变体复用同一 wrapper / 补丁 config / 扇出面（镜像 · 本步同步面为母版）

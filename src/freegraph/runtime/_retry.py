@@ -43,7 +43,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from freegraph.contracts.errors import GraphInterrupt
+from freegraph.contracts.errors import GraphInterrupt, ParentCommand
 from freegraph.contracts.types import RetryPolicy
 
 __all__: list[str] = []
@@ -122,6 +122,14 @@ def run_with_retry(
         except GraphInterrupt:
             # 中断直通（上游 GraphBubbleUp :632-633 对位 · 文档 :422-426 逐字：
             # interrupt 绕过重试与错误处理 · 图照常暂停）
+            raise
+        except ParentCommand:
+            # ── B9F1 增量 · T051（G2 · 拆分而不删）：PARENT **控制流信号直通**
+            # （上游 ``pregel/_retry.py:618`` 对位 —— 认领**先于**重试 · 不消耗
+            # attempts · 与 GraphInterrupt 直通同款）。本模块 :32 docstring 登记
+            # 的「上游 ParentCommand 处理未复制」缺口**在此兑现**：带
+            # retry_policy 的节点返回 ``Command(graph=PARENT)`` ⇒ 异常直达认领
+            # 钩子（superstep ``_guarded``）· attempt 数 == 1（T049⑦ 判据）。──
             raise
         except Exception as exc:
             if not policies:

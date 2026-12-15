@@ -403,6 +403,11 @@ def _make_subgraph_runner(
             key: final_state[key] for key in parent_keys if key in final_state
         }
 
+    # ── B9F1 增量 · T051：认领判据标记 —— 本闭包即子图节点的 ``NodeSpec.run``
+    # 载体（:2603 装配点）⇒ 父图任务执行现场（superstep ``_guarded``）以本标记
+    # 识别「wrapper 任务」（认领判据 = PARENT 哨兵 + wrapper 任务 · research
+    # D-11 · 上游 ``pregel/_retry.py:622`` 认领对位）。──
+    _subgraph_run.__freegraph_subgraph__ = True
     return _subgraph_run
 
 

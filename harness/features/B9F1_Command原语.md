@@ -169,3 +169,11 @@
   子图语境 `Send(node="__parent__")` 的 V-20 blanket 拒绝已撤 ⇒ V-19 显式失败面
   （D-13b · 上游 = warning+ignore · DIFF 登记）。COMPAT :42 行重读 /
   `specs/b27f1-subgraph/tasks.md` W1 / `harness/verification/B27F1/manual-verification.md` §6.1-② 见。
+
+**兑现状态（2026-12-15 · 拆分而不删）**：W1 已由 B9F1 增量**兑现完毕**（串行步 23 ·
+裁定 28–33 · T047–T070 · 全量回归 3862 passed / acceptance 完整版 100/100 PASS ·
+T065 追认已签署）。两处注记更新：① 上文「根图语境 V-14 判词已钉死（一字不改）」
+为 **B27F1 时点历史口径** —— 已被**裁定 29（X-5）替换**（根语境 ⇒ `ParentCommand`
+冒泡至调用方 · 同类对齐 · 发起者论据见 manual-verification 追认节①）；② 上游母版
+锚点订正 = `pregel/_retry.py:618-632`（sync）/ `:753-777`（async）（提示词初值
+`_internal/_retry.py` 系误记）。详见 `specs/b9f1-command-primitive/spec.md` 增量节。

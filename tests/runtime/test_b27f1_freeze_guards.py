@@ -219,17 +219,22 @@ def test_f7_resolve_run_checkpointer_four_branches() -> None:
     assert _resolve_run_checkpointer(sentinel, None) is sentinel
 
 
-# ── F-8 · 根图语境 V-14 / V-20 判词（B9F1 已签 · 判词不改）────────────
+# ── F-8 · 根图语境判词（V-14 已按 B9F1 增量裁定 29 / X-5 翻转 · V-20 保持）──
 
 
-def test_f8_v14_root_verdict_unchanged() -> None:
-    """F-8：根图语境 ``Command(graph=PARENT)`` ⇒ ``NotImplementedError``（V-14）。
+def test_f8_root_verdict_parent_command() -> None:
+    """F-8 → **B9F1 增量裁定 29（X-5）翻转**：根图语境
+    ``Command(graph=PARENT)`` ⇒ ``ParentCommand``（上游 P10 对位）。
 
-    ⚠️ 只锁**标签与类型**（措辞批可修正过期文案 · 拆分而不删 · F-8 判词不改）。
+    ⚠️ **2026-12-15 翻转记录（拆分而不删 · T047 实测清单 · R-10）**：原测试
+    ``test_f8_v14_root_verdict_unchanged`` 锁 ``NotImplementedError``（V-14 ·
+    「B9F1 已签 · 判词不改」）—— 发起者裁定 29 后判词**升级为同类对齐**
+    （替换不弱于原断言 · 宪法 v1.11.0 · 追认阻断合入）。姊妹 V-20 判词
+    （``test_f8b_v20_root_verdict_unchanged``）**保持不动**（裁定 30）。
     """
     from freegraph.runtime.superstep import _normalize_command
 
-    with pytest.raises(NotImplementedError, match="V-14"):
+    with pytest.raises(contracts.ParentCommand):
         _normalize_command(
             Command(graph=Command.PARENT), ("a",), producer="probe"
         )

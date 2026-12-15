@@ -12,6 +12,13 @@ Q1 = A 冻结裁定（载体级 · claim/delivery = 步 23 B9F1 · 根语境判�
   ``ParentCommand`` 冒泡（**载体级** · 投递归 B9F1 · Q1 边界）；
 * 根语境 node-return ``Command(PARENT)`` ⇒ 上游 ``ParentCommand`` 冒泡 ·
   freegraph = V-14 ``NotImplementedError``（已签判词不翻转）。
+
+⚠️ **2026-12-15 B9F1 增量注记（拆分而不删）**：上述后两条母版已被本增量
+**兑现/翻转** —— ① 子图语境 ``Command(graph=PARENT)`` ⇒ **claim/delivery
+兑现**（投递父图 · 裁定 28 · D-13 升级值对拍）；② 根语境 ⇒ **裁定 29
+（X-5）翻转**为 ``ParentCommand`` 冒泡（判词「类型不同、语义等价」升级为
+「同类对齐」· R-10 追认阻断合入）。V-19 / V-20 / 保留名判词**保持**
+（裁定 30 · 零翻转）。
 """
 
 from __future__ import annotations
@@ -67,13 +74,19 @@ def test_send_to_subgraph_node() -> None:
     assert "sn" in out["log"] and "sent" in out["log"]
 
 
-# ── ② 子图节点 Command(graph=PARENT) ⇒ ParentCommand 冒泡（载体级）─────
+# ── ② 子图节点 Command(graph=PARENT) ⇒ 投递父图（B9F1 增量兑现 · D-13 升级）──
 
 
-def test_subgraph_command_parent_bubbles_carrier() -> None:
-    """FR-018 / Q1：子图语境节点返回 ``Command(graph=PARENT)`` ⇒
-    ``ParentCommand`` 冒泡（**载体级** · 携带原 Command · **断言不含
-    投递语义** —— claim/delivery = 步 23 B9F1）。"""
+def test_subgraph_command_parent_delivers_to_parent() -> None:
+    """FR-018 → **B9F1 增量兑现**（裁定 28 · D-13 升级值对拍）：子图语境
+    节点返回 ``Command(graph=PARENT, update=...)`` ⇒ ``update`` **投递父图**
+    （父终态含投递值 · claim/delivery = 步 23 B9F1 · research D-11）。
+
+    ⚠️ **2026-12-15 翻转记录（拆分而不删 · T047 实测清单 · R-11）**：原测试
+    ``test_subgraph_command_parent_bubbles_carrier`` 断言**载体级冒泡**判词
+    （``ParentCommand`` raise · **断言不含投递语义** · Q1 = A 边界）—— 本增量
+    兑现 claim/delivery 后原判词**翻转**：父图 invoke 不再抛而投递成功。
+    """
     def child_cmd(state: S) -> Command:
         return Command(graph=Command.PARENT, update={"log": ["from-child"]})
 
@@ -88,22 +101,26 @@ def test_subgraph_command_parent_bubbles_carrier() -> None:
     par.add_edge("child", END)
     compiled = par.compile()
 
-    with pytest.raises(ParentCommand) as excinfo:
-        compiled.invoke({"x": 0, "log": []})
-    # 载体携带原 Command（上游 args: tuple[Command] 同款）
-    carried = excinfo.value.command
-    assert isinstance(carried, Command)
-    assert carried.graph == Command.PARENT
-    assert carried.update == {"log": ["from-child"]}
+    out = compiled.invoke({"x": 0, "log": []})
+    # 投递兑现（上游 P1 探针母版对位）
+    assert "from-child" in out["log"]
 
 
-# ── ③ 根语境 V-14 / V-20 判词不翻转（负向断言）────────────────────────
+# ── ③ 根语境判词（V-14 已按 X-5 翻转 · V-20 保持）────────────────────────
 
 
-def test_root_command_parent_verdict_not_flipped() -> None:
-    """US6-3 / F-8：根语境节点返回 ``Command(graph=PARENT)`` ⇒ 仍
-    ``NotImplementedError``（V-14 · 已签判词一字不改 · 不翻转为
-    ParentCommand）。"""
+def test_root_command_parent_raises_to_caller() -> None:
+    """US6-3 / F-8 → **B9F1 增量裁定 29（X-5）翻转**：根语境节点返回
+    ``Command(graph=PARENT)`` ⇒ **``ParentCommand`` 冒泡至调用方**（上游 P10
+    对位 · ``args[0]`` = 原 ``Command``）。
+
+    ⚠️ **2026-12-15 翻转记录（拆分而不删 · X-5 · R-10）**：原判词为
+    ``NotImplementedError``（V-14 ·「已签判词一字不改 · 不翻转」）—— 发起者
+    裁定 29（① 子图已交付后 ``NotImplementedError`` 是假信号；② v1.0 圆满
+    定义③「可调用的钩子」⇒ 用户应用 = 调用方）⇒ 判词**升级为同类对齐**
+    （不 catch 的用户照样显式失败 · ⊂ FreegraphError · 「显式失败优于静默」
+    不破）。**替换不弱于原断言**（宪法 v1.11.0）。
+    """
     par = StateGraph(S)
     par.add_node(
         "r",
@@ -112,8 +129,11 @@ def test_root_command_parent_verdict_not_flipped() -> None:
     par.add_edge(START, "r")
     par.add_edge("r", END)
 
-    with pytest.raises(NotImplementedError, match="V-14"):
+    with pytest.raises(ParentCommand) as excinfo:
         par.compile().invoke({"x": 0, "log": []})
+    carried = excinfo.value.command
+    assert isinstance(carried, Command)
+    assert carried.graph == Command.PARENT
 
 
 def test_root_send_parent_verdict_not_flipped() -> None:

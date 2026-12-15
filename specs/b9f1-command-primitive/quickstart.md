@@ -313,3 +313,82 @@ cd /tmp/opencode && python3.12 lg_b9f1_probe.py
 ⇒ 确认 freegraph 的对齐口径**未漂移**。
 
 ⚠️ 本闸口**不是门禁**（**零新增门禁编号**）⇒ 上游未安装时**跳过即可**，**不判失败**。
+
+---
+
+# 2026-12-15 增量验证（claim/delivery 兑现 · SC-026…SC-032）
+
+> 前置同 §0（venv + editable 安装；**值对拍需要上游** `langgraph 1.2.11` —— 缺席即 skip）。
+> 场景编号续接 §1–§15；判据权威 = spec 增量节 §3/§4 · 契约 I-15…I-23。
+
+## 16. 投递主体：子图节点 `Command(graph=PARENT)` 投递父图（SC-026 · I-15）
+
+```python
+# 子图节点返回 Command(graph=Command.PARENT, update={"log": ["from-child"]})
+# 父图: START → child(子图) → after → END
+out = compiled.invoke({"x": 0, "log": []})
+assert "from-child" in out["log"]          # 投递生效（父终态）
+# goto 形态：Command(graph=PARENT, goto="pn") ⇒ 父节点 pn 被执行
+```
+
+## 17. 多层嵌套：单跳逐层合成（SC-026 · I-15 单跳半条）
+
+```python
+# 三层：top → mid → gc；gc 节点返回 Command(graph=PARENT)
+# 断言：投递只落在直接父图（mid 状态可见）· 无远程跳转 · 无异常逃逸
+```
+
+## 18. 命令列表：兄弟各自生效（SC-029 · I-20 · Q6 = A）
+
+```python
+# 子图节点返回 [Command(update={...兄弟...}), Command(graph=PARENT, update={...})]
+# 断言：① 兄弟写入在子图层 checkpoint / get_state(ns=...) 可观察
+#       ② 子图被 bubble-up 中断（后续轮次不执行）③ PARENT 投递兑现
+#       ④ 无「子图跑完才投递」时序
+```
+
+## 19. 跨图未知 key：更严口径（SC-028 · I-21 · X-6）
+
+```python
+# 投递 update 含父图 schema 不存在的 key
+with pytest.raises(InvalidUpdateError) as ei:
+    compiled.invoke(...)
+assert set(ei.value.invalid_keys) == {"no_such_key"}   # 零静默（上游 = 完全静默）
+```
+
+## 20. 根语境冒泡（SC-030 · I-16 · X-5 · R-10）
+
+```python
+# 根图节点返回 Command(graph=Command.PARENT)
+with pytest.raises(ParentCommand) as ei:
+    compiled.invoke({"x": 0, "log": []})
+assert isinstance(ei.value.command, Command)   # args[0] = 原 Command（P10 对位）
+# ⚠️ 旧判词 NotImplementedError（V-14 根分支）已退役 ⇒ 旧断言按 R-11 翻转清单处置
+```
+
+## 21. 负向零翻转（SC-031 · I-22 · 裁定 30）
+
+```python
+# ① 子图 Send(node="__parent__") ⇒ V-19 ValueError（逐字不变）
+# ② 子图/根图 goto="__parent__" ⇒ V-14-goto NotImplementedError（逐字不变）
+# ③ 图规格含名为 "__parent__" 的节点 ⇒ 构造期 ValueError（不变）
+# ④ 根语境 Send(node=Command.PARENT) ⇒ V-20（不变）
+```
+
+## 22. 值对拍（裁定 33 · D-16 · 缺席即 skip）
+
+```bash
+# D-13 升级版：同一图两侧各跑 ⇒ 父终态 / stream 信封 / checkpoint 归属逐项对拍
+.venv/bin/pytest tests/differential/test_b9f1_parent_delivery_parity.py -v
+# 判词三态 · 假 SAME == 0 · X-6 / X-7 场景按「已登记分叉」判词
+```
+
+## 23. 人工验证 + X-5 追认（**阻断合入** · 原则 V · R-10/R-11）
+
+```text
+harness/verification/B9F1/manual-verification.md（同批同步 · 五段式 + 来源覆盖表）：
+  ① R-11 翻转清单（沙箱实测得出 · MUST NOT 只凭推理）+ 零翻转清单
+  ② X-5 追认文字（发起者签署 · 实施者不得代签）
+  ③ 值对拍输出转录 · 覆盖率取证
+ acceptance.py 新闸口同批（承接义务 ②）
+```
