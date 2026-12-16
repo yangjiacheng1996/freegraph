@@ -265,6 +265,58 @@ def case_target_line_144_equivalent() -> None:
         check(False, "V6 get_graph(xray=True).draw_mermaid_png() 可完成", f"{type(exc).__name__}: {exc}")
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# V7 · B22F1 增量（2026-12-16 · T-7）：嵌套图 xray 导出（簇框 + 外观三件）
+# ─────────────────────────────────────────────────────────────────────────────
+def case_xray_render() -> None:
+    section("V7 嵌套图 xray 导出 · T-7 增量（簇框 + 外观三件）")
+
+    def node(state: State) -> dict:
+        return {}
+
+    inner = StateGraph(State)
+    inner.add_node("inner_a", node)
+    inner.add_node("inner_b", node)
+    inner.add_edge(START, "inner_a")
+    inner.add_edge("inner_a", "inner_b")
+    inner.add_edge("inner_b", END)
+    mid = StateGraph(State)
+    mid.add_node("m1", node)
+    mid.add_node("in2", inner.compile())
+    mid.add_edge(START, "m1")
+    mid.add_edge("m1", "in2")
+    root = StateGraph(State)
+    root.add_node("r1", node)
+    root.add_node("mid", mid.compile())
+    root.add_edge(START, "r1")
+    root.add_edge("r1", "mid")
+
+    try:
+        app = root.compile()
+        text = app.get_graph(xray=True).draw_mermaid()
+    except Exception as exc:  # noqa: BLE001
+        check(False, "V7 嵌套图 xray 导出可完成", f"{type(exc).__name__}: {exc}")
+        return
+
+    check(isinstance(text, str) and text.strip(), "V7 导出为非空文本")
+    check(
+        text.startswith("---\nconfig:\n  flowchart:\n    curve: linear\n---\n"),
+        "V7 frontmatter 常量块起始（FR-032）",
+    )
+    check("\tsubgraph mid" in text and "\tsubgraph in2" in text, "V7 嵌套簇 mid > in2（FR-030）")
+    check(":::first" in text and ":::last" in text, "V7 first/last 体育场形（FR-034）")
+    check(
+        text.rstrip().endswith("classDef last fill:#bfb6fc"),
+        "V7 classDef 常量块结尾（FR-033）",
+    )
+    check(app.get_graph(xray=True).draw_mermaid() == text, "V7 确定性（同图同文本）")
+
+    # xray=False 数据面回归（占位保留 · SC-021）
+    flat = app.get_graph(xray=False)
+    ids = {getattr(n, "id", n) for n in flat.nodes}
+    check("mid" in ids and not any(":" in str(i) for i in ids), "V7 xray=False 占位保留（SC-021）")
+
+
 def main() -> int:
     print("══ visualization · freegraph 图导出与可视化验收 ══")
     print(f"Python {sys.version.split()[0]} · 只依赖 freegraph + 标准库")
@@ -276,6 +328,7 @@ def main() -> int:
         case_draw_mermaid_png,
         case_stream_modes,
         case_target_line_144_equivalent,
+        case_xray_render,
     ):
         try:
             case()
