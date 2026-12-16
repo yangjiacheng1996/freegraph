@@ -431,6 +431,65 @@ def case_interrupt_resume() -> None:
     )
 
 
+def case_crosslayer_map_resume() -> None:
+    """2026-12-16 增量（B10F1 W2 · T075）：**跨层双中断 + map 恢复** demo。
+
+    判据（FR-027 / SC-023 · 上游母版 E-27）：子图内 a、b 并行各中断一次 ⇒
+    `Command(resume={id: 值, ...})` **逐任务**路由 ⇒ 各节点各拿各值 · 无残留挂起。
+    """
+    section("A6+ 控制原语 · 跨层多中断 resume map（B10F1 增量）")
+
+    def asker(name: str):
+        def node(state: State) -> dict:
+            answer = interrupt(f"approve-{name}?")
+            return {"messages": [f"{name}={answer}"]}
+
+        return node
+
+    sub = StateGraph(State)
+    sub.add_node("a", asker("a"))
+    sub.add_node("b", asker("b"))
+    sub.add_edge(START, "a")
+    sub.add_edge(START, "b")
+    sub.add_edge("a", END)
+    sub.add_edge("b", END)
+
+    g = StateGraph(State)
+    g.add_node("sub", sub.compile())
+    g.add_edge(START, "sub")
+    g.add_edge("sub", END)
+    app = g.compile(checkpointer=MemorySaver())
+    cfg = RunConfig(thread_id="graph-core-crosslayer-map")
+
+    # 第一次：子图双中断（跨层冒泡 ⇒ 根结果含两个中断）
+    result = app.invoke({"messages": [], "llm_calls": 0}, cfg)
+    itr = result.get("__interrupt__")
+    check(
+        itr is not None and len(list(itr)) == 2,
+        "跨层双中断 ⇒ __interrupt__ 含 2 个元素",
+        f"实际结果 {result!r}",
+    )
+    if itr is None or len(list(itr)) != 2:
+        return
+    ids = {item.value: item.id for item in itr}
+
+    # 第二次：按 id 的 map 恢复 ⇒ 各节点各拿各值
+    out = app.invoke(
+        Command(resume={ids["approve-a?"]: "A", ids["approve-b?"]: "B"}), cfg
+    )
+    check(
+        "__interrupt__" not in out,
+        "跨层 map 恢复后无残留挂起",
+        f"实际结果 {out!r}",
+    )
+    messages = [str(m) for m in (out.get("messages") or [])]
+    check(
+        any("a=A" in m for m in messages) and any("b=B" in m for m in messages),
+        "跨层 map 恢复 ⇒ 各节点各拿各值（值不串扰）",
+        f"实际 messages={messages!r}",
+    )
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # A7 · 并发与错误传播
 # ─────────────────────────────────────────────────────────────────────────────
@@ -794,6 +853,7 @@ def main() -> int:
         case_conditional_edges,
         case_command_and_send,
         case_interrupt_resume,
+        case_crosslayer_map_resume,
         case_concurrency_and_errors,
         case_recursion_limit,
         case_run_config_and_context,

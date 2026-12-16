@@ -47,7 +47,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Container, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -1707,19 +1707,26 @@ def _run_round(
     # 与 **timeout**（原样 · 不静默丢）⇒ 下一轮的导出描述符**直接读取** ·
     # **MUST NOT** 仅凭 producer 节点名 + TaskId 重新推导。
     fanout_pending: list[
-        tuple[str, str, int, str, Any, TimeoutPolicy | None]
+        tuple[Any, str, str, int, str, Any, TimeoutPolicy | None, bool, str | None]
     ] = []
+    # ⚠️ 2026-12-16 增量（FR-027 · 拆分而不删）：元组扩形 —— 追加**产生者
+    # 账本键**（producer_id · 挂起回填的对位键）+ **suppresses_static**
+    # （回填重建载荷用）+ **resumed_task_key**（挂起轮回填的显式任务级键 ·
+    # ``None`` = 常规在途 ⇒ 位置式键 · 既有语义逐字不变）。
     for producer_id in sorted(state.fanout):
         payload = state.fanout[producer_id]
         for task in payload.tasks:
             fanout_pending.append(
                 (
+                    producer_id,
                     payload.producer_task_id,
                     payload.producer,
                     task.index,
                     task.target,
                     task.arg,
                     task.timeout,
+                    task.suppresses_static,
+                    task.task_key,
                 )
             )
     state.fanout.clear()
@@ -1746,12 +1753,30 @@ def _run_round(
     # ⚠️ 与 ``records`` **逐任务对齐**：标准任务 ⇒ ``None``（I-EXPORT-1）；
     # fan-out 任务 ⇒ 规范描述符（spec §C.1 · 5 必需键 + 可选 producer_node）。
     fanout_descriptors: list[dict[str, Any] | None] = [None] * len(records)
-    for producer_task_id, producer, index, target, arg, timeout in fanout_pending:
+    # 2026-12-16 增量（FR-027）：TaskId ⇒ fanout_pending 下标（挂起回填的对位表）
+    fanout_index_by_task_id: dict[TaskId, int] = {}
+    for (
+        producer_id,
+        producer_task_id,
+        producer,
+        index,
+        target,
+        arg,
+        timeout,
+        _suppresses_static,
+        resumed_task_key,
+    ) in fanout_pending:
         task_id = len(records)
+        # ⚠️ 2026-12-16 增量：**显式键优先**（挂起轮回填的实例 ⇒ 与 pending
+        # 留痕的 task_id 对位 · E-35 修复）；``None`` ⇒ 位置式键（既有语义）。
+        task_key = (
+            resumed_task_key if resumed_task_key is not None else f"{target}:{task_id}"
+        )
+        fanout_index_by_task_id[task_id] = len(fanout_index_by_task_id)
         records.append(
             (
                 task_id,
-                f"{target}:{task_id}",
+                task_key,
                 target,
                 spec.nodes[target],
                 with_context_arg(arg),
@@ -2269,6 +2294,18 @@ def _run_round(
         )
         raise error
     if interrupts:
+        # ── 2026-12-16 增量（FR-027 / 裁定 12 · T071）：被中断的 fan-out
+        # 实例**回填**调度账本（携**原任务级键** + 原 arg）⇒ 挂起快照的
+        # scheduler.fanout 携带它们 ⇒ 恢复轮 ②′ 按**显式键**重建（与 pending
+        # 留痕的 task_id 对位 ⇒ E-35 的 KeyError 与 **Send 参数丢失**双修复）。
+        # ⚠️ **只回填被中断的实例**（已完成的兄弟**不**重触发 · 上游同款）；
+        # 非挂起轮**零改动**（clear 时机 / 一次性语义 / 位置式键全保持）。──
+        _refill_interrupted_fanout(
+            state,
+            fanout_pending,
+            fanout_index_by_task_id,
+            interrupted,
+        )
         record_round_tasks(task_snapshot)
         raise GraphInterrupt(interrupts)
     if deferred:
@@ -2564,24 +2601,28 @@ _RESUME_CHANNEL = "__resume__"
 
 def _pending_interrupts(
     pending_writes: Sequence[Any],
-) -> dict[str, Interrupt]:
+) -> dict[str, tuple[Interrupt, ...]]:
     """从 **pending writes** 里取该会话的**挂起中断集合**（契约 §6.2 第 2 步）。
 
     * ``pending_writes`` 的元素 = ``(task_id, channel, value)`` **三元组**
       （**上游同款** · DR-09）⇒ ⇒ 只取 ``channel == "__interrupt__"`` 的那些；
-    * ``value`` = 该节点的中断载荷**元组** ⇒ ⇒ 取**首个**元素
-      （一个节点**至多**贡献一个中断 · **上游同款**）；
-    * ``task_id`` = **节点名**（freegraph 取舍 · DR-09）⇒ ⇒ 返回
-      ``{节点名: Interrupt}``。
+    * ⚠️ **2026-12-16 增量（FR-029 / 裁定 14 · 拆分而不删）**：值 = 该任务的
+      中断载荷**元组** ⇒ ⇒ **整组如实保留**（原口径「取**首个**元素」⇒ 跨层
+      载体条目的多载荷**坍缩为 1** ⇒ 挂起计数失真（E-31④ / E-32④）⇒ 本增量
+      改为 ``{task_id: 全量载荷元组}`` ⇒ 计数 = **全部载荷数**（I-16））；
+    * ``task_id`` = **任务级键**（标准任务 = 节点名 · fan-out =
+      ``f"{节点名}:{TaskId}"``（B11F1 F-13）· 跨层载体 = 载体节点名（其条目
+      载荷 = 完整冒泡元组 · EM-12））⇒ ⇒ 返回 ``{任务级键: tuple[Interrupt, ...]}``；
+    * 同一任务级键的**多条**留痕 ⇒ **最后一条胜**（saver 覆盖语义 · 与 M1 同款）。
     """
-    found: dict[str, Interrupt] = {}
+    found: dict[str, tuple[Interrupt, ...]] = {}
     for entry in pending_writes or ():
         task_id, channel, value = entry
         if channel != _INTERRUPT_CHANNEL:
             continue
         items = tuple(value) if isinstance(value, (tuple, list)) else (value,)
         if items:
-            found[task_id] = items[0]
+            found[task_id] = items
     return found
 
 
@@ -2782,6 +2823,39 @@ def _resume_target_nodes(
     if declared:
         return declared
     return tuple(sorted(interrupts))
+
+
+def _is_subgraph_entry(spec: "GraphSpec", task_key: str) -> bool:
+    """该**任务级键**的目标节点是否**子图载体**（wrapper 形态 · 2026-12-16 增量）。
+
+    * fan-out 任务级键 ``f"{节点名}:{TaskId}"``（B11F1 F-13 · TaskId 为数字）
+      ⇒ 归一到裸节点名再判定；
+    * 判据 = ``NodeSpec.run`` 带 ``__freegraph_subgraph__`` 标记（B27F1 的
+      wrapper 闭包标记 · 装配点唯一）⇒ ⇒ **只读标记 · 零新机制**（W2）。
+    """
+    name = task_key
+    if ":" in task_key:
+        head, _, tail = task_key.rpartition(":")
+        if tail.isdigit():
+            name = head
+    node = spec.nodes.get(name)
+    if node is None:
+        return False
+    return getattr(getattr(node, "run", None), "__freegraph_subgraph__", False)
+
+
+def _is_fanout_task_key(spec: "GraphSpec", task_key: str) -> bool:
+    """该键是否为 **fan-out 任务级键**（不在节点表 · 尾段为数字 TaskId）。
+
+    ⇒ 恢复轮的 ``first_round`` **过滤**用（任务级键不进标准触发路径 ——
+    由调度账本的 fan-out 载荷驱动 · 2026-12-16 增量 / FR-027 / E-35）。
+    """
+    if task_key in spec.nodes:
+        return False
+    if ":" not in task_key:
+        return False
+    _, _, tail = task_key.rpartition(":")
+    return tail.isdigit()
 
 
 def _fanout_targets(state: SchedulerState) -> list[str]:
@@ -3144,26 +3218,97 @@ def _suspend(
 
 def _produced_interrupts(
     table: Mapping[str, Any], interrupts: Sequence[Interrupt]
-) -> dict[str, Interrupt]:
-    """取「**本轮**产生的」中断（按节点 · 契约 §6.2 写侧的粒度）。
+) -> dict[str, tuple[Interrupt, ...]]:
+    """取「**本轮**产生的」中断（按任务级键 · 契约 §6.2 写侧的粒度）。
 
     * ⚠️ **身份判定**（``is``）—— 运行级现场表里每个节点的 ``existing``
       **要么**是「**先前**挂起时的中断载荷」（**恢复路径**预置）**要么**是
       「**本轮**产生的载荷」（``interrupt()`` 挂起时写回）⇒ ⇒ 只有后者在
       **本轮**的合并元组里 ⇒ ⇒ 用**身份**判定**零歧义**；
     * ⇒ ⇒ **被恢复但**未**再次挂起**的节点**不**出现在写侧 ⇒ ⇒ 它的
-      「先前载荷」**不**被当成新留痕 ✓。
+      「先前载荷」**不**被当成新留痕 ✓；
+    * ⚠️ **2026-12-16 增量（FR-027 / DR-15 · 拆分而不删）**：跨层**载体**任务
+      的现场带 ``bubbled``（wrapper 冒泡写回的**完整**元组）⇒ ⇒ 该条目 =
+      ``bubbled`` 里**身份命中**本轮合并元组的全部载荷（原口径只产**首**载荷
+      ⇒ 跨层多中断坍缩（E-32① 根因））；标准任务 ``bubbled is None`` ⇒
+      行为**逐字不变**（单载荷元组）。
     """
-    produced: dict[str, Interrupt] = {}
+    produced: dict[str, tuple[Interrupt, ...]] = {}
     for node_name, scratchpad in table.items():
-        payload = getattr(scratchpad, "existing", None)
-        if payload is None:
-            continue
-        for item in interrupts:
-            if item is payload:
-                produced[node_name] = payload
-                break
+        bubbled = getattr(scratchpad, "bubbled", None)
+        if bubbled:
+            candidates: tuple[Interrupt, ...] = tuple(bubbled)
+        else:
+            existing = getattr(scratchpad, "existing", None)
+            candidates = () if existing is None else (existing,)
+        kept = tuple(
+            item for item in candidates if any(item is other for other in interrupts)
+        )
+        if kept:
+            produced[node_name] = kept
     return produced
+
+
+def _refill_interrupted_fanout(
+    state: SchedulerState,
+    fanout_pending: Sequence[
+        tuple[Any, str, str, int, str, Any, TimeoutPolicy | None, bool, str | None]
+    ],
+    fanout_index_by_task_id: Mapping[TaskId, int],
+    interrupted: Iterable[TaskId],
+) -> None:
+    """挂起时把**被中断的** fan-out 实例**回填**调度账本（2026-12-16 增量）。
+
+    **为什么**（FR-027 · E-35 根因之二）：``state.fanout.clear()`` 在任务
+    构造时立即执行（B11F1「一次性」语义 · **保持不变**）⇒ ``Send`` 的 ``arg``
+    **不进**挂起快照 ⇒ 恢复轮无法重建实例输入。⇒ 本 helper 在**轮末挂起
+    路径**（``_run_round`` 的 ``raise GraphInterrupt`` 之前）把**被中断的**
+    实例（携**原任务级键** + 原 ``arg`` / ``timeout`` / ``suppresses_static``）
+    回填 ``state.fanout`` ⇒ 挂起快照的 ``scheduler.fanout``（``encode_fanout``
+    已携带 ``task_key``）跨轮保存 ⇒ 恢复轮 ②′ 按**显式键**重建。
+
+    **边界**（判据级）：
+    * **只回填被中断的实例**（已完成的兄弟**不**重触发 · 上游同款）；
+    * 非挂起轮**零改动**（clear 时机 / 一次性语义 / 位置式键全保持 ·
+      B11F1 冻结语义不破）；
+    * 零存量（v1 未发布）⇒ ``task_key`` 编解码自由扩展（拍板 A-1 同款逻辑）。
+    """
+    refill: dict[Any, _FanOut] = {}
+    for task_id in sorted(interrupted):
+        idx = fanout_index_by_task_id.get(task_id)
+        if idx is None:
+            continue
+        (
+            producer_id,
+            producer_task_id,
+            producer,
+            index,
+            target,
+            arg,
+            timeout,
+            suppresses_static,
+            task_key,
+        ) = fanout_pending[idx]
+        task = _FanOutTask(
+            target=target,
+            arg=arg,
+            index=index,
+            suppresses_static=suppresses_static,
+            timeout=timeout,
+            task_key=task_key,
+        )
+        payload = refill.get(producer_id)
+        if payload is None:
+            refill[producer_id] = _FanOut(
+                producer=producer,
+                tasks=(task,),
+                suppresses_static=suppresses_static,
+                producer_task_id=producer_task_id,
+            )
+        else:
+            refill[producer_id] = replace(payload, tasks=payload.tasks + (task,))
+    if refill:
+        state.fanout.update(refill)
 
 
 def _write_suspend(
@@ -3171,7 +3316,7 @@ def _write_suspend(
     checkpointer: Any,
     state: SchedulerState,
     values: Mapping[str, Any],
-    produced: Mapping[str, Interrupt],
+    produced: Mapping[str, Sequence[Interrupt]],
     all_interrupts: Sequence[Interrupt],
     *,
     suspension_kind: str | None = None,
@@ -3183,9 +3328,12 @@ def _write_suspend(
     * ``put`` 写**快照**（``values`` = 该步合并后的**稀疏状态**）⇒
       ``metadata`` 携带「下一步要执行的节点名 / 本步的中断 / 调度账本」
       ⇒ ⇒ B14F1 据此复原 ``StateSnapshot`` 与 ``.scheduler``（契约 §2 / §3）；
-    * ``put_writes`` 逐节点写**中断留痕**（通道名 ``__interrupt__`` ·
-      载荷 = 该节点的**中断载荷元组**）⇒ ⇒ 挂起态**可被再次恢复**
+    * ``put_writes`` 逐任务级键写**中断留痕**（通道名 ``__interrupt__`` ·
+      载荷 = 该任务的**中断载荷元组**）⇒ ⇒ 挂起态**可被再次恢复**
       （闭环**可重复** · FR-012 / SC-013）；
+    * ⚠️ **2026-12-16 增量（EM-12 · 拆分而不删）**：``produced`` 的值 =
+      **载荷元组**（原口径单载荷 ⇒ 包装 `` ``(payload,)`` ``）⇒ 跨层载体条目
+      如实携带**完整**冒泡元组（读侧 ``_pending_interrupts`` 整组保留）；
     * ⚠️ **关键字名逐字**：``values`` / ``metadata`` / ``writes`` /
       ``task_id`` / ``task_path``（契约 §4 冻结）。
     """
@@ -3206,10 +3354,10 @@ def _write_suspend(
         ),
     )
     write_config = written if written is not None else run_config
-    for node_name, payload in produced.items():
+    for node_name, payloads in produced.items():
         checkpointer.put_writes(
             write_config,
-            writes=[(_INTERRUPT_CHANNEL, (payload,))],
+            writes=[(_INTERRUPT_CHANNEL, tuple(payloads))],
             task_id=node_name,
             task_path=node_name,
         )
@@ -3499,15 +3647,55 @@ def _first_graph(
         # ⇒ 种子不分发（维持挂起 · Q2 边界 = B10F1 余量 · map-by-id
         # :3295-3310 既有路径**零改动**）。载体注记：freegraph 的种子通道
         # = config（上游 = 跨 ns pending writes 的 NULL_TASK_ID RESUME 写
-        # · 探针 2026-12-15 实证）—— 可观察行为同构（D-06/D-07 钉死）。──
+        # · 探针 2026-12-15 实证）—— 可观察行为同构（D-06/D-07 钉死）。
+        # ⚠️ **2026-12-16 增量（FR-028 / 裁定 12 · 拆分而不删）**：上面的
+        # 「单中断判据」接缝在**本增量打开** —— 种子元素若为 **id 路由
+        # bundle**（dict 且全部键 ⊆ 本层挂起 id 集）⇒ **逐条目按 id 分发**
+        # （叶子 = 裸值 · 子图载体 = 再 bundle 嵌套）；未命中条目 ⇒ 空恢复
+        # ⇒ **仍挂起**（``existing`` 读回 ⇒ id 稳定 · E-28）。裸种子 + 单
+        # 载荷 ⇒ **既有 I-6 判据逐字不变**（D-06 基线）；裸种子 + 多载荷 ⇒
+        # 不分发（维持挂起 · 与 M1 同款）。──
         _seed_raw = run_config.configurable.get(RESUME_SEED_KEY)
-        _seed = (
-            list(_seed_raw)
-            if isinstance(_seed_raw, (list, tuple)) and len(interrupts) == 1
-            else []
+        _seed_list = (
+            list(_seed_raw) if isinstance(_seed_raw, (list, tuple)) else []
         )
-        for node_name, payload in interrupts.items():
-            prepare_task(table, node_name, resume=_seed, existing=payload)
+        _pending_ids = {
+            payload.id
+            for payloads in interrupts.values()
+            for payload in payloads
+        }
+        _bundle = next(
+            (
+                item
+                for item in _seed_list
+                if isinstance(item, dict) and all(key in _pending_ids for key in item)
+            ),
+            None,
+        )
+        if _bundle is not None:
+            # id 路由分发（跨层多中断 · 2026-12-16 增量）
+            for node_name, payloads in interrupts.items():
+                matched = [p for p in payloads if p.id in _bundle]
+                if _is_subgraph_entry(spec, node_name):
+                    # 子图载体 ⇒ 恒 bundle（可为空 ⇒ pinned 重挂起 · 无副作用）
+                    _sub = {p.id: _bundle[p.id] for p in matched}
+                    prepare_task(
+                        table, node_name, resume=[_sub], existing=payloads[0]
+                    )
+                else:
+                    prepare_task(
+                        table,
+                        node_name,
+                        resume=[_bundle[p.id] for p in matched],
+                        existing=payloads[0],
+                    )
+        elif _seed_list and sum(len(ps) for ps in interrupts.values()) == 1:
+            # 既有单中断判据（I-6 · D-06 基线**逐字不变**）
+            for node_name, payloads in interrupts.items():
+                prepare_task(table, node_name, resume=_seed_list, existing=payloads[0])
+        else:
+            for node_name, payloads in interrupts.items():
+                prepare_task(table, node_name, resume=[], existing=payloads[0])
         return _run_graph_loop(
             spec,
             state,
@@ -3607,7 +3795,12 @@ def _resume_graph(
             node_cache=node_cache,
         )
 
-    interrupt_ids = {payload.id for payload in interrupts.values()}
+    # ⚠️ **2026-12-16 增量（FR-027 / 裁定 12·14）**：挂起计数 = **全部载荷数**
+    # （跨层载体条目的完整冒泡元组如实计入 · I-16 · E-32④ 计数失真修复）。
+    _total_pending = sum(len(payloads) for payloads in interrupts.values())
+    interrupt_ids = {
+        payload.id for payloads in interrupts.values() for payload in payloads
+    }
     per_node: dict[str, Any] = {}
     if isinstance(resume_value, dict) and all(
         key in interrupt_ids for key in resume_value
@@ -3619,17 +3812,34 @@ def _resume_graph(
         # `interrupt()` 的恢复值（**不是**「节点内全部中断值的列表」）。
         # ⚠️ **空 dict** ⇒ 「全部 key 都是 id」**真空为真** ⇒ 归本分支 ⇒
         # 恢复**零个** ⇒ 全部**仍挂起**（**不**报错 · spec FR-013 的空 dict 行）。
+        # ⚠️ **2026-12-16 增量（裁定 12 · 跨层路由）**：按**任务级条目**归组
+        # （上游母版 = `_algo.py:1312-1314` 的 `resume_map[namespace_hash]`
+        # **逐任务**路由）—— **子图载体**条目 = `{id: 值}` **bundle**（含空
+        # bundle ⇒ pinned 重挂起 · 无副作用）；**叶子 / fan-out** 条目 = **裸值**
+        # （原样投递 · interrupt() 直接消费）。
+        _hits: dict[str, dict[str, Any]] = {}
         for key, value in resume_value.items():
-            for node_name, payload in interrupts.items():
-                if payload.id == key:
-                    per_node[node_name] = value
-    elif len(interrupts) > 1:
+            for node_name, payloads in interrupts.items():
+                if any(payload.id == key for payload in payloads):
+                    _hits.setdefault(node_name, {})[key] = value
+        for node_name, bundle in _hits.items():
+            if _is_subgraph_entry(spec, node_name) or len(bundle) >= 2:
+                per_node[node_name] = bundle
+            else:
+                per_node[node_name] = next(iter(bundle.values()))
+        # 零命中的**子图载体**条目 ⇒ 空 bundle（pinned 重挂起 · 不落盘）
+        for node_name in interrupts:
+            if node_name not in per_node and _is_subgraph_entry(spec, node_name):
+                per_node[node_name] = {}
+    elif _total_pending > 1:
         # ⚠️ **⑤ / ⑦** —— 单值（或「非 map 的 dict」）+ **多个**挂起中断 ⇒
         # **无法确定恢复哪一个** ⇒ ⇒ `ambiguous_resume`（**上游同款** ·
-        # 实测 E-12 / E-19 / E-20）。
+        # 实测 E-12 / E-19 / E-20 · ⚠️ 跨层语境按**如实计数**判定
+        # （裁定 14 · 上游 `_loop.py:818-838` 只取 `value[0].id` 的静默
+        # 怪癖**不复制** · E-31））。
         raise InterruptError(reason=InterruptError.REASON_AMBIGUOUS_RESUME)
     else:
-        # ⚠️ **普通恢复值**（**仅当**挂起中断数 == 1 时有效）⇒ ⇒ 用它恢复
+        # ⚠️ **普通恢复值**（**仅当**挂起中断总数 == 1 时有效）⇒ ⇒ 用它恢复
         # 那**一个**挂起中断。
         per_node[next(iter(interrupts))] = resume_value
 
@@ -3651,25 +3861,38 @@ def _resume_graph(
             accumulated.append(per_node[node_name])
             # ⚠️ **恢复值先落 pending writes 再执行**（**上游同款** · DR-10 ②）
             # ⇒ ⇒ 「恢复」与「首次运行」**共用同一条执行路径** ⇒ ⇒ 零分支。
-            checkpointer.put_writes(
-                snapshot_config,
-                writes=[(_RESUME_CHANNEL, accumulated)],
-                task_id=node_name,
-                task_path=node_name,
-            )
+            # ⚠️ **空 bundle 不落盘**（2026-12-16 增量）：零命中的子图载体
+            # ⇒ 仅内存预置（pinned 重挂起）⇒ 避免 `{}` 累积进下一轮种子。
+            if per_node[node_name]:
+                checkpointer.put_writes(
+                    snapshot_config,
+                    writes=[(_RESUME_CHANNEL, accumulated)],
+                    task_id=node_name,
+                    task_path=node_name,
+                )
+        _payloads = interrupts.get(node_name)
         prepare_task(
             table,
             node_name,
             resume=accumulated,
-            existing=interrupts.get(node_name),
+            existing=_payloads[0] if _payloads else None,
         )
+    # ⚠️ **2026-12-16 增量（FR-027 · E-35 修复）**：fan-out **任务级键**
+    # （``f"{节点名}:{TaskId}"`` · 不在节点表）**不进标准触发路径** —— 它们
+    # 由调度账本的 fan-out 载荷驱动（挂起轮已回填 · 携显式键 · 见
+    # ``_refill_interrupted_fanout``）⇒ 直查 ``spec.nodes`` 必 ``KeyError``。
+    # 交付环（上方 for）仍对**全部** targets 预置现场（``prepare_task``）
+    # ⇒ 恢复值按任务级键对位消费。
+    _run_targets = tuple(
+        t for t in targets if not _is_fanout_task_key(spec, t)
+    )
     return _run_graph_loop(
         spec,
         state,
         table,
         run_config,
         checkpointer=checkpointer,
-        first_round=targets,
+        first_round=_run_targets,
         max_steps=max_steps,
         max_concurrency=max_concurrency,
         route_config=route_config,

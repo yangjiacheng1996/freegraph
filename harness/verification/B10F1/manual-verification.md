@@ -233,3 +233,72 @@ T048 阻断合入条件已解除** ⇒ ⇒ **可以合入**。
 | **差异场景** | `tests/differential/parity_probe.py`（**DI-01…DI-08** · `DI-` 前缀 · 既有 **43** 条逐字不变） |
 | **人工验证的可执行指南** | `specs/b10f1-interrupt-resume/quickstart.md` |
 | **一键验收入口** | `harness/verification/B10F1/acceptance.py`（退出码 == 0 为全绿） |
+
+---
+
+## 8. 增量（2026-12-16 · 多中断 resume map 跨层兑现 · W2 · 串行步 24）
+
+### 8.1 增量绿基线（T059 · **实跑** · 2026-12-16 · `.venv`）
+
+| 项 | 实测值 | 命令 |
+|---|---|---|
+| 全量 pytest | **3862 passed · 17 skipped**（197s） | `.venv/bin/python -m pytest -q` |
+| 差分场景数 | **95**（`parity_probe._scenarios()` 实测） | ⚠️ 任务文本沿用 M1 口径「43 + DI-01…08 = 51」为**过期数** —— B27F1 / B29F1 等后续 feature 已追加场景；**「既有场景逐字不变」原则不变** ⇒ 以**实测 95** 为增量前基线 |
+| interrupt 子集 | **101 passed** · 1559 deselected | `pytest tests/runtime -q -k interrupt` |
+| D-2 守卫 + B27F1 差分 | **21 passed · 1 skipped**（skip = `langgraph.checkpoint.sqlite` 缺席 · 纪律内） | `pytest tests/runtime/test_command_parent_resume.py tests/differential/test_b27f1_subgraph_parity.py -q` |
+| 现行口径 | 门面 **11** / 契约层 **50** / runtime **32** / COMPAT 机读段 **57** 行 | `len(__all__)` 实测 + 机读段行计数 |
+
+### 8.2 实际输出 / 结论 / 遗留问题
+
+⬜ **待实现轮填充**（T076 · 五段式口径 · 禁编造）。
+
+### 8.2 实际输出 / 结论 / 遗留问题（T076 · **实跑** · 2026-12-16）
+
+**实际输出**（命令与结果 · 禁编造）：
+
+| # | 项 | 实测输出 |
+|---|---|---|
+| 1 | 增量单测（10 条 · `test_interrupt_crosslayer_map.py`） | **10 passed**（跨层全量 map / 部分 map+旧 id 二段补全 / 三层嵌套 / 根+子混合 / 空 dict×2 / 值原样投递+update 并存 / 失败信号三形态 / id 稳定 / fan-out 同名双实例 / fan-out×跨层） |
+| 2 | 增量差分值对拍（6 条 · `test_b10f1_crosslayer_map_parity.py` · 上游 1.2.11 在场真跑） | **6 passed**（DI-09 / DI-09b / DI-10 / DI-11 判词 SAME · DI-12 / DI-13 判词 STRICTER（上游静默怪癖不复制 · X-2/X-3 范围增补）· **假 SAME == 0**） |
+| 3 | 结构守卫 + 零重造断言（T060 / T073） | **8 passed**（符号面 11/50/32 恒定 · `dependencies == []` · 路由路径零第三方 import · 三类机制路径各恰 1 条 · `_ns.py` 公开函数面零漂移） |
+| 4 | 消费端零改动取证（T073③ · `git diff`） | `src/freegraph/runtime/_interrupt.py` 的 diff = **仅** `_TaskScratchpad` 加 `bubbled` 字段 + docstring（`interrupt()` / 消费路径**功能性零 diff**） |
+| 5 | 冻结断言复扫（承接义务 ① · 全量实测） | 全量 **3881 passed · 17 skipped**（基线 3862 + 增量新增 19 = 3881 ✓）⇒ **零新增红点**（M1 E 系列 / B27F1 D-06/D-07 / B9F1 D-2 守卫 / freeze guards / 计数断言 50/32/11/57 全部恒绿 · skip = sqlite/PNG/Windows 档等既有纪律项） |
+| 6 | 一键验收 `acceptance.py` | **总闸口 18 · 失败 0 · 跳过 0 ⇒ PASS**（V15/V16/V17 为增量新闸口 · V14 全量 + GATES 43 passed） |
+| 7 | demo `graph_core.py` | **51 断言 · 51 通过 · PASS**（含新增「跨层双中断 + map 恢复」用例） |
+
+**结论**：B10F1 增量（多中断 `resume` map 跨层兑现 · W2 · 串行步 24）**验收通过**——
+跨层路由主体 + 配套面五件 + 失败信号 + id 稳定 + fan-out（含 fan-out×跨层）全部
+落地且与上游 1.2.11 **值对拍一致**；W2 红线（机制零重造）与零依赖红线（50/32/11/57
+恒定）由结构断言把关恒绿；Q2/Q3 处置（保持 blake2b / `InterruptError`）落实为
+**零追认扩容**。
+
+**PR-11 · 范围变更登记**（MUST NOT 悄悄超支纪律 · PR-10 同款）：实施期新增
+**fan-out 挂起→恢复基础件**（发起者 2026-12-16 拍板「全部实现」· 拍板背景 =
+实施前源码核查发现 fan-out 恢复为**从未实现**区域：`snapshot.next` 携带任务级键
+但恢复轮 `spec.nodes` 直查必 `KeyError` + `state.fanout.clear()` 致 Send 参数
+丢失）——落点：`_fanout.py`（`task_key` 字段 + 编解码）· `_run_round`（挂起回填
+`_refill_interrupted_fanout` + 显式键）· `_resume_graph`（任务级键过滤）。
+**实测口径**：实现 `src/` **+306 / −53**（含 docstring）· 测试新增 **1,221**
+（crosslayer 376 + parity 291 + contract 增 143 + 守卫并入）⇒ 超出 plan 估算
+（实现 150–250）的部分**全部**为本拍板项 ⇒ 立项书 §5.2 的 B10F1 行同步**由发起者
+拍板后**执行（本 feature MUST NOT 自行改立项书）。
+
+**遗留问题**：无阻断项。fan-out 账本 `task_key` 的**旧快照兼容**未做（零存量
+纪律 · 拍板 A-1 同款逻辑）；`graph_core.py` 新用例为**硬断言**（demo 面判据已
+可达成 · 真实 saver 早已就位）⇒ 无软断言升级义务残留。
+
+### 8.3 增量追认（发起者本人 · 2026-12-16 · **一次**打包）
+
+**provenance**：发起者于 **2026-12-16 收尾会话**内确认——原话要旨：「**总闸口 18 ·
+失败 0 · 跳过 0 ⇒ PASS。人工验收通过**，请你做收尾工作，该勾选的文件就勾掉，
+该签的就签。」⇒ ⇒ **发起者本人**签署（MUST NOT 由实现者代签 · 本文件为落盘载体）。
+
+**本次追认覆盖（增量 · 一次打包 ⇒ 增量追认次数 = 1）**：
+
+| # | 追认项 | 内容 |
+|---|---|---|
+| 1 | **增量人工验收通过** | 跨层多中断 `resume` map（W2 · 串行步 24）：acceptance **18 闸口全绿**（V15–V17 增量闸口 + V14 全量 3881 passed + GATES 43 passed）+ demo 51/51 + 冻结断言复扫零新增红点 |
+| 2 | **PR-11 范围变更** | fan-out 挂起→恢复基础件（发起者拍板「全部实现」）⇒ 合计 ≈ **1,063 行**（实现净 +253 / 测试 810）vs 预算 650–950（**+12%**）⇒ 如实登记（tasks 增量预算表 · PR-10 同款纪律） |
+| 3 | **立项书 §5.2 行数同步** | B10F1 行 **2,945 → 4,008**（实现 1,091+253 = **1,344** / 测试 1,854+810 = **2,664**）· 合计 **33,005 → 34,068**（发起者授权本轮收尾**代为同步** · M1 的 PR-10 先例同款） |
+
+⇒ ⇒ **无其余待签项**（Q2/Q3 处置 = 保持 ⇒ 零追认扩容 · 零破冻结面 · 无 V 系列新增）。

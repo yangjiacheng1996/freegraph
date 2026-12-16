@@ -101,14 +101,15 @@ class StreamCheckpointWriter:
         interrupts: Sequence[Interrupt],
     ) -> Any:
         """动态中断挂起 ⇒ 写快照 + 待写入（``__interrupt__`` 留痕）。"""
-        produced: dict[str, Interrupt] = {}
+        produced: dict[str, tuple[Interrupt, ...]] = {}
         for task in tasks:
             if not task.interrupts:
                 continue
             key = task.name
             if len(task.path) > 1 and isinstance(task.path[1], int):
                 key = f"{task.name}:{task.path[1]}"
-            produced[key] = task.interrupts[0]
+            # 2026-12-16 增量（EM-12）：整组载荷如实留痕（原取首个 ⇒ 坍缩）
+            produced[key] = tuple(task.interrupts)
         written = _write_suspend(
             self._write_config(),
             self._saver,

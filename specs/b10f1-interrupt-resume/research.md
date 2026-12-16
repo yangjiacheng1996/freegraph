@@ -379,3 +379,95 @@ import = 单元内部引用（不产生层边）· **跨条目**的同层 import
 - **行为**断言一律有**实测**编号（E-1…E-26 · 取证于 2026-11-13 · 脚本见 `harness/scripts/` 约定）；
 - 本 plan 的**全部**设计决策先问「上游怎么说」⇒ 上游有答案 ⇒ **照抄** ⇒ 只在 **X-1…X-5**
   （spec 已登记）上分叉 ⇒ ⇒ **零**新增偏离。
+
+---
+
+## §6 增量设计决策（2026-12-16 · 多中断 resume map 跨层兑现 · DR-14…DR-17）
+
+> **输入** = spec.md 增量节（裁定 12…15 · E-27…E-35）⇒ 本节把裁定翻译成**设计决策**
+> （Decision / Rationale / Alternatives）· 编号续接 DR-13 · **拆分而不删**。
+
+### DR-14 · 跨层 map 路由的**路由键与投递机制**（任务级键 + 种子 map 化）
+
+- **Decision**：恢复路由一律以**任务级键**为准（跨层 = 与 `Interrupt.id` 同源的 ns 派生
+  坐标 · fan-out = `f"{节点名}:{TaskId}"`（B11F1 F-13 既有形态））；投递**复用** B27F1
+  的 resume 种子机制（`RESUME_SEED_KEY` · 补丁 config 注入 · `superstep.py:3499-3509`
+  的「单中断判据 I-6」接缝）——种子从「单列表」升级为「**按任务坐标路由的 map**」，
+  子图 wrapper 按坐标分发到各自任务；消费端（`interrupt()` / scratchpad /
+  `prepare_task(existing=…)`）**零改动**。
+- **Rationale**：① 上游母版 = `_algo.py:1188`（`namespace_hash = xxh3_128_hexdigest(
+  task_checkpoint_ns)`）+ `:1312-1314`（`resume_map[namespace_hash]` **逐任务** append）
+  + `types.py:617-618`（`id = xxh3_128_hexdigest(ns)`）⇒ **id 与路由键同源同算法**
+  ⇒ freegraph 对位 = 「id 同源 = `from_ns` 派生」（W2 指令逐字）；② B27F1 已把接缝
+  **指名留给本棒**（T025 注记：「多中断 ⇒ 种子不分发 · Q2 边界 = B10F1 余量」）⇒
+  打开它 = **兑现余量**而非新造；③ 机制零重造（W2 红线）⇒ 结构断言可判定（SC-027：
+  零新增 ns 机制路径）。
+- **Alternatives considered**：
+  - **A · 上游形态直传**（`CONFIG_KEY_RESUME_MAP` 透传 + 子任务 prepare 时重算
+    ns-hash 查表）——排除：freegraph 的 id 派生输入 = `f"{task_ns}|{轮起点
+    checkpoint_id}"`（`_interrupt.py` B27F1 注记 · 对位上游 `_algo.py:616-623` 的
+    task_id 哈希成分）⇒ 恢复侧重算 id 需**还原挂起时的 cid** ⇒ 跨轮耦合脆弱；且
+    X-3 STRICTER 判定（「全部 key 都是挂起 id」）**必须**有全量挂起 id 集 ⇒ 计数
+    如实化（DR-15）绕不开 ⇒ 直传方案省不掉主改动、反而多一条平行通道（双路径 =
+    W2 风险）。
+  - **B′ · 只改读侧**（`_pending_interrupts` 展开合并元组的多元素）——排除：合并
+    写入的 `task_id` = 载体名 ⇒ 展开后仍**无逐任务投递坐标** ⇒ 定向回投缺坐标 ⇒
+    不彻底（且 E-32③ 的 id 失稳修不了：载体重跑仍会重建子任务现场）。
+
+### DR-15 · 挂起写入**逐任务拆条** + 挂起计数**如实化**（裁定 14 / 15 的前提）
+
+- **Decision**：写侧粒度源头 = `_produced_interrupts`（`superstep.py:3145-3167` · 根表
+  **节点名**键 + `is` 身份判定）→ `_write_suspend`（`:3169` · `put_writes` 循环
+  **:3209-3215** · **4 个调用点**含 `_stream_checkpoint.py:112` ⇒ 单点改动自动覆盖）：
+  跨层中断写入从「载体任务名下合并元组」改为「**逐任务条目**」（每条 = 单个 `Interrupt`
+  载荷 + 该任务的任务级键 · ⚠️ **坐标来源 = B27F1 冒泡信封携带**（零重算 · W2）；信封缺
+  坐标 ⇒ 登记回修）；`_pending_interrupts` 相应如实计数 ⇒ ⚠️ **只按新格式读写** ——
+  跨层 checkpoint **零存量**（v1 未发布 · **2026-12-16 分析轮拍板 A-1**）⇒ **不做**
+  「历史合并形态」读侧兼容展开（避免死代码路径）。这是
+  **DR-09 的 `task_id` 语义扩展**（「节点名」→「任务级键」）⇒ 属**本 feature 自己的
+  契约**（`checkpoint-contract.md` 同批注记 · 拆分而不删）⇒ **非 L1 冻结面**（saver
+  对 `(task_id, channel, value)` 三元组是**泛型**消费 ⇒ B14F1 / B15F1 **零改动**）。
+  ⚠️ `_suspend`（`:3119`）只构造 `InterruptResult` **不写盘** ⇒ **不在**本决策改动面内。
+- **Rationale**：① 裁定 14 的「挂起 > 1 ⇒ `ambiguous_resume`」需要**如实计数**才可
+  判定（现状坍缩为 1 ⇒ ⑤⑦ 分支跨层失真 · E-31④ / E-32④）；② 裁定 15 的 id 稳定需要
+  **逐任务坐标**携带既有载荷（`prepare_task(existing=payload)` 读回复用 · E-32③ 修复）；
+  ③ 部分 map 的「未指定仍挂起」需要**逐条目**判定消费状态（E-28 母版）。
+- **Alternatives considered**：保留合并写入 + 在 payload 里嵌坐标——排除：`Interrupt`
+  是 **L1 冻结类型**（H-4 ①「字段一字不动」）⇒ 嵌坐标 = 破 L1 冻结面 ⇒ 直接排除。
+
+### DR-16 · `.id` 摘要算法 = **保持 blake2b-128**（增量 Q2 · 发起者拍板）
+
+- **Decision**：不引入 xxh3-128（任何形态）· X-4 DIFF 登记保持 · 裁定 6 判词逐字不动。
+- **Rationale**：跨层路由依赖「id 同源 = `from_ns` 派生」而非算法（DR-14 的路由判据 =
+  键匹配挂起中断 id）；零依赖红线下自写 xxh3-128 ≈ 150–250 行 + 差分对拍 ⇒ 成本 >
+  收益；形态（32 位 hex）与唯一性已同款；COMPAT :43 明示「可选」。
+- **Alternatives considered**：纯 Python xxh3-128 内置（= spec 增量 Q2 选项 B）——
+  发起者 2026-12-16 拍板**不采纳**。
+
+### DR-17 · 失败信号 = **保持 `InterruptError`**（增量 Q3 · 发起者拍板）+ fan-out 目标解析归一
+
+- **Decision**：① 跨层「非 id 键 + 挂起 > 1」⇒ `InterruptError(reason=
+  "ambiguous_resume")`（FS-3 复用 · **零新增 reason 码**）；上游的静默投喂怪癖
+  （E-31①②）**不复制**（X-2 / X-3 范围增补 · 裁定 14）；② `_resume_target_nodes` /
+  `_run_round` 的节点解析对**任务级键**归一到裸节点名（E-35 的 `KeyError: 't:0'` 修复）。
+- **Rationale**：① 裁定 3 冻结 + Q3 拍板（`InterruptError` 比 `RuntimeError` 更严格、
+  用户可读）；上游投给**哪个**任务是竞态不确定的 ⇒ 照抄 = 不可判定 ⇒ 违原则 IV；
+  ② E-35 实测：fan-out 任务级键直达 `spec.nodes[...]`（`superstep.py:1698`）必崩 ⇒
+  归一逻辑与 B11F1 的 TaskId 序纪律一致（标准任务按节点名 / fan-out 按 TaskId）。
+- **Alternatives considered**：对齐上游 `RuntimeError`（= spec 增量 Q3 选项 B）——
+  发起者 2026-12-16 拍板**不采纳**；照抄上游静默投喂——排除（同上 · 不可判定）。
+
+### §6 附 · 被排除方案增补（并入 §3 口径 · 编号续接）
+
+> ⚠️ **编号消歧（2026-12-16 · `/speckit.analyze` 对齐检查）**：本节与 §3 的 `X-` 编号 =
+> **research 局部的「被排除方案」编号** ⇒ ⇒ **与 `spec.md` §4 的「偏离登记」X-1…X-5 是两套
+> 编号**（如「spec 的 X-4」= blake2b DIFF 登记 · 「research 的 X-4」= 新增 L1 异常类之排除）
+> ⇒ 引用时 MUST 带文件前缀 ⇒ 历史编号**不重编**（拆分而不删）。
+
+| # | 方案 | 排除理由 | 依据 |
+|---|---|---|---|
+| X-10 | `CONFIG_KEY_RESUME_MAP` 形态直传 + 恢复侧重算 ns-hash | 需还原挂起时 cid ⇒ 跨轮耦合脆弱 · X-3 判定绕不开计数如实化 · 双路径违 W2 | DR-14 Alternatives A |
+| X-11 | 只改读侧不拆写入 | 载体名无逐任务坐标 ⇒ 定向投递缺坐标 ⇒ id 失稳修不了 | DR-14 Alternatives B′ |
+| X-12 | 在 `Interrupt` 载荷里嵌任务坐标 | **破 L1 冻结面**（H-4 ① 字段一字不动） | DR-15 Alternatives |
+| X-13 | 自写纯 Python xxh3-128 | 成本 > 收益（发起者拍板 Q2 = A） | DR-16 |
+| X-14 | 失败信号对齐上游 `RuntimeError` / 照抄静默投喂 | 破裁定 3（拍板 Q3 = A）/ 竞态不可判定 | DR-17 |

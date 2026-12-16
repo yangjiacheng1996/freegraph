@@ -315,3 +315,116 @@ harness/
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
 | **（无）** | — | 本 feature **零**门禁偏离（红线判据一律照常执行）⇒ ⇒ 登记项 **PR-1**（读侧契约增 `.scheduler`）· **PR-4**（落点与 G25 对齐）· **PR-8**（破冻结面清单扩容为 6 处 —— **判据零放宽** · 零行为面偏离）都是**本 feature 自己**的契约细化 / 合规修正（**非** L1 冻结面 ⇒ **判据零放宽**）⇒ ⇒ 登记项 **PR-6** / **PR-7** 是**范围变更**（**发起者已确认** · 并入 V-1 的那一次追认）⇒ ⇒ ⇒ **Complexity Tracking 无需填** |
+
+---
+
+## 2026-12-16 增量计划：多中断 `resume` map 跨层兑现（W2 · 串行步 24）
+
+> **唯一权威** = [spec.md](./spec.md) 文末增量节 `## 2026-12-16 B10F1 多中断 resume map
+> 跨层兑现（增量 · W2 · 串行步 24）`（裁定 12…15 · FR-027…FR-033 · SC-023…SC-028 ·
+> E-27…E-35 · DI-09…DI-13）⇒ ⇒ 本节只**承接**设计与落点（**不**复制判定表 / 判词）·
+> **拆分而不删**（M1 原计划全文保留 · 上文即历史基线）。
+> 决策点已全部闭合（澄清轮 2026-12-16 · Q2/Q3 发起者拍板 = 均保持 · Q1/Q4 = 推荐档）
+> ⇒ **零 NEEDS CLARIFICATION**。
+
+### 增量 Summary
+
+**交付什么**：把「多中断 `resume` map（by id）」从「**根级已通 · 跨层断裂**」修到
+「**跨层全通**」——子图语境多中断挂起时 `Command(resume={id: v, ...})` 按 id
+**逐任务**路由（上游 `_algo.py:1280-1314` 的 `resume_map[namespace_hash]` 母版）·
+配套面五件（部分 map / 三层嵌套 / 根+子混合 / 空 dict / 值类型原样投递）+ 失败信号
+跨层口径（裁定 14）+ 跨层 `.id` 跨恢复稳定（裁定 15 / FR-030）+ **fan-out 同名多实例**
+的路由与目标解析修复（E-35）。**非全新工作**：复用 B27F1 ns 冒泡 / 定向回投 / resume
+种子机制（W2 红线 = **机制零重造**）· **零新增符号**（契约层 50 / 门面 11 / runtime 32
+恒定）· **零新增偏离**（X-1…X-5 不动 · X-2/X-3/X-4 范围增补注记已落 spec）。
+
+### 根因钉死（2026-12-16 源码 + 实测双证 · 只读支撑形态 · 行为以 spec E 系列为准）
+
+| # | 缺口 | 根因（freegraph 侧 · 行号 = 2026-12-16 实核） | 上游对位 |
+|---|---|---|---|
+| **R-1** | 跨层双中断 map 不路由（E-32①） | 跨层中断以**合并写入**记在**载体任务**名下（写侧粒度源头 = `_produced_interrupts`（`superstep.py:3145-3167` · 根表**节点名**键 + `is` 身份判定）→ `_write_suspend` 的 `put_writes(task_id=node_name)`（**:3209-3215** · 载荷 = 元组））⇒ `_pending_interrupts`（`:2565-2586`）`found[task_id] = items[0]` ⇒ **挂起集合坍缩为 1 条** ⇒ map 分支（`:3610-3625`）的「全部 key 都是挂起 id」失配 ⇒ 落入「普通恢复值」分支 ⇒ 载体重跑 ⇒ 子图**从头重建**（新 uuid ⇒ 新 id） | 上游父层同样合并写入（`_loop.py:818-838` 只取 `value[0].id` · E-31① 同源怪癖）⇒ 但上游**路由不依赖父层 pending 表**：`_scratchpad` 按**逐任务** `namespace_hash`（`_algo.py:1188` = `xxh3_128_hexdigest(task_checkpoint_ns)`）匹配 `resume_map`（`:1312-1314`）⇒ id 与路由键**同源同算法**（`types.py:617-618`） |
+| **R-2** | 跨层多中断 `.id` 恢复后失稳（E-32③ · FR-030） | 同 R-1 的下游：载体重跑 ⇒ 子任务现场**未** `existing=payload` 读回 ⇒ 重新生成命名空间 | 上游：任务 resume 写入按 ns 定向 ⇒ 任务重跑读回既有载荷（F-1 跨层成立 · E-28 实证 id 稳定） |
+| **R-3** | 跨层非 id 键静默（E-31④ / E-32④ · 裁定 14 前提） | 同 R-1 的坍缩 ⇒ 「挂起 > 1」判定失真 ⇒ ⑤⑦ 分支不可判定 | 上游同源怪癖（`_pending_interrupts` 只取 `value[0].id`）⇒ freegraph 按裁定 14 **如实计数** + `ambiguous_resume`（STRICTER · X-2/X-3 范围增补） |
+| **R-4** | fan-out 同名双实例 map 恢复 `KeyError: 't:0'`（E-35） | `_resume_target_nodes`（`:2772-2785`）回退分支 / `snapshot.next` 携带**任务级键**（B11F1 F-13 的 `f"{节点名}:{TaskId}"`）⇒ `_run_round:1698` `spec.nodes[node_name]` 直接查**裸节点名**表 ⇒ 失配崩溃 | 上游 fan-out 实例各有独立 task 路径 ⇒ ns-hash 天然逐实例（E-35 上游 ✓） |
+
+### 技术路线（增量 · 零重造 · 落点逐条可核）
+
+| 关注点 | 落法 | 依据 |
+|---|---|---|
+| **路由键统一**（DR-14） | 恢复路由与挂起记录一律用**任务级键**（跨层 = ns 派生坐标 · fan-out = `f"{节点名}:{TaskId}"`（B11F1 F-13 既有））⇒ id → 条目查找表在恢复侧从 pending 表**如实构建**（不再坍缩） | spec 裁定 12 · FR-027 · 上游 `_algo.py:1188,1312-1314` |
+| **挂起写入拆条**（DR-15） | 写侧粒度源头 = `_produced_interrupts`（`superstep.py:3145-3167` · 根表现场表**节点名**键 + `is` 身份判定）→ `_write_suspend`（`:3169` · `put_writes` 循环 **:3209-3215** · **4 个调用点**含 `_stream_checkpoint.py:112` ⇒ 单点改动自动覆盖）：跨层中断写入从「载体名下合并元组」改为「**逐任务条目**」（每条 = 单载荷 + 该任务的坐标键 · ⚠️ **坐标来源写死 = B27F1 冒泡信封携带**（零重算 · W2）；信封缺坐标 ⇒ **登记回修** · MUST NOT 自创新载体）⇒ `_pending_interrupts` 自然如实计数（⚠️ **只按新格式读写** —— 跨层 checkpoint **零存量**（v1 未发布）⇒ **不做**「历史合并形态」读侧兼容（2026-12-16 分析轮拍板 A-1））⇒ **本 feature 自己的契约细化**（DR-09 的 `task_id` 语义从「节点名」扩展为「任务级键」· **非 L1 冻结面** · `checkpoint-contract.md` 同批注记 · 拆分而不删） | spec 裁定 14 / 15 · FR-029 / FR-030 · E-28 / E-32 |
+| **定向投递 map 化**（DR-14） | B27F1 预留接缝（`superstep.py:3499-3509` 「**单中断判据 I-6**：多中断 ⇒ 种子不分发 · Q2 边界 = B10F1 余量」）**恰好在本增量打开**：resume 种子从「单列表」升级为「**按任务坐标路由的 map**」⇒ 子图 wrapper 按坐标分发 ⇒ 消费端（`interrupt()` / scratchpad / `prepare_task(existing=…)`）**零改动** ⇒ **机制零重造**（W2 红线） | spec 裁定 12 · W2（`specs/b27f1-subgraph/tasks.md`）· B27F1 T025 注记原文 |
+| **id 稳定**（FR-030） | 逐任务条目携带既有 `Interrupt` 载荷 ⇒ 恢复时 `prepare_task(existing=payload)` **读回复用不重算**（M1 既有路径 · 跨层多中断语境接通） | spec 裁定 15 · E-28 / E-32③ |
+| **目标解析修复**（R-4） | `_resume_target_nodes` / `_run_round` 的节点解析对**任务级键**归一到裸节点名（fan-out 感知 · 与 B11F1 的 TaskId 序纪律一致） | spec §十一 E-35 · FR-027 |
+| **失败信号**（裁定 14） | 计数如实化后 M1 判定表 ⑤⑥⑦ **图内语义逐字不变** · 跨层语境按如实计数判定 · 非 map dict + 挂起 > 1 ⇒ `ambiguous_resume`（**零新增 reason 码** · FS-3 复用） | spec 裁定 14 · X-2/X-3 范围增补 |
+| **Q2 / Q3 处置** | **保持** blake2b-128（X-4 不动）与 `InterruptError`（裁定 3 判词不动）⇒ **零算法实现 · 零异常翻转 · 零既有负向测试改动** | spec Session 2026-12-16 · 裁定 3 / 6 注记 |
+| **零依赖红线** | 路由路径零第三方 import（上游 `xxhash` 不引入）· `dependencies = []` 不变 | spec FR-031 · SC-027 |
+
+**被排除的方案**（详见 [research.md](./research.md) §6 · DR-14  Alternatives）：
+① 上游形态直传（`CONFIG_KEY_RESUME_MAP` 逐 key 透传 + 子任务重算 ns-hash 查表）——
+freegraph 的 id 派生输入含**轮起点 checkpoint_id** 成分（B27F1 结构 DIFF ④ 对位）⇒
+恢复侧重算需还原挂起时 cid ⇒ 耦合脆弱；且 X-3 判定仍需全量挂起 id 集（计数如实化
+绕不开）；且与种子机制并存 = 双路径 ⇒ W2 风险。② 只改读侧不拆写入——合并写入下
+载体名无逐任务坐标 ⇒ 定向投递坐标缺失 ⇒ 不彻底。
+
+### Constitution Check（增量复核 · Phase 1 后再核）
+
+| 原则 | 增量检查 | 结论 |
+|---|---|---|
+| **I / II · 零 LangSmith / 内核纯净** | 路由路径零第三方 import · 零环境变量 · 零出站 | ✅（SC-027 判定） |
+| **IV · 可诊断性** | 失败信号 = `InterruptError` + 封闭 reason（零新码）⇒ 结构化不降 | ✅ |
+| **V · 人工验收** | `harness/verification/B10F1/` **同批同步**（义务 ②）· 无新增「物理不可达成」项（B14F1 saver 已存在 ⇒ 跨层端到端**真跑可达**） | ✅ |
+| **VI · 规格驱动** | spec 增量节 = 唯一权威 · 本节只承接 | ✅ |
+| **VII / XII · 职责边界 / 最优设计** | 机制零重造（复用 ns / 种子 / existing 读回三件既有机制）⇒ **无新增平行机制** | ✅ |
+| **VIII · 证据与术语** | 行为断言全部有实跑编号（E-27…E-35）· 上游锚点带版本 + 行号（2026-12-16 重核） | ✅ |
+| **XI · 上游优先** | 母版 = `_algo.py:1280-1314` + `_loop.py:903-928` + `types.py:617-618`（重核表见 spec §二）· 分叉仅 X-2/X-3 已登记 STRICTER（上游静默怪癖不复制 · 理由在案） | ✅ |
+| **X · 文档合规** | COMPAT :43 / :109 / :171 / :191 四行销账与注记（回溯义务表）· 兼容矩阵**零新增行**（零新符号） | ✅ |
+| **破冻结面** | **零破**：契约层 50 / 门面 11 / runtime 32 恒定（2026-12-16 复测 ✓）· 判定表 ①…⑧ 图内语义逐字不变 · 裁定 3/5/6/7/8 不破 ⇒ **无追认扩容** | ✅ |
+| **ARCH-1 / G25** | 改动全部落 `runtime/`（L2 目录条目内）⇒ 导入图零变化 | ✅ |
+
+⇒ **零违规 · Complexity Tracking 无需填**。
+
+### 增量触及的文件
+
+| # | 文件 | 动作 | 落点 / 依据 |
+|---|---|---|---|
+| 1 | `src/freegraph/runtime/superstep.py` | **改** | `_produced_interrupts`（:3145-3167 · 写侧粒度源头）+ `_write_suspend`（:3169 · `put_writes` :3209-3215 · 跨层中断写入**逐任务拆条** · 4 调用点单点覆盖）· `_pending_interrupts`（:2565 · 如实计数 + 任务级键 · **只按新格式读写**）· `_resume_graph` map 分支（:3610-3637 · id→条目路由）· 种子接缝（:3499-3509 · 「单中断判据 I-6」打开 ⇒ 种子 map 化）· `_resume_target_nodes`（:2772）+ `_run_round`（:1698 · 任务级键→裸节点名） |
+| 2 | `src/freegraph/runtime/_ns.py` | **核对** | **只消费零重造**（W2 红线 · 预期零改动；⚠️ 若种子 map 化需新 config 键（`RESUME_SEED_KEY` 即住 `_ns.py:67`）⇒ **登记回修**） |
+| 3 | `src/freegraph/runtime/_interrupt.py` | **核对** | `existing` 读回复用路径既有（预期零改动；若种子 map 需载体 ⇒ 登记回修） |
+| 4 | `src/freegraph/runtime/errors.py` / `__init__.py` / L1 `contracts/**` / 门面 | **核对** | **零改动**（零新符号 ⇒ 50 / 32 / 11 恒定） |
+| 5 | `tests/runtime/test_interrupt_crosslayer_map.py` | **新增** | FR-027…FR-030 单测：跨层双中断全量/部分 map · 三层嵌套 · 根+子混合 · 空 dict · 值类型原样 · 非 id 键/形似键失败信号 · id 稳定（旧 id 二段补全）· fan-out 同名双实例 |
+| 6 | `tests/differential/parity_probe.py` | **改** | **DI-09…DI-13** 五场景（既有 43 + DI-01…08 **逐字不变** · `DI-` 前缀纪律） |
+| 7 | `harness/verification/B10F1/acceptance.py` + `manual-verification.md` | **改** | 义务 ② **同批**：新闸口（跨层 map · 五件 · id 稳定）+ 覆盖率基线处置 + 增量追认注记（Q2/Q3 保持 ⇒ 零扩容） |
+| 8 | `harness/demo/graph_core.py` | **改** | FR-033：跨层双中断 map 用例扩展（demo 面） |
+| 9 | `specs/b10f1-interrupt-resume/contracts/checkpoint-contract.md` | **改** | DR-09 `task_id` 语义扩展注记（「节点名」→「任务级键」· 拆分而不删 · 本 feature 自有契约 ⇒ 非冻结面） |
+| 10 | `specs/b27f1-subgraph/spec.md` + `tasks.md` | **改** | **W2 回填「已兑现」** + W4（B30F1）/ W5（B25F1）承接注记 |
+| 11 | `COMPAT.md` | **改** | :43 销账（跨层 map 路由 + 端到端验收 · 不重复销账）· :109 步 24 状态 · :171 / :191 机读行注记 |
+| 12 | `harness/features/README.md` + 下游提示词初稿 | **改** | B30F1 / B25F1「立项 / 补做时核对承接」注记 |
+| 13 | `tests/runtime/test_command_parent_resume.py` · `tests/differential/test_b27f1_subgraph_parity.py` · freeze guards · 计数断言 | **核对** | 义务 ① 扫描面（基线已实测 · 见下） |
+
+### 冻结断言扫描计划（承接义务 ① · 宪法 v1.11.0「实测化」）
+
+- **基线（2026-12-16 已实测）**：`test_command_parent_resume.py` + `test_b27f1_subgraph_parity.py`
+  = **21 passed · 1 skipped**（skip = sqlite 后端缺席 · 纪律内）· `tests/runtime -k interrupt`
+  = **101 passed** · 口径复测：门面 **11** / 契约层 **50** / runtime **32** / 机读段 **57** 行 ✓。
+- **预期**：零新增符号 + 零签名变更 + 零判词翻转（Q2/Q3 = 保持）⇒ **预期零红**；
+  ⚠️ **但 R-1 的写入拆条改变 pending writes 的键粒度** ⇒ 消费方断言
+  （`get_state` / B14F1 / B15F1 侧读取 · B27F1 D-06/D-07 · M1 E 系列中触碰 pending
+  形状的）MUST 在实现轮**全量重扫**（**MUST NOT 只凭推理**）⇒ 若实测出新红点 ⇒
+  登记进 spec §八① 表再处置（**拆分而不删**）。
+
+### 行数预算（估算 · `/speckit.tasks` 精化）
+
+实现 ≈ **150–250** 行（superstep.py 五落点 · 零新文件预期）· 测试 ≈ **500–700** 行
+（新测试文件 + 差分五场景 + acceptance）· 文档 ≈ 随回溯义务表 ⇒ ⇒ 合计 ≈ **650–950** 行
+⇒ ⇒ 实施后按 PR-10 同款纪律**如实登记实测口径**（MUST NOT 悄悄超支）。
+
+### 设计后复核（Phase 1 后）
+
+| 项 | 复核结果 |
+|---|---|
+| **spec 一致性** | ✅ 设计全部锚定 spec 增量节（裁定 12…15 / FR-027…033 / SC-023…028）· **零**新决策点 · **零**回修需求（本轮设计未再发现 spec 矛盾） |
+| **原则 XI** | ✅ 母版行号 2026-12-16 重核（spec §二）· 分叉仅 X-2/X-3 已登记项 · 偏离总数仍 **5** |
+| **W2 红线** | ✅ 三件复用（ns 冒泡 / 定向回投 / 种子分发）· 消费端零改动 · **零新增 ns 机制路径**（SC-027 结构断言可判定） |
+| **冻结面** | ✅ 零破（上表）· 回溯义务全部登记（spec §九 = 单一事实源） |
+| **B9F1 D-2** | ✅ 投递 × resume 交互零触碰（守卫 `test_command_parent_resume.py` 恒绿 = 验收判据之一） |

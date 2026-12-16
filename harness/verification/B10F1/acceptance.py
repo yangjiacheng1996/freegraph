@@ -28,6 +28,13 @@
 * **V13** **人工验证**（原则 V）+ **偏离登记 V-1…V-4** + **发起者追认**· SC-020；
 * **V14** 全量套件（**零回归**）+ 门禁实跑。
 
+**2026-12-16 增量**（多中断 resume map 跨层兑现 · T074 同批）：
+
+* **V15** 增量：跨层 map 路由主体 + 配套面五件 · SC-023 / SC-024；
+* **V16** 增量：失败信号 / id 稳定 / fan-out（含 fan-out×跨层）· SC-025 / SC-026；
+* **V17** ★ 增量：跨层差分**值对拍**（DI-09…DI-13 + DI-09b · 上游缺席即 skip）·
+  SC-023…SC-025。
+
 依赖
 ----
 **只 import Python 标准库**（+ 被验收的 ``freegraph`` 本身）——**零第三方依赖**。
@@ -167,6 +174,35 @@ GATES: list[dict[str, Any]] = [
         "id": "V13",
         "title": "人工验证（五段式）+ 偏离登记 V-1…V-4 + 发起者追认 · SC-020",
         "kind": "file",
+    },
+    # ── 2026-12-16 增量（多中断 resume map 跨层兑现 · T074）——「全量套件」
+    # 恒居末位 ⇒ 新闸口插在 V14 之前（编号续接 · 既有 V1…V13 逐字不动）。──
+    {
+        "id": "V15",
+        "title": "增量：跨层 map 路由主体 + 配套面五件 · SC-023 / SC-024",
+        "kind": "pytest",
+        "args": [
+            "tests/runtime/test_interrupt_crosslayer_map.py",
+            "-k",
+            "full_map or partial_map or three_level or mixed or empty_dict or passthrough",
+        ],
+    },
+    {
+        "id": "V16",
+        "title": "增量：失败信号 / id 稳定 / fan-out（含 fan-out×跨层）· SC-025 / SC-026",
+        "kind": "pytest",
+        "args": [
+            "tests/runtime/test_interrupt_crosslayer_map.py",
+            "-k",
+            "ambiguous or id_stable or fanout",
+        ],
+    },
+    {
+        "id": "V17",
+        "title": "★ 增量：跨层差分值对拍（DI-09…DI-13 + DI-09b）· SC-023…SC-025",
+        "kind": "pytest",
+        "args": ["tests/differential/test_b10f1_crosslayer_map_parity.py"],
+        "skip_if_upstream_absent": True,
     },
     {
         "id": "V14",

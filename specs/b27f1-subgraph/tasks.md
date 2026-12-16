@@ -352,10 +352,10 @@ claim/delivery = 步 23 B9F1（边界守卫）。
 > T038/T039 销账批完成后勾选 · W 编号独立于 T 编号 · 不占差分 D- 编号空间）。
 
 - [X] W1 **B9F1（步 23）**：MUST 按 FR-018/R-6 载体口径兑现 `Command.PARENT` **claim/delivery 语义**（`ParentCommand` 符号 + `parent_frame_ns` + 冒泡通道已就位 · **MUST NOT 重造 ns 载体**）· 根图语境 V-14 判词已钉死（本步一字未改）· COMPAT :42 行销账归该步（Q1 · 本步不重复销账） —— ✅ **2026-12-15 B9F1 增量已兑现（W1 状态回填 · 拆分而不删）**：claim/delivery 语义兑现（投递父图 update/goto · 单跳逐层合成 · stream 父 ns 信封 · checkpoint 父层归属 · 列表兄弟各自生效 X-7 · 跨图未知 key 更严 X-6 · 裁定 28–33）· 根图语境判词已按**裁定 29（X-5）**替换为 `ParentCommand` 冒泡（R-10 追认待签 · 本行「判词已钉死」为 B27F1 时点历史口径）· 载体零重造（W1 红线兑现 · `_ns.py` 复用）· COMPAT :42 已销账 · 详见 `specs/b9f1-command-primitive/spec.md` 增量节
-- [X] W2 **B10F1（步 24）**：MUST 复用 FR-011/FR-012 的 ns 冒泡/回投机制实现多中断 `resume` map（by id）——落点 = `_resume_graph:3295-3310` 既有路径 + ns-hash 源（上游 `_algo.py:1312-1314` 对位 · id 同源 = `from_ns` 派生）· COMPAT :43 行按 Q2 重读为「依赖登记」
+- [X] W2 **B10F1（步 24）**：MUST 复用 FR-011/FR-012 的 ns 冒泡/回投机制实现多中断 `resume` map（by id）——落点 = `_resume_graph:3295-3310` 既有路径 + ns-hash 源（上游 `_algo.py:1312-1314` 对位 · id 同源 = `from_ns` 派生）· COMPAT :43 行按 Q2 重读为「依赖登记」 —— ✅ **2026-12-16 B10F1 增量已兑现（W2 状态回填 · 拆分而不删）**：跨层多中断 `resume` map（by id）逐任务路由已落地（裁定 12…15 · FR-027…033）· **机制零重造**（W2 红线兑现：复用 ns 冒泡 / 定向回投 / resume 种子三件既有机制 · 种子接缝的「单中断判据 I-6」按预留口径打开 · 结构断言 I-19 把关）· 差分值对拍 DI-09…DI-13 + DI-09b（上游 1.2.11 真跑）· COMPAT :43 已销账（不重复销账）· 详见 `specs/b10f1-interrupt-resume/spec.md` 增量节
 - [X] W3 **B22F1（步 25）**：MUST 只消费 FR-015/R-7 的 xray 数据面（拍平结构 · `get_subgraphs` 等价物）· 渲染面零重造（Q3）· COMPAT :50 行销账措辞 = 「数据面已交付 · 渲染消费核对」
-- [X] W4 **B30F1（步 29）**：async 子图变体复用同一 wrapper / 补丁 config / 扇出面（镜像 · 本步同步面为母版）
-- [X] W5 **B25F1（步 30）**：最终验收覆盖子图（fan-out 描述符 GAP-1…5 核验不变）
+- [X] W4 **B30F1（步 29）**：async 子图变体复用同一 wrapper / 补丁 config / 扇出面（镜像 · 本步同步面为母版） —— 📌 **2026-12-16 B10F1 增量承接注记（只接线）**：B30F1 立项 / 补做时 MUST 核对 **async 镜像面**把本增量的跨层 map 路由一并镜像（`_resume_graph` 的 bundle 分发 / 种子 map 化 / fan-out 账本 `task_key` 回填 / `_pending_interrupts` 如实计数 —— 锚点 = `specs/b10f1-interrupt-resume/spec.md` 增量节 §九）
+- [X] W5 **B25F1（步 30）**：最终验收覆盖子图（fan-out 描述符 GAP-1…5 核验不变） —— 📌 **2026-12-16 B10F1 增量承接注记（只接线）**：B25F1 最终验收 MUST 覆盖**多中断跨层**场景（跨层 map 路由 + fan-out×跨层组合 —— 判据锚点 = `specs/b10f1-interrupt-resume/spec.md` 增量节 SC-023…SC-028 + `tests/differential/test_b10f1_crosslayer_map_parity.py`）
 
 ---
 

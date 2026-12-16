@@ -66,6 +66,13 @@ class _FanOutTask:
     ``timeout``（2026-12-04 delta）—— 原样携带 ``Send.timeout``；``None`` =
     未提供（**不静默丢** · 描述符里键恒在 · 值为 ``null``）。**执行**归 B29F1
     （⚠️ 2026-12-13 销账：拒绝面已兑现 · T046 安全网 · 计时/取消仍归 B30F1）。
+
+    ``task_key``（**2026-12-16 增量** · B10F1 W2 / FR-027 · 拆分而不删）——
+    **挂起轮的任务级键**（``f"{target}:{TaskId}"``）；``None`` = 常规在途载荷
+    （键 = 位置式派生 · 既有语义不变）。**唯一生产点** = 挂起轮对被中断
+    fan-out 实例的**账本回填**（``superstep._refill_interrupted_fanout``）
+    ⇒ 恢复轮按**显式键**重建（与 pending 留痕的 ``task_id`` 对位 ⇒
+    E-35 的 ``KeyError`` 与参数丢失双修复）。零存量 ⇒ 编解码自由扩展。
     """
 
     target: str
@@ -73,6 +80,7 @@ class _FanOutTask:
     index: int
     suppresses_static: bool
     timeout: TimeoutPolicy | None = None
+    task_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -319,6 +327,9 @@ def encode_fanout(fanout: Mapping[TaskId, _FanOut]) -> dict[str, Any]:
                     "index": task.index,
                     "suppresses_static": task.suppresses_static,
                     "timeout": _project_timeout(task.timeout),
+                    # 2026-12-16 增量（FR-027）：挂起轮回填的显式任务级键
+                    # （None = 常规在途 · 键恒在 ⇒ 解码侧免探测）
+                    "task_key": task.task_key,
                 }
                 for task in payload.tasks
             ],
@@ -374,6 +385,13 @@ def decode_fanout(data: Mapping[str, Any] | None) -> dict[Any, _FanOut]:
                         )
                     ),
                     timeout=_decode_timeout(item.get("timeout")),
+                    # 2026-12-16 增量：缺键宽容（旧数据 / 手工数据 ⇒ None =
+                    # 常规在途 · 位置式键 · 与既有语义一致 · MUST NOT 警告）
+                    task_key=(
+                        item.get("task_key")
+                        if isinstance(item.get("task_key"), str)
+                        else None
+                    ),
                 )
             )
         restored[producer_id] = _FanOut(

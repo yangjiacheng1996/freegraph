@@ -267,3 +267,146 @@ def test_the_python_baseline_is_respected() -> None:
         path = _REPO_ROOT / relative
         ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     assert sys.version_info[:2] >= (3, 11)
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# 2026-12-16 增量（多中断 resume map 跨层兑现 · W2 · 串行步 24）· T060
+# 符号面恒定守卫（SC-027 / FR-031）—— 本增量**零新增符号** ⇒ 预期**当前即绿**
+# （守卫而非红先任务）⇒ 实现轮任何符号面漂移在此**即刻**判红。
+# ─────────────────────────────────────────────────────────────────────────
+
+
+def test_increment_symbol_surfaces_are_constant() -> None:
+    """**SC-027 / FR-031**（增量）：门面 **11** / 契约层 **50** / runtime **32**
+    三个导出面在本增量**恒定**（判据 = 与清单**集合相等** + 长度快照 ——
+    runtime 用既有单一事实源清单；门面 / 契约层用**长度快照**（本增量的判据 =
+    「零新增」⇒ 长度即判据 · **不**硬编码符号名清单 ⇒ 与既有 G15 / G7 的
+    清单断言**互补不重复**）⇒ ⇒ `pyproject.toml` 的 `dependencies == []`
+    （零第三方运行时依赖红线）。
+    """
+    import freegraph.contracts as contracts
+    import freegraph.graph as facade
+    from freegraph import runtime
+
+    # runtime：与单一事实源清单集合相等（零意外新增 / 零遗漏）
+    assert set(runtime.__all__) == set(RUNTIME_EXPORT_SYMBOLS)
+    # 门面 / 契约层：长度快照（2026-12-16 实测口径 = 11 / 50）
+    assert len(facade.__all__) == 11
+    assert len(contracts.__all__) == 50
+    # 零第三方运行时依赖（pyproject 的 dependencies 为空表 · pyproject 非
+    # Python ⇒ 文本级正则判定）
+    pyproject = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    import re
+
+    match = re.search(
+        r"^dependencies\s*=\s*(\[[^\]]*\])", pyproject, flags=re.MULTILINE
+    )
+    assert match is not None, "pyproject.toml 缺 dependencies 声明"
+    assert match.group(1).strip() == "[]", (
+        f"dependencies 必须为空表（零第三方运行时依赖）⇒ 实际 {match.group(1)}"
+    )
+
+
+def test_routing_path_has_no_third_party_imports() -> None:
+    """**FR-031 / SC-027**（增量）：跨层路由涉及的 L2 模块
+    （``superstep.py`` / ``_interrupt.py`` / ``_ns.py``）**零第三方 import**
+    （AST 级：顶层与函数内的 import 目标一律不得落在标准库 / 本包之外 ⇒
+    特别点名 ``xxhash`` / ``langgraph*`` / ``langchain*`` / ``langsmith``）。
+    """
+    banned_prefixes = ("xxhash", "langgraph", "langchain", "langsmith")
+    targets = [
+        _SRC_DIR / "freegraph" / "runtime" / "superstep.py",
+        _SRC_DIR / "freegraph" / "runtime" / "_interrupt.py",
+        _SRC_DIR / "freegraph" / "runtime" / "_ns.py",
+    ]
+    for path in targets:
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            else:
+                continue
+            for name in names:
+                root = name.split(".")[0]
+                assert root not in banned_prefixes, (
+                    f"{path.name} 引入了被禁的第三方包 {name!r}"
+                    "（零依赖红线 · FR-023 / FR-031）"
+                )
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# 2026-12-16 增量 · T073 —— **机制零重造**结构断言（I-19 / SC-027 / W2 红线）
+# 判据 = ns 冒泡 / 定向回投 / resume 种子分发三类机制路径**各仍只一条**
+# （源码文本级计数 · B27F1 载体复用 ⇒ 零新增机制路径）。
+# ─────────────────────────────────────────────────────────────────────────
+
+#: `_ns.py` 的公开函数名基线（2026-12-16 增量前实测快照 · I-19 判据）——
+#: 增量 **MUST NOT** 新增公开函数（ns 机制零重造 · W2 红线）。
+_NS_PUBLIC_BASELINE = frozenset(
+    {
+        "assemble_task_ns",
+        "task_ns_segment",
+        "assemble_task_ns_for",
+        "recast_checkpoint_ns",
+        "ns_to_stream_tuple",
+        "parent_frame_ns",
+        "bind_task_ns",
+        "current_task_ns",
+        "bind_nested",
+        "is_nested",
+        "bind_run_config",
+        "current_run_config",
+        "bind_run_saver",
+        "current_run_saver",
+    }
+)
+
+
+def test_increment_mechanism_paths_remain_single() -> None:
+    """**I-19 / SC-027**（增量 · W2 红线）：三类既有机制路径**各仍只一条**：
+
+    ① **ns 冒泡写回**：``_stategraph.py`` 的 ``scratchpad.bubbled =`` 赋值点
+       **恰 1 处**（wrapper except 子句 · 2026-12-16 增量新增的唯一写回点）；
+    ② **resume 种子分发**：``RESUME_SEED_KEY`` 的**写入点**（``_stategraph.py``
+       的 ``configurable[RESUME_SEED_KEY] =``）**恰 1 处** · **消费点**
+       （``superstep.py`` 的 ``.get(RESUME_SEED_KEY)``）**恰 1 处**；
+    ③ **ns 载体零新增**：``_ns.py`` 的公开函数名集合 == 基线快照（零新增
+       公开函数）且 ``__all__`` 恒空。
+    """
+    stategraph_src = (_SRC_DIR / "freegraph" / "_stategraph.py").read_text(
+        encoding="utf-8"
+    )
+    superstep_src = (_SRC_DIR / "freegraph" / "runtime" / "superstep.py").read_text(
+        encoding="utf-8"
+    )
+    ns_src = (_SRC_DIR / "freegraph" / "runtime" / "_ns.py").read_text(
+        encoding="utf-8"
+    )
+
+    assert stategraph_src.count("scratchpad.bubbled =") == 1, (
+        "ns 冒泡写回点必须恰 1 处（I-19 · 零重造）"
+    )
+    assert stategraph_src.count("configurable[RESUME_SEED_KEY] =") == 1, (
+        "resume 种子写入点必须恰 1 处（I-19 · 零重造）"
+    )
+    assert superstep_src.count(".get(RESUME_SEED_KEY)") == 1, (
+        "resume 种子消费点必须恰 1 处（I-19 · 零重造）"
+    )
+
+    import ast
+
+    ns_tree = ast.parse(ns_src)
+    public_names = {
+        node.name
+        for node in ns_tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and not node.name.startswith("_")
+    }
+    assert public_names == set(_NS_PUBLIC_BASELINE), (
+        "_ns.py 公开函数面漂移（I-19 · ns 机制零重造）⇒ "
+        f"新增 {public_names - set(_NS_PUBLIC_BASELINE)} / "
+        f"缺失 {set(_NS_PUBLIC_BASELINE) - public_names}"
+    )
+    assert "RESUME_SEED_KEY" in ns_src  # 常量仍在唯一落点（载体未搬家）

@@ -159,6 +159,14 @@
 > （上游实测支持 · freegraph 现状全量重跑 ⇒ v1 runtime 缺口 · owner = **B16F1 后续
 > 增量** · D-09 · COMPAT §4.1 已登记）· async 家族 → B30F1 · `Store` → B31F1。
 >
+> **承接注记（B10F1 增量 → B30F1 / B25F1 · 2026-12-16 · 只接线）**：B10F1 增量
+> （串行步 24 · 跨层多中断 `resume` map）已交付 ⇒ **B30F1**（W4 · 步 29）立项 /
+> 补做时 MUST 镜像 async 面（bundle 分发 / 种子 map 化 / fan-out 账本 `task_key`
+> 回填 / 挂起计数如实化）；**B25F1**（W5 · 步 30）终验 MUST 覆盖**多中断跨层**
+> （复用 `test_b10f1_crosslayer_map_parity.py` + B10F1 acceptance V15–V17）——
+> 锚点 = `specs/b27f1-subgraph/tasks.md` W4 / W5 行 + `specs/b10f1-interrupt-resume/spec.md`
+> 增量节 §九。
+>
 > **状态更新（2026-12-09 · B7F3 Runtime 注入 + 键集收口增量已交付）**：`Runtime` /
 > `ExecutionInfo` 落地 L1 `freegraph.contracts`（契约层 **27 → 29** · 门面**不**转出 ⇒ 10 不变）
 > + `_wrap_node_action` 签名检测注入（**注解不参与** · `VALID_KINDS` 上游同款 · DD-14）+

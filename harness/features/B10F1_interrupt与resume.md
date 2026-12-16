@@ -240,3 +240,13 @@ spec 增量节 FR-027 / 契约 I-19）。⇒ `Command.resume` 槽位的**运行�
 feature**（多中断 resume map by id = W2 不变 · `specs/b27f1-subgraph/tasks.md` W2）·
 B9F1 增量 **MUST NOT 亦未**改写 resume 语义（D-2 边界保持 · 复核注记已落
 `specs/b10f1-interrupt-resume/spec.md` Assumptions 第 5 条）。
+
+**增量交付注记（B10F1 增量 → 本 feature · 2026-12-16 · W2 兑现闭环）**：
+串行步 24 增量（多中断 `resume` map 跨层兑现）**已交付并追认**——跨层 map 路由
++ 配套面五件 + 失败信号跨层口径 + id 稳定 + fan-out 挂起→恢复基础件（PR-11）·
+裁定 12…15 · FR-027…033 · 验收 18 闸口全绿 · 上文「下游承接（B27F1 → 本
+feature）」的 **W2 条目已兑现**（`specs/b27f1-subgraph/tasks.md` W2 已回填）·
+后续承接：**B30F1**（W4 · async 镜像）/ **B25F1**（W5 · 终验覆盖多中断跨层）
+——注记已落 `specs/b27f1-subgraph/tasks.md` W4/W5 行 + `harness/features/README.md`
++ `harness/features/B25F1_双跑验收与迁移说明.md`。详见
+`specs/b10f1-interrupt-resume/spec.md` 增量节。

@@ -392,6 +392,11 @@ def _make_subgraph_runner(
             # 零改动前提 · I-5）⇒ 重抬（根层捕获/抑制/挂起路径零改动 F-9）
             if scratchpad is not None and exc.args and exc.args[0]:
                 scratchpad.existing = exc.args[0][0]
+                # ── 2026-12-16 增量（FR-027 / DR-15 · 拆分而不删）：**完整**
+                # 冒泡元组写回 ⇒ 根层 _produced_interrupts 据 bubbled 如实产出
+                # 逐载荷条目（跨层挂起计数如实化 I-16 · E-32① 根因修复）；
+                # existing = 首载荷的既有口径**不变**（pinned 判据 / I-5 前提）。──
+                scratchpad.bubbled = tuple(exc.args[0])
             raise
         # resume 消费语义（上游 get_null_resume(consume=True) 先例 ·
         # 环回新鲜度：成功交付后清空现场 resume ⇒ 下次触发 = 新鲜会话）

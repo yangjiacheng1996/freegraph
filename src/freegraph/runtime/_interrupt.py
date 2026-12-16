@@ -73,7 +73,8 @@ __all__: list[str] = []
 class _TaskScratchpad:
     """**任务现场** —— 一个节点在**一次执行**里的中断上下文。
 
-    **四个**字段（契约 §3 · data-model **EM-8** · **逐字冻结**）：
+    **五个**字段（契约 §3 · data-model **EM-8** · ⚠️ **2026-12-16 增量扩一**
+    —— 拆分而不删：原「四个字段逐字冻结」为 M1 口径）：
 
     * ``resume`` —— 该节点**已提供**的恢复值（**按节点内顺序** · 上游同款）⇒
       第 ``index`` 次调用 ``interrupt()`` 取 ``resume[index]``；
@@ -83,13 +84,18 @@ class _TaskScratchpad:
       **复用**其 ``.id`` ⇒ 跨恢复**逐字稳定**）⇒ 首次挂起时为**本次**产生的
       中断载荷（**同一字段** · 「该节点挂起时的中断载荷」）；
     * ``namespace`` —— 命名空间 ``f"{节点名}:{uuid4().hex}"``（**含随机量** ⇒
-      ``.id`` **不可猜**）。
+      ``.id`` **不可猜**）；
+    * ``bubbled`` —— ⚠️ **2026-12-16 增量新增**（FR-027 / DR-15）：**子图
+      wrapper 冒泡写回**的**完整**中断元组（跨层载体任务专属 · 根层
+      ``_produced_interrupts`` 据此**如实**产出逐载荷条目 ⇒ 挂起计数如实化
+      （I-16）· 标准任务恒 ``None`` ⇒ 既有路径零变化）。
     """
 
     resume: list[Any] = field(default_factory=list)
     index: int = 0
     existing: Interrupt | None = None
     namespace: str | None = None
+    bubbled: tuple[Interrupt, ...] | None = None
 
 
 #: **运行级**现场表（契约 §3 · 运行级行）—— 载荷 = ``{节点名: _TaskScratchpad}``。

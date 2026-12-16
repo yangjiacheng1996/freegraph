@@ -244,3 +244,73 @@ uv pip install --python .venv langgraph==1.2.11
 |---|---|
 | 期望 | **零回归**（既有套件全绿）· 新增用例全绿 · 差分闸口 **43 + 8** 条符合判词 |
 | 依据 | SC-016 / SC-019 · 契约门禁（C4 / C6 / C8 零破坏） |
+
+---
+
+## 15. 增量（2026-12-16）：跨层多中断 `resume` map（**SC-023…SC-028**）
+
+> 前置 = 增量实现已落地（`tasks.md` 增量任务组 · `/speckit.tasks` 生成）⇒ 本节为
+> **实现后**的验证指南 · 判词唯一权威 = spec 增量节。
+
+### 15.1 跨层 map 路由主体（**SC-023 / I-17**）
+
+```bash
+.venv/bin/python -m pytest tests/runtime/test_interrupt_crosslayer_map.py -v
+```
+
+| 项 | 期望 |
+|---|---|
+| 断言 | 子图双中断 + 全量 map ⇒ 各节点**各拿各值**（`sa='A'` / `sb='B'` 形态）· 无残留挂起 |
+| 判据 | SC-023 · 契约 §10.1 / I-17 · 上游母版 E-27 |
+
+### 15.2 配套面五件（**SC-024** · 五件 + E-34 并存复核）
+
+| 面 | 断言 | 上游锚点 |
+|---|---|---|
+| 部分 map + 二段补全 | 未指定仍挂起（**旧 id** 可用）· 终态值不串扰 | E-28 |
+| 三层嵌套 | 内 / 中 / 根三层中断同 map 各自路由 | E-29① |
+| 根+子混合 | 根层与子图层中断同 map 各自路由 | E-29② |
+| 空 dict（跨层 + 根级） | 全部仍挂起 · 不报错 · 不触 `EmptyInputError` | E-30 / E-33① |
+| map 值类型混用 | dict / `None` / 列表值**原样投递** | E-27 系 · SC-015 口径 |
+| map × update 并存（跨层） | update 走通道 · map 按 id 路由 · 互不排斥 | E-34 |
+
+### 15.3 失败信号与 id 稳定（**SC-025 / SC-026**）
+
+```bash
+.venv/bin/python -m pytest tests/runtime/test_interrupt_crosslayer_map.py -v -k "ambiguous or id_stable or fanout"
+```
+
+| 项 | 期望 |
+|---|---|
+| 非 id 键 / 形似键 + 跨层挂起 > 1 | `InterruptError(reason="ambiguous_resume")`（FS-3 复用） |
+| id 稳定 | 部分 map 后未消费中断 `.id` 逐字不变 · 第二批旧 id 成功 |
+| fan-out 同名双实例 | map 恢复不再 `KeyError` · 两实例各拿各值（E-35 回归） |
+
+### 15.4 结构纪律与回归恒绿（**SC-027 / SC-028**）
+
+```bash
+.venv/bin/python -m pytest tests/runtime tests/differential -q
+.venv/bin/python harness/verification/B10F1/acceptance.py
+```
+
+| 项 | 期望 |
+|---|---|
+| 符号面 | 契约层 **50** / 门面 **11** / runtime **32** 恒定 · `dependencies == []` |
+| 机制零重造 | ns 冒泡 / 定向回投 / 种子分发路径各仍**只一条**（I-19） |
+| 回归恒绿 | M1 判据 + B27F1 D-06/D-07 + B9F1 `test_command_parent_resume.py`（D-2 守卫）+ 冻结断言扫描清单（spec §八①） |
+
+### 15.5 差分对拍（**DI-09…DI-13** · 上游缺席即 skip）
+
+```bash
+.venv/bin/python -m pytest tests/differential -q -k "DI-09 or DI-10 or DI-11 or DI-12 or DI-13"
+```
+
+| 场景 | 判词 |
+|---|---|
+| DI-09 跨层双中断全量 map（值对拍） | SAME |
+| DI-10 部分 map + 二段补全 | SAME |
+| DI-11 跨层空 dict | SAME |
+| DI-12 非 id 键（freegraph 显式失败 vs 上游静默） | STRICTER |
+| DI-13 形似键（freegraph `ambiguous_resume` vs 上游全体仍挂起） | STRICTER |
+
+⇒ **假 SAME == 0** 纪律不变 · 既有 43 + DI-01…DI-08 场景**逐字不变**。

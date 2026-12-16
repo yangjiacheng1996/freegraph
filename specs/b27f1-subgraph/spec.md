@@ -606,7 +606,10 @@ runtime 价值 ⇒ P3；其判据（零遗漏 / 零回归 / 单签署）全部�
   I-1 / I-10 销账 · L-1/L-3/L-4 生效行同批核对）；COMPAT :46-47 措辞销账时重读为
   「owner = B27F1」（拆分而不删 · 承接清单 #9 / #13）。
 - **范围边界（不交付 · owner 登记保持）**：`Command.PARENT` 语义兑现与验收（→ 步 23
-  B9F1 · Q1）；多中断 `resume` map by id（→ B10F1 余量 · Q2）；`xray` 渲染 / 样式 / PNG
+  B9F1 · Q1）；多中断 `resume` map by id（→ B10F1 余量 · Q2 —— ✅ **2026-12-16
+  B10F1 增量已兑现该余量**（跨层 map 路由 + 配套面 + fan-out 基础件 · 裁定 12…15 ·
+  W2 红线 = 机制零重造兑现 · 详见 `specs/b10f1-interrupt-resume/spec.md` 增量节 ·
+  W2 状态已回填 tasks · 本句为 B27F1 时点历史口径 · 拆分而不删）；`xray` 渲染 / 样式 / PNG
   消费面改动（→ B22F1 / B23F1 既有 · Q3）；`GraphRunStream.subgraphs` v3 投影面（→
   **Q7 = A 裁定 2026-12-15 · C1** · 恒空 = 能力边界（`.messages` FR-018 / `.extensions`
   同类）· owner = B8F2 后续增量（sync v3 StreamMux）· 本步零改动 · 措辞重读入销账批）；
@@ -619,5 +622,7 @@ runtime 价值 ⇒ P3；其判据（零遗漏 / 零回归 / 单签署）全部�
   ✅ **2026-12-15 B9F1 增量已兑现**（claim/delivery · 裁定 28–33 · 载体零重造 ·
   详见 `specs/b9f1-command-primitive/spec.md` 增量节 · W1 状态已回填 tasks）；
   步 24 B10F1 MUST 复用 FR-011/FR-012 的 ns 冒泡 / 回投机制实现 resume map（by id）；
+  ✅ **2026-12-16 B10F1 增量已兑现**（机制零重造 · W2 红线 · 结构断言 I-19 把关 ·
+  差分值对拍 DI-09…DI-13 + DI-09b）；
   步 25 B22F1 MUST 只消费 FR-015 的结构载体（渲染面零重造）——对应 plan/tasks MUST 留
   可勾选接线条目。
