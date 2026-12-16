@@ -6933,8 +6933,20 @@ def _graph_value(graph: Any, *, labels: bool = False) -> dict[str, Any]:
 def _graph_ok_mermaid(graph: Any) -> bool:
     text = graph.draw_mermaid()
     lines = text.splitlines()
+
+    def _exempt(line: str) -> bool:
+        # ⚠️ R-16（2026-12-16 · T-7 · 拆分而不删）——T-7 后输出含 frontmatter 块 /
+        # classDef / subgraph / end 行（契约 §9.1.4 豁免清单）；节点/边行 ``;``
+        # 判据保持（freegraph 自身合法性口径不变）。
+        return (
+            line in ("---", "config:", "  flowchart:", "    curve: linear")
+            or line.startswith(("\tclassDef", "\tsubgraph "))
+            or line == "\tend"
+            or "graph TD;" in line
+        )
+
     return bool(text.strip()) and any("graph TD;" in line for line in lines) and all(
-        line.endswith(";") for line in lines if line.strip() and "graph TD;" not in line
+        line.endswith(";") for line in lines if line.strip() and not _exempt(line)
     )
 
 
@@ -7076,6 +7088,268 @@ def _png_looks_valid(data: Any) -> bool:
         and b"IHDR" in data[:32]
         and b"IEND" in data[-32:]
     )
+
+
+# ── B22F1 增量（2026-12-16 · T-7）· XR-01…XR-07 渲染消费核对差分 ──────────
+#
+# 判据权威 = spec 增量节 §5（D-16…D-22）；**对拍纪律** = 结构投影（簇集合 /
+# 簇成员 / 嵌套关系 / 外观块存在性）——MUST NOT 全文逐字对拍（容器形态 / 转义 /
+# 文案 = 已裁区 X-04 / X-11 · 与上游必然不同）。上游母版 = langchain-core 1.9.1
+# ``graph_mermaid.py:131-292``（行号 2026-12-16 重核）。
+
+
+def _graph_render_projection(graph: Any) -> dict[str, Any]:
+    """``draw_mermaid()`` 输出的**结构投影**（XR 对拍唯一比对面）。
+
+    提取：① frontmatter 块存在性 ② classDef 三行存在性 ③ ``:::first`` /
+    ``:::last`` 标记存在性 ④ 簇结构（路径元组 → 成员 safe_id 集合 · 嵌套保序）。
+    节点 id 两侧同为 ``_to_safe_id`` 编码（上游 ``graph_mermaid.py:295-300``）⇒
+    可逐字对拍；边行不入投影（边级结构归数据面 D-10 / XR 成员集）。"""
+    text = graph.draw_mermaid()
+    lines = [line for line in text.splitlines() if line.strip()]
+    frontmatter = lines[:5] == [
+        "---",
+        "config:",
+        "  flowchart:",
+        "    curve: linear",
+        "---",
+    ]
+    classdef = [
+        line.lstrip() for line in lines if line.lstrip().startswith("classDef")
+    ] == [
+        "classDef default fill:#f2f0ff,line-height:1.2",
+        "classDef first fill-opacity:0",
+        "classDef last fill:#bfb6fc",
+    ]
+    first_mark = any(":::first" in line for line in lines)
+    last_mark = any(":::last" in line for line in lines)
+    clusters: list[tuple[tuple[str, ...], frozenset[str]]] = []
+    stack: list[list[Any]] = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("subgraph "):
+            tail = stripped[len("subgraph ") :]
+            path = stack[-1][0] + (tail,) if stack else (tail,)
+            stack.append([path, []])
+        elif stripped == "end":
+            if stack:
+                path, members = stack.pop()
+                clusters.append((path, frozenset(members)))
+        elif stripped in ("---", "config:", "  flowchart:", "    curve: linear"):
+            continue
+        elif stripped.startswith(("graph TD;", "classDef")):
+            continue
+        elif "-->" in stripped or "-." in stripped:
+            continue  # 边行不入投影
+        else:
+            node_id = stripped.split("(", 1)[0].split("[", 1)[0].strip()
+            if stack:
+                stack[-1][1].append(node_id)
+    return {
+        "frontmatter": frontmatter,
+        "classdef": classdef,
+        "first_mark": first_mark,
+        "last_mark": last_mark,
+        "clusters": sorted(clusters),
+    }
+
+
+def _make_xray_graph(ns: dict[str, Any], shape: str) -> Any:
+    """XR 场景的双命名空间嵌套图构造器（两侧同款 · 编译子图作节点形态①）。"""
+    StateGraph = ns["StateGraph"]
+    START = ns["START"]
+    END = ns["END"]
+
+    def node(state: Any) -> dict[str, Any]:
+        return {}
+
+    def chain(names: tuple[str, ...]) -> Any:
+        builder = StateGraph(_GraphState)
+        for name in names:
+            builder.add_node(name, node)
+        builder.add_edge(START, names[0])
+        for left, right in zip(names, names[1:], strict=False):
+            builder.add_edge(left, right)
+        builder.add_edge(names[-1], END)
+        return builder.compile()
+
+    if shape == "single":  # 根→up→sub{inner_a→inner_b}（E-17 图型）
+        parent = StateGraph(_GraphState)
+        parent.add_node("up", node)
+        parent.add_node("sub", chain(("inner_a", "inner_b")))
+        parent.add_edge(START, "up")
+        parent.add_edge("up", "sub")
+        return parent.compile()
+    if shape == "multi":  # 根→r1→mid{m1→in2{inner_a→inner_b}}（E-18 图型）
+        mid = StateGraph(_GraphState)
+        mid.add_node("m1", node)
+        mid.add_node("in2", chain(("inner_a", "inner_b")))
+        mid.add_edge(START, "m1")
+        mid.add_edge("m1", "in2")
+        mid_c = mid.compile()
+        root = StateGraph(_GraphState)
+        root.add_node("r1", node)
+        root.add_node("mid", mid_c)
+        root.add_edge(START, "r1")
+        root.add_edge("r1", "mid")
+        return root.compile()
+    if shape == "single_node":  # 根→up→sub{only}（E-19 图型 · 空簇）
+        parent = StateGraph(_GraphState)
+        parent.add_node("up", node)
+        parent.add_node("sub", chain(("only",)))
+        parent.add_edge(START, "up")
+        parent.add_edge("up", "sub")
+        return parent.compile()
+    if shape == "unreachable":  # ghost（不可达散点）+ dead（不可达子图）（E-20/21）
+        parent = StateGraph(_GraphState)
+        parent.add_node("up", node)
+        parent.add_node("dead", chain(("inner_a", "inner_b")))
+        parent.add_node("ghost", node)
+        parent.add_edge(START, "up")
+        parent.add_edge("up", END)
+        return parent.compile()
+    if shape == "dup":  # 簇末段冲突：根子图 "a" + "x" 内嵌套子图 "a"（FR-031）
+        inner = chain(("p", "q"))
+        x_builder = StateGraph(_GraphState)
+        x_builder.add_node("m1", node)
+        x_builder.add_node("a", inner)
+        x_builder.add_edge(START, "m1")
+        x_builder.add_edge("m1", "a")
+        x_builder.add_edge("a", END)
+        root = StateGraph(_GraphState)
+        root.add_node("a", chain(("p2", "q2")))
+        root.add_node("x", x_builder.compile())
+        root.add_edge(START, "a")
+        root.add_edge("a", END)
+        root.add_edge(START, "x")
+        root.add_edge("x", END)
+        return root.compile()
+    if shape == "metadata":  # 簇内 metadata（XR-07 · STRICTER 注记）
+        parent = StateGraph(_GraphState)
+        parent.add_node("up", node)
+        sub = StateGraph(_GraphState)
+        sub.add_node("inner_a", node, metadata={"tag": "ops"})
+        sub.add_node("inner_b", node)
+        sub.add_edge(START, "inner_a")
+        sub.add_edge("inner_a", "inner_b")
+        sub.add_edge("inner_b", END)
+        parent.add_node("sub", sub.compile())
+        parent.add_edge(START, "up")
+        parent.add_edge("up", "sub")
+        return parent.compile()
+    raise AssertionError(f"unknown xray shape: {shape}")  # pragma: no cover
+
+
+def _xray_render_scenarios() -> list[GraphScenario]:
+    """XR-01…XR-07（对应 spec D-16…D-22 · 判词目标 = spec §5 表）。"""
+    fg_ns, up_ns = _graph_namespaces()
+    out: list[GraphScenario] = []
+
+    def projection_fg(shape: str, depth: Any) -> Callable[[], Any]:
+        def call() -> Any:
+            app = _make_xray_graph(fg_ns, shape)
+            return _graph_render_projection(app.get_graph(xray=depth))
+
+        return call
+
+    def projection_up(shape: str, depth: Any) -> Callable[[], Any]:
+        def call() -> Any:
+            app = _make_xray_graph(up_ns, shape)
+            return _graph_render_projection(app.get_graph(xray=depth))
+
+        return call
+
+    def add(
+        name: str,
+        shape: str,
+        depth: Any,
+        verdict: str = "SAME",
+        note: str = "",
+    ) -> None:
+        out.append(GraphScenario(name, verdict, note, projection_fg(shape, depth), projection_up(shape, depth)))
+
+    add("XR-01 single-level cluster (D-16)", "single", True)
+
+    # XR-02（D-17）：多级嵌套 + 深度收敛——四深度（True / 1 / 2 / False）全对比
+    def multi_fg() -> Any:
+        app = _make_xray_graph(fg_ns, "multi")
+        return {
+            "true": _graph_render_projection(app.get_graph(xray=True)),
+            "1": _graph_render_projection(app.get_graph(xray=1)),
+            "2": _graph_render_projection(app.get_graph(xray=2)),
+            "false": _graph_render_projection(app.get_graph(xray=False)),
+        }
+
+    def multi_up() -> Any:
+        app = _make_xray_graph(up_ns, "multi")
+        return {
+            "true": _graph_render_projection(app.get_graph(xray=True)),
+            "1": _graph_render_projection(app.get_graph(xray=1)),
+            "2": _graph_render_projection(app.get_graph(xray=2)),
+            "false": _graph_render_projection(app.get_graph(xray=False)),
+        }
+
+    out.append(
+        GraphScenario("XR-02 multi-level nesting + depth (D-17)", "SAME", "", multi_fg, multi_up)
+    )
+    add("XR-03 empty cluster (D-18)", "single_node", True)
+    add("XR-04 unreachable ghost + isolated cluster (D-19)", "unreachable", True)
+    add("XR-05 duplicate cluster tail (D-20)", "dup", True)
+    add("XR-06 xray=False orthogonality (D-21)", "single", False)
+
+    # XR-07（D-22 · STRICTER）：簇内 metadata 渲染 + freegraph 合法性口径
+    # （X-04 保持：多行 <br/> · 无裸换行）——单元级共存判词归 T068①。
+    def meta_fg() -> Any:
+        app = _make_xray_graph(fg_ns, "metadata")
+        graph = app.get_graph(xray=True)
+        return {"mermaid_ok": _graph_ok_mermaid(graph), "meta_rendered": "tag = ops" in graph.draw_mermaid()}
+
+    def meta_up() -> Any:
+        app = _make_xray_graph(up_ns, "metadata")
+        graph = app.get_graph(xray=True)
+        return {"mermaid_ok": _graph_ok_mermaid(graph), "meta_rendered": "tag = ops" in graph.draw_mermaid()}
+
+    out.append(
+        GraphScenario(
+            "XR-07 metadata inside cluster (D-22)",
+            "STRICTER",
+            "X-04 口径保持（metadata 上图 · 多行 <br/> 无裸换行 · 单元判词归 T068①）",
+            meta_fg,
+            meta_up,
+        )
+    )
+    return out
+
+
+def _run_xray_render_scenarios(keyword: str = "") -> list[ProbeResult]:
+    results: list[ProbeResult] = []
+    for scenario in _xray_render_scenarios():
+        if keyword and keyword not in scenario.name:
+            continue
+        fg = _run_graph_call(scenario.fg)
+        up = _run_graph_call(scenario.up)
+        if scenario.verdict == "SAME":
+            if fg.kind == "ERROR" and up.kind == "ERROR":
+                ok = fg.exc_type == up.exc_type
+            else:
+                ok = fg.kind == up.kind == "OK" and fg.value == up.value
+        elif scenario.verdict == "STRICTER":
+            ok = bool(scenario.note) and fg.kind == "OK" and up.kind == "OK"
+            if ok and isinstance(fg.value, dict):
+                ok = bool(fg.value.get("mermaid_ok"))
+        else:  # DIFF
+            ok = bool(scenario.note)
+        results.append(
+            ProbeResult(
+                name=scenario.name,
+                verdict=scenario.verdict,
+                ok=ok,
+                freegraph_kind=fg.kind,
+                upstream_kind=up.kind,
+                detail=f"freegraph={fg.kind} {fg.value!r} | upstream={up.kind} {up.value!r}",
+            )
+        )
+    return results
 
 
 def _run_png_scenarios(keyword: str = "") -> list[ProbeResult]:

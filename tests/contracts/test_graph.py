@@ -8,14 +8,18 @@ JSON 可序列化 / 无对象引用字段。
 
 from __future__ import annotations
 
+import ast
+import inspect
 import json
 import types
 from collections.abc import Mapping
 from dataclasses import FrozenInstanceError, asdict, fields
+from pathlib import Path
 from typing import Any, Union, get_args, get_origin, get_type_hints
 
 import pytest
 
+import freegraph.contracts.graph as _graph_module
 from freegraph.contracts import Edge, Graph, Node
 from freegraph.contracts.graph import _escape_label, _metadata_entries, _safe_id
 
@@ -249,7 +253,15 @@ def _is_pure_data_type(annotation: Any) -> bool:
 
 class TestGraphMermaid:
     def test_empty_graph_is_legal_and_non_empty(self) -> None:
-        assert Graph().draw_mermaid() == "graph TD;\n"
+        # ⚠️ R-09 翻转（2026-12-16 · T-7 · 拆分而不删）——原断言（历史）：
+        # assert Graph().draw_mermaid() == "graph TD;\n"
+        # 新判词（FR-032/033）：空图 = frontmatter 常量块 + graph TD; + classDef 块。
+        assert Graph().draw_mermaid() == (
+            "---\nconfig:\n  flowchart:\n    curve: linear\n---\ngraph TD;\n"
+            "\tclassDef default fill:#f2f0ff,line-height:1.2\n"
+            "\tclassDef first fill-opacity:0\n"
+            "\tclassDef last fill:#bfb6fc\n"
+        )
 
     def test_header_nodes_and_edges(self) -> None:
         graph = Graph(
@@ -257,11 +269,29 @@ class TestGraphMermaid:
             edges=(Edge(source="a", target="b"),),
         )
         text = graph.draw_mermaid()
-        assert text.splitlines()[0] == "graph TD;"
-        assert 'a["a"];' in text
-        assert 'b["b"];' in text
-        assert "a --> b;" in text
-        assert all(line.endswith(";") for line in text.splitlines())
+        # ⚠️ R-10 翻转（T-7）——原：assert text.splitlines()[0] == "graph TD;"
+        # 新判词（FR-032）：frontmatter 块起始 + graph TD; 存在且唯一。
+        assert text.startswith("---\nconfig:\n  flowchart:\n    curve: linear\n---\n")
+        assert text.count("graph TD;") == 1
+        # ⚠️ R-11/R-12 翻转（T-7 · FR-034）——原：assert 'a["a"];' / 'b["b"];' in text
+        # 新判词：a = 唯一无入边 ⇒ 体育场形 :::first；b = 唯一无出边 ⇒ :::last。
+        assert 'a(["a"]):::first;' in text
+        assert 'b(["b"]):::last;' in text
+        assert "a --> b;" in text  # 边行格式不变（FR-035）
+        # ⚠️ R-13 翻转（T-7 · 契约 §9.1.4 豁免行清单）——原：全行 endswith(";")
+        # 新判词：frontmatter 块 / classDef / subgraph / end 行豁免；节点/边行判据保持。
+        def _exempt(line: str) -> bool:
+            return (
+                line in ("---", "config:", "  flowchart:", "    curve: linear")
+                or line.startswith(("\tclassDef", "\tsubgraph "))
+                or line == "\tend"
+            )
+
+        assert all(
+            line.endswith(";")
+            for line in text.splitlines()
+            if line.strip() and not _exempt(line)
+        )
 
     def test_conditional_edges_are_dashed_with_or_without_label(self) -> None:
         graph = Graph(
@@ -302,7 +332,9 @@ class TestGraphMermaid:
     def test_non_ascii_names_use_safe_ids(self) -> None:
         graph = Graph(nodes=(Node(id="中文"), Node(id="🙂")))
         text = graph.draw_mermaid()
-        assert text.startswith("graph TD;")
+        # ⚠️ R-14 翻转（2026-12-16 · T-7 · 拆分而不删）——原：assert text.startswith("graph TD;")
+        # 新判词（FR-032）：frontmatter 块起始；安全 id 判据不变。
+        assert text.startswith("---\nconfig:\n  flowchart:\n    curve: linear\n---\ngraph TD;\n")
         assert "\\4e2d\\6587" in text
         assert "\\1f642" in text
 
@@ -346,7 +378,16 @@ class TestGraphMermaidMetadata:
         assert "keep = v" in text
 
     def test_empty_metadata_leaves_label_unchanged(self) -> None:
-        assert Graph(nodes=(Node(id="a"),)).draw_mermaid() == 'graph TD;\n\ta["a"];\n'
+        # ⚠️ R-15 翻转（2026-12-16 · T-7 · 拆分而不删）——原断言（历史）：
+        # assert Graph(nodes=(Node(id="a"),)).draw_mermaid() == 'graph TD;\n\ta["a"];\n'
+        # 新判词：frontmatter + 单节点（first==last ⇒ :::last · D-18）+ classDef。
+        assert Graph(nodes=(Node(id="a"),)).draw_mermaid() == (
+            "---\nconfig:\n  flowchart:\n    curve: linear\n---\ngraph TD;\n"
+            '\ta(["a"]):::last;\n'
+            "\tclassDef default fill:#f2f0ff,line-height:1.2\n"
+            "\tclassDef first fill-opacity:0\n"
+            "\tclassDef last fill:#bfb6fc\n"
+        )
 
     def test_metadata_values_are_escaped_before_html_wrapping(self) -> None:
         text = Graph(
@@ -373,3 +414,284 @@ def test_metadata_entries_are_the_raw_single_source() -> None:
         ("tags", "b, a"),
         ("s", "1, 2"),
     ]
+
+
+# ── B22F1 增量（2026-12-16 · T-7 · 裁定 9）· xray 渲染消费核对 ──────────
+#
+# 判据权威 = spec 增量节 FR-030…FR-039 / SC-019…SC-027；契约 =
+# contracts/graph-export-contract.md §9。上游母版 = langchain-core 1.9.1
+# graph_mermaid.py:131-292（行号 2026-12-16 重核 · spec §1.1）。
+
+
+#: frontmatter 常量块（FR-032 · 上游 :144-152 默认形态 · 硬编码）
+_FRONTMATTER = "---\nconfig:\n  flowchart:\n    curve: linear\n---\n"
+
+#: classDef 常量块（FR-033 · NodeStyles 缺省三行 · :289-291）
+_CLASSDEF = (
+    "\tclassDef default fill:#f2f0ff,line-height:1.2\n"
+    "\tclassDef first fill-opacity:0\n"
+    "\tclassDef last fill:#bfb6fc"
+)
+
+
+class TestGraphMermaidXrayRender:
+    """增量渲染判词（T064）：①–⑤ 红先判词 + ⑥ 守卫件（预期即绿）。"""
+
+    # ① 簇框主体（FR-030 · SC-019/020）
+
+    def test_cluster_single_level_grouping(self) -> None:
+        """单层簇：成员入簇 · 簇间边留平铺区 · first/last 形状入簇照样生效。"""
+        graph = Graph(
+            nodes=(Node(id="a"), Node(id="b:c1", name="c1"), Node(id="b:c2", name="c2")),
+            edges=(Edge(source="a", target="b:c1"), Edge(source="b:c1", target="b:c2")),
+        )
+        text = graph.draw_mermaid()
+        assert '\ta(["a"]):::first;' in text  # a = 唯一无入边
+        assert "\tsubgraph b\n" in text  # 簇头 = 前缀末段
+        assert '\tb\\3ac1["c1"];' in text  # 簇内成员行（裸名）
+        assert '\tb\\3ac2(["c2"]):::last;' in text  # 簇内 last 形状
+        assert "\tend\n" in text
+        assert "\ta --> b\\3ac1;" in text  # 跨簇边留平铺区（公共前缀 = 空）
+        # 簇内边行在簇头与 end 之间
+        assert text.index("\tsubgraph b\n") < text.index("\tb\\3ac1 --> b\\3ac2;") < text.index(
+            "\tend\n"
+        )
+
+    def test_cluster_nested_levels(self) -> None:
+        """多级前缀 ⇒ 嵌套簇（只展开一级递归 · E-18 同形）。"""
+        graph = Graph(
+            nodes=(
+                Node(id="m:x1", name="x1"),
+                Node(id="m:n:y1", name="y1"),
+                Node(id="m:n:y2", name="y2"),
+            ),
+            edges=(
+                Edge(source="m:x1", target="m:n:y1"),
+                Edge(source="m:n:y1", target="m:n:y2"),
+            ),
+        )
+        text = graph.draw_mermaid()
+        i_m = text.index("\tsubgraph m\n")
+        i_x1 = text.index('\tm\\3ax1(["x1"]):::first;')
+        i_edge_m = text.index("\tm\\3ax1 --> m\\3an\\3ay1;")
+        i_n = text.index("\tsubgraph n\n")
+        i_y1 = text.index('\tm\\3an\\3ay1["y1"];')
+        i_y2 = text.index('\tm\\3an\\3ay2(["y2"]):::last;')
+        i_edge_n = text.index("\tm\\3an\\3ay1 --> m\\3an\\3ay2;")
+        # 布局：subgraph m → 成员 → 簇 m 边 → subgraph n → 成员 → 簇 n 边 → end → end
+        assert i_m < i_x1 < i_edge_m < i_n < i_y1 < i_y2 < i_edge_n
+        assert text.count("\tend\n") == 2
+        # 嵌套闭合：两个 end 都在 subgraph n 之后
+        assert text.index("\tend\n") > i_n and text.rindex("\tend\n") > i_n
+
+    def test_empty_cluster_renders(self) -> None:
+        """空簇（簇内零边）也成簇（E-19 · :276-287 同款语义）。"""
+        graph = Graph(nodes=(Node(id="s:only", name="only"),))
+        text = graph.draw_mermaid()
+        assert "\tsubgraph s\n" in text
+        # first == last ⇒ :::last 胜出（D-18 怪癖）
+        assert '\ts\\3aonly(["only"]):::last;' in text
+        assert " --> " not in text  # 无内部边
+
+    def test_isolated_cluster_and_fallback(self) -> None:
+        """孤立簇（与父图无边相连）成簇；多无入边/无出边 ⇒ first/last 回落（E-20/21/22）。"""
+        graph = Graph(
+            nodes=(Node(id="a"), Node(id="d:x", name="x"), Node(id="d:y", name="y")),
+            edges=(Edge(source="d:x", target="d:y"),),
+        )
+        text = graph.draw_mermaid()
+        assert ":::first" not in text and ":::last" not in text  # 回落：无类标记
+        assert '\ta["a"];' in text  # 平铺区散节点（不入簇）
+        assert "\tsubgraph d\n" in text
+        assert "\td\\3ax --> d\\3ay;" in text  # 簇内边
+        assert text.index("\tsubgraph d\n") > text.index('\ta["a"];')
+
+    # ② 外观三件（FR-032 / FR-033 / FR-034 · SC-023）
+
+    def test_frontmatter_head_and_classdef_tail(self) -> None:
+        graph = Graph(
+            nodes=(Node(id="a"), Node(id="b")),
+            edges=(Edge(source="a", target="b"),),
+        )
+        text = graph.draw_mermaid()
+        assert text.startswith(_FRONTMATTER + "graph TD;\n")
+        assert text.endswith(_CLASSDEF + "\n")
+        assert text.count("graph TD;") == 1  # 存在且唯一
+
+    def test_empty_graph_frontmatter_and_classdef_only(self) -> None:
+        """空图 = frontmatter + graph TD; + classDef（FR-033 无条件输出）。"""
+        assert Graph().draw_mermaid() == _FRONTMATTER + "graph TD;\n" + _CLASSDEF + "\n"
+
+    def test_first_last_stadium_shapes(self) -> None:
+        graph = Graph(
+            nodes=(Node(id="a"), Node(id="b")),
+            edges=(Edge(source="a", target="b"),),
+        )
+        text = graph.draw_mermaid()
+        assert '\ta(["a"]):::first;' in text
+        assert '\tb(["b"]):::last;' in text
+
+    def test_first_eq_last_single_node_last_wins(self) -> None:
+        """单节点图 first == last ⇒ :::last 胜出（上游 format_dict 按序覆盖怪癖 · D-18）。"""
+        text = Graph(nodes=(Node(id="a"),)).draw_mermaid()
+        assert '\ta(["a"]):::last;' in text
+        assert ":::first" not in text
+
+    def test_fallback_plain_format_without_class_marks(self) -> None:
+        """检测失败（多无入边）⇒ 回落 M2 普通格式 · 无类标记（FR-034② · 不变量锁）。"""
+        text = Graph(nodes=(Node(id="a"), Node(id="b"))).draw_mermaid()
+        assert ":::first" not in text and ":::last" not in text
+        assert '\ta["a"];' in text and '\tb["b"];' in text
+
+    def test_p_wrap_markdown_special_names(self) -> None:
+        """裸名首尾 ∈ {*, _, `} ⇒ <p> 包裹（转义后裸包 · D-22）。"""
+        graph = Graph(
+            nodes=(Node(id="_x_"), Node(id="*a*"), Node(id="`z`"), Node(id="a_b"))
+        )
+        text = graph.draw_mermaid()
+        assert '["<p>_x_</p>"]' in text
+        assert '["<p>*a*</p>"]' in text
+        assert '["<p>`z`</p>"]' in text
+        assert '["a_b"]' in text  # 首尾不均属特殊字符 ⇒ 不包裹
+
+    def test_edge_label_fold_over_9_words(self) -> None:
+        """>9 词折行（D-20 · 先分词 → 逐词转义 → token 裸插）；≤9 词不折。"""
+        ten = "w1 w2 w3 w4 w5 w6 w7 w8 w9 w10"
+        graph = Graph(
+            nodes=(Node(id="a"), Node(id="b")),
+            edges=(
+                Edge(source="a", target="b", data=ten, conditional=True),
+            ),
+        )
+        text = graph.draw_mermaid()
+        assert (
+            "\ta -. &nbsp;w1 w2 w3 w4 w5 w6 w7 w8 w9&nbsp<br>&nbspw10&nbsp; .-> b;"
+            in text
+        )
+        nine = "w1 w2 w3 w4 w5 w6 w7 w8 w9"
+        graph9 = Graph(
+            nodes=(Node(id="a"), Node(id="b")),
+            edges=(Edge(source="a", target="b", data=nine, conditional=True),),
+        )
+        assert "&nbsp<br>&nbsp" not in graph9.draw_mermaid()
+
+    # ③ 重名失败（FR-031 · SC-022）
+
+    def test_duplicate_cluster_tail_raises_value_error(self) -> None:
+        """簇末段冲突 ⇒ 内置 ValueError 点名（输出前预扫描 · D-19）。"""
+        graph = Graph(
+            nodes=(Node(id="a:x", name="x"), Node(id="b:a:y", name="y")),
+        )
+        with pytest.raises(ValueError) as excinfo:
+            graph.draw_mermaid()
+        assert "'a'" in str(excinfo.value)  # 消息点名重复簇名
+
+    # ④ 确定性（FR-038⑤ · SC-027）
+
+    def test_determinism_including_clusters(self) -> None:
+        graph = Graph(
+            nodes=(
+                Node(id="a"),
+                Node(id="b:c1", name="c1"),
+                Node(id="b:n:d1", name="d1"),
+            ),
+            edges=(
+                Edge(source="a", target="b:c1"),
+                Edge(source="b:c1", target="b:n:d1"),
+            ),
+        )
+        assert graph.draw_mermaid() == graph.draw_mermaid()
+
+    # ⑤ 普通行逐字不变（FR-035 · 不变量锁 · 实现前后皆绿）
+
+    def test_plain_node_and_edge_lines_unchanged(self) -> None:
+        graph = Graph(
+            nodes=(Node(id="a"), Node(id="b"), Node(id="c")),
+            edges=(Edge(source="a", target="b"), Edge(source="b", target="c")),
+        )
+        text = graph.draw_mermaid()
+        assert '\tb["b"];' in text  # 非 first/last ⇒ M2 普通格式逐字不变
+        assert "\ta --> b;" in text
+        assert "\tb --> c;" in text
+        assert '\ta(["a"]):::first;' in text  # first 形状叠加
+        assert '\tc(["c"]):::last;' in text
+
+    # ⑥ 守卫件（FR-036 结构断言 · 预期即绿 · 先例 B10F1 I-19）
+
+    def test_guard_fr036_single_source_of_truth_and_signature(self) -> None:
+        """AST 单一事实源：代码字符串字面量含 ``graph TD;`` 者恰 1 处（排除
+        docstring）⇒ 无平行生成器；``draw_mermaid`` 签名无参（X-11）。"""
+        source = Path(_graph_module.__file__).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        docstrings: set[int] = set()
+        for node in ast.walk(tree):
+            if isinstance(
+                node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+            ):
+                body = getattr(node, "body", [])
+                if (
+                    body
+                    and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)
+                ):
+                    docstrings.add(id(body[0].value))
+        literals = [
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in docstrings
+            and "graph TD;" in node.value
+        ]
+        assert len(literals) == 1, f"预期恰 1 处代码字面量含 graph TD; 实际 {len(literals)}"
+        params = list(inspect.signature(Graph.draw_mermaid).parameters)
+        assert params == ["self"], f"draw_mermaid 必须无参（X-11） 实际 {params}"
+
+
+class TestGraphMermaidXrayCompanion:
+    """US-B 配套面判词（T068 · FR-035 / FR-038 · SC-024 / SC-025）。
+
+    契约层用手工 ``Graph`` 验证渲染共存（**构建器路径**的 metadata/defer 簇内
+    共存由差分 XR-07 对拍覆盖 · T070）。"""
+
+    def test_metadata_and_defer_coexist_inside_cluster(self) -> None:
+        """SC-024：簇内节点行照常渲染 metadata（X-04 / P4 口径 · FR-038②）。"""
+        graph = Graph(
+            nodes=(
+                Node(id="s:a", name="a", metadata={"defer": True, "owner": "ops"}),
+                Node(id="s:b", name="b"),
+            ),
+            edges=(Edge(source="s:a", target="s:b"),),
+        )
+        text = graph.draw_mermaid()
+        assert "\tsubgraph s\n" in text
+        # 簇内 metadata 段（多行 <br/> 纪律不变）
+        assert 'a<hr/><small><em>defer = True' in text or "defer = True" in text
+        assert "owner = ops" in text
+        # 簇内边行
+        assert "\ts\\3aa --> s\\3ab;" in text
+
+    def test_special_characters_inside_cluster_stay_escaped(self) -> None:
+        """SC-025：特殊字符名在簇内照样转义 + ``["..."]`` 容器（FR-035 · D-04 零回归）。"""
+        graph = Graph(nodes=(Node(id='s:a"b', name='a"b'),))
+        text = graph.draw_mermaid()
+        assert "\tsubgraph s\n" in text
+        assert '#quot;' in text
+        assert '\ts\\3a\\22b["a#quot;b"];' in text or 'a#quot;b' in text
+        # 无裸换行 / 无未转义引号进入容器
+        label_region = text.split('["', 1)[1].split('"]', 1)[0]
+        assert "\n" not in label_region
+
+    def test_unreachable_flat_node_stays_outside_clusters(self) -> None:
+        """FR-038③：不可达业务节点（无 ``:`` 前缀）留平铺区 · 不入簇（E-20）。"""
+        graph = Graph(
+            nodes=(Node(id="ghost"), Node(id="s:x", name="x")),
+            edges=(),
+        )
+        text = graph.draw_mermaid()
+        i_ghost = text.index('\tghost["ghost"];')
+        i_cluster = text.index("\tsubgraph s\n")
+        assert i_ghost < i_cluster  # 平铺区在簇区之前（D-21 布局）
+        # ghost 无任何边行
+        assert "ghost -->" not in text and "--> ghost" not in text

@@ -106,6 +106,86 @@ def _metadata_lines(metadata: Mapping[str, Any]) -> list[str]:
     ]
 
 
+# ── B22F1 增量（2026-12-16 · T-7 · 裁定 9）· 对齐上游默认渲染 ──────────────
+#
+# 上游母版 = langchain-core 1.9.1 ``graph_mermaid.py:131-292``（行号 2026-12-16
+# 重核 · spec §1.1）。常量 + **L1 私有** helper（契约 §9 · plan D-16…D-22）；
+# 渲染装配本体在 :meth:`Graph.draw_mermaid` **单流程**内（FR-036 零重造）。
+
+#: frontmatter 常量块行（FR-032 · 上游 ``:144-152`` 默认形态 · 硬编码 · 零依赖 E-25）
+_MERMAID_FRONTMATTER_LINES = (
+    "---",
+    "config:",
+    "  flowchart:",
+    "    curve: linear",
+    "---",
+)
+
+#: **全模块唯一**含 mermaid 头部字样的代码字面量（FR-036 单一事实源 · 守卫 T064⑥）
+_MERMAID_HEADER = "graph TD;"
+
+#: classDef 常量块行（FR-033 · ``NodeStyles`` 缺省三行 · 上游 ``:289-291``）
+_MERMAID_CLASSDEF_LINES = (
+    "\tclassDef default fill:#f2f0ff,line-height:1.2",
+    "\tclassDef first fill-opacity:0",
+    "\tclassDef last fill:#bfb6fc",
+)
+
+#: ``<p>`` 包裹判定字符集（FR-034③ · 上游 ``MARKDOWN_SPECIAL_CHARS`` = 星号/下划线/反引号）
+_MARKDOWN_WRAP_CHARS = frozenset("*_`")
+
+
+def _is_markdown_wrapped(name: str) -> bool:
+    """裸名**首尾均属** ``{*, _, `}`` ⇒ ``<p>`` 包裹（上游 ``:176-181`` 同款）。"""
+    return bool(name) and name[0] in _MARKDOWN_WRAP_CHARS and name[-1] in _MARKDOWN_WRAP_CHARS
+
+
+def _fold_edge_label(data: str) -> str:
+    """边标签：≤9 词整串转义（**M2 逐字**）；>9 词**先分词 → 逐词转义 → token 裸插**
+    （plan D-20 · 上游 ``:233-246`` 同款语义 · 折行 token 含 ``<``/``&`` **不**转义 ·
+    先例 = metadata ``<hr/>`` 裸拼）。"""
+    words = data.split()
+    if len(words) <= 9:
+        return _escape_label(data)
+    chunks = (words[index : index + 9] for index in range(0, len(words), 9))
+    return "&nbsp<br>&nbsp".join(
+        " ".join(_escape_label(word) for word in chunk) for chunk in chunks
+    )
+
+
+def _common_id_prefix(left: str, right: str) -> str:
+    """两节点 id 的**最长公共 ``:`` 前缀链**（上游 ``:197-205`` 的
+    ``zip(..., strict=False)`` 逐段同款语义）。"""
+    parts: list[str] = []
+    for a, b in zip(left.split(":"), right.split(":"), strict=False):
+        if a != b:
+            break
+        parts.append(a)
+    return ":".join(parts)
+
+
+def _cluster_ancestors(node_id: str) -> tuple[str, ...]:
+    """节点 id 的**全部祖先簇前缀**（``"m:n:y"`` ⇒ ``("m", "m:n")``；无 ``:`` ⇒ 空）。"""
+    parts = node_id.split(":")
+    return tuple(":".join(parts[:size]) for size in range(1, len(parts)))
+
+
+def _first_node_id(nodes: "tuple[Node, ...]", edges: "tuple[Edge, ...]") -> "str | None":
+    """唯一**无入边**节点（与 L3 ``_single_sourceless`` **同算法同语义** ·
+    plan D-18 · ARCH-1 禁跨层 import ⇒ L1 同构私有谓词 · 上游
+    ``graph.py:462-472`` ``first_node()`` 对位；多或缺 ⇒ ``None``）。"""
+    targets = {edge.target for edge in edges}
+    candidates = [node.id for node in nodes if node.id not in targets]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _last_node_id(nodes: "tuple[Node, ...]", edges: "tuple[Edge, ...]") -> "str | None":
+    """唯一**无出边**节点（同上 · 上游 ``graph.py:471-481`` ``last_node()`` 对位）。"""
+    sources = {edge.source for edge in edges}
+    candidates = [node.id for node in nodes if node.id not in sources]
+    return candidates[0] if len(candidates) == 1 else None
+
+
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 _PNG_WIDTH = 64
 _PNG_HEIGHT = 64
@@ -291,11 +371,22 @@ class Graph:
     __hash__ = None  # type: ignore[assignment]
 
     def draw_mermaid(self) -> str:
-        """导出**纯本地**的 mermaid 文本（C14 · B22F1）。
+        """导出**纯本地**的 mermaid 文本（C14 · B22F1 · **T-7 增量对齐上游默认渲染**）。
 
-        输出以 ``graph TD;`` 开头；节点 id 经 :func:`_safe_id` 安全化，
-        节点 / 边标签经 :func:`_escape_label` 转义；普通边实线、条件边虚线。
-        空图返回 ``graph TD;\\n``；同图同文本（确定性）。
+        ⚠️ **2026-12-16 增量（T-7 · 裁定 9 · 拆分而不删）**：输出对齐上游
+        **默认渲染**（母版 = langchain-core 1.9.1 ``graph_mermaid.py:131-292`` ·
+        行号 2026-12-16 重核）：① **frontmatter 常量块**前置 + ``graph TD;``
+        （FR-032 · 硬编码零依赖）；② **结构簇框**——含 ``:`` 前缀 id 的节点按
+        前缀链分组为 ``subgraph <前缀末段> … end``（嵌套 / 空簇 / 孤立簇全成簇 ·
+        FR-030 · 簇输出顺序 = 前缀在 ``nodes`` 元组中的首现顺序）；③ **classDef
+        常量块**结尾（FR-033 · 无条件含空图）；④ **first/last 体育场形**
+        （``([...]):::first/:::last``）+ ``<p>`` 规则 + 检测失败回落 M2 普通格式
+        （FR-034）；⑤ 边标签 >9 词折行（D-20）。**保持项**：``["..."]`` 容器 +
+        :func:`_escape_label` 转义（X-04 STRICTER · FR-035 · 上游裸括号不转义 =
+        缺陷不照抄）；签名**无参**（X-11）；**单一渲染流程**（FR-036 零重造）。
+        簇末段名冲突 ⇒ 内置 ``ValueError`` 点名（FR-031 · 病态形态 · 输出前预扫描）。
+        空图 = frontmatter + ``graph TD;`` + classDef 块（非空合法）；同图同文本
+        （确定性 · FR-020/SC-027）。
 
         ⚠️ **2026-11-26 · 上游对齐批次 P4**：节点标签**追加渲染** ``Node.metadata``
         （**上游同款** · ``graph_mermaid.py:183-188``）——格式
@@ -304,10 +395,45 @@ class Graph:
         （映射 / 对象 / 嵌套容器）**静默跳过**。⇒ 本版 ``get_graph()`` 写入的
         ``defer`` / ``__interrupt`` 标记与用户自定义 metadata **都会出现在图上**。
         """
-        lines = ["graph TD;"]
+        # ── 簇派生（D-16 · FR-030）：Node.id 的 ":" 前缀链分组 ──
+        cluster_order: list[str] = []  # 全部簇前缀 · nodes 元组首现顺序（确定性）
+        cluster_seen: set[str] = set()
         for node in self.nodes:
+            for prefix in _cluster_ancestors(node.id):
+                if prefix not in cluster_seen:
+                    cluster_seen.add(prefix)
+                    cluster_order.append(prefix)
+        # ── 重名预扫描（D-19 · FR-031）：末段冲突 ⇒ ValueError（不产出半截文本）──
+        seen_tails: dict[str, str] = {}
+        for prefix in cluster_order:
+            tail = prefix.rsplit(":", 1)[-1]
+            if tail in seen_tails and seen_tails[tail] != prefix:
+                raise ValueError(
+                    f"Duplicate subgraph cluster name '{tail}': cluster tail segment "
+                    f"collision (FR-031 · upstream graph_mermaid.py:214-220 "
+                    f"same-type failure signal)"
+                )
+            seen_tails[tail] = prefix
+        # ── first / last 检测（FR-034 · D-18 同构谓词 · first==last ⇒ last 胜出）──
+        first = _first_node_id(self.nodes, self.edges)
+        last = _last_node_id(self.nodes, self.edges)
+        if first is not None and first == last:
+            first = None  # 上游 format_dict 按序覆盖怪癖（D-18）
+
+        def node_mark(node_id: str) -> str:
+            if node_id == last:
+                return ":::last"
+            if node_id == first:
+                return ":::first"
+            return ""
+
+        def render_node_line(node: Node) -> str:
+            """节点行（**单流程内**产出 · FR-036）：M2 容器/转义保持 + T-7 形状/``<p>``。"""
             name = node.name if node.name is not None else node.id
             label = _escape_label(name)
+            if _is_markdown_wrapped(name):
+                # <p> 包裹 = 转义后裸包（D-22 · 包裹标签不转义）
+                label = f"<p>{label}</p>"
             metadata = _metadata_lines(node.metadata)
             if metadata:
                 # ⚠️ 多行用 `<br/>` 连接（**非**裸换行）——保持契约 §5.5.4 的
@@ -318,20 +444,57 @@ class Graph:
                     + "<br/>".join(metadata)
                     + "</em></small>"
                 )
-            lines.append(f'\t{_safe_id(node.id)}["{label}"];')
-        for edge in self.edges:
+            mark = node_mark(node.id)
+            if mark:
+                return f'\t{_safe_id(node.id)}(["{label}"]){mark};'
+            return f'\t{_safe_id(node.id)}["{label}"];'
+
+        def render_edge_line(edge: Edge) -> str:
+            """边行（**单流程内**产出 · FR-036）：M2 格式逐字保持 + 折行（D-20）。"""
             source = _safe_id(edge.source)
             target = _safe_id(edge.target)
             if edge.conditional:
                 if edge.data is None:
-                    lines.append(f"\t{source} -.-> {target};")
-                else:
-                    label = _escape_label(edge.data)
-                    lines.append(
-                        f"\t{source} -. &nbsp;{label}&nbsp; .-> {target};"
-                    )
-            else:
-                lines.append(f"\t{source} --> {target};")
+                    return f"\t{source} -.-> {target};"
+                return (
+                    f"\t{source} -. &nbsp;{_fold_edge_label(edge.data)}&nbsp; "
+                    f".-> {target};"
+                )
+            return f"\t{source} --> {target};"
+
+        lines: list[str] = list(_MERMAID_FRONTMATTER_LINES)
+        lines.append(_MERMAID_HEADER)
+        # 平铺区节点行（无 ":" 前缀 · M2 相对序保持 · FR-030/035）
+        for node in self.nodes:
+            if ":" not in node.id:
+                lines.append(render_node_line(node))
+        # 平铺区边（公共前缀为空或不在簇树 ⇒ M2 相对序保持）
+        for edge in self.edges:
+            common = _common_id_prefix(edge.source, edge.target)
+            if common not in cluster_seen:
+                lines.append(render_edge_line(edge))
+
+        def render_cluster(prefix: str) -> list[str]:
+            """簇块（上游 ``add_subgraph`` 布局同款）：簇头 → 成员节点行 → 成员边行
+            → 嵌套簇（递归 · 只展开一级）→ ``end``。"""
+            out = [f"\tsubgraph {prefix.rsplit(':', 1)[-1]}"]
+            for node in self.nodes:
+                if ":" in node.id and node.id.rsplit(":", 1)[0] == prefix:
+                    out.append(render_node_line(node))
+            for edge in self.edges:
+                if _common_id_prefix(edge.source, edge.target) == prefix:
+                    out.append(render_edge_line(edge))
+            for child in cluster_order:
+                if child.startswith(prefix + ":") and ":" not in child[len(prefix) + 1 :]:
+                    out.extend(render_cluster(child))
+            out.append("\tend")
+            return out
+
+        # 簇区（顶层簇 · 首现顺序 · 嵌套递归 · D-21）
+        for prefix in cluster_order:
+            if ":" not in prefix:
+                lines.extend(render_cluster(prefix))
+        lines.extend(_MERMAID_CLASSDEF_LINES)
         return "\n".join(lines) + "\n"
 
     def draw_mermaid_png(self) -> bytes:

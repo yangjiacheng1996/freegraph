@@ -111,3 +111,68 @@ def test_draw_mermaid_png_does_not_execute_nodes() -> None:
     compiled = builder.compile()
     assert compiled.get_graph(xray=True).draw_mermaid_png()
     assert calls["n"] == 0
+
+
+# ── B22F1 增量（2026-12-16 · T-7）· US-B 配套面与零回归（T067）──────────
+
+
+def test_xray_false_keeps_placeholder_and_deterministic() -> None:
+    """**守卫件**（SC-021 · D-09/D-10 口径 · 数据面零改动的门面级守卫）。
+
+    ``xray=False`` ⇒ 子图占位**保留**（不拍平 · 无 ``:`` 前缀节点）且两次导出
+    结构逐项相等；``xray=True`` 才拍平（B27F1 数据面判词保持）。"""
+    from freegraph.graph import END, START, StateGraph
+
+    inner = StateGraph(State)
+    inner.add_node("inner_a", node_a)
+    inner.add_edge(START, "inner_a")
+    inner.add_edge("inner_a", END)
+    parent = StateGraph(State)
+    parent.add_node("sub", inner.compile())
+    parent.add_edge(START, "sub")
+    parent.add_edge("sub", END)
+    compiled = parent.compile()
+
+    false_graph = compiled.get_graph(xray=False)
+    assert all(":" not in node.id for node in false_graph.nodes)  # 占位保留
+    assert {node.id for node in false_graph.nodes} == {
+        "__start__",
+        "sub",
+        "__end__",
+    }
+    again = compiled.get_graph(xray=False)
+    assert _nodes_and_edges(false_graph) == _nodes_and_edges(again)
+    # xray=True ⇒ 拍平（前缀节点出现）——B27F1 D-10 判词在门面侧的轻核对
+    true_ids = {node.id for node in compiled.get_graph(xray=True).nodes}
+    assert "sub:inner_a" in true_ids
+
+
+def test_nested_graph_mermaid_consumption_via_facade() -> None:
+    """**新增判词**（FR-030 门面侧轻核对 · 重判词归 T064 单测 + XR 差分）。"""
+    from freegraph.graph import END, START, StateGraph
+
+    inner = StateGraph(State)
+    inner.add_node("inner_a", node_a)
+    inner.add_edge(START, "inner_a")
+    inner.add_edge("inner_a", END)
+    parent = StateGraph(State)
+    parent.add_node("sub", inner.compile())
+    parent.add_edge(START, "sub")
+    parent.add_edge("sub", END)
+    text = parent.compile().get_graph(xray=True).draw_mermaid()
+    assert isinstance(text, str) and text
+    assert "subgraph sub" in text  # 簇框出现
+    assert text.startswith("---\n")  # frontmatter 起始（T-7）
+
+
+def test_png_placeholder_is_content_independent() -> None:
+    """**守卫件**（E-24 · B23F1 占位语义零影响：字节与 mermaid 内容无关）。"""
+    from freegraph.graph import END, START, StateGraph
+
+    builder_a = StateGraph(State)
+    builder_a.add_node("a", node_a)
+    builder_a.add_edge(START, "a")
+    builder_a.add_edge("a", END)
+    data_a = builder_a.compile().get_graph().draw_mermaid_png()
+    data_empty = Graph().draw_mermaid_png()
+    assert data_a == data_empty  # 占位字节恒定（不随图内容变化）

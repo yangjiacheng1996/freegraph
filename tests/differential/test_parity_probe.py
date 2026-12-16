@@ -330,6 +330,20 @@ def test_graph_export_parity_scenarios_meet_their_verdicts(upstream_version: str
     )
 
 
+def test_xray_render_parity_scenarios_meet_their_verdicts(upstream_version: str) -> None:
+    """B22F1 增量 xray 渲染消费核对差分（XR-01…XR-07 · 对应 spec D-16…D-22）。
+
+    **对拍纪律** = 结构投影（簇集合 / 簇成员 / 嵌套关系 / 外观块存在性）·
+    MUST NOT 全文逐字对拍（容器 / 转义 / 文案 = 已裁区 X-04 / X-11）·
+    上游缺席即 skip（``upstream_version`` fixture）· 假 SAME == 0。"""
+    results = parity_probe._run_xray_render_scenarios()
+    assert results, "XR 差分场景集为空"
+    failures = [result for result in results if not result.ok]
+    assert not failures, "\n".join(
+        f"  ✘ {result.name}: {result.detail}" for result in failures
+    )
+
+
 def test_png_parity_scenarios_meet_their_verdicts(upstream_version: str) -> None:
     """B23F1 PNG 导出差分（D-01…D-10）MUST 符合各自判词。"""
     results = parity_probe._run_png_scenarios()
