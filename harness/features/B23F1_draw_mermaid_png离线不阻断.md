@@ -211,3 +211,18 @@
 
 - **D-4（B8F2 → B23F1 · M2 · 图导出与流式互不影响）**：`draw_mermaid_png` MUST NOT 依赖 `stream()` 的副作用；`stream()` MUST NOT 调用 PNG 导出。
 - 两者只在「同一张编译产物」上共享只读规格（`_spec` / 条件边载荷）。
+
+## 下游承接（B22F1 增量 → 本 feature · 2026-12-16 · 只接线）
+
+- **背景**：B22F1 增量（串行步 25 · xray 渲染消费核对 · 裁定 9/10 · T-7）已交付——
+  `draw_mermaid()` 对齐上游默认渲染（结构簇框 `subgraph … end` + frontmatter/classDef
+  常量块 + first/last 体育场形 + `<p>` 规则 + 边标签折行 · FR-030…034）。
+- **对本 feature 的影响 = 零**（双侧实证）：① **占位面**——`draw_mermaid_png()` v1
+  占位字节与 mermaid 内容无关（B22F1 增量 E-24 实测 · 173 字节恒定）；② **真实渲染面**
+  ——B33F1 渲染内核**直接读取 `Graph.nodes` / `Graph.edges` · 不解析 mermaid 文本**
+  （`src/freegraph/rendering/__init__.py:9`）⇒ 文本形态变化零传导。
+- **核对项**（本 feature 实施真实渲染时）：若沿用旧 D-1 口径「`draw_mermaid()` 文本为
+  唯一输入」，MUST 知悉新文本含 frontmatter / 簇块 / classDef（均为 mermaid 标准语法）；
+  B33F1 内核现形态 = Graph 驱动 ⇒ 预期无关，触达即登记。
+- 锚点 = `specs/b22f1-get-graph-mermaid/spec.md` 增量节 §12 下一棒 + §1.3 E-24 +
+  `harness/verification/B22F1/manual-verification.md` §8.2④。

@@ -269,3 +269,32 @@ id = "".join(ch if ch in allowed else "\\" + format(ord(ch), "x") for ch in labe
 | 注解不可解析 | `add_node` 登记期 | **静默**（无声明） |
 | `get_graph` 合法产物 | 任意 | **不抛** |
 | `draw_mermaid` 任意 `Graph` | 任意 | **不抛** |
+
+---
+
+## §7 2026-12-16 增量：渲染侧映射增补（簇框 · 外观三件 · **数据面零改动**）
+
+> **权威** = spec 增量节 + [contracts/graph-export-contract.md](./contracts/graph-export-contract.md) §9
+> （拆分而不删：§1–§6 全部原文保持 —— `Graph` / `Node` / `Edge` 字段、导出中间体、
+> `_safe_id` / `_escape_label` 映射**一个字节不变**）。本节只登记**渲染侧新增**的
+> 派生形状。
+
+### 7.1 渲染侧派生形状（L1 私有 · 不进公开面 · 不改任何字段）
+
+| 派生物 | 来源 | 形状 |
+|---|---|---|
+| 簇分组 | `Node.id` 的 `:` 前缀链（**既有字段派生** · 零新字段） | `prefix → (nodes, edges)`；簇标识 = 前缀末段 |
+| first / last | `Graph.nodes` × `Graph.edges`（L1 同构谓词 · plan D-18） | 唯一无入 / 出边节点 id 或 `None` |
+| frontmatter / classDef | 模块级常量（上游缺省形态 · E-25 零依赖审计） | 固定文本块 |
+
+### 7.2 不变量与失败信号增补
+
+- **I-13…I-15**（契约 §9.6）：全节点必现 / 确定性扩展 / 零重造结构断言。
+- **失败信号 +1**：簇末段重名 ⇒ `draw_mermaid()` 输出前预扫描 ⇒ 内置 `ValueError`
+  （点名 · 契约 §9.5 表 6.7）；「`draw_mermaid` 任意 `Graph` 不抛」原行**收窄**为
+  「任意**非病态** `Graph`」（拆分而不删 · FR-018 注记同款口径）。
+
+### 7.3 数据面（§1–§4）零改动声明
+
+`Graph` / `Node` / `Edge` 字段与构造签名 · `_EdgeGroup` 中间体 · `_spec` /
+`_builder_spec` 快照 —— **全部不变**（B27F1 数据面判词 D-10 恒绿 = 验收判据）。

@@ -228,3 +228,56 @@ B22F1 acceptance: PASS
 3. **实际输出**（真实粘贴，MUST NOT 伪造）；
 4. 结论（A1–A4 逐条）；
 5. 遗留问题（含 T-1…T-6 的追认文字：发起者 2026-11-20 · 承接方 B22F1）。
+
+---
+
+## §10 2026-12-16 增量验证（xray 渲染消费核对 · 实现轮用）
+
+> 判据权威 = spec 增量节（SC-019…SC-027）；契约 = `contracts/graph-export-contract.md` §9。
+> 前置 = `.venv`（上游差分需 `langgraph 1.2.11` · 缺席即 skip 纪律）。
+
+### 10.1 簇框 + 外观三件（SC-019 / SC-020 / SC-023）
+
+```python
+# .venv/bin/python —— 嵌套图（根→r1→mid{m1→in2{inner_a→inner_b}}）
+from typing import TypedDict
+from freegraph.graph import StateGraph, START, END
+
+class S(TypedDict): x: int
+
+inner = StateGraph(S); inner.add_node("inner_a", lambda s: s); inner.add_node("inner_b", lambda s: s)
+inner.add_edge(START, "inner_a"); inner.add_edge("inner_a", "inner_b"); inner.add_edge("inner_b", END)
+mid = StateGraph(S); mid.add_node("m1", lambda s: s); mid.add_node("in2", inner.compile())
+mid.add_edge(START, "m1"); mid.add_edge("m1", "in2"); mid_c = mid.compile()
+root = StateGraph(S); root.add_node("r1", lambda s: s); root.add_node("mid", mid_c)
+root.add_edge(START, "r1"); root.add_edge("r1", "mid")
+text = root.compile().get_graph(xray=True).draw_mermaid()
+```
+
+**预期**（逐条可判定）：① 以 `---\nconfig:\n  flowchart:\n    curve: linear\n---\n` 开头；
+② 含 `graph TD;`；③ **嵌套簇**：`subgraph mid` 内嵌 `subgraph in2`（各以 `end` 闭合）；
+④ `__start__` 行为体育场形 `(["…"]):::first;`；⑤ 以三行 classDef（`default` / `first` /
+`last`）结尾；⑥ 与上游同图型 `get_graph(xray=True).draw_mermaid()` 做**结构投影**
+对拍（簇集合 `{mid, in2}` / 成员 / 嵌套关系一致 · MUST NOT 全文逐字）。
+
+### 10.2 回归与边界（SC-021 / SC-022 / SC-025）
+
+- `get_graph(xray=False)` 与无子图图：`nodes` / `edges` 与增量前**逐项相等**（D-09 /
+  D-10 回归恒绿）；渲染含 frontmatter/classDef（外观与 xray 正交）。
+- 单子图（1 业务节点）⇒ **空簇**成簇（`subgraph sub` + 节点行 + `end`）。
+- 不可达子图 ⇒ **孤立簇**；不可达业务节点不入簇不出边；多无入边节点 ⇒ first/last
+  回落普通形状（无 `:::first`）。
+- 特殊字符名（D-04 场景）⇒ 转义 + `["..."]` 容器判据零回归。
+- 簇末段重名（父图子图 `a` + 嵌套内同名 `a`）⇒ `ValueError` 点名。
+
+### 10.3 测试与验收命令
+
+```bash
+.venv/bin/python -m pytest -q tests/contracts/test_graph.py tests/facade/test_b27f1_xray.py \
+  tests/facade/test_facade_gates.py tests/rendering/test_b33f1_png.py
+.venv/bin/python -m pytest -q tests/differential/test_parity_probe.py   # XR-01…XR-07（上游缺席即 skip）
+.venv/bin/python harness/verification/B22F1/acceptance.py               # A5+ 新闸口
+```
+
+**预期**：全绿；`manual-verification.md` 追加增量五段式（含 **T-7 追认文字**：
+发起者 2026-12-16 · 裁定 9 · 承接方 = 本增量 · 追认载体 = spec Session 2026-12-16）。

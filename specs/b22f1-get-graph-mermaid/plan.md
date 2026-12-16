@@ -391,3 +391,148 @@ draw_mermaid():
 4. `get_graph` 导出算法（边组 / 可达 / join / 终结 / 去重 / metadata）。
 5. 单元 + 门面 + 差分 + 一键验收 + 人工验证记录。
 6. 变红清单逐条核对；基线重跑（`.venv/bin/python -m pytest -q`）。
+
+---
+
+## 2026-12-16 增量计划：xray 渲染消费核对（W3 · 串行步 25）
+
+> **唯一权威** = [spec.md](./spec.md) 文末增量节
+> `## 2026-12-16 B22F1 xray 渲染消费核对（增量 · W3 · 串行步 25）`
+> （裁定 9 / 10 · FR-030…FR-039 · SC-019…SC-027 · D-16…D-22 · P-20…P-22 · T-7 ·
+> E-17…E-25 + §1.3 补遗）⇒ 本节只**承接**设计与落点（**不**复制判定表 / 判词）·
+> **拆分而不删**（M2 原计划全文保留 · 上文即历史基线）。
+> 决策点已全部闭合（clarify 轮 2026-12-16 · Q1 = B 零依赖版 / Q2 = A · 发起者拍板）
+> ⇒ **零 NEEDS CLARIFICATION**。
+
+### 增量 Summary
+
+**交付什么**：把 `draw_mermaid()` 从「平铺文本（M2 判词区）」升级到「**上游默认渲染
+同形**」——① **结构簇框**（`subgraph <前缀末段> … end` · 嵌套 / 空簇 / 孤立簇全形态）；
+② **外观三件**（frontmatter 常量块 / classDef 常量块 / first-last 体育场形 + `<p>` 规则 +
+检测失败回落 + 边标签 9 词折行）。**兑现 B27F1 Q3 裁定的 W3**（渲染消费核对）+
+COMPAT 串行步 25 销账。**非全新工作**：数据面（B27F1 FR-015 · D-10）已交付且**零改动**；
+渲染引擎**零重造**（W3 红线 = 既有 `Graph.draw_mermaid()` 单流程内增量输出）；
+**零新增符号**（门面 11 / 契约层 50 / runtime 32 恒定 · 裁定 10）；**零新增依赖**
+（E-25 依赖审计：内容均为常量 / 纯语法 / 既有同构算法）。
+
+**唯一改动源文件** = `src/freegraph/contracts/graph.py`（L1 · `draw_mermaid` + 私有
+helper）；`_stategraph.py`（L3 数据面）**零改动**。
+
+### 设计决策（续接 research.md D 编号 · 详表见 [research.md](./research.md) §5）
+
+| # | 决策 | 要点（一句话） | 依据 |
+|---|---|---|---|
+| **D-16** | 簇成员派生 = **节点 id 前缀分组**（非边分组） | 对 `Graph.nodes` 按 id 的 `:` 前缀链分组；空簇 / 孤立簇天然成簇；「零边前缀节点蒸发」已被替换三条件结构性排除（双侧同构）⇒ 与上游默认渲染实见形态一致且天然满足 SC-002 | spec §2 派生点 1 · E-19 / E-21 / §1.3 补遗③ |
+| **D-17** | 行纪律**保持 M2**：`["..."]` 容器 + `;` 结尾 | 普通节点行逐字不变（`a["a"];`）；first/last 仅容器升级 `(["..."]):::first/:::last;`；frontmatter 块前置、classDef 块追加（上游同款位置）；上游裸括号 / 无分号形态**不照抄**（X-04 STRICTER · D-04 零回归） | 裁定 9 保持项 · 契约 §5.2/5.5 |
+| **D-18** | first/last 检测 = **L1 私有同构谓词** | `_single_sourceless` / `_single_sinkless` 住 L3 ⇒ ARCH-1 禁跨层 import ⇒ L1 内实现同算法私有谓词（6 行纯函数 · 非重复载体）；**first == last**（单节点图）⇒ 上游 `format_dict` 按序覆盖 ⇒ **`:::last` 胜出**（怪癖照抄） | FR-034 · `graph_mermaid.py:166-171` |
+| **D-19** | 重名检测 = **输出前预扫描** | 先收集全部簇末段（`prefix.rsplit(":",1)[-1]`）⇒ 发现重复 ⇒ 内置 `ValueError` 点名（**不产出半截文本**）；文案 freegraph 风（先例 B15F1「类型同款 / 文案不同」） | FR-031 · `graph_mermaid.py:214-220` |
+| **D-20** | 边标签折行 = **先按原始 data 分词 → 逐词转义 → 折行 token 裸插** | `>9 词` 时以 `&nbsp<br>&nbsp` 连接；token 含 `<`/`&` **不走** `_escape_label`（先例 = metadata `<hr/>` 裸拼）；分词基于**原始**文本（上游 `str(edge_data).split()` 同款）⇒ 实体不被劈裂 | `graph_mermaid.py:233-246` |
+| **D-21** | 输出布局与顺序（确定性） | ① frontmatter 块 → `graph TD;` → 平铺区节点行 → 平铺区+簇交错的边区（按前缀首现序）→ classDef 块；簇内 = 节点行（按 nodes 元组序）+ 边行（按 edges 元组序）；平铺区相对序保持 M2 ⇒ 同图同文本（SC-027） | FR-030/038⑤ |
+| **D-22** | `<p>` 包裹 = **转义后裸包** | 裸名首尾 ∈ {`*`, `_`, `` ` ``} ⇒ 标签 = `<p>` + 已转义名 + `</p>`（包裹标签不参与转义 · 与 metadata `<hr/>` 同纪律）；**metadata 拼接在 `<p>` 之内侧**保持既有相对顺序（`<p>name</p><hr/>…` 形态 ⇒ 实现轮以「转义名 → `<p>` 包裹 → metadata 追加」写死） | FR-034③ · `graph_mermaid.py:176-186` |
+
+### 技术路线（增量 · 渲染引擎零重造 · 落点逐条可核）
+
+| 关注点 | 落法 | 依据 |
+|---|---|---|
+| **唯一落点** | `src/freegraph/contracts/graph.py`：`Graph.draw_mermaid()` 内部重排为「头部块 → 分区渲染 → 尾部块」单流程 + 私有 helper（`_cluster_groups` / `_first_node_id` / `_last_node_id` / `_wrap_markdown_label` / `_fold_edge_label` / `_frontmatter_block` / `_classdef_block` 命名实现轮定）；**MUST NOT** 新增第二个公开函数 / 平行生成器（FR-036 结构断言） | Q3 红线 · 契约 §8.2 |
+| **数据面零改动** | `_stategraph.py` 的 `_export_graph` / `_flatten_subgraphs` / `_replace_subgraph_node` / `_single_sourceless` / `_single_sinkless` **一行不动**（B27F1 D-10 判词恒绿 = 验收判据） | spec §11 |
+| **零依赖** | frontmatter / classDef = 模块级常量字符串；无新 import（`typing` 既有）；AST 门禁 `test_graph_offline.py::test_graph_sources_have_no_forbidden_*` 恒绿即证 | FR-037 · E-25 |
+| **失败信号** | 重名簇 ⇒ `ValueError`（唯一新增失败路径 · 病态图专属）；其余「永不抛」判词保持（FR-018 注记口径） | FR-031 |
+| **差分对拍** | `tests/differential/parity_probe.py` 新增 **XR-01…XR-07** 场景组（`XR-` 前缀纪律 · 沿用 B10F1 `DI-` 先例）：结构投影 = 簇集合 / 簇成员 / 嵌套关系 / 外观块存在性；**MUST NOT** 全文逐字对拍；上游缺席即 skip · 假 SAME == 0 | spec §5 对拍纪律 |
+| **验收脚本** | `harness/verification/B22F1/acceptance.py` 增闸口 A5+（嵌套图簇框 / 空簇 / 回落 / 重名 ValueError / xray=False 回归）；`:69` 的 `"graph TD;" in text` 子串判据**不动**（恒绿） | 义务 ② |
+
+### 冻结断言扫描清单（承接义务 ① · 宪法 v1.11.0 · **2026-12-16 沙箱实测**）
+
+**基线（本轮实测 · `.venv` · 全绿）**：
+
+| 测试面 | 结果 |
+|---|---|
+| `test_graph.py` + `test_graph_png.py` + `test_b27f1_xray.py` + `test_get_graph.py` + `test_b28f1_no_warning.py` + `test_graph_offline.py` + `test_graph_png_offline.py` + `test_conditional_edge_surface.py` + `test_b33f1_png.py` | **109 passed** |
+| `tests/differential/test_parity_probe.py` | **28 passed · 1 skipped**（PNG 外呼纪律 skip） |
+| `tests/facade/test_facade_gates.py`（含契约层 50 门禁 :802 · 矩阵逐字门禁） | **44 passed** |
+| `tests/differential/test_b25f1_final_acceptance.py` | **3 passed** |
+| 口径重读（义务 ③） | 门面 `freegraph.graph.__all__` = **11** ✓ · runtime = **32** ✓ · 契约层 = **50**（gate :802 绿）✓ |
+
+**预登记变红清单（R-09…R-19 · 实现轮 MUST 逐条处置 · 拆分而不删）**：
+
+| # | 断言位置（file:line） | 变红原因 | 处置 |
+|---|---|---|---|
+| R-09 | `tests/contracts/test_graph.py:252` | 空图精确相等 `"graph TD;\n"` | 翻转为新判词（frontmatter + `graph TD;` + classDef 块） |
+| R-10 | `tests/contracts/test_graph.py:260` | 首行 == `graph TD;` | 翻转为「frontmatter 块后接 `graph TD;`」 |
+| R-11 | `tests/contracts/test_graph.py:261` | `'a["a"];' in text`（a = first ⇒ 体育场形） | 翻转为 `a(["a"]):::first;` 判词 |
+| R-12 | `tests/contracts/test_graph.py:262` | `'b["b"];' in text`（b = last ⇒ 体育场形） | 翻转为 `b(["b"]):::last;` 判词 |
+| R-13 | `tests/contracts/test_graph.py:264` | `all(line.endswith(";"))`（frontmatter / classDef 行无 `;`） | 放宽为**豁免行清单**（frontmatter 块 / classDef / `subgraph X` / `end`）；节点 / 边行 `;` 判据保持 |
+| R-14 | `tests/contracts/test_graph.py:305` | `text.startswith("graph TD;")` | 翻转为 frontmatter 起始判词 |
+| R-15 | `tests/contracts/test_graph.py:349` | 单节点精确相等（且单节点 first==last ⇒ `:::last` · D-18） | 翻转为新判词 |
+| R-16 | `tests/differential/parity_probe.py:6933-6938` | `_graph_ok_mermaid` 的「除 `graph TD;` 外全行 `;` 结尾」判据被 frontmatter / classDef / 簇行打破（消费点 :6987 / :7007 · 影响 D 系列 `mermaid_ok` 判词） | 同批扩展豁免行清单（与 R-13 同款纪律） |
+| R-17 | `src/freegraph/contracts/graph.py:296-298` | docstring「输出以 `graph TD;` 开头」过期 | 实现轮更新 docstring（含 T-7 注记） |
+| R-18 | `contracts/graph-export-contract.md` §5.1.5 / §5.5.1 / §5.5.2 / §6.5 | 旧文本口径与 T-7 冲突 | **本轮已落增量修订节 §9**（拆分而不删 · 原条目保留 + 注记） |
+| R-19 | `COMPAT.md` :180 `Graph` 机读行 + `test_facade_gates.py` G19 逐字门禁 | 行内容需回填新外观注记 | `Graph` 行已在 `MATRIX_ROWS_UPDATABLE_BY_B22F1` 白名单 ⇒ 加注记放行；**等价程度列 MUST NOT 变差**（gate 断言） |
+
+**MUST NOT 变红（本轮实测核对过的恒绿面）**：
+- 转义 / 确定性 / metadata 子串断言（`test_graph.py` 其余用例 · `test_graph_png.py:213`）；
+- `test_b28f1_no_warning.py:82`（`"defer" in text` 子串）；
+- `test_b27f1_xray.py:156`（xray 渲染 = 「非崩溃即判据」· 内容判词归差分）；
+- `test_get_graph.py` PNG 面（占位与内容无关 · E-24）；
+- `test_graph_offline.py`（零出站 + AST 禁 import 扫描——新实现零新 import ⇒ 恒绿）；
+- **B33F1 渲染内核**（`src/freegraph/rendering/__init__.py:9`「直接读取
+  `Graph.nodes` / `Graph.edges` · **不解析 mermaid 文本**」⇒ 输出变化零传导）；
+- `harness/verification/B22F1/acceptance.py:69`（`"graph TD;" in text` 子串）；
+- `harness/demo/visualization.py:189-207`（子串判据）· `target.py`（只读基准 · 占位 PNG）；
+- 计数门禁（门面 11 / runtime 32 / 契约层 50 · `test_facade_gates.py` 44 passed）·
+  `public-api-snapshot.txt`（裁定 10 = A ⇒ 零改动）。
+
+⚠️ **实现轮义务**：上表为 plan 轮实测初值；实现完成后 MUST **全量重跑**并按
+「拆分而不删」处置（新红点 ⇒ 登记入本表再处置 · MUST NOT 只凭推理）。
+
+### Constitution Check（增量复核 · Phase 1 后再核）
+
+| 原则 | 增量检查 | 结论 |
+|---|---|---|
+| **I / II · 零 LangSmith / 内核纯净** | 外观三件零第三方（E-25）· AST 门禁恒绿 · 零出站判词不变 | ✅ |
+| **IV · 可诊断性** | 新增唯一失败信号 = 重名簇 `ValueError`（点名 · 病态图专属）；其余永不抛保持 | ✅ |
+| **V · 人工验收** | `harness/verification/B22F1/` 同批（义务 ②）+ T-7 追认注记（追认载体 = spec Session 2026-12-16） | ✅ |
+| **VI · 规格驱动** | spec 增量节 = 唯一权威 · 本节只承接 | ✅ |
+| **VII / XII · 职责边界 / 最优设计** | 渲染引擎零重造（单流程）· 数据面零改动 · L1 同构谓词非重复载体（D-18） | ✅ |
+| **VIII · 证据与术语** | 行为断言全部实跑编号（E-17…E-25 + 补遗①②③）· 上游锚点 2026-12-16 重核（含 :861-871 订正） | ✅ |
+| **IX · 许可证** | 零新增依赖 ⇒ `THIRD_PARTY_NOTICES` 零变更；classDef 色值为**常量事实**照抄（非代码复制） | ✅ |
+| **X · 文档合规** | COMPAT :50/:110/:180/:275 四行销账与重读（义务表）· 兼容矩阵零新增行 | ✅ |
+| **XI · 上游优先** | 母版 = `graph_mermaid.py:131-292` + `graph.py:462-481`（重核表 spec §1.1）· 怪癖照抄（重名 ValueError / first==last `:::last` / 回落形状）· 缺陷不照抄（裸括号不转义 = P-08 · X-04 保持） | ✅ |
+| **破冻结面** | **T-7 一项**（X-05 样式输出口部翻转 · 追认 = 2026-12-16 发起者）· 零新增公开符号（50/32/11 恒定）· X-11 无参保持 ⇒ 无其它扩容 | ✅（T-7 已登记） |
+| **ARCH-1 / G25** | 改动全部落 L1 `contracts/graph.py`（无新跨层 import · D-18 谓词留 L1） | ✅ |
+
+### 增量触及的文件
+
+| # | 文件 | 动作 | 落点 / 依据 |
+|---|---|---|---|
+| 1 | `src/freegraph/contracts/graph.py` | **改** | `draw_mermaid` 单流程重排（头部块 / 分区 / 尾部块）+ 私有 helper 五件（D-16…D-22）；`_safe_id` / `_escape_label` / `_metadata_lines` / `draw_mermaid_png` **不动** |
+| 2 | `src/freegraph/_stategraph.py` | **核对（零改动）** | 数据面 B27F1 已交付（D-10 恒绿判据） |
+| 3 | `src/freegraph/rendering/**` | **核对（零改动）** | 不解析 mermaid 文本（`__init__.py:9`）⇒ 零传导 |
+| 4 | `tests/contracts/test_graph.py` | **改** | R-09…R-15 翻转批 + 新判词（簇框 / 空簇 / 回落 / 重名 / `<p>` / 折行 / frontmatter / classDef） |
+| 5 | `tests/differential/parity_probe.py` + `test_parity_probe.py` | **改** | R-16 豁免扩展 + **XR-01…XR-07** 场景组（结构投影对拍） |
+| 6 | `tests/facade/test_b27f1_xray.py` | **核对** | 「非崩溃即判据」恒绿（预期零改动） |
+| 7 | `harness/verification/B22F1/acceptance.py` + `manual-verification.md` | **改** | 义务 ②：A5+ 闸口 + T-7 追认注记（增量五段式） |
+| 8 | `harness/demo/`（visualization / graph_core 面） | **改** | 嵌套图 xray 导出用例扩展（`target.py` 只读**不动**） |
+| 9 | `specs/b22f1-get-graph-mermaid/contracts/graph-export-contract.md` | **改（本轮已落 §9）** | T-7 契约修订（拆分而不删） |
+| 10 | `specs/b22f1-get-graph-mermaid/contracts/upstream-parity.md` | **改（本轮已落增量节）** | P-20…P-22 + X/D/E 注记 |
+| 11 | `specs/b22f1-get-graph-mermaid/research.md` / `data-model.md` / `quickstart.md` | **改（本轮已落增量节）** | D-16…D-22 / 渲染映射增补 / 验证场景 |
+| 12 | `COMPAT.md` | **改（implement 批）** | :50 销账 · :110 步 25 · :180 Graph 行注记（R-19 白名单放行）· :275 F 域重读 |
+| 13 | `specs/b27f1-subgraph/spec.md` + `tasks.md` | **改（implement 批）** | **W3 回填「已兑现」**（不重复销账） |
+| 14 | `harness/features/README.md` + B25F1 / B34F1 提示词初稿 | **改（implement 批）** | B25F1 终验覆盖注记 · B34F1 SDK 候选（裁定 10 生效条件） |
+| 15 | `tests/facade/test_facade_gates.py` · freeze guards · 计数断言 · `public-api-snapshot.txt` | **核对（预期零红）** | 义务 ①③：44 passed 基线 + 快照零改动 |
+
+### 行数预算（估算 · `/speckit.tasks` 精化）
+
+实现 ≈ **120–200** 行（`contracts/graph.py` 单文件 · 零新文件预期）· 测试 ≈ **350–550** 行
+（R 批翻转 + XR 场景 + acceptance 闸口）· 文档 ≈ 随义务表 ⇒ 合计 ≈ **500–800** 行 ⇒
+实施后按 PR-10 同款纪律**如实登记实测口径**。
+
+### 设计后复核（Phase 1 后）
+
+| 项 | 复核结果 |
+|---|---|
+| **spec 一致性** | ✅ 设计全部锚定 spec 增量节（裁定 9/10 · FR-030…039 · SC-019…027）；D-18 发现 FR-034「复用 helper」与 ARCH-1 的层级张力 ⇒ **已回修 spec 注记**（「复用」= 同算法同语义 L1 私有谓词 · 拆分而不删） |
+| **原则 XI** | ✅ 怪癖三件照抄（重名 ValueError / first==last `:::last` / 回落形状）· 缺陷不照抄一件（裸括号 · X-04）· 行号 2026-12-16 重核（:861-871 订正在案） |
+| **W3 红线** | ✅ 单流程增量输出（FR-036 结构断言可判定）· 数据面零改动 · B33F1 零传导（源码实证） |
+| **冻结面** | ✅ T-7 一项已登记 + 追认在案；R-09…R-19 扫描清单**沙箱实测**（184 项基线全绿核对）；计数 11/50/32 恒定 |
+| **B23F1 / B25F1 / B30F1 / B34F1** | ✅ 承接注记全部登记（§9 义务表 + 增量触及文件 12–14）；B30F1 无镜像义务已核对（同步静态面） |

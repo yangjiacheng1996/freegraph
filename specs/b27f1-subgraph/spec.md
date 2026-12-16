@@ -610,7 +610,10 @@ runtime 价值 ⇒ P3；其判据（零遗漏 / 零回归 / 单签署）全部�
   B10F1 增量已兑现该余量**（跨层 map 路由 + 配套面 + fan-out 基础件 · 裁定 12…15 ·
   W2 红线 = 机制零重造兑现 · 详见 `specs/b10f1-interrupt-resume/spec.md` 增量节 ·
   W2 状态已回填 tasks · 本句为 B27F1 时点历史口径 · 拆分而不删）；`xray` 渲染 / 样式 / PNG
-  消费面改动（→ B22F1 / B23F1 既有 · Q3）；`GraphRunStream.subgraphs` v3 投影面（→
+  消费面改动（→ B22F1 / B23F1 既有 · Q3 —— ✅ **2026-12-16 B22F1 增量已兑现该余量**
+  （渲染消费核对：簇框 + 默认渲染外观对齐 · 裁定 9 · T-7 · 渲染引擎零重造 FR-036 ·
+  数据面零改动 D-10 恒绿 · 详见 `specs/b22f1-get-graph-mermaid/spec.md` 增量节 ·
+  W3 状态已回填 tasks · 本句为 B27F1 时点历史口径 · 拆分而不删）；`GraphRunStream.subgraphs` v3 投影面（→
   **Q7 = A 裁定 2026-12-15 · C1** · 恒空 = 能力边界（`.messages` FR-018 / `.extensions`
   同类）· owner = B8F2 后续增量（sync v3 StreamMux）· 本步零改动 · 措辞重读入销账批）；
   async 子图变体（→ B30F1 · 步 29）；fan-out
@@ -625,4 +628,8 @@ runtime 价值 ⇒ P3；其判据（零遗漏 / 零回归 / 单签署）全部�
   ✅ **2026-12-16 B10F1 增量已兑现**（机制零重造 · W2 红线 · 结构断言 I-19 把关 ·
   差分值对拍 DI-09…DI-13 + DI-09b）；
   步 25 B22F1 MUST 只消费 FR-015 的结构载体（渲染面零重造）——对应 plan/tasks MUST 留
-  可勾选接线条目。
+  可勾选接线条目；
+  ✅ **2026-12-16 B22F1 增量已兑现**（W3：只消费 xray 数据面 · 渲染面零重造 ·
+  簇框 + 默认渲染外观 = 消费核对后的兑现（裁定 9 · T-7 · 追认 2026-12-16）·
+  差分 XR-01…XR-07 结构投影对拍全绿 · 验收 A1–A8 全绿 · COMPAT :50 已销账（不重复销账）·
+  详见 `specs/b22f1-get-graph-mermaid/spec.md` 增量节）。

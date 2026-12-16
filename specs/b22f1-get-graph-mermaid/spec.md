@@ -6,7 +6,7 @@
 
 **Created**: 2026-11-20
 
-**Status**: Draft
+**Status**: **Delivered（M2 · 2026-11-20 · tasks 69/69 [X]）+ 增量已交付（2026-12-16 · xray 渲染消费核对 · W3 · 串行步 25 · T063–T079 [X] · T-7 追认已签署）**——原状态行「Draft」为历史遗留（M2 早已交付），2026-12-16 clarify 轮订正（拆分而不删：~~Draft~~）。
 
 **Input**: User description: "B22F1 · `get_graph(xray=)` + 自有 `Graph` 类型 + `draw_mermaid()` —— 交付**图结构导出**能力：编译产物能通过 `get_graph(xray=...)` 返回一个**自有类型**的图结构对象（含节点与边），该对象能通过 `draw_mermaid()` 输出 **mermaid 文本**——**纯本地、离线必然成功、零出站**。前置依赖 **B7F2**。"
 
@@ -128,7 +128,11 @@
 - **节点名含 `|` / `:`**：构建器已拒绝（B6F1）；本 feature 不改变该行为。
 - **空图**：`Graph()` 无节点无边时 `draw_mermaid()` MUST 仍返回合法（非空）文本。
 - **`get_graph(xray=True)` 无子图**：结果 MUST 与 `xray=False` **一致**，无副作用。
+  ⚠️ **2026-12-16 注记**：本条对**无子图图**仍为现行判据（D-09 保持）；子图场景见下条。
 - **`get_graph(xray=True)` 在子图场景（v1 不存在）**：不实现穿透；MUST NOT 抛异常。
+  ⚠️ **历史口径（2026-12-16 注记 · 拆分而不删）**：「v1 不存在子图」前提已失效——
+  **B27F1 已交付递归数据面**（FR-015 · D-10 · 2026-12-15）；**本增量（串行步 25）兑现
+  渲染消费**（簇框 + 默认渲染外观 · 裁定 9）；「v2」措辞随 COMPAT 2026-11-26 裁定作废。
 - **条件边的目标为 `END`**：MUST 以指向 `__end__` 的条件边表达。
 - **条件边目标集合为空**：不产生边，MUST NOT 抛异常。
 - **静态边目标被编译期过滤（`END`）**：图导出仍 MUST 能表达该边（裁定 6）。
@@ -168,13 +172,13 @@
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|
-| P-01 | `get_graph` 入口 | `langgraph/pregel/main.py:845-870`：`get_graph(config=None, *, xray=False)`；`xray` 为真时收集子图（本仓库 v1 无子图）；返回 `draw_graph(...)` | `get_graph(*, xray=False)`；v1 无子图 ⇒ `xray=True` 与 `False` 同结果；返回自有 `Graph` | **DIFF** | freegraph 无子图（C26 v1）；`config` 参数 v1 不暴露（裁定 7） |
+| P-01 | `get_graph` 入口 | `langgraph/pregel/main.py:845-870`：`get_graph(config=None, *, xray=False)`；`xray` 为真时收集子图（本仓库 v1 无子图）；返回 `draw_graph(...)` | `get_graph(*, xray=False)`；v1 无子图 ⇒ `xray=True` 与 `False` 同结果；返回自有 `Graph` | **DIFF** | freegraph 无子图（C26 v1）；`config` 参数 v1 不暴露（裁定 7） ⚠️ **2026-12-16 注记（拆分而不删）**：「v1 无子图」为历史口径——B27F1 已交付递归数据面（clarify 轮重核：`:850-857` 递归 · `:861-871` `draw_graph(…, subgraphs=)` · 提示词初值 :859-870 订正）；`config` 不暴露**保持**（X-10 保持部分）；渲染消费核对 = 本增量（P-20…P-22） |
 | P-02 | 图结构的节点集合 | `_draw.py:225-236`：业务节点 + 合成 `START`（`__start__`）；`:292-293` 在需要时补 `END`（`__end__`） | 业务节点 + 合成 `__start__` / `__end__`；节点顺序 = `__start__` → 业务节点声明序 → `__end__` | **SAME** | 语义同款；ID 沿用 `__start__` / `__end__`（`langgraph/constants.py:28-30`）；顺序差异不影响集合语义 |
 | P-03 | 静态边的表达 | `_draw.py:236`（START → 入口）、`:247-256`（终结节点 → END）；普通边实线 | 静态边逐条表达；含 START → 入口、业务边、终结边 → END；普通边实线 | **SAME** | 语义同款 |
 | P-04 | `add_conditional_edges` 条件边 | `_draw.py:138-151` 静态写 → 边；`:256` `conditional=True`；渲染侧虚线（`graph_mermaid.py:159-164`） | 条件边**逐目标**成边、`conditional=True`、带条件名（`branch`）；渲染为虚线 + 标签 | **SAME（结构）/ DIFF（标签）** | 复用 B8F1 的 `targets`（H-3）；上游 `data` 为 `None`，freegraph 用 `branch` 作 **`data`**（**与上游同槽位同名** · X-09） |
-| P-05 | `draw_mermaid` 入口 | `langchain_core/runnables/graph_mermaid.py:45`：`draw_mermaid(nodes, edges, …) -> str` | `Graph.draw_mermaid() -> str`（无参数） | **DIFF** | 自有 `Graph` 已持有节点 / 边（C13）；MUST NOT 引入上游样式参数族 |
+| P-05 | `draw_mermaid` 入口 | `langchain_core/runnables/graph_mermaid.py:45`：`draw_mermaid(nodes, edges, …) -> str` | `Graph.draw_mermaid() -> str`（无参数） | **DIFF** | 自有 `Graph` 已持有节点 / 边（C13）；MUST NOT 引入上游样式参数族 ⚠️ **2026-12-16 注记**：裁定 9 **保持本行**（无参签名 + 参数族不开放）；行号 clarify 轮重核 = `graph_mermaid.py:86`（langchain-core 1.9.1 · 旧 :45 为当时版本口径）；默认渲染**外观输出**对齐见 P-21（X-05 翻转部分） |
 | P-06 | mermaid 节点 id 安全化 | `graph_mermaid.py:255-266`：保留 `[A-Za-z0-9_-]`，其余字符 → `\` + 小写十六进制码点 | **逐字同款**的安全编码 | **SAME** | 保证特殊字符节点名仍产合法 id，且不同名字不碰撞 |
-| P-07 | mermaid 默认头部 / 样式 | `graph_mermaid.py` 的 `draw_mermaid` 默认 `with_styles=True` ⇒ YAML frontmatter + `graph TD;` | v1 输出**不含** YAML frontmatter，仅合法 `graph TD;` 文本 | **DIFF** | 零依赖 / 确定性 / 最小文本；不影响「合法 mermaid」判据（裁定 5） |
+| P-07 | mermaid 默认头部 / 样式 | `graph_mermaid.py` 的 `draw_mermaid` 默认 `with_styles=True` ⇒ YAML frontmatter + `graph TD;` | v1 输出**不含** YAML frontmatter，仅合法 `graph TD;` 文本 | **DIFF** | 零依赖 / 确定性 / 最小文本；不影响「合法 mermaid」判据（裁定 5） ⚠️ **2026-12-16 注记（拆分而不删 · 判词翻转）**：本行 DIFF 已被**裁定 9（Q1 = B 零依赖版）**翻转——frontmatter / classDef / 形状对齐上游默认渲染（**零新增依赖**：内容均为常量或纯语法）；「零依赖 / 确定性」理由**保持**；新判词 = **P-21**（增量节）；X-05 同步翻转登记 |
 | P-08 | 标签转义 | 上游仅安全化 id；标签内的引号 / 换行未被系统转义 | **STRICTER**：标签额外转义引号、换行、`<` / `>` / `&` / `|` / `\` / `#` | **STRICTER** | 宪法原则 XI 允许更严；产出 MUST 始终合法（FR-016） |
 | P-09 | 动态 `goto` 目标的图渲染来源 | `graph/state.py:810-861`：`Command[Literal[...]]` 返回注解推断；`destinations=` 显式声明（`:860-861` 覆盖推断）；`_control_static`（`:1780-1788`）转为条件写 | **逐字同款**：`Command` 泛型 + 类型推断 + `add_node(destinations=...)`；`destinations` 优先；无运行期记录 | **SAME** | 2026-11-20 发起者裁定按最优设计改回上游（旧 DR-1 作废） |
 | P-10 | 图导出是否执行图 | 上游 `_draw.py:42` 以受限轮次**模拟** Pregel 循环来发现边（不执行节点函数） | freegraph MUST NOT 模拟执行 / MUST NOT 调用节点；从编译期**静态声明**导出 | **DIFF** | 上游的模拟会带入大量运行时语义；freegraph 只读快照、零执行、零副作用（H-1 / H-4） |
@@ -219,14 +223,14 @@
 | **X-01** | 破冻结面 | B1F1「`Command` 非泛型」 | 上游最优设计需要 `Command[Literal[...]]` 类型推断；发起者 2026-11-20 追认 | B22F1 · M2 |
 | **X-02** | 破冻结面 | B6F1 `add_node` 签名（无 `destinations`） | 上游最优设计需要显式声明（`tuple` / `dict`）；发起者 2026-11-20 追认 | B22F1 · M2 |
 | **X-03** | 自研区 / 破冻结面 | 图导出的数据来源 | B7F2 的 `_spec` 不含 `END` 边、`metadata`、`defer`、`destinations`；这些只在 `_builder_spec`（冻结快照）中。读取它**不构成**重跑 `_build_spec()`；B7F2 的 `_NodeRecord` 需追加 `destinations` 字段 | B22F1 · M2 |
-| **X-04** | 更严的失败信号 / 输出约束（STRICTER） | mermaid 标签转义（P-08）；⚠️ **2026-11-26 · P4 扩展**：节点 `metadata` 多行用 `<br/>` 连接（上游用裸换行） | 上游未系统转义标签且 metadata 多行用裸换行；freegraph 要求「任何节点名 / metadata ⇒ 始终合法 mermaid（**无裸换行**）」 | B22F1 · M2 · **P4** |
-| **X-05** | 自研区 | mermaid 头部与样式参数（P-07） | v1 零依赖、确定性、最小文本；不实现上游 frontmatter / 样式参数族 | B22F1 · M2 |
-| **X-06** | 自研区 | 子图穿透（C26 / `xray`） | v1 不实现子图；`xray` 只保签名兼容与无副作用 | B22F1 · M2（v2 / C26） |
+| **X-04** | 更严的失败信号 / 输出约束（STRICTER） | mermaid 标签转义（P-08）；⚠️ **2026-11-26 · P4 扩展**：节点 `metadata` 多行用 `<br/>` 连接（上游用裸换行） | 上游未系统转义标签且 metadata 多行用裸换行；freegraph 要求「任何节点名 / metadata ⇒ 始终合法 mermaid（**无裸换行**）」 | B22F1 · M2 · **P4** ⚠️ **2026-12-16 注记（裁定 9 复核）**：本条**保持不翻转**——上游节点标签为裸括号**不转义**（缺陷源 · P-08）；`["..."]` 引号容器 + 转义纪律保持 ⇒ D-04 / SC-005 合法性判据零回归；体育场形只改容器语法（`([ … ])`），标签内容仍走本条转义 |
+| **X-05** | 自研区 | mermaid 头部与样式参数（P-07） | v1 零依赖、确定性、最小文本；不实现上游 frontmatter / 样式参数族 | B22F1 · M2 ⚠️ **2026-12-16 翻转（拆分而不删 · 裁定 9 · 破冻结面三条）**：「不实现上游 frontmatter / **样式输出**」部分**退役**——frontmatter 常量块 + classDef 常量块 + first/last 体育场形对齐上游默认渲染（发起者 2026-12-16 追认 = Clarifications Session 2026-12-16 · 具名承接 = 本增量 · 偏离登记 = 本节 + 增量节 §7）；「**样式参数族**（`with_styles` / `curve_style` / `node_styles` / `frontmatter_config` 参数开放）」部分**保持不开放**（X-11 无参判词）；零依赖 / 确定性理由经依赖审计**保持**（E-25） |
+| **X-06** | 自研区 | 子图穿透（C26 / `xray`） | v1 不实现子图；`xray` 只保签名兼容与无副作用 | B22F1 · M2（v2 / C26） ⚠️ **历史口径（2026-12-16 注记 · 拆分而不删）**：已被 B27F1 取代（FR-015 递归数据面 · D-10 · 2026-12-15 交付）；「v2」措辞作废（COMPAT 2026-11-26）；**本增量兑现渲染消费**（簇框 · 裁定 9）⇒ 本条偏离**整体退役** |
 | **X-07** | 破冻结面 | B2F1 `Edge` 不变式「条件边 `data` MUST 非空」（⚠️ **2026-11-26 上游对齐 P4**：原写作 `condition`，字段**改名**为上游同槽位同名的 `data`） | 节点声明的动态边在无标签时 MUST 与上游 `data=None` 同款 ⇒ `data=None`；发起者 2026-11-20 追认 | B22F1 · M2 |
 | **X-08** | 自研区 / DIFF | 图导出不模拟执行（P-10 / P-14 边界） | 上游 `_draw.py` 的受限模拟会带入运行时语义，并带有「末步单源补条件 END」与 `limit=250` 截断；freegraph 只读静态声明快照 + 静态可达闭包，保证零执行 / 零副作用 ⇒ **不复制**该两处模拟性行为 | B22F1 · M2 |
 | **X-09** | 自研区 / DIFF（标签） | `add_conditional_edges` 边的标签（P-04） | 上游 `Edge.data` 为 `None`；freegraph 的 **`Edge.data`**（**与上游同槽位同名** · ⚠️ 2026-11-26 上游对齐 P4：原名 `condition`）用分支名（B8F1 的 `branch`），与 prompt 的「条件边虚线 + 标签」一致 | B22F1 · M2 |
-| **X-10** | 自研区（DIFF） | `get_graph` 的 `config` 参数 / 子图入口（P-01） | v1 不暴露 `config`；C26 子图不实现 ⇒ 仅保 `xray` 签名与无副作用 | B22F1 · M2（C26 → v2） |
-| **X-11** | 自研区（DIFF） | `draw_mermaid` 的入口形态（P-05） | 自有 `Graph` 已持有节点 / 边（C13）⇒ `Graph.draw_mermaid()` 无参；不引入上游样式参数族 | B22F1 · M2 |
+| **X-10** | 自研区（DIFF） | `get_graph` 的 `config` 参数 / 子图入口（P-01） | v1 不暴露 `config`；C26 子图不实现 ⇒ 仅保 `xray` 签名与无副作用 | B22F1 · M2（C26 → v2） ⚠️ **2026-12-16 注记（拆分而不删）**：「C26 子图不实现 / → v2」为**历史口径**（B27F1 已交付 · v2 已取消 · 本增量兑现渲染消费）；「不暴露 `config`」为**保持部分**（上游 `get_graph(config=)` 的 config 注入面 freegraph 仍不暴露 · X-10 残留 DIFF 不变）；`xray` 签名已由 B27F1 加宽为 `int \| bool`（FR-015 · 非本条范围） |
+| **X-11** | 自研区（DIFF） | `draw_mermaid` 的入口形态（P-05） | 自有 `Graph` 已持有节点 / 边（C13）⇒ `Graph.draw_mermaid()` 无参；不引入上游样式参数族 | B22F1 · M2 ⚠️ **2026-12-16 注记（裁定 9 复核）**：本条**整体保持**——无参签名 + 样式参数族不开放均不翻转（裁定 9 只对齐**默认渲染的输出外观**，不开放任何参数）；被翻转的是 X-05 的「样式输出」部分 |
 | **X-12** | 自研区（DIFF · C13 强制重写） | 节点 / 边类型（P-12） | 原则 I 要求不得复用 `langchain_core.runnables.graph`；自有类型是 C13 的硬约束，不是可选优化 | B22F1 · M2 |
 | **X-13** | 更严的失败信号 / 输出约束（STRICTER） | PNG 外呼（P-11） | 本 feature 不交付 PNG；文本导出 MUST NOT 访问 `mermaid.ink` 或任何域名；PNG 归 B23F1 且同样零出站 | B22F1 · M2（B23F1） |
 | **X-14** | 自研区 / DIFF（**类型收窄** · 非更严） | `Edge.data` 的**类型**（P-16 / 上游 `langchain_core/runnables/graph.py:75`） | ⚠️ **2026-11-26 · 上游对齐批次 P4**（发起者裁定）：字段**改名**为上游同槽位同名的 `data` + 顺序对齐上游 ⇒ 上游对齐审计 B2F1 **P-14** 的 **① 类已消除**；但上游 `data: Stringifiable \| None`（任意可字符串化对象）⇒ 本版**收窄**为 `str \| None`（只装**标签**）⇒ 残留 **DIFF**（**非更严**） | B2F1（类型冻结面）· B22F1（消费侧） |
@@ -234,6 +238,9 @@
 **X ↔ P 对应（三表一致的可判定锚点）**：X-01↔P-09 · X-02↔P-16 · X-03↔P-10/P-13 ·
 X-04↔P-08 · X-05↔P-07 · X-06↔P-01 · X-07↔P-04/P-16 · X-08↔P-10/P-14 ·
 X-09↔P-04 · X-10↔P-01 · X-11↔P-05 · X-12↔P-12 · X-13↔P-11 · X-14↔P-16。
+⚠️ **2026-12-16 增补**：本增量新增 **P-20（簇框）/ P-21（默认渲染外观）/ P-22（重名
+失败信号）**（增量节 §6）——三条均为 **SAME（目标）**、无对应 X（对齐即兑现 · 非偏离）；
+X-05 翻转后对应 P-07（历史）→ **P-21**（现行）。
 
 ### 破冻结面的回溯修订清单 *(发起者 2026-11-20 追认)*
 
@@ -311,6 +318,10 @@ MUST NOT 返回 `langchain_core` 的类型。签名以 `contracts/protocols.py` 
 → **A：确定性安全 id + 确定性标签转义 + 最小头部**。
 
 - 头部：输出 MUST 以 `graph TD;` 开头（可含换行 / 缩进）；v1 MUST NOT 输出 YAML frontmatter；
+  ⚠️ **2026-12-16 注记（拆分而不删 · 裁定 9 翻转头部段）**：「MUST NOT 输出 YAML
+  frontmatter」**退役**——输出改为「固定 frontmatter 常量块 + `graph TD;`」（上游默认
+  渲染同款 · 零依赖 · 硬编码文本）；`graph TD;` 仍是图的头部标志（前置 frontmatter 块）；
+  本 Q5 其余各条（安全 id / 标签转义 / 边形态 / 确定性 / 空图非空）**全部保持**。
 - 节点 id：`[A-Za-z0-9_-]` 原样保留，其余字符 → `\` + 小写十六进制 Unicode 码点
   （**逐字同款**上游 `_to_safe_id` · P-06）⇒ 不同节点名 ⇒ 不同 id；
 - 标签：包在双引号内；`"` → `#quot;`、换行 / 回车 → `<br/>`、`<` → `#lt;`、`>` → `#gt;`、
@@ -381,6 +392,39 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
 
 ---
 
+### Session 2026-12-16（clarify 轮 · xray 渲染消费核对增量 · W3 · 串行步 25）
+
+- Q: 补全 `get_graph(xray=True).draw_mermaid()` 的子图簇框时，freegraph 应该只补结构簇框
+  （`subgraph <载体> ... end` · 照抄上游实测形态），还是连上游的样式面（frontmatter /
+  `classDef` / start-end 体育场形）也一并对齐？
+  → A: **B（零依赖版 · 发起者 2026-12-16 拍板 · = 裁定 9）**——「图框架服务于可视化 ·
+  全对齐上游默认渲染 · 把可视化做到极致」。范围写死：① **结构簇框**（`subgraph ... end` · 上游实测形态
+  照抄：嵌套簇 / 空簇也成簇 / 簇 id = 前缀末段 / 簇内显示名 = 裸名 / 重名 `ValueError`
+  怪癖照抄）；② **frontmatter 常量块**（默认 `curve: linear` · 硬编码文本 · 零依赖 ·
+  不开放 `frontmatter_config` 参数）；③ **classDef 常量块**（`NodeStyles` 缺省三行 ·
+  零依赖）；④ **first/last 体育场形**（`([...]):::first` / `([...]):::last` · 检测失败
+  回落普通圆形且无类标记 · `<p>` 包裹规则 = 裸名首尾均为 `` * _ ` `` · 复用 B27F1
+  `_single_sourceless` / `_single_sinkless`）。**保持项**：X-04 转义 + `["..."]` 标签
+  容器（D-04 零回归 · 上游裸括号不转义 = 缺陷不照抄）· `draw_mermaid()` 签名**仍无参**
+  （X-11 的参数族部分不开放 · 仅其「无 frontmatter / 无样式输出」判词部分翻转）·
+  X-08 / X-09 不动。**代价登记**：X-05 / X-11 的「MUST NOT 输出 YAML frontmatter /
+  样式输出」判词按**破冻结面三条**翻转（偏离登记 + 发起者 2026-12-16 追认〔本条即追认
+  载体〕+ 具名承接 = 本增量）；M2 既有渲染输出**不再逐字不变**（新判词 = 上游默认渲染
+  外观 + freegraph 转义纪律）；D-09 不受影响（数据面判据）。依赖审计：三样均**零新增
+  第三方依赖**（内容常量 / 纯语法 / 既有 helper · 证据 = `graph_mermaid.py:144-152,289-291`
+  · `NodeStyles` 缺省值 · `graph.py:462-481` · clarify 轮源码 + 实跑双证）。
+- Q: 本步是否把 `get_subgraphs(namespace=, recurse=)` 从内部等价物升级为 `CompiledGraph`
+  的公开方法（照抄上游签名），还是保持内部、把公开面登记为 B34F1（IDE / SDK）候选？
+  → A: **A（本步不公开 · 发起者 2026-12-16 拍板 · = 裁定 10）**——功能本体（xray 递归
+  数据面 + 子图结构载体）已由 B27F1 交付、不缺失；本步只做**静态渲染消费核对**（簇框
+  派生自 `Graph.nodes` 的 id 前缀链 · 不需要公开方法参与）；`CompiledGraph` 方法面 =
+  冻结面，本步公开 +1 = 超 COMPAT :50 范围 ⇒ 公开决策登记为 **B34F1 SDK 候选** +
+  生效条件「**B34F1 立项时核对承接**」（B34F1 = v1 串行步 28 · 非「留给 v2」——v2 已
+  取消）；本步契约面**零新增公开符号**（门面 11 / 契约层 50 / runtime 32 恒定 ·
+  `public-api-snapshot.txt` 零改动）。
+
+---
+
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
@@ -433,11 +477,19 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
   MUST NOT 新增公开顶层导出符号。
 - **FR-018**: `draw_mermaid()` MUST 对**任何** `Graph`（含空图、`data=None`）返回非空 `str`；
   `get_graph()` 对合法编译产物 MUST 不抛异常。
+  ⚠️ **2026-12-16 注记（拆分而不删 · 裁定 9 边界增补）**：「任何 `Graph`」收窄为
+  「任何**非病态** `Graph`」——**簇末段重名**为病态形态 ⇒ 显式 `ValueError`（FR-031 ·
+  上游 `graph_mermaid.py:214-220` 同款失败信号）；空图 / `data=None` 等非病态判词不变
+  （空图输出 = frontmatter + `graph TD;` + classDef 块 · 仍非空合法）。
 - **FR-019**: `get_graph()` MUST 在**任何运行之前**可用（H-5 / 固定脚本调用顺序）。
 - **FR-020**: 重复调用 MUST 幂等：同图多次 `get_graph()` 返回**相等**结构（新对象，不共享可变状态）；
   同图多次 `draw_mermaid()` 返回**逐字相同**文本。
 - **FR-021**: `xray` MUST 仅作签名兼容：v1 对任何真值 / 假值均 MUST NOT 改变结果或触发额外行为；
   MUST NOT 抛 `TypeError`。
+  ⚠️ **历史口径（2026-12-16 注记 · 拆分而不删 · 已被取代）**：「仅作签名兼容」已被
+  **B27F1 FR-015 递归数据面**取代（`xray: int | bool` · 四深度语义 · D-10）；本增量
+  （裁定 9）再兑现其**渲染消费**。仍现行部分：MUST NOT 抛 `TypeError`（深度语义对
+  `int | bool` 全域接受 · B27F1 判词）。
 - **FR-022**: 条件边的路由通道（`branch:to:<target>`）MUST NOT 成为图节点、MUST NOT 被当成
   「已写入的通道」、MUST NOT 出现在 `Graph.nodes`。
 - **FR-023**: 边集合 MUST 按 `(source, target)` 去重（上游同款）；同一端点的普通边与条件边
@@ -531,6 +583,8 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
 - **`draw_mermaid_png()`**（C15 · 属 **B23F1**）——本 feature MUST NOT 实现，也 MUST NOT 让
   文本导出依赖任何网络。
 - **子图渲染 / `xray` 穿透**（C26 · v2）——v1 只保签名兼容与无副作用。
+  ⚠️ **历史口径（2026-12-16 注记 · 拆分而不删）**：已被 B27F1（数据面 · 2026-12-15）
+  + 本增量（渲染消费核对 · 裁定 9）取代；「v2」作废（COMPAT 2026-11-26）。
 - **前端 / UI**（v2 / B26）。
 - **`get_state` / `get_state_history` / `update_state`**（B14F1 / B15F1 / B16F1）。
 - **trace / span**（B18F1 / B19F1 / B20F1）。
@@ -538,6 +592,10 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
 - ~~节点别名解析~~（**C25 已正式作废**）——图导出只用构建期 / 运行期同一套内部节点名。
 - **上游 `draw_mermaid` 的样式参数族**（`with_styles` / `curve_style` / `node_styles` /
   `frontmatter_config` 等）——v1 只交付确定性文本。
+  ⚠️ **2026-12-16 注记（拆分而不删 · 裁定 9 部分翻转）**：**参数族开放**部分保持
+  （`draw_mermaid()` 仍无参 · X-11）；**默认渲染输出外观**（frontmatter 常量块 /
+  classDef 常量块 / first-last 体育场形 / `<p>` 规则 / 簇框）已对齐（X-05 翻转登记 ·
+  零新增依赖 · E-25）；「确定性文本」判词保持（同图同文本）。
 - **运行期跳转记录（原 DR-1）**——已由 2026-11-20 发起者裁定作废，改为上游静态声明。
 
 ---
@@ -559,3 +617,293 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
   「图导出」环节可用；PNG 环节由 B23F1 闭环。
 - **证据门禁**：与上游的每条语义对应 MUST 在 `research.md` / `contracts/upstream-parity.md` 标注
   版本 + `路径:行号`；行为断言 MUST 有实测支撑（禁止只读源码下断言）。
+
+---
+
+## 2026-12-16 B22F1 xray 渲染消费核对（增量 · W3 · 串行步 25）
+
+> **一句话**：B27F1（串行步 22 ✅ · 2026-12-15）已交付 `xray` **递归数据面**
+> （FR-015 · 拍平三条件 + 四深度语义 + `get_subgraphs` 等价物 · D-10）；B10F1 增量
+> （串行步 24 ✅ · 2026-12-16）已收口跨层 resume map ⇒ 前置链完整。本增量兑现
+> **B27F1 Q3 裁定留给本 feature 的 W3**——**渲染消费核对**：数据面两侧已实证同构，
+> 但 freegraph 渲染面缺上游有的**子图簇框**与**默认渲染外观**（2026-12-16 clarify 轮
+> 探针复跑实证 · §1）⇒ 本增量按**裁定 9（Q1 = B 零依赖版）**补全「结构簇框 + 外观三件」，
+> 按**裁定 10（Q2 = A）**保持 `get_subgraphs` 等价物内部（登记 B34F1 候选）。
+> **落点边界（Q3/W3 红线）**：只动**渲染消费面**（`src/freegraph/contracts/graph.py`
+> 的 `Graph.draw_mermaid()`）；**数据面零改动**（`_export_graph` / `_flatten_subgraphs`
+> / `_replace_subgraph_node` 保持 B27F1 已交付形态 · D-10 判词恒绿）。
+> **不重复销账**：B27F1 只销「数据面」；本增量销「**渲染消费核对 + 端到端验收**」。
+
+### §0 依据与权威来源
+
+| # | 来源 | 锚点 |
+|---|---|---|
+| 1 | `COMPAT.md` B22F1 行 | :50「`xray` 子图穿透（依赖 B27F1 —— ✅ 数据面已交付 · **渲染消费核对仍归本步**（W3 · Q3 渲染面零重造））；样式参数（可选）」 |
+| 2 | `COMPAT.md` 串行表 | :110 **步 25**（前置 = 步 22 ✅）· :148 依赖边（B27F1 → B22F1（`xray`）解锁注记） |
+| 3 | `COMPAT.md` 机读行 / F 域 | :180 `Graph` 行（B22F1 起 `draw_mermaid()` + P4 metadata 渲染 · 本增量后需回填新外观注记）· :275 F 域「无样式 / 无 `xray`」= **旧口径**（销账批重读） |
+| 4 | B27F1 指名承接 | `specs/b27f1-subgraph/tasks.md` **W3**（「MUST 只消费 FR-015/R-7 的 xray 数据面 · 渲染面零重造（Q3）」）· `specs/b27f1-subgraph/spec.md` **Q3 冻结裁定** + FR-015 / FR-016 + P-12 |
+| 5 | 上游 | `langgraph 1.2.11` + `langchain-core 1.9.1`（`.venv` · 行号本轮重核 · §1.1） |
+| 6 | v1.0 圆满定义 | 发起者：runtime 能力第一目标（不留 v2）；可视化三点 = ① mermaid 导出（**本子图场景收口 = 本增量**）② 事件流导出（B8F2/B35F1 ✅）③ SDK/钩子（B34F1） |
+
+### §1 clarify 轮探针记录（2026-12-16 复跑 · 行为断言全部实跑支撑 · 环境 = `.venv`）
+
+#### §1.1 上游行号重核（宪法原则 XI「版本重核实」）
+
+| 锚点 | 重核结果 |
+|---|---|
+| `langgraph/pregel/main.py:845-871`（`get_graph`） | ✅ :845 def · :846 `xray: int \| bool = False` · **:850-857 递归**（`xray - 1` · bool/负 int 不限深 · `0` falsy 不穿透）· **`:861-871` `draw_graph(…, subgraphs=)`**（⚠️ 提示词初值 :859-870 **订正**：实际 861-871） |
+| `langgraph/pregel/main.py:1076-1113`（`get_subgraphs`） | ✅ `namespace=` / `recurse=` · :1096 `node.subgraphs[0]` |
+| `langchain_core/runnables/graph_mermaid.py:86`（`draw_mermaid` 签名） | ✅ `with_styles: bool = True` · `curve_style=LINEAR` · `node_styles=None` · `wrap_label_n_words=9` · `frontmatter_config=None`（⚠️ 旧锚 :45 = 当时 langchain-core 版本口径） |
+| `langchain_core/runnables/graph.py:580`（`Graph.draw_mermaid`） | ✅ :619-633（`reid()` + `first_node()`/`last_node()` + 委托）· :462-481（`first_node`/`last_node`：唯一无入/ outgoing 边节点 · 多或缺 ⇒ `None`） |
+| 簇框机制 `graph_mermaid.py:131-292` | `:144-152` frontmatter（`with_styles` 门控）· `:153-163` 节点按 `:` 前缀分组 · `:166-171` 形状模板（默认 `{0}({1})` · first/last `{0}([{1}]):::first/last`）· `:173-190` `render_node`（**:175 显示名 = `name.split(":")[-1]` 裸名** · :176-181 `<p>` 包裹 · :182-186 metadata 拼接）· `:197-205` 边按公共前缀分组 · `:209-264` `add_subgraph`（:211-212 单边自环例外 · **:213 簇 id = `prefix.rsplit(":",1)[-1]` 末段** · **:214-220 重名 ⇒ `ValueError`** · :223 `subgraph <末段>` 发出（**不受 `with_styles` 门控 ⇒ 簇框 = 结构面**）· :226-228 簇内节点行 · :233-242 边标签 >9 词 `&nbsp<br>&nbsp` 折行 · :254-261 只展开一级 ⇒ 递归嵌套 · :263-264 `end`）· `:266-274` 顶层边 + 剩余前缀 · **:276-287 空簇（无内部边的子图）也成簇**（`with_styles` 门控）· `:289-291` classDef |
+| `NodeStyles` / `CurveStyle` / `MARKDOWN_SPECIAL_CHARS` | `NodeStyles` 缺省三字段固定（`default: fill:#f2f0ff,line-height:1.2` / `first: fill-opacity:0` / `last: fill:#bfb6fc`）· `CurveStyle.LINEAR` 缺省 · `MARKDOWN_SPECIAL_CHARS` = 星号 / 下划线 / 反引号三字符 |
+
+#### §1.2 编号续接复核（提示词初值 vs 实测 · 以实测为准）
+
+| 序列 | 提示词初值 | **实测最大** | 增量续接 |
+|---|---|---|---|
+| FR | FR-029 | FR-029 ✓ | **FR-030** 起 |
+| SC | SC-018 | SC-018 ✓ | **SC-019** 起 |
+| 差分 D | D-15 | D-15 ✓ | **D-16** 起 |
+| P | P-19 | P-19 ✓ | **P-20** 起 |
+| X | X-12 | **X-14**（初值过期） | 本增量**无新增 X**（如需 ⇒ X-15 起） |
+| E | E-15 | **E-16**（research.md §2 · 初值过期） | **E-17** 起 |
+| 裁定 | — | 本 feature 自有最大 = 8（Q1…Q8 设计裁定；裁定 9/12/22 系外部 feature 引用） | **裁定 9 / 裁定 10** |
+| T（破冻结面） | T-6 | T-6 ✓ | **T-7** |
+
+#### §1.3 探针判词表（E-17…E-25 · 上游 = 母版 · 图型 = 编译子图作节点形态①）
+
+| # | 场景 | 实测结果（上游 / freegraph） |
+|---|---|---|
+| **E-17** | 单层嵌套 根→up→sub{inner_a→inner_b} · `xray=True` | 上游：节点集合 `['__end__','__start__','sub:inner_a','sub:inner_b','up']` · mermaid = frontmatter（`curve: linear`）+ 平铺 + **`subgraph sub … end` 簇框**（内部 id = `sub\3ainner_a` 转义形 · 显示名 = 裸名 `inner_a`）+ classDef 3 行 + `__start__([<p>__start__</p>]):::first` / `__end__([…]…):::last`。**freegraph：节点集合逐字同形 ✓；edges 同形 ✓；渲染 = 平铺 `sub\3ainner_a["inner_a"]` 形 · 无簇框 · 无 frontmatter/classDef ⇒ 缺口 = 结构 + 外观** |
+| **E-18** | 多级嵌套 根→r1→mid{m1→in2{inner_a→inner_b}} · 深度四形态 | 上游：`xray=True`（=2 层全穿透）节点 `mid:in2:inner_a/inner_b · mid:m1 · r1` · **嵌套簇** `subgraph mid … subgraph in2 … end … end`（**嵌套簇而非逐层平铺** · 只展开一级 · 递归）；`xray=1` ⇒ `mid:in2` 占位保前缀**照常入 `mid` 簇**（簇成员 = 数据面前缀的函数）；`xray=2` ≡ True；`xray=0` ≡ `False` 不穿透（`mid` 占位）。**freegraph 数据面四形态与上游逐字同形 ✓（B27F1 D-10 恒绿复证）** |
+| **E-19** | 单子图（1 业务节点 `only`） | 两侧数据面同形 ✓（`sub:only`）；上游渲染 = **空簇也成簇**：`subgraph sub` + 节点行 + `end`（无内部边 · `:276-287`）⇒ freegraph 簇派生 MUST 基于**节点 id 前缀分组**（而非仅边分组）才能同形 |
+| **E-20** | 不可达**非子图**节点 `ghost`（登记无入边） | 上游：`ghost` 入节点表 · 无出边 · **不入任何簇**；FR-028 静态可达过滤口径与簇框**无冲突**（可达子图照常拍平入簇 · 不可达业务节点保持散节点） |
+| **E-21** | 不可达**子图**节点 `dead`（登记无入边） | 上游：占位**照常拍平**（`dead:inner_a/inner_b` · 拍平不看可达性）· 渲染 = **孤立簇** `subgraph dead … end`（含内部边 · 与父图无边相连）⇒ 与 E-19 同理：前缀分组派生天然覆盖 |
+| **E-22** | first/last 检测失败回落 | 上游：`ghost`（E-20）或 `dead`（E-21）场景下无入边节点 >1 ⇒ `first_node()=None` ⇒ `__start__` 回落**普通圆形** `(<p>__start__</p>)` 且**无** `:::first`；`:::last` 同理（`graph.py:462-481` + `graph_mermaid.py:166-171`） |
+| **E-23** | 渲染引擎现状核对 | freegraph `draw_mermaid()`（`contracts/graph.py:293` 起）：单流程「节点行（`_safe_id` + `_escape_label` + metadata `<hr/><small><em>`）→ 边行（实线/虚线/`&nbsp` 标签）」；`draw_mermaid_png()`（B23F1）只调 `draw_mermaid` 不解析文本 ⇒ 占位字节恒定 |
+| **E-24** | PNG 面核对 | 实测：`draw_mermaid_png()` 返回 173 字节占位 PNG · **与 mermaid 内容无关** ⇒ 本增量对 B23F1 占位语义**零影响**（核对注记 · B23F1 零改动） |
+| **E-25** | 依赖审计（裁定 9 前提） | frontmatter：默认渲染下内容**恒为常量**（`curve_style=LINEAR` 缺省 + `frontmatter_config=None` ⇒ 固定 5 行文本）⇒ 硬编码即可 · **不需 PyYAML**；classDef：`NodeStyles` dataclass 缺省三字段固定 + 逐字段 f-string ⇒ **常量**；体育场形：纯语法模板 + first/last 检测——freegraph **已有同构私有 helper** `_single_sourceless` / `_single_sinkless`（`_stategraph.py:947-963` · B27F1 照抄上游 `first_node()/last_node()`）；`<p>` 规则 = 裸名首尾字符属星号 / 下划线 / 反引号三字符之一的单字符检查 ⇒ **三样全部零新增第三方依赖**。唯一会引依赖的形态 =「开放 `frontmatter_config=` 参数让用户自配」（需 YAML 序列化）= X-11 关闭区 · **不在本增量范围** |
+
+> **§1.3 补遗（同轮自我审计复跑 · 三条）**：
+> ① **`xray=False` 渲染外观复核（实跑）**：frontmatter ✓ + classDef ✓ + 体育场形 ✓ +
+> 无簇框 ⇒ 「外观与 xray 正交」（§2 派生点 6 · D-21）由**实跑**而非纯源码推断支撑；
+> ② **`reid()` 复核（源码）**：上游 `Graph.draw_mermaid` 先 `reid()`（`graph.py` ·
+> 仅对 UUID 形 id 改用 name · 重名加 `_i` 后缀）——langgraph 导出图 `id == name` ⇒
+> **恒等映射**；freegraph `id == name`（H-8 口径）⇒ 无需对位物；
+> ③ **「嵌套空子图节点蒸发」假设证伪（实跑）**：构造「root→r1→mid{m1, in2=不可达
+> 单子图}」· `xray=True`——上游节点集合 = `['__end__','__start__','mid','r1']`，
+> **`mid` 整体未拍平**（其内层图因 in2 孤立 ⇒ 无入边节点 >1 ⇒ `first_node()=None` ⇒
+> 替换三条件不满足 ⇒ 保留占位）⇒ 渲染无簇框、**无节点蒸发**；freegraph 数据面同构
+> 复证（`_replace_subgraph_node` 的 `_single_sourceless` 同检查 ⇒ 同保留占位）。
+> **结论**：「零边前缀节点」形态被替换三条件 + trim 唯一性检查**双侧结构性排除** ⇒
+> FR-030 的节点前缀分组派生与上游无发散可能，且天然满足 SC-002（全节点必现）⇒
+> **无缺口、无新 DIFF、无需登记**。
+
+### §2 裁定（续接裁定编号 · 完整问答 = Clarifications Session 2026-12-16）
+
+- **裁定 9（= clarify Q1 · B 零依赖版 · 发起者 2026-12-16 拍板）**：`draw_mermaid()`
+  全对齐上游**默认渲染**——① 结构簇框（§3 FR-030/031）；② frontmatter 常量块（FR-032）；
+  ③ classDef 常量块（FR-033）；④ first/last 体育场形 + `<p>` 规则 + 检测失败回落
+  （FR-034）。**保持项**：X-04 转义 + `["..."]` 标签容器（D-04 零回归 · 上游裸括号
+  不转义 = 缺陷**不**照抄）· `draw_mermaid()` **签名仍无参**（X-11 · 样式参数族不开放）·
+  X-08 / X-09 / X-12 / X-13 / X-14 不动。**翻转项**：X-05「无 frontmatter / 无样式输出」
+  （破冻结面三条 · T-7 · 追认载体 = Clarifications Session 2026-12-16）。
+  **动机**（发起者原话要旨）：「图框架除了 runtime 功能，本身服务于可视化——全对齐
+  上游默认渲染，把可视化做到极致」；前提 = 依赖审计零新增依赖（E-25）。
+- **裁定 10（= clarify Q2 · A · 发起者 2026-12-16 拍板）**：`get_subgraphs` 等价物
+  **保持内部**（B27F1 R-7 载体 · 本步渲染簇框派生自 `Graph.nodes` id 前缀链 · 不需要
+  公开方法）；公开决策登记为 **B34F1（IDE / SDK · v1 串行步 28）候选** + 生效条件
+  「**B34F1 立项时核对承接**」；本步契约面**零新增公开符号**（门面 11 / 契约层 50 /
+  runtime 32 恒定 · `public-api-snapshot.txt` 零改动）。
+- **派生执行点写死**（照抄上游实测 · 非决策点 · 不问）：
+  1. **簇成员派生 = `Node.id` 的 `:` 前缀链分组**（上游双通道：边分组 `:197-205` +
+     节点分组 `:153-163`/`:276-287`；freegraph 取节点分组 ⇒ 空簇（E-19）/ 孤立簇（E-21）
+     与上游默认渲染**实见形态**一致）；
+  2. 簇 id = 前缀**末段**（`:213`）；簇内显示标签 = 现有 name/转义逻辑（B27F1 数据面
+     `name` = 裸名 ⇒ 与上游 `:175` 同形）；节点 id = 拍平全名经 `_safe_id`（`:251` 同款）；
+  3. **重名怪癖照抄**：簇末段冲突 ⇒ 内置 `ValueError`（`:214-220` **类型同款**；文案
+     freegraph 风但点名重复簇名——先例 B15F1 `get_state_history`「类型同款 / 文案不同」）；
+  4. 上游 `:211-212`「单边自环不成簇」例外：freegraph 数据面
+     `_replace_subgraph_node` 的 `part_first`/`part_last` 唯一性检查**已排除**自环-only
+     形态（不满足 ⇒ 保留占位 ⇒ 无前缀 ⇒ 自然无簇）⇒ 渲染面**无需复制**该检查
+     （结构后果等价 · 登记为边界而非偏离）；
+  5. `<p>` 包裹（裸名首尾字符属星号 / 下划线 / 反引号三字符之一）、first/last 体育场形与回落（E-22）、边标签
+     >9 词 `&nbsp<br>&nbsp` 折行（`:233-242`）——全部照抄；
+  6. **外观与 xray 正交**：frontmatter/classDef/形状与穿透深度无关（`xray=False` 的图
+     同样输出 · 上游 `with_styles` 与 `xray` 无耦合）；
+  7. **输出顺序确定性**：簇输出顺序 = 前缀在既有 `nodes` 元组中**首现顺序**；簇内节点
+     行 / 边行沿用既有元组序 ⇒ 同图同文本（FR-020 扩展）。
+
+### §3 新增功能要求（续接 FR-029）
+
+- **FR-030（结构簇框 · 本增量主体）**: 对含 `:` 前缀节点 id 的 `Graph`，`draw_mermaid()`
+  MUST 将子图内部节点 / 边以 `subgraph <前缀末段> … end` **簇框成组渲染**：簇成员 =
+  `Node.id` 前缀链分组（多级前缀 ⇒ **嵌套簇** · 只展开一级递归）；**无内部边的簇
+  （空簇）与与父图无边相连的簇（孤立簇）MUST 同样成簇**（E-19 / E-21 同形）；无 `:`
+  前缀的节点 MUST 保持在簇外平铺区（⚠️ **2026-12-16 analyze 轮注记（拆分而不删）**：
+  位置与顺序以**契约 §9.1 布局**为准——平铺区节点行在前 → 边区与簇块按前缀首现序
+  交错 → classDef 块尾 · plan D-21 · 原「簇前 / 簇后分区」措辞以此为准）。
+- **FR-031（簇重名显式失败 · 怪癖照抄）**: 两个及以上簇的**末段名冲突**时，`draw_mermaid()`
+  MUST 抛内置 `ValueError` 且消息点名重复簇名（上游 `graph_mermaid.py:214-220` 类型同款）。
+  ⚠️ FR-018 的「任何 `Graph` 返回非空 `str`」相应收窄为「**任何非病态 `Graph`**」——
+  重名簇 = 病态形态（上游同样失败 · 拆分而不删：空图 / `data=None` 等非病态判词不变）。
+- **FR-032（frontmatter 常量块）**: 输出 MUST 以下游兼容的**固定 YAML frontmatter 块**
+  开头（`---\nconfig:\n  flowchart:\n    curve: linear\n---\ngraph TD;`——上游默认渲染
+  同款 · `graph_mermaid.py:144-152` 实跑形态 · **硬编码文本** · MUST NOT 引入 YAML 序列化
+  依赖）。本条**翻转** 2026-11-20 裁定 5 的「MUST NOT 输出 YAML frontmatter」头部段与
+  X-05（T-7 登记）。
+- **FR-033（classDef 常量块）**: 输出 MUST 含上游 `NodeStyles` 缺省三行 classDef
+  （`default fill:#f2f0ff,line-height:1.2` / `first fill-opacity:0` / `last fill:#bfb6fc`
+  · `graph_mermaid.py:289-291` 实跑形态 · 常量文本 · 无条件输出——含空图）。
+- **FR-034（first/last 体育场形 + `<p>` 规则 + 回落）**: ① **唯一**无入边节点（first）
+  MUST 渲染为体育场形并挂 `:::first` 类（`id(["<label>"]):::first` 语义容器 · 标签内容
+  仍走 FR-035 转义）；唯一无出边节点（last）同理 `:::last`；检测 MUST 复用
+  `_single_sourceless` / `_single_sinkless`（B27F1 同构 helper · 多或缺 ⇒ `None`）；
+  ⚠️ **2026-12-16 plan 轮注记（拆分而不删）**：该两 helper 住 L3 `_stategraph.py`，
+  L1 `contracts/graph.py` **不得**跨层 import（ARCH-1）⇒「复用」判据 = **同算法同语义**
+  的 L1 私有谓词实现（plan 决策 D-18 · 6 行纯谓词 · 非重复载体）；
+  ② 检测失败 MUST 回落 **M2 普通格式**（`\t{id}["{label}"];` 方形容器 · **不挂**类标记
+  · 回落**行为**与 E-22 同形（无形状装饰无类标记）· 容器保持方形见 FR-035 / plan
+  D-17——E-22 的上游回落为圆形 `(...)`，freegraph 不照抄容器）；③ 裸名首尾字符均属
+  `` * _ ` `` ⇒ 标签 MUST 以 `<p>…</p>` 包裹（`graph_mermaid.py:176-181` 同款）。
+- **FR-035（X-04 保持边界 · STRICTER 不翻转）**: 标签转义（`_escape_label`）与
+  `["..."]` 引号容器 MUST 原样保持（D-04 / SC-005 合法性判据**零回归**）；上游裸括号
+  不转义形态（P-08 缺陷源）MUST NOT 照抄；簇框 / 形状装饰 MUST NOT 削弱转义（容器语法
+  变化不改变标签内容的转义纪律）。
+- **FR-036（渲染引擎零重造 · W3/Q3 红线 · 结构断言）**: 簇框与外观三件 MUST 是既有
+  `Graph.draw_mermaid()` **单一渲染流程内的增量输出**（节点行 / 边行 / 簇块 / 头尾块
+  同一函数产出）；MUST NOT 出现第二个平行 mermaid 生成器；`draw_mermaid()` 签名 MUST
+  保持**无参**（X-11）；`Graph` / `Node` / `Edge` 字段与构造签名 MUST NOT 变化；
+  MUST NOT 新增任何公开符号（裁定 10）。
+  ⚠️ **2026-12-16 analyze 轮注记（拆分而不删）**：「无平行生成器」的**可判定守卫** =
+  AST 单一事实源断言（`src/freegraph/contracts/graph.py` 的**代码**字符串字面量中含
+  `graph TD;` 者**恰 1 处** · 排除 docstring · 实现后该 1 处 = frontmatter 常量块）+
+  签名无参断言（`inspect.signature(Graph.draw_mermaid)` 无参数）——落点 = tasks
+  **T064⑥ 守卫件**（预期即绿 · 先例 B10F1 I-19 结构断言）；公开面不变由 T079 快照
+  核对承担。
+- **FR-037（零依赖红线）**: frontmatter / classDef / 形状 / `<p>` / 折行 MUST 全部以
+  常量文本 + 标准库字符串处理实现；MUST NOT 引入 PyYAML 或任何第三方 import；
+  `dependencies = []` 不变；渲染路径零出站判词（SC-001 / A2）不变。
+- **FR-038（配套面零回归与共存）**: ① **数据面零改动**：`xray=False` / 无子图图的
+  `nodes`/`edges` 逐项相等判词（D-09 / SC-003）**逐字不变**；B27F1 数据面判词（D-10 ·
+  四深度语义）**恒绿**；② **metadata / `defer` / `__interrupt` 与簇框共存**：簇内节点行
+  MUST 沿用既有 metadata 渲染（X-04 / P4 口径 · `<br/>` 连接 STRICTER 保持）；③ **静态
+  可达性过滤（FR-028）不变**：不可达业务节点不入簇不出边（E-20）；不可达子图占位照抄
+  上游拍平成孤立簇（E-21 · 数据面 B27F1 已定 · 渲染面跟随）；④ **PNG 面零影响**：
+  B23F1 占位语义不变（E-24 · 核对注记 · B23F1 零改动）；⑤ **确定性**：同图多次
+  `draw_mermaid()` 逐字相同（FR-020 / SC-011 扩展到新输出）。
+- **FR-039（裁定 10 处置）**: `get_subgraphs` 等价物 MUST 保持内部（不新增公开方法 /
+  公开符号）；B34F1 候选登记 + 生效条件「B34F1 立项时核对」MUST 落入
+  `harness/features/README.md` 承接注记（§9 义务表）。
+
+### §4 新增成功判据（续接 SC-018）
+
+- **SC-019**: 嵌套图 `get_graph(xray=True).draw_mermaid()` 输出含簇框，且**簇集合 +
+  簇成员 + 嵌套形态**与上游实跑一致（结构投影值对拍 · 上游缺席即 skip · 假 SAME == 0 ·
+  判词三态）。
+- **SC-020**: 多级嵌套 = 嵌套簇形态（E-18 同形）；深度收敛（`xray=1/2`）与单子图空簇
+  （E-19）形态同上游。
+- **SC-021**: `xray=False` 与无子图图的数据面 D-09 / SC-003 判据**回归恒绿**（逐字不变）。
+- **SC-022**: 簇末段重名 ⇒ `ValueError`（类型同款 · 消息点名重复名）。
+- **SC-023**: first/last 唯一 ⇒ 体育场形 + `:::first` / `:::last`；多源 / 无源 ⇒ 回落
+  普通形状无类标记（E-22）。
+- **SC-024**: `metadata` / `defer` / `__interrupt` 标记在簇内节点行照常出现（X-04 / P4
+  口径）。
+- **SC-025**: 特殊字符节点名（D-04 场景）在新输出下合法性判据**零回归**（转义 + 容器
+  保持）。
+- **SC-026**: 零依赖门禁恒绿：渲染路径零第三方 import · `dependencies = []` · 断网
+  必然成功 · 出站 = 0。
+- **SC-027**: 确定性：同图多次导出逐字相同（含 frontmatter / classDef / 簇序）。
+
+### §5 差分场景组续接（D-16 起 · 判词目标）
+
+> **对拍纪律（沿用既有 + 明确投影口径）**：上游缺席即 skip · **结构投影值对拍**——
+> 比对项 = ① 簇集合（末段名）② 簇成员（拍平节点 id 集合）③ 嵌套关系 ④ frontmatter /
+> classDef / 形状标记（`:::first` / `:::last` / `<p>`）**存在性**；MUST NOT 断言全文逐字
+> 相等（容器形态 / 转义 / 文案 = 已裁区 X-04 / X-11 · 与上游必然不同）。
+
+| # | 场景 | 断言（可判定） | 判词 |
+|---|---|---|---|
+| D-16 | 单层嵌套 `xray=True`（E-17 图型） | 簇集合 = `{sub}`；`sub` 成员 = `{sub:inner_a, sub:inner_b}`；frontmatter/classDef/`:::first`/`:::last` 存在 | SAME（目标） |
+| D-17 | 多级嵌套 + 深度收敛（E-18 图型 · `xray=True/1/2/0`） | `True`/`2`：嵌套簇 `mid > in2`；`1`：`mid` 簇含占位 `mid:in2`；`0`：无簇（占位 `mid`） | SAME（目标） |
+| D-18 | 单子图空簇（E-19） | 簇 `sub` 存在且成员 = `{sub:only}`（无内部边） | SAME（目标） |
+| D-19 | 不可达 ghost + 不可达子图 dead（E-20/21） | ghost 不入簇；`dead` 成孤立簇（成员 = 拍平节点）；first/last 回落形态一致 | SAME（目标） |
+| D-20 | 簇重名（父图子图 `a` + 嵌套子图内同名 `a`） | 两侧均 `ValueError`（类型同款 · 文案不参与对拍） | SAME（目标） |
+| D-21 | `xray=False` 渲染（⚠️ 实证来源 = **§1.3 补遗①**（2026-12-16 analyze 轮订正 · 原引 E-23 系「现状核对」条目）· 图型同 D-09） | 数据面与 D-09 复证一致；渲染含 frontmatter/classDef（外观与 xray 正交 · §2 派生点 6） | SAME（目标） |
+| D-22 | 簇内 metadata / defer（`add_node(…, metadata=…, defer=True)`） | 簇内节点行含 metadata 渲染；多行 `<br/>`（freegraph STRICTER 注记） | STRICTER（X-04 口径保持） |
+
+### §6 Upstream Parity 续接（P-20 起）
+
+| # | 语义点 | 上游实现（版本 + `路径:行号` · 2026-12-16 重核） | freegraph 口径 | 关系 | 理由 |
+|---|---|---|---|---|---|
+| P-20 | 子图簇框渲染 | `langchain-core 1.9.1 graph_mermaid.py:153-163,197-287`：节点/边按 `:` 前缀分组 ⇒ `subgraph <末段> … end`（:213 末段 id · :254-261 一级展开递归 · :276-287 空簇）· 重名 `ValueError`（:214-220） | 簇成员 = `Node.id` 前缀链分组（§2 派生点 1）· 末段 id / 嵌套 / 空簇 / 孤立簇 / 重名失败全照抄 | **SAME（目标）** | 结构面（:223 发出不受 `with_styles` 门控）；v1 圆满① 的层级还原依据 |
+| P-21 | 默认渲染外观三件 | `graph_mermaid.py:144-152`（frontmatter 常量）/ `:289-291` + `NodeStyles` 缺省（classDef 常量）/ `:166-171` + `graph.py:462-481`（first/last 体育场形 + 回落）/ `:176-181`（`<p>` 规则）/ `:233-242`（边标签折行） | 常量文本 + 纯语法 + 既有**同算法**谓词（L1 私有 · plan D-18 · ARCH-1 ⇒ 非跨层复用 · E-25 零依赖审计）；**例外**：标签容器保持 `["..."]` + 转义（X-04 STRICTER · 视觉等价 · D-04 零回归） | **SAME（目标 · 容器例外注记）** | 裁定 9 = 发起者「可视化做到极致」；容器例外非偏离（等价渲染 + 更稳输出） |
+| P-22 | 簇重名失败信号 | `graph_mermaid.py:214-220`：`ValueError`（消息点名重复子图名） | `ValueError` 类型同款 · 文案 freegraph 风点名重复簇名 | **SAME（类型）/ 文案不同** | 先例 B15F1 `get_state_history`「类型同款 / 文案不同」判词口径 |
+
+### §7 破冻结面登记（裁定 9 · T-7 · 宪法「破冻结面的三条」）
+
+| # | 冻结面 | 回溯修订位置 | 冻结断言处置 | 追认 / 承接方 |
+|---|---|---|---|---|
+| **T-7** | B22F1 M2 渲染判词：「输出以 `graph TD;` 开头 · MUST NOT 输出 YAML frontmatter / 样式输出」（裁定 5 头部段 + X-05 + P-07） | `src/freegraph/contracts/graph.py` `draw_mermaid()`（簇框 + 外观三件）· 本 spec 注记批（已完成）· `contracts/graph-export-contract.md` / `contracts/upstream-parity.md`（plan 轮回填） | **拆分而不删**：转义 / 容器 / 确定性 / 空图非空断言**保留**；「无 frontmatter」「以 `graph TD;` 起始」断言**翻转为新判词**（FR-032/033）；会变红的既有断言清单 MUST **沙箱实测列全**（候选：M2 渲染文本断言前缀位 / frontmatter 缺席断言 / SC-002 逐名断言复核 / acceptance 脚本 / freeze guards——**MUST NOT 只凭推理** · 宪法 v1.11.0 · 义务 ①） | 发起者 **2026-12-16 追认**（载体 = Clarifications Session 2026-12-16 · 依赖审计 E-25 前提成立）· 具名承接 = **本增量（串行步 25）** |
+
+### §8 v1.0 完整性审计（可视化三点镜头 · 发起者定义）
+
+| 点 | 定义 | owner | 状态 |
+|---|---|---|---|
+| ① | 图可以导出 **mermaid**（嵌套图导出完整 = 子图场景收口） | **本增量**（基础面 M2 已交付 · 本子图场景交付后 ① 完整） | 交付中（本增量） |
+| ② | **运行时事件流数据可导出**（可加载第三方平台 · 如 LangFuse） | B8F2 / B35F1 | ✅ 已交付 |
+| ③ | **不亲自做交互式 IDE** · 留下可调用钩子 / 接口 / SDK | B34F1（v1 串行步 28） | 待立项；**裁定 10 登记**：`get_subgraphs` 公开面 = B34F1 SDK 候选 + 生效条件「立项时核对」 |
+
+**纪律**：本节**无**任何「留给 v2」的 runtime 项（v2 已取消 · COMPAT 2026-11-26）；
+上表全部缺口均有 **v1 owner**。旧报告 `harness/reports/图框架的行业定位.md` 的
+「③ 推到 v2」定位已被 v1 圆满清单取代（仅取分析框架）。
+
+### §9 回溯修订义务表（本增量交付批 · 本轮只改 spec · 其余登记如下）
+
+| 文件 / 目录 | 动作 | 批次 |
+|---|---|---|
+| `specs/b22f1-get-graph-mermaid/spec.md` | 本轮落点 ✅（增量节 + 注记批 + 裁定 9/10） | **本轮已完成** |
+| `COMPAT.md` | :50 行销账「数据面 + **渲染消费核对**均已交付」· :110 步 25 状态 · :180 `Graph` 机读行回填新外观注记（frontmatter/classDef/簇框/体育场形 + X-04 容器例外）· :275 F 域「无样式 / 无 `xray`」旧口径重读 | implement 批 |
+| `specs/b27f1-subgraph/` | **W3 状态回填**「已兑现」（spec 承接节 + `tasks.md` W3 注记 · 不重复销账：B27F1 只销数据面） | implement 批 |
+| `specs/b22f1-get-graph-mermaid/contracts/` | `graph-export-contract.md`（渲染契约：簇框 + 外观 + 重名失败）/ `upstream-parity.md`（P-20…P-22 锚点回填）/ research.md（E-17…E-25 回填 §2） | plan / implement 批 |
+| `src/freegraph/contracts/graph.py` | `draw_mermaid()` 簇框 + 外观三件接线（**渲染引擎零重造** FR-036 · 数据面 `_stategraph.py` **零改动**） | implement 批 |
+| `tests/` | xray 渲染单测（FR-030…039 逐条）+ 差分 D-16…D-22（`tests/differential/` · 缺席即 skip）+ **既有冻结断言扫描清单（沙箱实测 · v1.11.0）**——候选红点：M2 渲染文本前缀断言 / 「无 frontmatter」断言 / 容器形态断言 / SC-002 复核 / acceptance 脚本 / freeze guards / 计数断言（Q2=A ⇒ 计数应零变）——**MUST 实测列全 · MUST NOT 只凭推理** | plan（清单）+ implement（翻转批） |
+| `harness/verification/B22F1/` | 若存在验收面则同批同步（承接义务 ②）；否则在 **B25F1 终验登记**（子图 xray 渲染覆盖） | implement 批 |
+| `harness/demo/` | 嵌套图 xray 导出用例扩展（`target.py` 只读基准 **不动** · 扩展落 demo 自有工件） | implement 批 |
+| `harness/features/README.md` + 下游提示词初稿 | **B25F1** 承接注记（终验覆盖子图 xray 渲染 · 已有 B10F1/B27F1/B9F1 先例 · 只接线）；**B34F1** SDK 候选登记（`get_subgraphs` + 生效条件「立项时核对」） | implement 批 |
+| `plan.md` / `tasks.md`（本 feature） | 增量任务化（本增量节 → 任务分解 · 含扫描清单任务） | **✅ 已完成（plan 轮 + tasks 轮 · 2026-12-16 · 拆分而不删：原「下一步（plan 轮）」为 clarify 轮时点口径）** |
+| `public-api-snapshot.txt` | **零改动**（裁定 10 = A · 零新增公开符号） | ——（核对项） |
+| `specs/b30f1-*`（步 29 · async） | **核对结论（clarify 轮已完成）**：上游 `get_graph` / `Graph.draw_mermaid` 均**同步静态面**（无 async 变体）⇒ freegraph 无 async 镜像义务 · B30F1 立项时注记即可 | ——（已核对） |
+
+### §10 承接义务三条（现行）
+
+1. **既有冻结断言扫描清单**（义务 ① · 宪法 v1.11.0）：T-7 涉判词翻转 ⇒ plan 轮 MUST
+   **沙箱实测**列全会变红的断言点（§9 `tests/` 行候选清单为初值 · 非定稿）；
+2. **验收面同批同步**（义务 ②）：`harness/verification/B22F1/`（或 B25F1 登记）；
+3. **现行口径重读**（义务 ③）：门面 **11** / 契约层 **50** / runtime **32** / COMPAT
+   机读段 **57** 行——裁定 10 = A ⇒ 四项**恒定**（任何 +1 即越界信号）。
+
+### §11 W3 边界守卫 + B27F1 已签判词处置
+
+| B27F1 资产 | 本增量处置 |
+|---|---|
+| Q3 冻结裁定「数据面 = B27F1 · 渲染/样式/PNG 消费面 = B22F1/B23F1 既有能力（零改动或仅消费核对）」 | **遵守**：本增量 = 「消费核对 + 渲染面增量输出」· 数据面零改动 · 渲染引擎零重造（FR-036 结构断言） |
+| FR-015（xray 递归数据面 · 四深度语义）/ D-10（两侧同构判词） | **逐字不变 · 恒绿**（E-17/E-18 复证；渲染面只消费其产物） |
+| FR-016（渲染面零改动归 B27F1 自身） | 边界如实：B27F1 自身零改动 ✓；本增量在 B22F1 名下改渲染面 = Q3 指定的消费面 owner |
+| W3 承接条目 | 交付后**回填「已兑现」**（§9 义务表 · implement 批） |
+| `get_subgraphs` 等价物（内部载体） | 保持内部（裁定 10）· B34F1 候选登记 |
+
+### §12 下一棒
+
+1. **本轮只改 spec · 尚未实现**（`src/` / `tests/` / `COMPAT.md` / `plan.md` / `tasks.md`
+   零改动 · §9 义务表登记）；
+   ⚠️ **时点注记（拆分而不删 · 2026-12-16 analyze 轮）**：本条为 **clarify 轮口径**——
+   plan 轮 / tasks 轮已完成 `plan.md` / `tasks.md` 增量节（✅）；`src/` / `tests/` /
+   `COMPAT.md` 仍零改动（实现归 `/speckit.implement`）；
+2. 下一步 = **`/speckit.plan`**（或先更新本 feature `plan.md` / `tasks.md` 做增量任务化）
+   ——plan 轮 MUST 产出：冻结断言扫描清单（沙箱实测 · 义务 ①）+ D-16…D-22 差分设计 +
+   FR-030…039 任务化（✅ **已完成** · 扫描清单 = plan 增量节 R-09…R-19 沙箱实测）；
+3. 后继链：步 26 B23F1（PNG · 预期零影响 · E-24 注记）→ 步 28 B34F1（SDK · 裁定 10
+   候选生效点）→ 步 29 B30F1（async · 已核对无镜像义务）→ 步 30 **B25F1 终验**
+   （覆盖子图 xray 渲染）。

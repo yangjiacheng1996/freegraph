@@ -324,3 +324,96 @@ graph TD;
 ## §4 未决项
 
 **无。** 所有 spec 的 `[NEEDS CLARIFICATION]` 槽位为零；设计点均有 D-01…D-15 唯一裁定。
+
+---
+
+## §5 2026-12-16 增量决策（D-16…D-22 · xray 渲染消费核对）
+
+> **权威** = spec 增量节（裁定 9/10）；本节 = 实现级决策登记（Decision / Rationale /
+> Alternatives 三段式沿用 §1 格式）。决策点已由发起者闭合（Q1 = B 零依赖版 /
+> Q2 = A）⇒ 本节零 NEEDS CLARIFICATION。
+
+### D-16 · 簇成员派生 = 节点 id 前缀分组（非边分组）
+
+- **Decision**：对 `Graph.nodes` 按 `Node.id` 的 `:` 前缀链分组（最深前缀归簇）；
+  边行按端点前缀归簇块；跨簇 / 跨层边留平铺区。
+- **Rationale**：上游默认渲染实见形态 = 空簇也成簇（E-19 · `:276-287`）+ 孤立簇
+  （E-21）⇒ 边分组通道（`:197-205`）单独使用会漏簇；节点分组一次覆盖三形态；
+  且「零边前缀节点」已被替换三条件 + trim 唯一性**双侧结构性排除**（spec §1.3
+  补遗③）⇒ 分组派生与上游无发散可能，且天然满足 SC-002 / I-13（全节点必现）。
+- **Alternatives considered**：边分组 + 空簇补扫（= 复制上游双通道）——两通道一致性
+  依赖遍历顺序，复杂度高于单一节点分组；拒绝。
+
+### D-17 · 行纪律保持 M2（容器 / 结尾符 / 平铺区格式逐字不变）
+
+- **Decision**：普通节点行 `\t{id}["{label}"];` 与边行格式**逐字保持**；first/last 仅
+  容器升级 `(["..."]):::first/:::last;`；frontmatter 块前置 / classDef 块追加。
+- **Rationale**：裁定 9 保持项（X-04 STRICTER · D-04 零回归）；上游裸括号不转义 =
+  P-08 缺陷源不照抄；`:;` 结尾保持 ⇒ 既有合法性判据 5.5.2 主体不动（仅豁免行清单）。
+- **Alternatives considered**：全文照抄上游行形态（无 `;` + 裸括号）——D-04 / SC-005
+  破 + M2 断言全批翻红换不来结构收益；拒绝。
+
+### D-18 · first/last 检测 = L1 私有同构谓词 + first==last 怪癖
+
+- **Decision**：L1 `contracts/graph.py` 内实现 `_first_node_id` / `_last_node_id`
+  私有谓词（与 L3 `_single_sourceless` / `_single_sinkless` **同算法同语义**：
+  唯一无入/出边 ⇒ 返回 · 多或缺 ⇒ `None`）；first == last ⇒ `:::last` 胜出。
+- **Rationale**：ARCH-1（L3 → L1 单向）禁 L1 import L3；6 行纯谓词同构 ≠ 重复载体
+  （载体不同：导出中间体 vs `Graph`）；`:::last` 胜出 = 上游 `format_dict` 按序覆盖
+  怪癖（`:168-171` · 原则 XI 照抄含怪癖）。spec FR-034 已落同口径注记。
+- **Alternatives considered**：把两 helper 上移 L1 共用——动 L3 数据面（违「数据面
+  零改动」红线）；拒绝。
+
+### D-19 · 重名检测 = 输出前预扫描
+
+- **Decision**：渲染前先收集全部簇末段；发现重复 ⇒ 立即 `ValueError`（点名）·
+  **不产出半截文本**。
+- **Rationale**：上游在遍历中抛（`:214-220`）⇒ 半截文本被丢弃；预扫描等价且实现
+  更简单；FR-031 判据只看「抛不抛 + 点不点名」。
+- **Alternatives considered**：逐簇遍历中抛（上游同款实现路径）——行为等价、无收益；
+  取预扫描。
+
+### D-20 · 边标签折行次序 = 先分词 → 逐词转义 → token 裸插
+
+- **Decision**：`data` 按空白分词（**原始文本** · 上游 `str(edge_data).split()` 同款）；
+  >9 词 ⇒ 逐词 `_escape_label` 后以 `&nbsp<br>&nbsp` 连接（token 不转义）。
+- **Rationale**：折行 token 含 `<` / `&`，若先拼后转义会被劈成实体（非法）；先转义
+  后分词会把实体当词劈裂；「先分词再逐词转义」两个缺陷都避开且确定。
+- **Alternatives considered**：整串转义后正则折行——实体劈裂风险；拒绝。
+
+### D-21 · 输出布局与顺序（确定性）
+
+- **Decision**：frontmatter 块 → `graph TD;` → 平铺区节点行 → 边区（平铺边与簇块
+  按**前缀在 nodes 元组中的首现顺序**交错）→ classDef 块；簇内节点行 / 边行沿用
+  `nodes` / `edges` 元组序；平铺区相对序保持 M2。
+- **Rationale**：FR-038⑤ / SC-027（同图同文本）；上游顺序由其 dict 遍历序决定
+  （不可对照）⇒ freegraph 取自身确定性序即可（对拍 = 结构投影非逐字）。
+- **Alternatives considered**：对齐上游遍历序——上游序非契约（依赖 dict 实现细节）；
+  拒绝。
+
+### D-22 · `<p>` 包裹 = 转义后裸包 + metadata 相对序
+
+- **Decision**：标签 = `<p>` + `_escape_label(name)` + `</p>`（首尾 ∈ {`*`,`_`,`` ` ``}
+  时）；metadata `<hr/><small><em>…` 追加在 `<p>` 包裹**之后**（既有相对序不变）。
+- **Rationale**：包裹标签属 mermaid 标记不转义（先例 = metadata `<hr/>` 裸拼 ·
+  契约 §5.2 / R-18 测试 `test_metadata_values_are_escaped_before_html_wrapping`
+  同款纪律）；上游 `:176-186` 顺序 = 包裹在前 metadata 在后 ⇒ 同形。
+- **Alternatives considered**：metadata 包进 `<p>` 内——偏离上游输出形态；拒绝。
+
+---
+
+## §6 2026-12-16 增量实测证据（E-17…E-25 + 补遗 · 索引）
+
+> 判定表与逐条结果 = **spec §1.3 + §1.3 补遗**（单一事实源 · 本节只存索引与
+> 基线数字 · 不复制）。
+
+| # | 主题 | 登记处 |
+|---|---|---|
+| E-17…E-25 | 探针判词（簇框 / 嵌套 / 空簇 / 不可达 / 回落 / freegraph 现状 / PNG / 依赖审计） | spec §1.3 |
+| 补遗①②③ | `xray=False` 外观正交实跑 / `reid()` 恒等 / 「蒸发」假设证伪 | spec §1.3 补遗 |
+| 行号重核 | `main.py:845-871`（订正 :861-871）/ `:1076-1113` / `graph_mermaid.py:86,131-292` / `graph.py:462-481,580` | spec §1.1 |
+| 编号复核 | E 实际最大 = E-16 ⇒ 续 E-17；裁定续 9/10；X 实际最大 = X-14 | spec §1.2 |
+
+**增量基线（2026-12-16 沙箱实测 · plan 轮）**：受影响测试面 **184 项全绿**
+（109 + 28/1skip + 44 + 3 · 明细 = plan 增量节「冻结断言扫描清单」）；
+口径重读：门面 **11** / runtime **32** / 契约层 **50**（gate :802）✓。

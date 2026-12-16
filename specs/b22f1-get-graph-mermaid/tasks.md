@@ -378,3 +378,285 @@ Task: "replace get_graph stub"
 
 > ⚠️ **效果**：`get_graph()` 写入的 `defer` / `__interrupt` 标记与用户自定义 metadata
 > **都会上图**；不可渲染的值（映射 / 对象 / 嵌套容器）**静默跳过**（不报错）。
+
+---
+
+## 2026-12-16 增量：xray 渲染消费核对（W3 · 串行步 25）
+
+> **唯一权威** = [spec.md](./spec.md) 增量节（裁定 9 / 10 · **FR-030…FR-039** ·
+> **SC-019…SC-027** · D-16…D-22 · T-7 · E-17…E-25 + §1.3 补遗）·
+> 设计 = [plan.md](./plan.md) 增量节（技术路线 · **冻结断言扫描清单 R-09…R-19** ·
+> 基线 184 项全绿）· [research.md](./research.md) §5/§6（D-16…D-22 决策）·
+> [contracts/graph-export-contract.md](./contracts/graph-export-contract.md) **§9**
+> （T-7 契约修订 · 输出结构 / 簇框 / 形状 / 6.7 / I-13…I-15）·
+> [data-model.md](./data-model.md) §7（渲染侧派生形状 · **数据面零改动**）·
+> [quickstart.md](./quickstart.md) §10（验证场景与判词）。
+>
+> ⚠️ **决策点全部闭合**（clarify 轮 2026-12-16）：Q1 = **B 零依赖版**（裁定 9 ·
+> 簇框 + 外观三件 · X-04 保持 · 签名仍无参）· Q2 = **A**（裁定 10 · `get_subgraphs`
+> 不公开 · B34F1 候选）⇒ 唯一破冻结面 = **T-7**（X-05 样式输出口部翻转 ·
+> 追认载体 = spec Session 2026-12-16 · 发起者 2026-12-16）。
+> ⚠️ **W3 红线**（每条实现任务通用）：渲染引擎**零重造**——`Graph.draw_mermaid()`
+> **单流程**内增量输出（FR-036 结构断言）· **数据面零改动**（`_stategraph.py` 一行不动
+> · B27F1 D-10 判词恒绿 = 验收判据）· **零新增符号**（门面 11 / 契约层 50 /
+> runtime 32 恒定）· **零新增依赖**（E-25）。
+> ⚠️ **编号消歧**：本增量的 **T063–T079** 与本文件历史任务（T001–T062）同段续号；
+> 故事标签用 **US-A / US-B**（区别于 M2 的 US1–US3）；文中引用其它 feature 的
+> T0xx 一律带 feature 前缀（既有纪律）。
+> ⚠️ **测试是交付物**（沿用本文件抬头口径）⇒ 每个增量故事 **MUST 先写测试并确认其
+> 失败**（红 ⇒ 绿）；R-09…R-15 的翻转批 **MUST** 按「拆分而不删」（原断言文本保留为
+> 注释 + 新判词）。
+
+## Phase 9: 增量 Foundational（基线取证与守卫核对 · **阻断**全部增量故事）
+
+**Purpose**: 增量开工前的**绿基线在册**与**恒定守卫核对**（宪法 v1.11.0「冻结断言清单 MUST 实测化」）
+
+- [X] T063 在 `harness/verification/B22F1/manual-verification.md` 追加「**2026-12-16 增量**」节并记**绿基线**（**实跑** · 禁编造）：① 受影响测试面计数复跑核数（plan 增量节 2026-12-16 实测值：9 文件 **109 passed** + `test_parity_probe.py` **28 passed · 1 skipped** + `test_facade_gates.py` **44 passed** + `test_b25f1_final_acceptance.py` **3 passed** = 184 项）② 现行口径复测：门面 `freegraph.graph.__all__` = **11** / `freegraph.runtime.__all__` = **32** / 契约层 = **50**（`tests/facade/test_facade_gates.py:802` 门禁绿即证）③ **零新守卫**声明：既有门禁已覆盖（计数 gate `:802` · 零依赖 AST `tests/runtime/test_graph_offline.py::test_graph_sources_have_no_forbidden_*` · 矩阵逐字 gate G19）⇒ 本增量不新建守卫文件 ④ plan 扫描清单 **R-09…R-19** 逐条 `file:line` 复核在册
+
+**Checkpoint**: 基线在册 · 守卫恒绿 ⇒ 增量故事可开工。
+
+## Phase 10: US-A 渲染主体（FR-030…FR-034 / FR-036 · 裁定 9 · D-16…D-22）🎯 增量 MVP
+
+**Goal**: `draw_mermaid()` 输出对齐上游默认渲染——**结构簇框**（嵌套 / 空簇 / 孤立簇）+
+**外观三件**（frontmatter 常量块 / classDef 常量块 / first-last 体育场形 + `<p>` + 回落 +
+折行）+ **重名 `ValueError`**（上游母版 = `graph_mermaid.py:131-292` · 2026-12-16 重核）
+
+**Independent Test**: quickstart §10.1 嵌套图代码 + 6 条预期判词（frontmatter 起始 /
+`graph TD;` / 嵌套簇 `mid > in2` / `:::first` 体育场形 / classDef 三行结尾 / 结构投影
+对拍上游）——不依赖 US-B / 差分即可独立判定
+
+### Tests for US-A（MUST 先写 · MUST 先失败）
+
+- [X] T064 [US-A] 在 `tests/contracts/test_graph.py` 新增测试类（**署名头**沿用文件既有；
+  建议名 `TestGraphMermaidXrayRender`）写**全部新判词**（**①–⑤ = 红先判词 · 当前必红；
+  ⑥ = 守卫件 · 预期即绿**（先例 B10F1 T060「属守卫」口径））：
+  ① **簇框主体**（FR-030 · SC-019/020）：含 `:` 前缀 id 的 `Graph` ⇒ `subgraph <前缀末段>`
+  … `end` 成组；多级前缀 ⇒ **嵌套簇**；**空簇**（簇内零边）与**孤立簇**（与父图无边）
+  同样成簇；无前缀节点留平铺区且相对序不变（母版 E-17/E-18/E-19/E-21 · 契约 §9.2）；
+  ② **外观三件**（FR-032/033/034 · SC-023）：输出以固定 frontmatter 块起始
+  （`---\nconfig:\n  flowchart:\n    curve: linear\n---\n`）+ `graph TD;`；以 classDef
+  三行（`default fill:#f2f0ff,line-height:1.2` / `first fill-opacity:0` /
+  `last fill:#bfb6fc`）结尾（**含空图**）；唯一无入边节点 = `id(["…"]):::first;`、
+  唯一无出边 = `:::last;`、多/缺 ⇒ 回落 M2 普通格式无类标记（E-22）；**first == last**
+  （单节点图）⇒ `:::last` 胜出（D-18 怪癖）；裸名首尾 ∈ {`*`,`_`,`` ` ``} ⇒ `<p>…</p>`
+  包裹（转义后裸包 · metadata 追加在包裹后 · D-22）；边标签 >9 词 ⇒ `&nbsp<br>&nbsp`
+  折行（先分词 → 逐词转义 → token 裸插 · D-20）；
+  ③ **重名失败**（FR-031 · SC-022）：两个簇末段冲突 ⇒ 内置 `ValueError` 且消息点名
+  重复簇名（输出前预扫描 · D-19 · 不产出半截文本）；
+  ④ **确定性**（FR-038⑤ · SC-027）：同图两次调用逐字相等（含簇序 = 前缀在 nodes
+  元组中的首现顺序 · D-21）；⑤ **普通节点行/边行格式逐字不变**（FR-035 · 无 `:` 前缀
+  且非 first/last 的节点仍为 `\t{id}["{label}"];`）；
+  ⑥ **守卫件**（FR-036 结构断言 · 预期即绿）：AST 遍历 `src/freegraph/contracts/graph.py`
+  （**排除 docstring**）断言含 `graph TD;` 的**代码**字符串字面量**恰 1 处**（实现后 =
+  frontmatter 常量块 ⇒ 单一事实源 ⇒ 无平行生成器）+ `inspect.signature(Graph.draw_mermaid)`
+  **无参数**（X-11）
+
+### Implementation for US-A（同文件串行链 · MUST 按序）
+
+- [X] T065 [US-A] 在 `src/freegraph/contracts/graph.py` 新增**模块级常量 + L1 私有
+  helper**（不动 `_safe_id` / `_escape_label` / `_metadata_lines` / `draw_mermaid_png`）：
+  `_FRONTMATTER_BLOCK` / `_CLASSDEF_BLOCK`（常量文本 · E-25 零依赖）· 簇分组 helper
+  （节点 id `:` 前缀链 → `prefix → (nodes, edges)` · D-16 · 簇标识 = `prefix.rsplit(":",1)[-1]`）·
+  `_first_node_id` / `_last_node_id`（与 L3 `_single_sourceless`/`_single_sinkless`
+  **同算法同语义** · ARCH-1 禁跨层 import · D-18）· `_wrap_markdown_label`（`<p>` 规则）·
+  `_fold_edge_label`（>9 词折行 · D-20 次序写死）
+- [X] T066 [US-A] 在 `src/freegraph/contracts/graph.py` 重排 `Graph.draw_mermaid()`
+  为**单流程**（契约 §9.1 布局）：frontmatter 块 → `graph TD;` → 平铺区节点行 →
+  边区（平铺边与簇块按前缀首现序交错 · 簇内 = 节点行[按 nodes 元组序]+边行[按 edges
+  元组序]+递归嵌套簇）→ classDef 块；**入口先做重名预扫描**（重复 ⇒ `ValueError`
+  点名）；first/last 形状 + 回落 + `<p>` + 折行接线；**同步更新 docstring**（R-17：
+  「输出以 `graph TD;` 开头」过期 ⇒ 新口径 + T-7 注记）。⚠️ 红线：**单流程**（MUST NOT
+  新增第二个公开函数 / 平行生成器 · FR-036）· 零新 import（FR-037）· 签名无参（X-11）
+  ⇒ T064 红转绿
+
+**Checkpoint**: US-A 独立可跑 —— 嵌套图 xray 导出含簇框 + 外观三件（quickstart §10.1
+六条判词逐条过 · **增量 MVP**）。
+
+## Phase 11: US-B 配套面与零回归（FR-035 / FR-038 · R 批翻转）
+
+**Goal**: 回归与共存面逐条判据化——`xray=False` 数据面零回归 / metadata·defer 簇内共存 /
+特殊字符合法性零回归 / R-09…R-15 既有断言按「拆分而不删」翻转
+
+**Independent Test**: quickstart §10.2 回归与边界五条 + `test_graph.py` /
+`test_get_graph.py` 全绿
+
+### Tests for US-B（MUST 先写 · **US-A 落地后落笔** —— 红先性由 Phase 10 承担 · 本阶段
+= 判词固化；**守卫件**（T067①③ · 实现前即绿）与新增判词件（T067② / T068 全部）逐条
+标注在任务内 · 先例 B10F1 Phase 10 同款注记）
+
+- [X] T067 [P] [US-B] 在 `tests/facade/test_get_graph.py` 追加（**①③ = 守卫件 · 预期即绿**；
+  **② = 新增判词 · US-A 落地后即绿**）：① `xray=False` 与
+  无子图图的 `nodes`/`edges` 逐项相等回归用例（SC-021 · D-09/D-10 口径 · 数据面零改动
+  的门面级守卫）② 嵌套图门面消费轻判据（`get_graph(xray=True).draw_mermaid()` 返回
+  `str` 非空且含 `subgraph` 标记——重判词归 US-A/差分）③ PNG 占位与内容无关注记用例
+  （E-24 · `draw_mermaid_png()` 字节恒定）
+- [X] T068 [P] [US-B] 在 `tests/contracts/test_graph.py` 追加配套面用例：① **簇内
+  metadata/defer 共存**（SC-024 · FR-038②）：`add_node(…, metadata=…, defer=True)` 的
+  子图拍平后，簇内节点行仍含 `name<hr/><small><em>…` 段（X-04/P4 口径 · 多行 `<br/>`）；
+  ② **特殊字符零回归**（SC-025 · FR-035）：D-04 场景（`a"b` / `x\ny` / `中文`）在新输出
+  下转义 + `["..."]` 容器判据不变；③ 不可达业务节点不入簇不出边（E-20 · FR-038③）
+
+### R 批翻转（MUST 在 T066 之后 · 拆分而不删）
+
+- [X] T069 [US-B] 按 plan 扫描清单 **R-09…R-15** 逐条翻转
+  `tests/contracts/test_graph.py`（原断言文本保留为注释 = 拆分而不删 · 新判词 = 契约 §9）：
+  `:252` 空图精确相等 ⇒ frontmatter+`graph TD;`+classDef · `:260` 首行 ⇒ frontmatter 块后
+  接 `graph TD;` · `:261`/`:262` ⇒ 体育场形判词（a=first / b=last）· `:264` ⇒ 豁免行清单
+  （frontmatter 块 / classDef / `subgraph X` / `end` 不以 `;` 结尾 · 节点/边行判据保持）·
+  `:305` ⇒ frontmatter 起始 · `:349` ⇒ 单节点新判词（first==last ⇒ `:::last`）；
+  ⚠️ 与 T068 同文件 ⇒ 按编号顺序串行
+
+**Checkpoint**: US-B 独立可判 —— 回归恒绿 + 共存判词在册 + R-09…R-15 处置完毕。
+
+## Phase 12: 差分 XR-01…XR-07（D-16…D-22 · SC-019 · 对拍纪律）
+
+**Goal**: 与上游实跑做**结构投影**对拍（簇集合 / 簇成员 / 嵌套关系 / 外观块存在性）；
+MUST NOT 全文逐字对拍（容器/转义/文案 = 已裁区）；上游缺席即 skip · 假 SAME == 0
+
+- [X] T070 在 `tests/differential/parity_probe.py`：① **R-16** 扩展
+  `_graph_ok_mermaid`（:6933-6938）豁免行清单（frontmatter 块 / classDef / `subgraph X` /
+  `end`——与 R-13 同款纪律 · 消费点 :6987/:7007 的 `mermaid_ok` 判词恢复有效）；
+  ② 新增 **XR-01…XR-07** 七场景（`XR-` 前缀纪律 · 沿用 B10F1 `DI-` 先例 · 对应
+  spec D-16…D-22）：单层嵌套 / 多级嵌套+深度收敛（`xray=True/1/2/0`）/ 单子图空簇 /
+  不可达 ghost+孤立子图 / 簇重名 `ValueError` / `xray=False` 外观正交 / 簇内 metadata
+  （STRICTER 注记）——每场景 = freegraph 侧 + 上游侧**结构投影**提取器 + 判词
+- [X] T071 在 `tests/differential/test_parity_probe.py` 接线 XR 场景组调用 + 实跑核对
+  （上游缺席即 skip · **假 SAME == 0** · 判词三态与 spec §5 表逐条一致）；依赖 T070（同链串行）
+
+**Checkpoint**: 差分判词在册（D-16…D-22 目标判词 SAME×5 / SAME 类型·文案不同×1 /
+STRICTER×1 · 以实跑为准）。
+
+## Phase 13: 验收同批 · demo · 全量回归（承接义务 ①② · **闸口**）
+
+- [X] T072 [P] 在 `harness/verification/B22F1/acceptance.py` 增 **A5+ 闸口**（退出码可判定）：
+  A5 嵌套图 xray 渲染含簇框+外观三件 · A6 空簇/孤立簇/回落形态 · A7 重名 `ValueError` ·
+  A8 `xray=False` 数据面回归（D-09/D-10）；既有 `:69` 的 `"graph TD;" in text` 子串
+  判据**不动**（恒绿）；A1–A4 原样保持
+- [X] T073 [P] 在 `harness/demo/` 扩展**嵌套图 xray 导出用例**（visualization / graph_core
+  面 · `target.py` 只读 **MUST NOT 动**）：嵌套图 `get_graph(xray=True).draw_mermaid()`
+  输出簇框的演示用例 + 判词打印
+- [X] T074 **全量重跑 + 复扫**（承接义务 ① · 闸口）：`.venv/bin/python -m pytest -q`
+  全绿（≥ 基线 · 计数入 manual-verification）+ R-09…R-19 逐条处置核对 + **新红点扫描**
+  （MUST 实测 · MUST NOT 只凭推理；发现 ⇒ 登记入 plan 扫描清单再处置 · 拆分而不删）+
+  quickstart §10.3 三条命令实跑 + 零依赖门禁（`dependencies = []` · AST 扫描恒绿）
+
+**Checkpoint**: 验收闸口绿 · 全量绿 · 复扫在册。
+
+## Phase 14: 回溯修订批（spec §9 义务表 · 销账与承接注记）
+
+- [X] T075 [P] 修订 `COMPAT.md` 四行：**:50** B22F1 行销账（「数据面 + **渲染消费核对**均已
+  交付 · 拆分而不删 · 不重复销账」措辞）· **:110** 步 25 状态 · **:180** `Graph` 机读行
+  回填新外观注记（frontmatter/classDef/簇框/体育场形 + X-04 容器例外 · ⚠️ R-19：`Graph`
+  行已在 `MATRIX_ROWS_UPDATABLE_BY_B22F1` 白名单 ⇒ 加注记放行 · **等价程度列 MUST NOT
+  变差** · `test_facade_gates.py` G19 gate 复跑把关）· **:275** F 域「无样式 / 无 `xray`」
+  旧口径重读
+- [X] T076 [P] 修订 `specs/b27f1-subgraph/`：**W3 状态回填「已兑现」**（spec 承接节 +
+  `tasks.md` W3 条目注记 · ⚠️ 不重复销账：B27F1 只销「数据面」· 本增量销「渲染消费核对
+  + 端到端验收」）
+- [X] T077 [P] 修订 `harness/features/README.md` + 下游提示词初稿：**B25F1** 承接注记
+  （终验覆盖子图 xray 渲染 · 已有 B10F1/B27F1/B9F1 先例 · 只接线）+ **B34F1** SDK 候选
+  登记（`get_subgraphs` 公开面 + 生效条件「**B34F1 立项时核对承接**」· 裁定 10）
+- [X] T078 [P] 在 `harness/verification/B22F1/manual-verification.md` 追加**增量五段式**
+  （环境 / 步骤 / **实际输出**真实粘贴 / 结论 SC-019…SC-027 逐条 / 遗留）+ **T-7 追认
+  文字**（发起者 2026-12-16 · 裁定 9 · 承接方 = 本增量 · 追认载体 = spec Session
+  2026-12-16）
+- [X] T079 收口：本文件**增量追溯表**补全落点行 + `## 执行记录 · Phase 9–14` 节 +
+  `public-api-snapshot.txt` **零改动核对**（裁定 10 = A ⇒ 快照不动即判据）+ 计数门禁
+  终核（门面 11 / 契约层 50 / runtime 32）+ 行数预算实测登记（见下）
+
+## 增量行数预算（估算 · 实施后以 T079 实测为准 · MUST NOT 悄悄超支）
+
+实现 ≈ **120–200** 行（`src/freegraph/contracts/graph.py` 单文件 · 零新文件预期）·
+测试 ≈ **350–550** 行（T064/T067/T068 新判词 + T069 翻转 + T070/T071 XR 场景）·
+文档 ≈ 随 Phase 14 义务表 ⇒ 合计 ≈ **500–800** 行。
+
+## 增量追溯表（判据级 · 宪法 v1.11.0）
+
+### FR / SC → 任务
+
+| 判据 | 任务 |
+|---|---|
+| FR-030（簇框）/ FR-031（重名失败） | T064 / T065 / T066 · 差分 T070 |
+| FR-032（frontmatter）/ FR-033（classDef）/ FR-034（形状+`<p>`+回落） | T064 / T065 / T066 · 翻转 T069 |
+| FR-035（X-04 保持边界） | T064⑤ / T068② / T069 |
+| FR-036（零重造 · 结构断言） | T064⑥（AST 守卫）· T066（单流程）· T074（复扫） |
+| FR-037（零依赖红线） | T065（常量文本）· T074（AST / 依赖门禁复跑） |
+| FR-038（配套面零回归与共存） | T067 / T068 / T071 |
+| FR-039（裁定 10 处置） | T077（B34F1 登记）· T079（零改动核对） |
+| SC-019 / SC-020 | T064① / T070（XR-01/02/03/04） |
+| SC-021 | T067① / T071（XR-06） |
+| SC-022 | T064③ / T066 / T070（XR-05） |
+| SC-023 | T064② / T065 |
+| SC-024 | T068① |
+| SC-025 | T068② / T069 |
+| SC-026 | T074 |
+| SC-027 | T064④ / T066 |
+| R-09…R-15（翻转批） | T069 · R-16 → T070 · R-17 → T066 · R-18 → 已落（contracts §9 · 本轮）· R-19 → T075 |
+| T-7 追认包 | T078（追认文字）· spec Session 2026-12-16（载体 · 已落） |
+
+### 增量 Dependencies & 执行顺序
+
+```text
+T063（基线在册）
+  ──▶ T064（红测试 · 必红）──▶ T065（helper）──▶ T066（单流程重排）＝ US-A Checkpoint
+        │（同文件 contracts/graph.py：T065 → T066 MUST 串行 · 防冲突）
+        ▼
+T067（facade 文件）∥ T068（contracts 测试文件 · 不同文件可并行）──▶ T069（R 批翻转 ·
+  与 T068 同文件按编号串行）＝ US-B Checkpoint
+  ──▶ T070（parity_probe.py）──▶ T071（test_parity_probe.py · 同链串行）
+  ──▶ T072（acceptance.py）∥ T073（harness/demo/ · 不同文件可并行）──▶ T074【闸口：全量+复扫】
+  ──▶ T075（COMPAT.md）∥ T076（b27f1 spec+tasks）∥ T077（harness/features）∥ T078（manual-verification）
+       （四者互不重叠 ⇒ 可并行）──▶ T079（收口）
+```
+
+- **MVP（增量）** = Phase 10（T064–T066）：嵌套图 xray 渲染含簇框 + 外观三件即构成
+  可交付增量（quickstart §10.1 六条判词）；
+- **并行示例**：`# T067（tests/facade/test_get_graph.py）与 T068（tests/contracts/test_graph.py）
+  不同文件 ⇒ 可并行` · `# T075/T076/T077/T078 四文件互不重叠 ⇒ 可并行`；
+- **实现层串行链**（同文件 `src/freegraph/contracts/graph.py`）：T065 → T066（MUST 按序）；
+- **增量 DoD**：① 全量 `pytest -q` 绿（计数入 manual-verification）② acceptance A1–A8
+  退出码 0 ③ XR-01…XR-07 判词在册（缺席即 skip 纪律）④ R-09…R-19 处置完毕 + 复扫无
+  未登记新红 ⑤ COMPAT 四行 / W3 回填 / 下游注记 / T-7 追认文字全部落库 ⑥ 计数门禁
+  11/50/32 恒定 + `public-api-snapshot.txt` 零改动。
+
+## 执行记录 · Phase 9–14（2026-12-16 · xray 渲染消费核对 · 实现轮）
+
+> **T063–T079 全部完成**（✅）。TDD 纪律：T064 红测试先写（12 红 / 3 绿）⇒ T065/T066
+> 实现 ⇒ 红转绿（15/15）⇒ R 批翻转（59 绿）⇒ 差分 / 验收 / demo / 全量。
+
+| Phase | 任务 | 落点 | 结果 |
+|---|---|---|---|
+| 9 | T063 | `harness/verification/B22F1/manual-verification.md` §8.1 | 基线 184 项绿在册 · 口径 11/32/50 ✓ · 零新守卫文件 |
+| 10 | T064 | `tests/contracts/test_graph.py::TestGraphMermaidXrayRender`（15 例） | 红先确认（12 红 / 3 绿守卫）→ 实现后 15/15 绿 |
+| 10 | T065 | `src/freegraph/contracts/graph.py` 常量 + L1 helper 七件 | `_MERMAID_FRONTMATTER_LINES` / `_MERMAID_HEADER`（单一事实源）/ `_MERMAID_CLASSDEF_LINES` / `_is_markdown_wrapped` / `_fold_edge_label` / `_common_id_prefix` / `_cluster_ancestors` / `_first_node_id` / `_last_node_id` |
+| 10 | T066 | 同上 · `draw_mermaid` 单流程重排 + docstring（R-17） | frontmatter → 平铺节点 → 平铺边 → 簇区（嵌套递归）→ classDef；重名预扫描 ValueError；first==last ⇒ `:::last` |
+| 11 | T067 | `tests/facade/test_get_graph.py` +3 例 | 守卫①③ + 新增判词② 全绿 |
+| 11 | T068 | `tests/contracts/test_graph.py::TestGraphMermaidXrayCompanion` +3 例 | metadata 簇内共存 / 特殊字符 / 不可达散点 全绿 |
+| 11 | T069 | R-09…R-15 翻转（:252/:260/:261/:262/:264/:305/:349） | 拆分而不删（原断言保留为注释）· 59 绿 |
+| 12 | T070 | `parity_probe.py`：R-16 豁免 + `_graph_render_projection` + `_make_xray_graph` + XR-01…07 | 7/7 判词达标（XR-05 双侧 ValueError 类型同款）· 假 SAME == 0 |
+| 12 | T071 | `test_parity_probe.py::test_xray_render_parity_scenarios_meet_their_verdicts` | 29 passed · 1 skipped（D 系列恒绿复证） |
+| 13 | T072 | `acceptance.py` A5–A8 | `B22F1 acceptance: PASS`（exit 0） |
+| 13 | T073 | `harness/demo/visualization.py` V7 用例（+注册） | 29/29 断言 PASS |
+| 13 | T074 | 全量重跑 + 复扫 | **3903 passed · 17 skipped · 0 failed**（191s）· R 批处置完毕 · 无未登记新红 · 零依赖门禁恒绿 |
+| 14 | T075 | `COMPAT.md` :50/:110/:180/:275 | 四行销账与重读（拆分而不删）· gate 44 passed（R-19 白名单复证） |
+| 14 | T076 | `specs/b27f1-subgraph/` spec + tasks | W3 回填「已兑现」（不重复销账） |
+| 14 | T077 | `harness/features/README.md` + B25F1 提示词初稿 | B25F1 终验覆盖注记 + B34F1 SDK 候选登记（B34F1 提示词初稿尚未存在 ⇒ 以 README 注记为准 · 先例同 B7F3 X-7 段） |
+| 14 | T078 | `manual-verification.md` §8.2 | 增量五段式 + SC-019…027 逐条结论 + **T-7 追认文字**（发起者 2026-12-16） |
+| 14 | T079 | 本文件收口 | 追溯表补注（下）+ 快照零改动核对 ✓ + 计数终核 ✓ + 预算实测登记（下） |
+
+**追溯表补注**：FR-030…039 / SC-019…027 / R-09…R-19 / T-7 全部落点任务已 [X]
+（见上表与「FR / SC → 任务」表 · 无悬空判据）。
+
+**行数预算实测登记**（如实 · MUST NOT 悄悄超支）：实现 `contracts/graph.py`
+**+195**（估 120–200 · 含 docstring/注释 ~80）✓ 区间内 · 测试 **+693**
+（`test_graph.py` +338 · `parity_probe.py` +276 · `test_get_graph.py` +65 ·
+`test_parity_probe.py` +14 · 估 350–550 · **超上界 ~140**——原因：XR 结构投影
+提取器 `_graph_render_projection` + 双命名空间嵌套构造器 `_make_xray_graph`
+为 spec §5 对拍纪律（结构投影 · 非全文逐字）的必需工件）· 验收/demo **+160** ·
+文档随义务表（COMPAT +8 · manual-verification +124 · spec/plan/tasks/contracts
+为本增量前置轮工件）⇒ 实现+测试实测 **888 行**（估 470–750 的保守区间上沿之外 ·
+登记在案）。
+
+**增量 DoD 终核**：① 全量 3903 绿 ✓ ② acceptance exit 0 ✓ ③ XR 判词在册 ✓
+④ R 批处置 + 复扫无未登记新红 ✓ ⑤ COMPAT/W3/下游注记/T-7 追认落库 ✓
+⑥ 11/50/32 恒定 + `public-api-snapshot.txt` 零改动 ✓ ⇒ **增量完成**。
