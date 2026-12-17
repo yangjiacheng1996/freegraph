@@ -259,3 +259,22 @@ crc = zlib.crc32(type + data) & 0xFFFFFFFF
 - 运行期 MUST 零出站（`mermaid.ink` 仍在网络层黑名单）；
 - MUST NOT 破坏本契约的**零参调用面**与 `bytes` 返回类别；
 - v2 MUST 直接消费 `draw_mermaid()` 的文本（不得另写生成器）。
+
+---
+
+## 10. 2026-12-17 增量修订节（真实渲染 · 拆分而不删 · §1–§9 原条款保留 + 本节注记）
+
+> 权威 = spec 增量节（裁定 11/12/13 · FR-021…FR-030）；母版 =
+> `specs/b33f1-local-graph-renderer/contracts/renderer-contract.md` §10。
+
+| 原条款 | 增量处置 |
+|---|---|
+| §1 方法入口（签名冻结） | **不变**（裁定 11：零参 `draw_mermaid_png(self) -> bytes` · 上游 12 参数永不开放） |
+| §2 调用流（唯一图源 = `draw_mermaid()` 文本） | **被 renderer-contract §10 取代**：方法体 = 惰性 `render_png(self)`（T-3 `png-wiring-L1-L3`）；重读为**图源同构**（FR-022 · 内核直读 `Graph` 结构 · MUST NOT 解析文本 / 另写生成器 / 调用 `draw_mermaid()`） |
+| §3 固定示意图标 | **退役**（FR-010 退役注记 · 历史条款保留）：画面 = 真实拓扑（全节点/边/名称/metadata · 簇盒按 D-15/D-16）；「MUST NOT 依赖字体」重读为「MUST NOT 依赖**系统**字体」（包内图集合规） |
+| §4 PNG 字节格式 | **不变**（内核输出同为签名+IHDR+IDAT+IEND · RGB8 · filter 0 · CRC 自洽 · 无附属块）；尺寸不再固定 64×64（= 布局输出 · 空图 32×32） |
+| §5 失败信号 | **内核 §9 直通**（FR-026）：合法图永不抛；非法图显式失败；无 catch-all（FR-011 保持）；新增末段重名 `ValueError`（与 `draw_mermaid` 同判词） |
+| §6 确定性 | **翻转批**：同图同字节保持；**不同图不同字节**（FR-025 · D-11）；零外部状态依赖保持 |
+| §7 测试判据 | §7.1 结构判据保持；占位专属判据（64×64 / 12,352 / 三色 / 非单色）退役 ⇒ 替代判据 = SC-017…SC-022（红点处置见 spec §8） |
+| §8 不变量 I-01…I-12 | I-「所有 Graph 相同字节」翻转（内容相关）；其余不变量保持；**新增**：G1 惰性（`import freegraph.contracts` 不连带加载 `freegraph.rendering` · SC-022） |
+| §9.3 v2.0 / B26 | **退役注记**：v2 取消；真实渲染 = 本增量（自研内核路线 · 非方案 D / `[png]` extra）；「MUST NOT 破坏零参调用面」由 FR-002/FR-021 承接 |

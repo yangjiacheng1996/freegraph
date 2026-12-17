@@ -198,3 +198,47 @@ Graph.draw_mermaid_png(self) -> bytes
 | I-10 | `stream()` 不调用 PNG 导出；PNG 不依赖 `stream()` 副作用 |
 | I-11 | 公开符号面 / `vars(compiled)` 键数不变 |
 | I-12 | `target.py` 逐字未改 |
+
+---
+
+## §8 2026-12-17 增量：真实渲染的数据形状（拆分而不删 · §2/§3 占位形状转历史）
+
+### 8.1 `Layout`（内部 · `rendering/_layout.py` · 非公开符号）
+
+| 字段 | 类型 | 增量 |
+|---|---|---|
+| `nodes` / `edges` / `width` / `height` / `margin` | 既有 | 不变 |
+| **`clusters`**（新） | `tuple[ClusterBox, ...]`（外→内序） | 无 `:` 前缀图 ⇒ `()`（同构口径 · 输出与改前基线逐字节相同 = 回归锚 · T049⓪ 夹具） |
+
+`ClusterBox`（私有 dataclass）：`prefix: str`（原始前缀 · `data-cluster-id` 载体）·
+`label: str`（`prefix.rsplit(":", 1)[-1]`）· `box: Box`（成员并集 + padding + 标签行）·
+`members: tuple[str, ...]`（节点 id · `nodes` 相对序）· `parent: str | None`。
+
+### 8.2 簇归属（复用 · 零新算法）
+
+- 派生 = L1 `_cluster_ancestors(node.id)`（`contracts/graph.py:167` · 前缀链）；
+  簇序 = 前缀在 `nodes` 元组中的**首现顺序**（与 `draw_mermaid` D-16 同款确定性）；
+- **无 xray 特判**：id 含 `:` 即成簇（与 mermaid 文本同口径 · 图源同构）；
+- 末段重名 ⇒ `_validate` 预扫描抛 `ValueError`（与 `draw_mermaid` 同判词 · D-19 口径）。
+
+### 8.3 调用流（替换 §4 的占位流）
+
+```text
+Graph.draw_mermaid_png()
+  └─ (惰性) from freegraph.rendering import render_png     # T-3 例外 · G1 不破
+      └─ render_png(self)                                   # 默认 RenderOptions()
+          └─ build_layout(graph, options, atlas)            # ▲ 簇盒扩展（§8.1/8.2）
+          └─ PNG 编码（RGB8 · filter 0 · IHDR/IDAT/IEND · 既有 §3 格式不变）
+```
+
+- **图源同构**：不再调用 `self.draw_mermaid()`（内核直读结构 = 消费同源 ·
+  spec FR-022 / D-13）；`draw_mermaid()` 语义零改动。
+- 失败信号：合法图永不抛；非法图（含末段重名）显式 `ValueError` / `TypeError`
+  （renderer-contract §9 直通 · FR-026）。
+- 确定性：同图同字节（保持）；**不同图不同字节**（翻转 · FR-025）；
+  空图 = 32×32 单色白（E-09 · FR-027）。
+
+### 8.4 公开面（零变化）
+
+`RenderOptions` 字段表**不变**（簇样式 = 渲染器模块级私有常量 · D-15⑤）；
+四处 `__all__` 不变；`public-api-snapshot.txt` 零改动；`dependencies = []` 不变。

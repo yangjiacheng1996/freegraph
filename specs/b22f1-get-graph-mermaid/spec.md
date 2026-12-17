@@ -682,7 +682,7 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
 | **E-21** | 不可达**子图**节点 `dead`（登记无入边） | 上游：占位**照常拍平**（`dead:inner_a/inner_b` · 拍平不看可达性）· 渲染 = **孤立簇** `subgraph dead … end`（含内部边 · 与父图无边相连）⇒ 与 E-19 同理：前缀分组派生天然覆盖 |
 | **E-22** | first/last 检测失败回落 | 上游：`ghost`（E-20）或 `dead`（E-21）场景下无入边节点 >1 ⇒ `first_node()=None` ⇒ `__start__` 回落**普通圆形** `(<p>__start__</p>)` 且**无** `:::first`；`:::last` 同理（`graph.py:462-481` + `graph_mermaid.py:166-171`） |
 | **E-23** | 渲染引擎现状核对 | freegraph `draw_mermaid()`（`contracts/graph.py:293` 起）：单流程「节点行（`_safe_id` + `_escape_label` + metadata `<hr/><small><em>`）→ 边行（实线/虚线/`&nbsp` 标签）」；`draw_mermaid_png()`（B23F1）只调 `draw_mermaid` 不解析文本 ⇒ 占位字节恒定 |
-| **E-24** | PNG 面核对 | 实测：`draw_mermaid_png()` 返回 173 字节占位 PNG · **与 mermaid 内容无关** ⇒ 本增量对 B23F1 占位语义**零影响**（核对注记 · B23F1 零改动） |
+| **E-24** | PNG 面核对 | 实测：`draw_mermaid_png()` 返回 173 字节占位 PNG · **与 mermaid 内容无关** ⇒ 本增量对 B23F1 占位语义**零影响**（核对注记 · B23F1 零改动）。⚠️ **2026-12-17 回填（拆分而不删）**：B23F1 真实渲染增量（串行步 26）已交付 ⇒ 占位退役 · PNG **内容相关**（FR-025 翻转）——本注记的「与内容无关」为**历史时点事实**（B22F1 增量核对时点成立） |
 | **E-25** | 依赖审计（裁定 9 前提） | frontmatter：默认渲染下内容**恒为常量**（`curve_style=LINEAR` 缺省 + `frontmatter_config=None` ⇒ 固定 5 行文本）⇒ 硬编码即可 · **不需 PyYAML**；classDef：`NodeStyles` dataclass 缺省三字段固定 + 逐字段 f-string ⇒ **常量**；体育场形：纯语法模板 + first/last 检测——freegraph **已有同构私有 helper** `_single_sourceless` / `_single_sinkless`（`_stategraph.py:947-963` · B27F1 照抄上游 `first_node()/last_node()`）；`<p>` 规则 = 裸名首尾字符属星号 / 下划线 / 反引号三字符之一的单字符检查 ⇒ **三样全部零新增第三方依赖**。唯一会引依赖的形态 =「开放 `frontmatter_config=` 参数让用户自配」（需 YAML 序列化）= X-11 关闭区 · **不在本增量范围** |
 
 > **§1.3 补遗（同轮自我审计复跑 · 三条）**：
@@ -904,6 +904,8 @@ B7F2 的 `_spec.edges` 在编译期过滤了单源 `END` 目标（H-1 的裁定 
 2. 下一步 = **`/speckit.plan`**（或先更新本 feature `plan.md` / `tasks.md` 做增量任务化）
    ——plan 轮 MUST 产出：冻结断言扫描清单（沙箱实测 · 义务 ①）+ D-16…D-22 差分设计 +
    FR-030…039 任务化（✅ **已完成** · 扫描清单 = plan 增量节 R-09…R-19 沙箱实测）；
-3. 后继链：步 26 B23F1（PNG · 预期零影响 · E-24 注记）→ 步 28 B34F1（SDK · 裁定 10
+3. 后继链：步 26 B23F1（PNG · 预期零影响 · E-24 注记）—— ✅ **2026-12-17 已交付**
+   （真实渲染增量 · 串行步 26 · 裁定 11/12/13：内核接线 + 簇盒 + 占位退役；
+   E-24 判据已按 FR-025 翻转为内容相关 · 见 B23F1 spec 增量节）→ 步 28 B34F1（SDK · 裁定 10
    候选生效点）→ 步 29 B30F1（async · 已核对无镜像义务）→ 步 30 **B25F1 终验**
    （覆盖子图 xray 渲染）。

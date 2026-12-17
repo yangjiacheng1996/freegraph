@@ -226,3 +226,9 @@
   B33F1 内核现形态 = Graph 驱动 ⇒ 预期无关，触达即登记。
 - 锚点 = `specs/b22f1-get-graph-mermaid/spec.md` 增量节 §12 下一棒 + §1.3 E-24 +
   `harness/verification/B22F1/manual-verification.md` §8.2④。
+- ✅ **2026-12-17 已兑现（回填 · 不重复销账）**：本 feature 真实渲染增量（串行步 26 ·
+  裁定 11/12/13）已交付——接线走 **B33F1 内核直读结构**（renderer-contract §10 ·
+  图源同构 FR-022 · **不沿用旧 D-1「文本唯一输入」口径**）；占位字节 E-24 判据已按
+  FR-025 翻转为**内容相关**；「核对项」的 frontmatter / 簇块 / classDef 文本形态与
+  本 feature 无交互（内核不解析文本 · 实证 = 差分 D-13 静态断言）。
+  详见 `specs/b23f1-draw-mermaid-png-offline/spec.md` 增量节。

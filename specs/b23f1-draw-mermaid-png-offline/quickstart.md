@@ -201,3 +201,64 @@ print(sorted(colors))
 | 断网任务红 | 新增用例建立了真实连接 | 本 feature 的用例 MUST NOT 联网；不要加入排除清单来「绕过」 |
 | `G19` 红 | 改了 README `Graph` 行但未加 B23F1 白名单 | 追加 `MATRIX_ROWS_UPDATABLE_BY_B23F1 = {"Graph"}`；只放行该行 |
 | `G30` 红 | 新文件缺署名头 | 按仓库既有文件加首行版权头 + 模块 docstring |
+
+---
+
+## §5 2026-12-17 增量验证指南（真实渲染 · 拆分而不删）
+
+> 前置同 §0（`.venv` · 可编辑安装）。§1–§3 的占位判据命令中，**尺寸 / 颜色 /
+> 内容无关**三类断言已被本节替代；离线 / 零出站 / 结构判据命令**不变**。
+
+### 5.1 真实渲染冒烟（P1 · 接线后）
+
+```bash
+.venv/bin/python - <<'PY'
+from freegraph.contracts.graph import Graph, Node, Edge
+from freegraph.rendering import render_png
+g = Graph(nodes=(Node(id="__start__"), Node(id="a", name="智能体", metadata={"k": "v"}),
+                 Node(id="b"), Node(id="__end__")),
+          edges=(Edge(source="__start__", target="a"),
+                 Edge(source="a", target="b", conditional=True, data="route"),
+                 Edge(source="b", target="__end__")))
+d = g.draw_mermaid_png()
+assert type(d) is bytes and d.startswith(b"\x89PNG\r\n\x1a\n")
+d2 = Graph(nodes=(Node(id="z"),)).draw_mermaid_png()
+assert d != d2  # 内容相关（FR-025）
+assert g.draw_mermaid_png() == d  # 同图同字节
+print("OK", len(d))
+PY
+```
+
+**预期**：`OK <bytes>`（字节数随图内容变化 · 不再是恒定 173）。
+
+### 5.2 簇盒（P1 · 裁定 12）
+
+```bash
+.venv/bin/python - <<'PY'
+from freegraph.contracts.graph import Graph, Node, Edge
+from freegraph.rendering import render_svg
+g = Graph(nodes=(Node(id="__start__"), Node(id="sub:inner_a"),
+                 Node(id="sub:inner_b"), Node(id="__end__")),
+          edges=(Edge(source="__start__", target="sub:inner_a"),
+                 Edge(source="sub:inner_a", target="sub:inner_b"),
+                 Edge(source="sub:inner_b", target="__end__")))
+svg = render_svg(g)
+assert 'data-cluster-id="sub"' in svg  # 簇标识（D-16 · B34F1 消费口径）
+png = g.draw_mermaid_png(); assert png  # PNG 同 Layout 消费
+print("OK cluster")
+PY
+```
+
+**预期**：`OK cluster`；xray=False / 无前缀图 ⇒ 无 `data-cluster-id` 且输出与
+增量前逐字节相同（回归锚）。
+
+### 5.3 接线与门禁（P2 · T-3）
+
+```bash
+.venv/bin/python -c "import sys, freegraph.contracts; assert 'freegraph.rendering' not in sys.modules; print('G1 lazy OK')"
+.venv/bin/python -m pytest tests/contracts/test_architecture.py -q          # G2 豁免精确性
+.venv/bin/python harness/scripts/gates/gate_G25_import_graph.py --root . --registry specs/b3f1-scaffold-ci-gates/contracts/layer-registry.md
+.venv/bin/python -m pytest tests/ -q                                        # 全量（红点处置后全绿）
+```
+
+**预期**：G1 lazy OK；G2 / G25 退出码 0；全量 0 failed。

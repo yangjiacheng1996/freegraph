@@ -395,3 +395,241 @@ Task: "T024 [P] [US3] tests/differential/parity_probe.py + test_parity_probe.py 
 |---|---|---|
 | 1 | `data-model.md` §1.2 | `Edge.condition=None` ⇒ `Edge.data=None`；补一行**指向**（B2F1 阶段 9 · T060 / T061）；「**零改动**」口径**逐字保留** |
 | 2 | 本文件 | T043 的「追溯矩阵」子项**不适用**（本文件无该表 ⇒ MUST NOT 新造表）；两个任务勾选 + 本执行记录 |
+
+---
+
+# 2026-12-17 增量：真实渲染（B33F1 内核接线 · 占位退役 · 串行步 26）
+
+> **权威** = spec.md 增量节（裁定 11/12/13 · FR-021…FR-030 · SC-017…SC-022 ·
+> T-2/T-3 · §7 回溯义务表 · §8 扫描清单 9 红点）+ plan.md 增量节（D-13…D-18 ·
+> 技术路线表 · 「后续」8 批）。**编号续接 T043**（拆分而不删 · Phase 1–7 全文保留）。
+>
+> **⚠️ 增量无独立 MVP 切分**：接线落地即令 9 处占位断言变红 ⇒ **红点翻转 MUST 与接线
+> 同批合入**（中间态全红不可交付）；可交付粒度 = Phase 8（门禁批 · 可独立合入且全绿）
+> → Phase 9（主体 + 红点翻转 · 原子批）→ Phase 10（销账文档批）。
+>
+> **基线**（2026-12-17 实测 · E-21）：`pytest tests/` = 3903 passed / 17 skipped / 0 failed。
+
+## Phase 8: 增量 Foundational（T-3 门禁批 + T-2 契约批 · 阻塞后续）
+
+**Goal**: 先让 G2 / G25 门禁认识 `png-wiring-L1-L3` 具名例外（否则 T052 接线即红），
+并把 T-2 契约修订落文。**Independent Test**: T047 门禁实跑全绿 + quickstart §5.3 第 2/3 条命令退出码 0。
+
+- [X] T044 `tests/contracts/test_architecture.py`：新增 `PNG_WIRING_EXCEPTED` 常量
+  （镜像 `OTLP_EXCEPTED_FILES` :121 形态 · 内容 = 仅 `graph.py` 文件 + 仅
+  `freegraph.rendering` 目标；⚠️ 2026-12-17 analyze 轮补注：豁免键 MUST 用
+  **仓库相对全路径** `src/freegraph/contracts/graph.py`（MUST NOT 仅 basename——
+  防 `tests/contracts/` 下未来同名文件被误豁免））；`scan_internal_imports` /
+  `_check_internal_target` 增**双精确分支**（文件路径 + import 目标同时命中才豁免；
+  contracts 层其余任何内部 import 仍红）；追加门禁自检用例（喂临时违规目录：另一
+  contracts 文件顶层 `from freegraph.rendering import ...` MUST 仍红 ⇒ 证明豁免
+  不泛化）。per 裁定 13 / plan D-13 / R-13。
+- [X] T045 [P] `harness/scripts/gates/gate_G25_import_graph.py`：`allow()` 增
+  `png-wiring-L1-L3` 分支（镜像 `trace-wiring-L3-L5` :52-58 形态：仅当
+  `source.exception == "png-wiring-L1-L3"` 且目标模块 == `freegraph.rendering` 放行；
+  其它反向 import 一律仍按既有真值表判违规）。
+- [X] T046 `specs/b3f1-scaffold-ci-gates/contracts/layer-registry.md`：§1 条目表
+  `src/freegraph/contracts/` 行例外列追加 `png-wiring-L1-L3`；§2 例外说明区增行
+  （镜像 trace-wiring 行 · 写明「仅 `contracts/graph.py::draw_mermaid_png` 惰性接线
+  → `freegraph.rendering` 单一目标；**不是** L1 → L2/L4/L5 通行证」）。
+- [X] T047 门禁实跑验证：`.venv/bin/python -m pytest tests/contracts/test_architecture.py -q`
+  + `G25 --root . --registry specs/b3f1-scaffold-ci-gates/contracts/layer-registry.md`
+  退出码 0；记录输出。
+- [X] T048 `specs/b33f1-local-graph-renderer/contracts/renderer-contract.md`：新增
+  **§5 增量修订节**（T-2 · 簇盒语义：归属 = L1 `_cluster_ancestors` 前缀链 · 末段重名
+  `ValueError` 同 `draw_mermaid` 判词 · 簇盒几何 = 成员并集 + padding + 标签行 ·
+  嵌套外→内 painter 序 · SVG `data-cluster-id` · 原 §5 条款保留 + 注记）+ §10 追加
+  「B23F1 接线已兑现（2026-12-17 增量）」注记 + §11「不做子图展开/折叠」追加边界注记
+  （**簇盒 ≠ 展开/折叠**）。**拆分而不删**。
+
+**Checkpoint**: 门禁批独立合入后全量仍绿（例外未启用前零行为变化）；T-2 契约文就位。
+
+## Phase 9: User Story 2 增量 - 真实渲染主体与簇框 (Priority: P1) 🎯 MVP
+
+**Goal**: `draw_mermaid_png()` 经 `render_png(self)` 返回**反映真实拓扑**的 PNG
+（全节点 / 全边含条件边 / 名称 / metadata / xray 簇盒 · 确定性双面 · 零出站保持），
+占位判据 9 红点同批翻转（FR-021…FR-030 · SC-017…SC-022）。
+**Independent Test**: quickstart §5.1 / §5.2 冒烟命令原样通过（真实渲染 + 内容相关 +
+`data-cluster-id` 簇标识）+ `pytest tests/` 全绿。
+
+### 实现（内核 → 接线 · 顺序即依赖）
+
+- [X] T049 [US2] `src/freegraph/rendering/_layout.py`：⓪ **先采集改前基线**（3 张
+  代表性**无簇图**的 `render_png` / `render_svg` 字节 → 存为测试夹具 · T053 回归锚
+  的对照组 · MUST 在任何渲染代码改动之前完成 · 2026-12-17 analyze 轮补）；
+  ① :11 既有 import 行追加
+  `_cluster_ancestors`（L3→L1 合法 · `_metadata_entries` 同款先例）；② `_validate`
+  增补**簇末段重名预扫描**（文案与 `draw_mermaid` `contracts/graph.py:408-416` 同判词
+  `ValueError: Duplicate subgraph cluster name ...`）；③ 新增私有 `ClusterBox`
+  dataclass（`prefix` / `label` / `box` / `members` / `parent` · data-model §8.1 字段
+  逐字）+ `_cluster_groups(nodes)`（首现序 · 嵌套树 · members = nodes 相对序）；
+  ④ `build_layout` 扩展：层内排序键 = `(簇首现序 or -1, input_index, id)` →
+  簇盒 = 成员盒并集 + `cluster_padding`（**模块级私有常量** · MUST NOT 新增
+  `RenderOptions` 字段 · SC-020 · analyze 轮补注）+ 顶部标签行（末段文本 · 图集渲染 ·
+  fallback 兜底）→ 嵌套外盒先算 → 画布 = 节点 ∪ 簇盒 ∪ 边路径 ∪ 标签 并集 + margin
+  （**边路由不变** · FR-023 analyze 轮订正）；
+  ⑤ `Layout` 增 `clusters: tuple[ClusterBox, ...]`（**内部字段 · 非公开符号**；
+  无 `:` 前缀图 ⇒ `()`）；⑥ 簇样式 = **模块级私有常量**。
+  **回归锚**：无 `:` 前缀图输出与基线（⓪）**逐字节相同**。per D-14 / D-15 / FR-023。
+- [X] T050 [P] [US2] `src/freegraph/rendering/_svg.py`：`clusters` 组插在 `edges` 组**之前**
+  （绘制序 background → clusters(外→内) → edges → nodes）；每簇
+  `<g data-cluster-id="<原始前缀>">`（§6.4 XML 转义）+ `<rect>` + 标签 `<text>`；
+  无簇图 ⇒ 无 clusters 组（输出逐字节不变）。per D-16。
+- [X] T051 [P] [US2] `src/freegraph/rendering/_png.py`：簇盒矩形填充（同 painter 序：
+  背景 → 簇盒 → 边 → 节点）；MUST 消费同一 `Layout`（MUST NOT 独立布局 / 独立画布
+  尺寸逻辑）；RGB8 / filter 0 / `zlib.compress(...,9)` / 块序 IHDR-IDAT-IEND 不变。
+  per renderer-contract §7。
+- [X] T052 [US2] `src/freegraph/contracts/graph.py`：① `draw_mermaid_png` 方法体 =
+  **方法内惰性** `from freegraph.rendering import render_png` + `return render_png(self)`
+  （默认 `RenderOptions()`；**MUST NOT** `importlib` 绕行；签名 / 挂载点 / 返回类别
+  零变化）；② 方法 docstring 更新（真实渲染 + 裁定 11/12/13 + T-2/T-3 注记）；
+  ③ 模块 docstring :13「本模块**零** freegraph 内部 import」追加例外注记
+  （R-12：唯一例外 = 本方法惰性接线 · T-3）；④ 死代码退役注记（D-17）：
+  `_encode_placeholder_png` / `_placeholder_rgb_rows`（及仅被其引用的私有助手）
+  docstring 加「历史（M2 占位版）· 2026-12-17 起退役 · 现行 = `render_png` 接线」
+  ——**MUST NOT 物理删除**。per FR-021 / FR-024 / FR-030。
+- [X] T053 [P] [US2] 内核簇盒新单测 `tests/rendering/test_b33f1_cluster.py`（**新建** ·
+  署名头 + docstring 首语句 · G30）：前缀链派生（`a:b:c` 嵌套）· 首现序确定性 ·
+  末段重名 `ValueError` · 空图 32×32 · 同图同字节 / 不同图不同字节 · **无 `:` 前缀图
+  逐字节回归锚**（对照组 = T049⓪ 采集的改前基线夹具）· CJK 簇标签 fallback ·
+  **用户 id 自带 `:`（非 xray 派生）同样成簇**（同构口径 · FR-023 analyze 轮订正）·
+  SC-022 G1 惰性（子进程：`import freegraph.contracts` 后 `freegraph.rendering`
+  不在 `sys.modules`）。
+- [X] T054 [P] [US2] `tests/contracts/test_graph_png.py` 红点 ①–⑥ 翻转（spec §8 处置方向
+  逐条）：①`test_ihdr_is_64x64_rgb8` → 合法 RGB8 + 尺寸 = 布局输出（空图 32×32 另立
+  用例）；②`test_idat_decompresses_to_expected_scanlines` → 扫描行长按 IHDR 宽高
+  计算（废 12,352 常量）；③`test_palette_has_at_least_three_colors` → 废占位三色
+  断言（真实图多色另立）；④`test_image_is_not_monochrome` → 非空图非单色（空图
+  单色白 = 内核判据）；⑤`test_different_graphs_are_byte_identical` → **翻转**为
+  不同字节（FR-025）；⑥`test_png_calls_draw_mermaid_once_and_ignores_text` →
+  **翻转** `calls == 0`（图源同构 · D-13 静态断言配套）。恒绿判据（结构 / CRC /
+  IEND / bytes / 零参 TypeError / 特殊字符 / 条件边 / join）**逐字保留**。
+- [X] T055 [P] [US2] `tests/facade/test_get_graph.py`：`test_png_placeholder_is_content_independent`
+  （红点 ⑦ · T067③ 守卫）**翻转**为内容相关判词（docstring 注记 E-24 历史）；
+  追加簇框门面对照：编译嵌套子图 → `get_graph(xray=True)` 图形含簇标识（SVG
+  `data-cluster-id` 经 `render_svg` 判定）且 `draw_mermaid_png()` 成功；
+  `xray=False` ⇒ 无簇 + 与增量前逐字节相同（回归锚）。
+- [X] T056 [US2] `src/freegraph/rendering/__init__.py` 若需注记「B23F1 已接线」仅改 docstring
+  （公开面 `RenderOptions` / `render_png` / `render_svg` 三符号**零变化**）；随后运行
+  `.venv/bin/python -m pytest tests/rendering/ -q` 记录输出（B33F1 既有 10 文件 +
+  新 cluster 文件全绿）。
+- [X] T057 [US2] `tests/differential/parity_probe.py`：红点 ⑧ —— `png D-07` 翻转为
+  D-07′（同图同字节 STRICTER 保持）；新增 `png D-11`（内容相关 · freegraph-only ·
+  MUST NOT 断言上游相等）/ `png D-12`（簇分组 · 结构投影 · 上游对照受
+  `FREEGRAPH_ALLOW_UPSTREAM_PNG` 闸门 + 缺席即 skip · D-18）/ `png D-13`（图源同构：
+  `_layout.py` 源内无 `draw_mermaid` 调用静态断言 + 同一 `Graph` 的 PNG 与
+  `draw_mermaid()` 节点/边集合一致）；`tests/differential/test_parity_probe.py`
+  判词入口同批更新。
+- [X] T058 [US2] `harness/verification/B23F1/acceptance.py`：红点 ⑨ —— `_png_failures`
+  的 `WIDTH/HEIGHT=64` 判据翻转为内核语义（空图 32×32 · 非空图 = 布局输出）+
+  内容相关判据（两图字节相异）；A1–A4 原判据不动；实跑
+  `.venv/bin/python harness/verification/B23F1/acceptance.py` 退出码 0 并记录。
+
+**Checkpoint（= 本增量 MVP）**: quickstart §5.1/§5.2/§5.3 全部通过 +
+`pytest tests/` 全绿（红点 9 处处置完毕 · 无未登记变红 · SC-021）。
+
+## Phase 10: 增量 Polish（销账 · 承接 · 收尾）
+
+- [X] T059 [P] `COMPAT.md` 五行销账 / 重读：:51「真实渲染已交付」· :111 步 26 状态 ·
+  :180 `Graph` 机读行注记（占位口径 → 真实渲染 · `MATRIX_ROWS_UPDATABLE_BY_B23F1`
+  白名单已放行 · **等价程度不得变差**）· :239 #13 行 · :275 F 域行；机读段 **57 行**
+  恒定（`harness/verification/B24F1/acceptance.py:116` 判据复核）。
+- [X] T060 [P] B22F1 承接注记回填四件（**不重复销账**）：`harness/features/README.md`
+  :170 段 →「已兑现」；`harness/features/B23F1_draw_mermaid_png离线不阻断.md`
+  「下游承接（B22F1 增量）」节 →「已兑现」；B22F1 spec 增量节 §12 下一棒注记；
+  B22F1 E-24 注记（占位内容无关 → 内容相关 · 指向本增量）。
+- [X] T061 [P] 下游承接注记：B25F1 提示词初稿（终验覆盖真实 PNG · 其 spec P-04 旧
+  口径「占位 PNG / 归 v2」届时重读）；B34F1 提示词初稿（SVG `data-*` 复用纪律 +
+  **`data-cluster-id` 消费口径** · 簇框已由本增量交付 ⇒ 无遗留 owner）；B30F1
+  注记（`draw_mermaid_png` 同步静态面 · **零 async 镜像义务** · E-20 证据）。
+- [X] T062 [P] `harness/demo/visualization.py`：增「内容相关 + 簇框」目检项
+  （`looks_like_png` 恒绿判据不动 · **`target.py` 只读一字不动**）；
+  `harness/verification/B23F1/manual-verification.md` 追加增量节（五段式：环境 /
+  步骤 / 实测输出（字节数随内容变化 · 结构判据 · 出站计数 = 0）/ 结论 / 遗留）。
+- [X] T063 收尾核验：全量 `.venv/bin/python -m pytest -q tests/`（基线 3903 →
+  增量后全绿 · 新红点登记再处置）；R-12 / R-13 逐条核对；G 门禁全批（G21/G22/G23/
+  G25/G26/G27/G28/G29/G30）退出码记录；spec §12 自查逐项勾验；
+  `contracts/upstream-parity.md` §6 与 `contracts/png-contract.md` §10 增量修订节
+  与实际实现复核（plan「后续」批 7 · analyze 轮并入）；本文件全部增量任务
+  勾选 + 追加「执行记录 · Phase 8–10」节。
+
+## Dependencies & Execution Order（增量）
+
+```text
+Phase 8（T044–T048）──┬── T044 ∥ T045 ∥ T046（不同文件 · [P]）
+                      └── T047（依赖 T044+T045+T046）· T048 独立
+Phase 9 ── T049（内核簇盒 · 阻塞 T053/T055 簇判据）
+           T050 ∥ T051（_svg / _png · 依赖 T049 的 Layout.clusters）
+           T052（接线 · 依赖 T044+T045+T046 门禁就位 —— 否则 G2/G25 红）
+           T053（依赖 T049–T051）· T054/T055（依赖 T052 · 红点翻转与接线同批）
+           T056（依赖 T049–T051）· T057（依赖 T052）· T058（依赖 T052）
+Phase 10 ── T059 ∥ T060 ∥ T061 ∥ T062（全 [P] · 依赖 Phase 9 完成）→ T063（收尾）
+```
+
+### Parallel Opportunities（增量）
+
+- Phase 8：T044 / T045 / T046 三文件互不重叠 ⇒ 全 [P]；T048 随时可并行。
+- Phase 9：T050 与 T051 互不重叠（不同文件）⇒ [P]；T053 / T054 / T055 / T056 为
+  不同测试文件 ⇒ T052 完成后可全 [P]。
+- Phase 10：T059–T062 四路全 [P]（文档 / 提示词 / demo 互不重叠）。
+
+### Story 覆盖对照
+
+| spec 故事 | 增量处置 | 任务 |
+|---|---|---|
+| US1 离线不阻断（P1） | 判据不变（内核零出站 · 恒绿面）| T053（G1 惰性）· T058（A1 保持）· T063（G27/G28 复跑） |
+| US2 字节能直接展示（P2） | **增量主体**：真实渲染 + 簇框 + 内容相关 | T049–T058 全部 |
+| US3 零出站（P3） | 判据不变（恒绿面 · 静态扫描扩渲染路径） | T063（G26/G4 全批） |
+
+**MVP 建议**：Phase 8 + Phase 9 为**原子交付批**（红点翻转与接线不可分）；Phase 10
+可随后独立合入。合入顺序 = 8 → 9 → 10，每 Phase 后全量重跑。
+
+---
+
+## 执行记录 · Phase 8–10（2026-12-17 · 真实渲染增量 · 串行步 26）
+
+> **20 个任务全部完成**（T044–T063 · 均已勾选 `[X]`）。TDD：T053 先行写红
+> （6 failed = 簇盒未实现）⇒ T049–T051 实现 ⇒ 全绿。
+
+### 门禁与验证矩阵（实测）
+
+| 项 | 结果 |
+|---|---|
+| 全量 `pytest tests/` | **3921 passed / 17 skipped / 0 failed**（基线 3903 → +18 新用例） |
+| G28 断网等价（`unshare --net`） | **PASS** · 3909 passed / 19 skipped / 10 deselected |
+| G21 / G22 / G23 / G24 / G25 / G26 / G27 / G29 | **全 PASS**（exit 0） |
+| G30 | ⚠️ **基线即红 · 零新增**——8 条违规与 B10F1 登记基线**逐字相同**（`target.py` 只读基准 ×2 + Q7 报告 / architecture-gates.md ×6）⇒ 不归因本增量（先例判据） |
+| `test_architecture.py`（G2 豁免自检） | **200 passed**（含 `png-wiring` 精确性正反用例） |
+| `test_gates.py`（G25 自检） | **45 passed**（含 png-wiring 正反用例 ×2） |
+| B23F1 acceptance | **PASS**（exit 0 · A1–A4 + 增量判据：空图 32×32 / 内容相关 / 非单色） |
+| B24F1 acceptance | **PASS**（68 checks · 机读段 57 行恒定） |
+| `visualization.py` | **35 断言全过**（V4/V6/V7 + B23F1 增量目检项） |
+| quickstart §5.1 / §5.2 / §5.3 | 全过（真实渲染 / 簇盒 / G1 惰性 + 门禁） |
+| `target.py` | `git diff` **为空**（只读基准零改动） |
+
+### 落点清单
+
+- **T-3 门禁批**：`test_architecture.py`（`PNG_WIRING_EXCEPTED` + 双精确豁免 + 自检）、
+  `gate_G25_import_graph.py`（`png-wiring-L1-L3` 分支）、`layer-registry.md`（文件级
+  条目 + §0.2 规则 + §2 对照 + 📌 注记）、`test_gates.py`（G25 正反自检 ×2）。
+- **T-2 契约批**：`renderer-contract.md` §5/§10/§11 注记 + **§12 增量修订节**（簇盒语义）。
+- **内核簇盒**：`_layout.py`（`_cluster_ancestors` 复用 + 末段重名预扫描 + `_cluster_groups`
+  + 层内簇连续排序 + 簇盒几何 + 画布并集 + 平移）、`_svg.py`（clusters 组先行 +
+  `data-cluster-id`）、`_png.py`（簇盒填充 painter 序）。
+- **接线**：`contracts/graph.py::draw_mermaid_png` 惰性 `render_png(self)` + 模块/方法
+  docstring 注记 + 占位死代码退役注记 ×3（拆分而不删）。
+- **测试**：`test_b33f1_cluster.py`（**新建** 11 用例 · 含 T049⓪ 基线夹具回归锚）、
+  `test_graph_png.py` 红点①–⑥翻转、`test_get_graph.py` 红点⑦翻转 + 簇框门面对照、
+  `parity_probe.py` D-07′ + D-11/D-12/D-13、`acceptance.py` 判据翻转。
+- **文档 / 承接**：COMPAT 五行销账（:51/:111/:180/:239/:275）、B22F1 回填四件
+  （README :53 + E-24 + §12 下一棒 + B23F1 提示词初稿）、B25F1/B34F1/B30F1 承接注记、
+  `manual-verification.md` 增量节（五段式 + 追认签署行）。
+
+### 备注
+
+- **T049⓪ 基线夹具** = `tests/rendering/fixtures_b23f1_baseline/`（3 图 × PNG+SVG ·
+  改码前采集 · 回归锚判据 = 无 `:` 前缀图输出逐字节相同）。
+- **重名判词**实测对齐：`_validate` 与 `draw_mermaid` 同款
+  `ValueError: Duplicate subgraph cluster name ...`（冲突形态 = 多层前缀末段相同 ·
+  如 `m:n:x` / `k:n:y`；单层 id 不冲突——实现轮以实测钉死）。
+- **G28 本地可跑**：本环境 `unshare --net` 可用 ⇒ 未走「跳过并注记」先例，直接实跑绿。

@@ -116,6 +116,10 @@ class RenderOptions:
 
 ## 5. 布局契约
 
+> ⚠️ **2026-12-17 增量注记（T-2 · B23F1 裁定 12）**：本节自本注记起被 **§12 增量修订节**
+> 增补**簇盒布局语义**（簇归属 / 簇盒几何 / 标签行 / 嵌套序 / 画布并集）；本节原条款
+> **逐字保留**（拆分而不删）· 与 §12 冲突处以 §12 为准。
+
 ### 5.1 回边识别
 
 - 按 `Graph.nodes` 顺序、`Graph.edges` 顺序做**迭代 DFS**；
@@ -260,6 +264,10 @@ class RenderOptions:
 - **B23F1**：`Graph.draw_mermaid_png(self) -> bytes` MUST 调用
   `freegraph.rendering.render_png(self)`；默认 `RenderOptions()`；MUST NOT 重新实现布局 /
   PNG 编码 / 字体；旧 spec 的「以 `draw_mermaid()` 文本为唯一图源」由本契约取代。
+  > ✅ **2026-12-17 接线兑现注记（B23F1 增量 · 串行步 26）**：本条已由 B23F1 真实渲染
+  > 增量兑现——`draw_mermaid_png` 方法体内**函数级惰性** `from freegraph.rendering
+  > import render_png`（调用时加载 · G1 惰性不变量保持）；L1 → L3 的层例外 =
+  > `png-wiring-L1-L3`（层注册表 + G2 `PNG_WIRING_EXCEPTED` 同口径 · 裁定 13 · T-3）。
 - **B34F1**：若复用 SVG 静态视图，MUST 使用本契约 §6.3 的 `data-*` 标识；
   MUST NOT 另造私有 JSON 或改 SVG 结构。
 
@@ -268,10 +276,66 @@ class RenderOptions:
 ## 11. 明确不做
 
 - 不改 `Graph.draw_mermaid()` / `Graph.draw_mermaid_png()`。
+  > ⚠️ **2026-12-17 边界注记**：本条约束的是 **B33F1 自身不改**这两个方法；
+  > B23F1 增量（串行步 26）对 `draw_mermaid_png` 的接线改动归 B23F1（§10 · T-3）。
 - 不加 `Graph.draw_svg()` / `Graph.draw_png()`。
 - 不做子图 `xray` 展开 / 折叠（B27F1）。
+  > ⚠️ **2026-12-17 边界注记**：**簇盒布局（§12）≠ 子图展开 / 折叠**——簇盒只是
+  > 把「已有 `:` 前缀节点的分组」**可视化**（背景盒 + 标签），不改变节点的展开语义、
+  > 不提供展开 / 折叠交互（那仍归 B27F1 / B34F1 边界）。
 - 不做交互式 IDE / 前端（B34F1）。
 - 不做上游完整样式参数族（`curve_style` / `node_colors` / `frontmatter_config` /
   `proxies` / `draw_method` / `output_file_path` / `base_url` / `max_retries` 等）。
 - 不做 PDF / JPEG / WebP / GIF。
 - 不落盘 / 不写临时文件 / 不读系统字体 / 不读环境变量 / 不联网。
+
+---
+
+## 12. 2026-12-17 增量修订节：簇盒布局（T-2 · B23F1 裁定 12 · 拆分而不删）
+
+> 权威 = `specs/b23f1-draw-mermaid-png-offline/spec.md` 增量节（裁定 12 · FR-023）+
+> `plan.md` 增量节 D-14…D-16 + `research.md` §4。**本节增补 §5 / §6 / §7**；
+> 原条款逐字保留，冲突处以本节为准。
+
+### 12.1 簇归属（D-14 · 图源同构）
+
+- 簇 = 节点 id 的 **`:` 前缀链**（复用 L1 私有 `_cluster_ancestors` ·
+  `contracts/graph.py`——与 `Graph.draw_mermaid()` 的结构簇框**同一算法**）；
+- **无 xray 特判**：用户自定义 id 自带 `:` 同样成簇（= `draw_mermaid` 既有口径）；
+  **无 `:` 前缀节点的图 MUST 无簇**（`clusters = ()` ⇒ 输出与本修订前**逐字节相同**）；
+- 簇序 = 前缀在 `Graph.nodes` 中的**首现顺序**（确定性 · 与 `draw_mermaid` D-21 同款）；
+- **末段重名** ⇒ `_validate` 预扫描抛 `ValueError`（文案与 `draw_mermaid` 同判词
+  `Duplicate subgraph cluster name ...`）——失败信号与文本面一致（FR-026）。
+
+### 12.2 簇盒几何（D-15）
+
+- **层内排序键** = `(簇首现序 or -1, input_index, id)`（同簇成员同层相邻 ⇒
+  兄弟簇盒不交叠；无簇图排序键退化为 `(−1, input_index, id)` = 原序）；
+- **簇盒** = 成员节点盒并集包围盒 + `cluster_padding`（**模块级私有常量** ·
+  MUST NOT 新增 `RenderOptions` 字段——公开快照零改动）+ **顶部标签行**
+  （标签 = `prefix.rsplit(":", 1)[-1]` · 字体图集渲染 · 未覆盖 codepoint 走
+  fallback 字形）；
+- **嵌套簇** = 父盒先算 / 先画，子盒后算 / 后画（painter 序 外→内）；
+- **边路由不变**（§5.4 逐字有效）：边仍按节点盒路由，簇盒 = **背景层**
+  （绘制在边与节点之下）；
+- **画布** = 节点 ∪ 簇盒 ∪ 边路径 ∪ 标签盒 的并集 + `margin`（§5.5 的扩展 ·
+  空图 32×32 不变）。
+
+### 12.3 SVG / PNG 绘制契约（D-16）
+
+- **绘制序**（两出口一致 · 同一 `Layout`）：背景 → **簇盒（外→内）** → 边 → 节点；
+- SVG：新增 `<g id="clusters">`（插在 `<g id="edges">` **之前**）；每簇
+  `<g data-cluster-id="<原始前缀>">`（XML 转义照 §6.4）+ `<rect>` + 标签 `<text>`；
+  `data-cluster-id` 保存**原始字符串**（B34F1 消费口径 · §6.3 `data-*` 纪律同款）；
+- PNG：簇盒 = 矩形填充 + 描边（直角 · 位图无圆角原语）+ 标签位图文本；
+  RGB8 / filter 0 / `zlib.compress(...,9)` / 块序 `IHDR`+`IDAT`+`IEND` / 无附属块
+  （§7 逐字不变）。
+
+### 12.4 不变量增补
+
+| 项 | 契约 |
+|---|---|
+| 无 `:` 前缀图 | `clusters = ()` ⇒ SVG / PNG 与本修订前**逐字节相同**（回归锚 · B23F1 T049⓪ 夹具） |
+| 确定性 | 簇序 / 成员序 / 盒坐标全部由输入序决定（§9 不变量对簇盒同样成立） |
+| 纯函数 | 簇派生无全局状态 / 无缓存（`_cluster_groups` 为纯函数） |
+| 零新增公开符号 | `ClusterBox` / `clusters` 均为 `_layout` 内部符号；`rendering/__init__.py` 公开面不变 |

@@ -299,3 +299,88 @@ ModuleNotFoundError: No module named 'IPython'
 | 无「未登记的分叉」 | ✅ |
 | 换版本重核义务 | §0.1 已写明 |
 | 行为断言有实测支撑 | ✅（E-1…E-8） |
+
+---
+
+## §4 2026-12-17 增量决策（真实渲染 · 串行步 26 · D 编号续接 §1）
+
+> 权威输入 = spec 增量节（裁定 11/12/13）+ clarify 轮探针 E-09…E-21（spec §1）。
+> spec §11 的 5 个 plan 待定项（P-1…P-5）在本节全部钉死为 D-13…D-18。
+
+### D-13 · 接线机制：方法内惰性 import + G2 镜像豁免 + G25 注册表例外（P-2 钉死）
+
+- **Decision**：`draw_mermaid_png` 方法体内 `from freegraph.rendering import render_png`
+  （调用时加载）；G2 = `test_architecture.py` 增 `PNG_WIRING_EXCEPTED = {"graph.py":
+  "freegraph.rendering"}` 常量 + `_check_internal_target` 双精确分支（镜像
+  `OTLP_EXCEPTED_FILES` 先例 :121/:296）+ 门禁自检追加；G25 = 层注册表新例外
+  `png-wiring-L1-L3` + `gate_G25.allow()` 同名分支（镜像 `trace-wiring-L3-L5`）。
+- **Rationale**：接线**字面兑现** renderer-contract §10；依赖关系对门禁透明可审计；
+  G1 惰性不变量保持（SC-022）。
+- **Alternatives considered**：`importlib.import_module` 绕行（零门禁改动，但绕过
+  AST 门禁 = 治理死账 · 与 D-18 先例相悖 ⇒ 否决）；把方法挪层（破 B2F1/T-1 +
+  偏离上游挂载点 `graph.py:635` ⇒ 否决）。
+
+### D-14 · 簇归属：复用 L1 `_cluster_ancestors` 前缀链（P-4 钉死）
+
+- **Decision**：`_layout.py` 既有 import 行（:11）追加 `_cluster_ancestors`；
+  簇 = 节点 id 的 `:` 前缀链（`"m:n:y"` ⇒ 簇 `m` 与 `m:n`）；**无 xray 特判**；
+  `_validate` 增补簇末段重名预扫描（与 `draw_mermaid:408-416` 同款 `ValueError`）。
+- **Rationale**：与 `draw_mermaid` 结构簇框（B22F1 增量 D-16/FR-030）**同一算法** =
+  图源同构；用户 id 自带 `:` 同样成簇（mermaid 文本已如此 · PNG 必须一致，否则
+  「PNG 与文本投影不一致」）；L1 私有助手复用有 `_metadata_entries` 先例
+  （renderer-contract §5.3 明文「渲染器不复制标量/排序规则」）。实测：
+  `_cluster_ancestors("m:n:y") == ("m", "m:n")`；重名簇 `draw_mermaid` 抛
+  `ValueError: Duplicate subgraph cluster name ...`（2026-12-17 沙箱复跑）。
+- **Alternatives considered**：从边结构推簇（与 mermaid 文本口径分裂 ⇒ 否决）；
+  渲染器内复制一份前缀算法（重复载体 · 违原则 XII ⇒ 否决）。
+
+### D-15 · 簇盒布局：同层簇连续排序 + 簇包围盒 + 嵌套外盒先画（P-3 钉死）
+
+- **Decision**：① 层内排序键 = `(簇首现序 or -1, input_index, id)`；② 簇盒 = 成员盒
+  并集包围盒 + `cluster_padding` + 顶部标签行（末段文本 · 字体图集渲染 · fallback
+  字形兜底）；③ 嵌套 = 父盒先画 / 子盒后画；④ 画布 = 全元素并集 + margin；
+  ⑤ 样式 = `_layout.py`/`_svg.py` 模块级私有常量（**零 `RenderOptions` 新字段**）。
+- **Rationale**：同簇成员同层相邻 ⇒ 兄弟簇盒不交叠；包围盒方案保持既有分层引擎
+  不动（零重造）；样式常量化 ⇒ `public-api-snapshot.txt` 零改动（SC-020）。
+  无 `:` 前缀图（xray=False 的正常形态即此类 · 判据 = 前缀存在性非 xray 取值 ·
+  2026-12-17 analyze 轮同构口径订正）⇒ `clusters = ()` ⇒ 输出与改前基线**逐字节相同**
+  = B33F1 全部内核用例天然回归锚。
+- **Alternatives considered**：mermaid/dagre 式「簇为一等布局单元」（列式布局重写
+  ⇒ 引擎重造 · 违 §10 零重造红线 ⇒ 否决）；新增 `RenderOptions` 样式字段
+  （破公开快照 + 违裁定 11 精神 ⇒ 否决）。
+
+### D-16 · SVG/PNG 绘制契约：clusters 组先行 + `data-cluster-id`
+
+- **Decision**：SVG 绘制序 = background → **clusters（外→内）** → edges → nodes；
+  每簇 `<g data-cluster-id="<原始前缀>">`（XML 转义 · §6.4 纪律）+ `<rect>` + 标签
+  `<text>`；PNG 同序填充；`xray=False` ⇒ 无 clusters 组。
+- **Rationale**：簇盒是「分组背景」语义 ⇒ 必须在边/节点之下；`data-*` 标识 =
+  renderer-contract §6.3 纪律 ⇒ B34F1（步 28）消费口径直接可用。
+- **Alternatives considered**：簇盒覆盖在节点上（遮挡 ⇒ 否决）；无标识裸矩形
+  （B34F1 无法消费 ⇒ 否决）。
+
+### D-17 · 占位死代码：仅退役注记 · 不物理删除（P-1 钉死）
+
+- **Decision**：`_encode_placeholder_png` / `_placeholder_rgb_rows`（及仅被其引用的
+  私有助手）保留 + docstring 注记「历史（M2 占位版）· 2026-12-17 起退役 · 现行 =
+  `render_png` 接线」。
+- **Rationale**：宪法 v1.14.0「拆分而不删」；物理删除属破坏性清理，收益（数百字节）
+  不抵可追溯性损失。
+- **Alternatives considered**：顺手删除（违治理原则 ⇒ 否决）。
+
+### D-18 · 差分 skip 策略：沿用 `FREEGRAPH_ALLOW_UPSTREAM_PNG` 既有闸门（P-5 钉死）
+
+- **Decision**：D-12 上游簇框对照仅在 `FREEGRAPH_ALLOW_UPSTREAM_PNG=1` 且网络可用时
+  跑（`test_parity_probe.py:359-366` 既有）；freegraph 侧断言全部本地判定。
+- **Rationale**：B5F2「缺席即 skip」纪律 + mermaid.ink 外呼红线（CI 默认零外呼）。
+
+## §5 2026-12-17 增量证据（编号续接 §2 · 详表 = spec 增量节 §1 E-09…E-21）
+
+| # | 证据 | 结论 |
+|---|---|---|
+| E-09…E-13 | 内核 / 占位探针（空图 32×32 单色 · 确定性双面 · metadata/边/CJK 上图 · 平铺无簇 · 占位 173B） | 接线判据与翻转批的实测基础 |
+| E-14…E-19 | 上游 1.9.1 行号重核 + DNS 拦截离线 `ValueError` 实跑 | D-04/D-08 判词 1.9.1 复证；**版本漂移 1.6.3/1.7.6 → 1.9.1 登记** |
+| E-20 | 上游 `graph.py` 零 `async def` | B30F1 镜像义务 = 零 |
+| E-21 | 全量基线 3903 passed / 17 skipped | §8 扫描清单「现绿」基线 |
+| E-22（本轮新增） | `_cluster_ancestors("m:n:y") == ("m","m:n")`；带前缀图 `draw_mermaid` 输出含 `subgraph sub` 块；末段重名抛 `ValueError: Duplicate subgraph cluster name` | D-14 复用路径可行；重名判词同款有源 |
+| E-23（本轮新增） | `_layout.py:11` 已 `from freegraph.contracts.graph import ... _metadata_entries` | L1 私有助手复用先例在册（D-14 依据） |
