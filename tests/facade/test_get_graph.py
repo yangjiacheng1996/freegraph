@@ -165,8 +165,10 @@ def test_nested_graph_mermaid_consumption_via_facade() -> None:
     assert text.startswith("---\n")  # frontmatter 起始（T-7）
 
 
-def test_png_placeholder_is_content_independent() -> None:
-    """**守卫件**（E-24 · B23F1 占位语义零影响：字节与 mermaid 内容无关）。"""
+def test_png_is_content_dependent() -> None:
+    """**守卫件翻转**（红点⑦ · 2026-12-17 真实渲染增量）：原 E-24/T067③
+    「占位字节与内容无关」判据退役 ⇒ 内容相关（FR-025 · D-11）——
+    不同图 ⇒ 不同字节；同图 ⇒ 同字节（确定性保持）。"""
     from freegraph.graph import END, START, StateGraph
 
     builder_a = StateGraph(State)
@@ -175,4 +177,34 @@ def test_png_placeholder_is_content_independent() -> None:
     builder_a.add_edge("a", END)
     data_a = builder_a.compile().get_graph().draw_mermaid_png()
     data_empty = Graph().draw_mermaid_png()
-    assert data_a == data_empty  # 占位字节恒定（不随图内容变化）
+    assert data_a != data_empty  # 内容相关（真实渲染）
+    graph = builder_a.compile().get_graph()
+    assert graph.draw_mermaid_png() == data_a  # 同图同字节（FR-025 核心保持）
+
+
+def test_png_cluster_boxes_via_facade() -> None:
+    """簇框门面对照（FR-023 · 裁定 12 · 同构口径）：嵌套子图 xray=True ⇒
+    图形含簇标识；xray=False（无前缀节点）⇒ 无簇盒。"""
+    from freegraph.graph import END, START, StateGraph
+    from freegraph.rendering import render_svg
+
+    inner = StateGraph(State)
+    inner.add_node("inner_a", node_a)
+    inner.add_edge(START, "inner_a")
+    inner.add_edge("inner_a", END)
+    parent = StateGraph(State)
+    parent.add_node("sub", inner.compile())
+    parent.add_edge(START, "sub")
+    parent.add_edge("sub", END)
+    compiled = parent.compile()
+
+    # xray=True ⇒ 前缀节点 ⇒ SVG 含 data-cluster-id（B34F1 消费口径）
+    true_graph = compiled.get_graph(xray=True)
+    svg = render_svg(true_graph)
+    assert 'data-cluster-id="sub"' in svg
+    assert true_graph.draw_mermaid_png()  # PNG 同 Layout 消费
+
+    # xray=False ⇒ 无前缀节点 ⇒ 无 clusters 组（同构口径：判据 = 前缀存在性）
+    false_graph = compiled.get_graph(xray=False)
+    assert 'id="clusters"' not in render_svg(false_graph)
+    assert false_graph.draw_mermaid_png()

@@ -1,6 +1,10 @@
 # Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
 
-"""B33F1 PNG 光栅化与编码：RGB8、标准库 zlib/struct、确定性。"""
+"""B33F1 PNG 光栅化与编码：RGB8、标准库 zlib/struct、确定性。
+
+2026-12-17 增量（B23F1 · T-2 · D-16）：簇盒填充先行（背景 → 簇盒 → 边 → 节点 ·
+与 SVG 同一 `Layout` · painter 序一致）。
+"""
 
 from __future__ import annotations
 
@@ -8,7 +12,16 @@ import struct
 import zlib
 
 from ._font import FontAtlas, Glyph, glyph_for
-from ._layout import Box, Layout, LayoutEdge, LayoutNode
+from ._layout import (
+    _CLUSTER_FILL,
+    _CLUSTER_STROKE,
+    _CLUSTER_TEXT,
+    Box,
+    ClusterBox,
+    Layout,
+    LayoutEdge,
+    LayoutNode,
+)
 from ._options import RenderOptions
 
 __all__ = ["PngCanvas", "encode_png", "render_png"]
@@ -233,9 +246,28 @@ def _draw_node(
         canvas.draw_text(line.text, x, y, atlas, options.font_size, text)
 
 
+def _draw_cluster(
+    canvas: PngCanvas, cluster: ClusterBox, options: RenderOptions, atlas: FontAtlas
+) -> None:
+    """B23F1 簇盒（D-16）：矩形填充 + 描边（直角 · 位图无圆角原语）+ 标签。"""
+    box = cluster.box
+    canvas.fill_rect(box.x, box.y, box.width, box.height, _rgb(_CLUSTER_FILL))
+    canvas.stroke_rect(box.x, box.y, box.width, box.height, _rgb(_CLUSTER_STROKE))
+    canvas.draw_text(
+        cluster.label,
+        box.x + 4,
+        box.y + 2,
+        atlas,
+        options.font_size,
+        _rgb(_CLUSTER_TEXT),
+    )
+
+
 def render_png(layout: Layout, options: RenderOptions, atlas: FontAtlas) -> bytes:
     """把同一份 `Layout` 光栅化为 RGB8 PNG。"""
     canvas = PngCanvas(layout.width, layout.height, _rgb(options.background_color))
+    for cluster in layout.clusters:  # B23F1：簇盒在边与节点之下（painter 序）
+        _draw_cluster(canvas, cluster, options, atlas)
     for edge in layout.edges:
         _draw_edge(canvas, edge, options, atlas)
     for node in layout.nodes:

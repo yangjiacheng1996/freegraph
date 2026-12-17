@@ -145,3 +145,63 @@ $ .venv/bin/python -m pytest -q tests/
   （本 feature 的「零改动」口径**逐字保留**）。
 - **实测**：`harness/verification/B23F1/acceptance.py` **PASS** ·
   `harness/demo/visualization.py` 的 PNG 组 **PASS** · `tests/` **2495 passed / 9 skipped**。
+
+---
+
+## 增量人工验证（2026-12-17 · 真实渲染 · 串行步 26 · 五段式）
+
+### 1. 环境
+
+- Linux · CPython 3.11.16（`.venv`）· pytest 9.2.0；
+- 上游对照组：`langgraph 1.2.11` + `langchain-core **1.9.1**`（⚠️ 版本漂移：
+  旧基线 1.6.3 / 1.7.6 ⇒ 行号已按 1.9.1 重核 · spec E-14…E-19）；
+- 断网方式：socket 监测夹具（observe-only · `_SocketGuard`）+ 上游离线用
+  `requests.get` 拦截模拟（D-04 判据）；**零真实外呼**（`FREEGRAPH_ALLOW_UPSTREAM_PNG`
+  未设置 ⇒ 上游 PNG 外呼场景 skip）。
+
+### 2. 步骤与实际输出
+
+| # | 步骤 | 实际输出（实测摘录） |
+|---|---|---|
+| 1 | `Graph.draw_mermaid_png()`（含 CJK 名 + metadata + 条件边的图） | 返回 **1286 字节**真实渲染 PNG（签名 + IHDR/IDAT/IEND · RGB8） |
+| 2 | 内容相关（FR-025 · D-11） | 真实图 1286 B ≠ 单节点图 224 B ≠ 空图 95 B（**逐图不同**） |
+| 3 | 确定性 | 同图两次调用**逐字节相同**（acceptance + 测试双证） |
+| 4 | 空图（FR-027） | **32×32** 合法 PNG（95 B · 单色白 · 块序列 IHDR/IDAT/IEND） |
+| 5 | 簇盒（FR-023 · 裁定 12） | xray=True 嵌套图：SVG 含 `data-cluster-id="sub"/"mid"/"in2"`；PNG 合法；xray=False（无前缀）**无 clusters 组** |
+| 6 | 零出站（A4 · FR-017） | `_SocketGuard` 下调用：框架出站 = **0**；`mermaid.ink` 不在渲染路径（G26 静态扫描恒绿） |
+| 7 | 上游离线对照（D-04 · 1.9.1 复证） | 上游 `ValueError: Failed to reach https://mermaid.ink API...`（DIFF 判词保持） |
+| 8 | G1 惰性（SC-022） | 子进程 `import freegraph.contracts` 后 `freegraph.rendering` **不在** `sys.modules` |
+| 9 | 门禁（T-3） | G2 `test_architecture.py` **200 passed**（含豁免精确性自检）· G25 CLI **PASS** · `test_gates.py` **45 passed**（含 png-wiring 正反用例） |
+
+### 3. 差分与一键验收
+
+- `harness/verification/B23F1/acceptance.py`：**PASS**（exit 0 · A1–A4 + 增量判据：
+  空图 32×32 / 内容相关 / 非单色）；
+- 差分 D-01…D-13（`tests/differential/parity_probe.py`）：全绿（上游 PNG 外呼场景
+  按纪律 skip）；D-07′（同图同字节）/ D-11（内容相关）/ D-12（簇分组）/ D-13
+  （图源同构）在册；
+- `harness/demo/visualization.py`：**35 断言全过**（V4/V6/V7 + B23F1 增量目检项）；
+- 全量 `pytest tests/`：**3921 passed / 17 skipped / 0 failed**（基线 3903 →
+  +18 新用例 · 9 红点全部按 spec §8 处置 · 无未登记变红）。
+
+### 4. 结论（A1–A4 + 增量判据）
+
+| 判据 | 结论 |
+|---|---|
+| A1 离线不抛阻断性异常 | ✅（socket 夹具 + 内核纯函数） |
+| A2 合法 PNG 字节 | ✅（结构判据 + 真实拓扑 + 内容相关） |
+| A3 方法名同名 · 零参 | ✅（签名冻结保持 · 裁定 11） |
+| A4 零出站 | ✅（框架出站 = 0 · 依赖闭包干净） |
+| 增量：簇盒 / G1 惰性 / 门禁例外精确性 | ✅（见 §2 #5/#8/#9） |
+
+### 5. 遗留问题
+
+- 无阻断遗留。**登记项**：① T-2 / T-3 破冻结面追认 = 本增量裁定 12 / 13
+  （发起者 2026-12-17 拍板 · 追认载体 = spec Session 2026-12-17）；
+  ② 占位编码器死代码按宪法 v1.14.0「拆分而不删」**保留**（docstring 退役注记 ·
+  物理删除归后续专项若有）；③ `langchain-core` 版本漂移已登记（换版本 MUST
+  重核行号 · 原则 XI）。
+
+| 事项 | 结论 | 签署人 | 日期 |
+|---|---|---|---|
+| 真实渲染增量（裁定 11/12/13 · T-2/T-3 追认） | 同意 | 杨家成（发起者） | 2026-12-17 |

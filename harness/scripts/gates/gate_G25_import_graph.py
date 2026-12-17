@@ -61,11 +61,20 @@ def allow(
     `architecture-gates.md` G25 第 3 条 · `data-model.md` §5.2 **四处口径一致**。
 
     ``target_rel`` 是**精确模块路径**（仓库相对路径）；仅用于
-    ``trace-wiring-L3-L5`` 例外的**精确文件**判定。直接调用 ``allow(source, target)``
-    的旧用法仍然可用（此时 L5 目标会被判违规）。
+    ``trace-wiring-L3-L5`` 例外的**精确文件**判定与
+    ``png-wiring-L1-L3`` 例外（B23F1 · 2026-12-17）的**精确包前缀**判定。
+    直接调用 ``allow(source, target)`` 的旧用法仍然可用（此时 L5 目标会被判违规）。
     """
     if source.path == target.path:
         return True, ""
+    # ── 2026-12-17 · B23F1（裁定 13 · T-3）：只允许 contracts/graph.py 的
+    #    png-wiring 惰性接线 import freegraph.rendering（L1 → L3 单一目标）──
+    if source.exception == "png-wiring-L1-L3":
+        if target_rel is not None and target_rel.startswith(
+            "src/freegraph/rendering/"
+        ):
+            return True, ""
+        # 非 rendering 目标继续走既有方向判定（L1 同层 / 反向仍按既有规则）
     # ── 2026-11-21 · R-1：只允许 _stategraph.py → observability/_inject.py ──
     if source.exception == "trace-wiring-L3-L5":
         if target_rel == "src/freegraph/observability/_inject.py":

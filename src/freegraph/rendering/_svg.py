@@ -1,11 +1,23 @@
 # Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
 
-"""B33F1 SVG 序列化：手动 XML 生成、稳定 data-*、无外部资源。"""
+"""B33F1 SVG 序列化：手动 XML 生成、稳定 data-*、无外部资源。
+
+2026-12-17 增量（B23F1 · T-2 · D-16）：`clusters` 组先行（背景 → 簇盒 → 边 →
+节点）；每簇 `data-cluster-id`（原始前缀 · XML 转义）——B34F1 消费口径。
+"""
 
 from __future__ import annotations
 
 from ._font import FontAtlas
-from ._layout import Layout, LayoutEdge, LayoutNode
+from ._layout import (
+    _CLUSTER_FILL,
+    _CLUSTER_STROKE,
+    _CLUSTER_TEXT,
+    ClusterBox,
+    Layout,
+    LayoutEdge,
+    LayoutNode,
+)
 from ._options import RenderOptions
 
 __all__ = ["render_svg"]
@@ -91,6 +103,25 @@ def _edge_markup(
     return lines
 
 
+def _cluster_markup(
+    index: int, cluster: ClusterBox, options: RenderOptions, line_height: int
+) -> list[str]:
+    """B23F1 簇盒（D-16）：`data-cluster-id` = 原始前缀（§6.4 转义）。"""
+    box = cluster.box
+    return [
+        f'    <g id="cluster-{index}" class="cluster" '
+        f'data-cluster-id="{_escape_xml(cluster.prefix)}">',
+        f'      <rect x="{box.x}" y="{box.y}" width="{box.width}" '
+        f'height="{box.height}" rx="6" fill="{_escape_xml(_CLUSTER_FILL)}" '
+        f'stroke="{_escape_xml(_CLUSTER_STROKE)}" stroke-width="1.5"/>',
+        f'      <text x="{box.x + 8}" y="{box.y + line_height}" '
+        f'text-anchor="start" font-family="sans-serif" '
+        f'font-size="{options.font_size}" '
+        f'fill="{_escape_xml(_CLUSTER_TEXT)}">{_escape_xml(cluster.label)}</text>',
+        "    </g>",
+    ]
+
+
 def render_svg(layout: Layout, options: RenderOptions, atlas: FontAtlas) -> str:
     """返回合法、确定、无外部资源的 SVG 文本。"""
     width = layout.width
@@ -113,8 +144,13 @@ def render_svg(layout: Layout, options: RenderOptions, atlas: FontAtlas) -> str:
         "  </defs>",
         f'  <rect id="background" x="0" y="0" width="{width}" height="{height}" '
         f'fill="{_escape_xml(options.background_color)}"/>',
-        '  <g id="edges">',
     ]
+    if layout.clusters:  # B23F1：簇盒组在边组之前（背景 → 簇盒 → 边 → 节点）
+        lines.append('  <g id="clusters">')
+        for index, cluster in enumerate(layout.clusters):
+            lines.extend(_cluster_markup(index, cluster, options, line_height))
+        lines.append("  </g>")
+    lines.append('  <g id="edges">')
     for edge in layout.edges:
         lines.extend(_edge_markup(edge, options, line_height))
     lines.append("  </g>")

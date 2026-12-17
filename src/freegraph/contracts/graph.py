@@ -11,6 +11,10 @@
 > 二者路径不同、语义不同，**互不冲突**。
 
 本模块**零** freegraph 内部 import、**零**第三方 import（仅标准库）。
+> ⚠️ **2026-12-17 例外注记（B23F1 增量 · 裁定 13 · T-3）**：唯一例外 =
+> :meth:`Graph.draw_mermaid_png` 内的**函数级惰性**接线
+> ``from freegraph.rendering import render_png``（具名例外 ``png-wiring-L1-L3`` ·
+> 调用时加载 ⇒ 本模块导入期仍零内部 import · G1 惰性不变量保持）。
 """
 
 from collections.abc import Mapping
@@ -202,7 +206,11 @@ _PNG_CONNECTORS = ((20, 25, 32), (38, 43, 32))
 
 
 def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
-    """编码一个 PNG 块（长度 + 类型 + 数据 + CRC-32）。"""
+    """编码一个 PNG 块（长度 + 类型 + 数据 + CRC-32）。
+
+    ⚠️ **历史（M2 占位版）· 2026-12-17 起退役**（FR-030）：仅被占位编码器引用；
+    按宪法 v1.14.0「拆分而不删」**保留不删**。
+    """
     body = chunk_type + data
     return (
         struct.pack(">I", len(data))
@@ -212,7 +220,12 @@ def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
 
 
 def _placeholder_rgb_rows() -> bytes:
-    """生成 64×64 固定示意图标的原始扫描行（每行 filter 0 + RGB）。"""
+    """生成 64×64 固定示意图标的原始扫描行（每行 filter 0 + RGB）。
+
+    ⚠️ **历史（M2 占位版）· 2026-12-17 起退役**（FR-030 · B23F1 真实渲染增量）：
+    现行实现 = :meth:`Graph.draw_mermaid_png` 接线 ``freegraph.rendering.render_png``。
+    按宪法 v1.14.0「拆分而不删」**保留不删**（可追溯性）。
+    """
     background = bytes(_PNG_BACKGROUND)
     box_fill = bytes(_PNG_BOX_FILL)
     ink = bytes(_PNG_INK)
@@ -237,7 +250,12 @@ def _placeholder_rgb_rows() -> bytes:
 
 
 def _encode_placeholder_png(rows: bytes) -> bytes:
-    """把原始扫描行编码为最小合法 PNG（IHDR / IDAT / IEND）。"""
+    """把原始扫描行编码为最小合法 PNG（IHDR / IDAT / IEND）。
+
+    ⚠️ **历史（M2 占位版）· 2026-12-17 起退役**（FR-030 · B23F1 真实渲染增量）：
+    现行实现 = :meth:`Graph.draw_mermaid_png` 接线 ``freegraph.rendering.render_png``。
+    按宪法 v1.14.0「拆分而不删」**保留不删**（可追溯性）。
+    """
     ihdr = struct.pack(
         ">IIBBBBB",
         _PNG_WIDTH,
@@ -498,11 +516,23 @@ class Graph:
         return "\n".join(lines) + "\n"
 
     def draw_mermaid_png(self) -> bytes:
-        """导出**纯本地**的 PNG 字节（C15 · B23F1）。
+        """导出**纯本地**的真实渲染 PNG 字节（C15 · B23F1 · 2026-12-17 增量）。
 
-        v1 只返回固定示意图标的占位 PNG；先调用 :meth:`draw_mermaid` 作为唯一图源，
-        但 v1 不把文本像素化。对任何 ``Graph`` 成功；零网络 / 零环境变量 /
-        零文件副作用；同一 / 不同 ``Graph`` 均返回相同字节。
+        接线 = renderer-contract §10 唯一路径：方法体内调用
+        ``freegraph.rendering.render_png(self)``（默认 ``RenderOptions()``）——
+        返回**反映真实图拓扑**的字节（全节点 / 全边含条件边 / 名称 / metadata /
+        xray 簇盒 · FR-021/FR-023）；布局 / PNG 编码 / 字体**零重造**。
+
+        图源同构（FR-022）：``Graph`` 结构与 mermaid 文本互为同构投影，内核
+        **直读结构**（不解析文本 · 不再调用 :meth:`draw_mermaid` · MUST NOT
+        另写生成器）。对任何合法 ``Graph`` 成功；零网络 / 零环境变量 /
+        零文件副作用；同 ``Graph`` 同字节、**不同 ``Graph`` 不同字节**
+        （内容相关 · FR-025）。
+
+        惰性 import（调用时加载）= 具名例外 ``png-wiring-L1-L3``（裁定 13 ·
+        T-3）：``import freegraph.contracts`` MUST NOT 连带加载
+        ``freegraph.rendering``（G1 惰性不变量保持 · SC-022）。
         """
-        _ = self.draw_mermaid()
-        return _encode_placeholder_png(_placeholder_rgb_rows())
+        from freegraph.rendering import render_png  # png-wiring-L1-L3（T-3）
+
+        return render_png(self)

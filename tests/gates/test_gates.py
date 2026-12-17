@@ -378,6 +378,63 @@ def test_g25_rejects_trace_wiring_to_other_l5(isolated_copy: Path) -> None:
     assert "_probe_l3.py" in output, f"输出未指名违规文件：\n{output}"
 
 
+def test_g25_allows_png_wiring_l1_to_rendering(isolated_copy: Path) -> None:
+    """G25 · B23F1 T-3：`png-wiring-L1-L3` 例外条目 → `freegraph.rendering` ⇒ **通过**。"""
+    registry = isolated_copy / "layer-registry.md"
+    registry.write_text(
+        _registry_with_exception(
+            [("src/freegraph/contracts/graph_probe.py", "L1", "png-wiring-L1-L3")]
+        ),
+        encoding="utf-8",
+    )
+    probe = isolated_copy / "src" / "freegraph" / "contracts" / "graph_probe.py"
+    probe.write_text(
+        "def _export(graph):\n"
+        "    from freegraph.rendering import render_png\n"
+        "    return render_png(graph)\n",
+        encoding="utf-8",
+    )
+    result = run_gate(
+        "gate_G25_import_graph.py",
+        "--root",
+        str(isolated_copy),
+        "--registry",
+        str(registry),
+        cwd=isolated_copy,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, f"png-wiring 例外被误判：\n{output}"
+
+
+def test_g25_rejects_png_wiring_to_other_target(isolated_copy: Path) -> None:
+    """G25 · B23F1 T-3：例外**不泛化**——同条目 import 其它 L3（`_stategraph`）⇒ **失败**。"""
+    registry = isolated_copy / "layer-registry.md"
+    registry.write_text(
+        _registry_with_exception(
+            [("src/freegraph/contracts/graph_probe.py", "L1", "png-wiring-L1-L3")]
+        ),
+        encoding="utf-8",
+    )
+    probe = isolated_copy / "src" / "freegraph" / "contracts" / "graph_probe.py"
+    probe.write_text(
+        "from .._stategraph import StateGraph\n"
+        "\n"
+        "__all__ = [\"StateGraph\"]\n",
+        encoding="utf-8",
+    )
+    result = run_gate(
+        "gate_G25_import_graph.py",
+        "--root",
+        str(isolated_copy),
+        "--registry",
+        str(registry),
+        cwd=isolated_copy,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, f"png-wiring 例外被泛化（非 rendering 目标未拦）：\n{output}"
+    assert "graph_probe.py" in output, f"输出未指名违规文件：\n{output}"
+
+
 def test_g25_rejects_reverse_import(isolated_copy: Path) -> None:
     """G25 · **L1 import L3** ⇒ **失败**（反向 import）。"""
     result = _g25_on(

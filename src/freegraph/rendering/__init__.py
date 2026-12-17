@@ -4,11 +4,16 @@
 
 本模块是 L3 图定义层的独立渲染子包，只依赖标准库与 L1 契约层。
 公开面恰为 ``RenderOptions`` / ``render_png`` / ``render_svg``；不进入
-``freegraph.graph`` 的 8 符号门面，也不改 ``Graph`` 的方法面。
+``freegraph.graph`` 的 11 符号门面（现行口径 · 2026-12-17 订正），也不新增
+``Graph`` 方法。
 
 渲染器直接读取 ``Graph.nodes`` / ``Graph.edges``，不解析 mermaid 文本；
 SVG 与 PNG 共用同一份确定性布局。PNG 的文本来自包内 Apache-2.0 CJK
 位图字体集（``_assets/font_atlas.bin``），不读系统字体 / 环境变量 / 网络。
+
+> 2026-12-17 增量（B23F1 · 串行步 26）：``Graph.draw_mermaid_png()`` 已经
+> renderer-contract §10 接线到 :func:`render_png`（具名例外 ``png-wiring-L1-L3``
+> · 方法内惰性 import）；本模块自身新增**簇盒布局**（T-2 · renderer-contract §12）。
 """
 
 from __future__ import annotations

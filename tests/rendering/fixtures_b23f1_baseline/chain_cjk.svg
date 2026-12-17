@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="149" height="394" viewBox="0 0 149 394" role="img" aria-label="freegraph graph">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#52606D"/>
+    </marker>
+    <marker id="arrow-conditional" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7C3AED"/>
+    </marker>
+  </defs>
+  <rect id="background" x="0" y="0" width="149" height="394" fill="#FFFFFF"/>
+  <g id="edges">
+  <g id="edge-0" class="edge" data-source="__start__" data-target="agent" data-conditional="false">
+    <path d="M 74 58 L 74 86 L 74 86 L 74 114" fill="none" stroke="#52606D" stroke-width="1.5" marker-end="url(#arrow)"/>
+  </g>
+  <g id="edge-1" class="edge edge--conditional" data-source="agent" data-target="tools" data-conditional="true">
+    <path d="M 74 182 L 74 210 L 74 210 L 74 238" fill="none" stroke="#7C3AED" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrow-conditional)"/>
+    <rect x="51" y="197" width="46" height="26" rx="2" fill="#FFFFFF" stroke="#7C3AED" stroke-width="1"/>
+    <text x="74" y="217" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#7C3AED">route</text>
+  </g>
+  <g id="edge-2" class="edge" data-source="tools" data-target="__end__" data-conditional="false">
+    <path d="M 74 280 L 74 308 L 74 308 L 74 336" fill="none" stroke="#52606D" stroke-width="1.5" marker-end="url(#arrow)"/>
+  </g>
+  </g>
+  <g id="nodes">
+  <g id="node-0" class="node" data-node-id="__start__">
+    <rect x="37" y="16" width="75" height="42" rx="4" fill="#D9E8FF" stroke="#336699" stroke-width="1.5"/>
+    <text x="74" y="40" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#1F2933">
+      <tspan x="74" y="40">__start__</tspan>
+    </text>
+  </g>
+  <g id="node-1" class="node" data-node-id="agent">
+    <rect x="16" y="114" width="117" height="68" rx="4" fill="#D9E8FF" stroke="#336699" stroke-width="1.5"/>
+    <text x="74" y="138" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#1F2933">
+      <tspan x="74" y="138">智能体</tspan>
+      <tspan x="74" y="164">model = qwen</tspan>
+    </text>
+  </g>
+  <g id="node-2" class="node" data-node-id="tools">
+    <rect x="42" y="238" width="64" height="42" rx="4" fill="#D9E8FF" stroke="#336699" stroke-width="1.5"/>
+    <text x="74" y="262" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#1F2933">
+      <tspan x="74" y="262">tools</tspan>
+    </text>
+  </g>
+  <g id="node-3" class="node" data-node-id="__end__">
+    <rect x="39" y="336" width="71" height="42" rx="4" fill="#D9E8FF" stroke="#336699" stroke-width="1.5"/>
+    <text x="74" y="360" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#1F2933">
+      <tspan x="74" y="360">__end__</tspan>
+    </text>
+  </g>
+  </g>
+</svg>

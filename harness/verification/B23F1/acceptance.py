@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
-"""B23F1 一键验收：A1–A4（离线 / 合法 PNG / 同名方法 / 零出站）。"""
+"""B23F1 一键验收：A1–A4（离线 / 合法 PNG / 同名方法 / 零出站）。
+
+2026-12-17 增量（真实渲染 · 串行步 26）：占位尺寸判据（64×64 / 12,352 / ≥3 色）
+翻转为内核语义——尺寸 = 布局输出（空图 32×32 · FR-027）+ 内容相关（FR-025 ·
+D-11）+ 非空图非单色；A1–A4 原判据（离线 / 结构合法 / 同名 / 零出站）不动。
+"""
 
 from __future__ import annotations
 
@@ -18,9 +23,8 @@ EXIT_FAIL = 1
 EXIT_ENV = 2
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-WIDTH = 64
-HEIGHT = 64
-RAW_LENGTH = HEIGHT * (1 + WIDTH * 3)
+EMPTY_WIDTH = 32
+EMPTY_HEIGHT = 32
 
 
 class State(TypedDict, total=False):
@@ -88,11 +92,12 @@ def _png_failures(data: Any) -> list[str]:
         failures.append("trailing bytes after last chunk")
     if not chunks or chunks[0][0] != b"IHDR" or chunks[0][2] != 13:
         failures.append("first chunk is not IHDR(13)")
+        width = height = 0
     else:
         width, height, bit_depth, color_type, compression, filter_method, interlace = (
             struct.unpack(">IIBBBBB", chunks[0][1])
         )
-        if (width, height) != (WIDTH, HEIGHT):
+        if width < 1 or height < 1:
             failures.append(f"IHDR size is {width}x{height}")
         if (bit_depth, color_type) != (8, 2):
             failures.append(f"IHDR bit depth / color type is {bit_depth}/{color_type}")
@@ -109,19 +114,51 @@ def _png_failures(data: Any) -> list[str]:
         except zlib.error as exc:
             failures.append(f"IDAT decompression failed: {exc}")
         else:
-            if len(raw) != RAW_LENGTH:
-                failures.append(f"IDAT raw length is {len(raw)}, expected {RAW_LENGTH}")
-            colors: set[tuple[int, int, int]] = set()
-            for y in range(HEIGHT):
-                row = raw[y * (1 + WIDTH * 3) : (y + 1) * (1 + WIDTH * 3)]
+            expected = height * (1 + width * 3)
+            if len(raw) != expected:
+                failures.append(f"IDAT raw length is {len(raw)}, expected {expected}")
+            for y in range(height):
+                row = raw[y * (1 + width * 3) : (y + 1) * (1 + width * 3)]
                 if row[0] != 0:
                     failures.append("non-zero scanline filter")
                     break
-                for x in range(WIDTH):
-                    colors.add(tuple(row[1 + x * 3 : 4 + x * 3]))
-            if len(colors) < 3:
-                failures.append(f"only {len(colors)} distinct colors")
     return failures
+
+
+def _ihdr_dims(data: bytes) -> tuple[int, int] | None:
+    """取 IHDR 的 (width, height)；结构非法 ⇒ None。"""
+    if len(data) < 24 or not data.startswith(PNG_SIGNATURE):
+        return None
+    if data[8:12] != b"\x00\x00\x00\x0d" or data[12:16] != b"IHDR":
+        return None
+    width, height = struct.unpack(">II", data[16:24])
+    return width, height
+
+
+def _color_count(data: bytes) -> int:
+    """解码并返回不同颜色数（结构非法 ⇒ -1）。"""
+    dims = _ihdr_dims(data)
+    if dims is None:
+        return -1
+    width, height = dims
+    pos = 8
+    idat = bytearray()
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        kind = data[pos + 4 : pos + 8]
+        if kind == b"IDAT":
+            idat.extend(data[pos + 8 : pos + 8 + length])
+        pos += 12 + length
+    try:
+        raw = zlib.decompress(bytes(idat))
+    except zlib.error:
+        return -1
+    colors: set[tuple[int, int, int]] = set()
+    for y in range(height):
+        row = raw[y * (1 + width * 3) : (y + 1) * (1 + width * 3)]
+        for x in range(width):
+            colors.add(tuple(row[1 + x * 3 : 4 + x * 3]))
+    return len(colors)
 
 
 def main() -> int:
@@ -153,8 +190,13 @@ def main() -> int:
     failures.extend(f"A2 {item}" for item in _png_failures(data))
     if repeat != data:
         failures.append("A2 同一 Graph 两次调用字节不一致")
-    if empty != data:
-        failures.append("A2 空图与普通图字节不一致")
+    # ── 2026-12-17 增量判据（真实渲染 · FR-025 / FR-027）──
+    if _ihdr_dims(empty) != (EMPTY_WIDTH, EMPTY_HEIGHT):
+        failures.append(f"A2 空图不是 {EMPTY_WIDTH}x{EMPTY_HEIGHT}（FR-027）")
+    if empty == data:
+        failures.append("A2 空图与真实图字节相同（内容相关判据失效 · FR-025 / D-11）")
+    if _color_count(data) < 2:
+        failures.append("A2 真实图为单色（应含节点 / 边 / 文本着色）")
     if guard.calls != 0:
         failures.append(f"A4 框架出站 != 0（{guard.calls}）")
 

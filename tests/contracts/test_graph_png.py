@@ -1,6 +1,11 @@
 # Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
 
-"""B23F1 · ``Graph.draw_mermaid_png()`` 的 PNG 契约（C15）。"""
+"""B23F1 · ``Graph.draw_mermaid_png()`` 的 PNG 契约（C15）。
+
+2026-12-17 增量（真实渲染 · 串行步 26）：占位判据红点 ①–⑥ 按 spec §8 翻转
+（内容相关 / 尺寸随布局 / 不再消费 mermaid 文本）；结构 / CRC / IEND / 零参
+等恒绿判据**逐字保留**（拆分而不删）。
+"""
 
 from __future__ import annotations
 
@@ -12,12 +17,13 @@ import pytest
 from freegraph.contracts import Edge, Graph, Node
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-WIDTH = 64
-HEIGHT = 64
-RAW_LENGTH = HEIGHT * (1 + WIDTH * 3)
-BACKGROUND = (245, 245, 245)
-BOX_FILL = (217, 232, 255)
-INK = (51, 102, 153)
+
+
+def _ihdr(data: bytes) -> tuple[int, int, int, int, int, int, int]:
+    """首块 IHDR 的 (width, height, bit_depth, color_type, comp, filter, interlace)。"""
+    chunks = _parse_chunks(data)
+    assert chunks[0][0] == b"IHDR" and chunks[0][2] == 13
+    return struct.unpack(">IIBBBBB", chunks[0][1])
 
 
 def _parse_chunks(data: bytes) -> list[tuple[bytes, bytes, int]]:
@@ -48,13 +54,14 @@ def _decompress_idat(data: bytes) -> bytes:
 
 
 def _decode_colors(data: bytes) -> set[tuple[int, int, int]]:
+    width, height = _ihdr(data)[:2]
     raw = _decompress_idat(data)
-    assert len(raw) == RAW_LENGTH
+    assert len(raw) == height * (1 + width * 3)
     colors: set[tuple[int, int, int]] = set()
-    for y in range(HEIGHT):
-        row = raw[y * (1 + WIDTH * 3) : (y + 1) * (1 + WIDTH * 3)]
+    for y in range(height):
+        row = raw[y * (1 + width * 3) : (y + 1) * (1 + width * 3)]
         assert row[0] == 0
-        for x in range(WIDTH):
+        for x in range(width):
             colors.add(tuple(row[1 + x * 3 : 4 + x * 3]))
     return colors
 
@@ -108,14 +115,18 @@ def test_signature_and_first_chunk_is_ihdr() -> None:
     assert chunks[0][2] == 13
 
 
-def test_ihdr_is_64x64_rgb8() -> None:
-    _, body, _ = _parse_chunks(Graph().draw_mermaid_png())[0]
-    width, height, bit_depth, color_type, compression, filter_method, interlace = (
-        struct.unpack(">IIBBBBB", body)
-    )
-    assert (width, height) == (WIDTH, HEIGHT)
-    assert (bit_depth, color_type) == (8, 2)
-    assert (compression, filter_method, interlace) == (0, 0, 0)
+def test_ihdr_is_rgb8_and_size_follows_layout() -> None:
+    """红点①翻转（2026-12-17 · spec §8）：占位「固定 64×64」判据退役 ⇒
+    RGB8 不变 · 尺寸 = 布局输出（空图 32×32 另立判据见下 · FR-027）。"""
+    for graph in (Graph(), _conditional_graph()):
+        width, height, bit_depth, color_type, compression, filter_method, interlace = (
+            _ihdr(graph.draw_mermaid_png())
+        )
+        assert width >= 1 and height >= 1
+        assert (bit_depth, color_type) == (8, 2)
+        assert (compression, filter_method, interlace) == (0, 0, 0)
+    # 空图 32×32（FR-027 · 内核判据 E-09）
+    assert _ihdr(Graph().draw_mermaid_png())[:2] == (32, 32)
 
 
 def test_all_chunk_crcs_are_valid() -> None:
@@ -126,11 +137,14 @@ def test_all_chunk_crcs_are_valid() -> None:
         assert length == len(body)
 
 
-def test_idat_decompresses_to_expected_scanlines() -> None:
-    raw = _decompress_idat(Graph().draw_mermaid_png())
-    assert len(raw) == RAW_LENGTH
-    for y in range(HEIGHT):
-        assert raw[y * (1 + WIDTH * 3)] == 0
+def test_idat_scanlines_match_ihdr_dimensions() -> None:
+    """红点②翻转：12,352 常量（64×64 占位专属）退役 ⇒ 扫描行长按 IHDR 宽高计算。"""
+    data = _conditional_graph().draw_mermaid_png()
+    width, height = _ihdr(data)[:2]
+    raw = _decompress_idat(data)
+    assert len(raw) == height * (1 + width * 3)
+    for y in range(height):
+        assert raw[y * (1 + width * 3)] == 0
 
 
 def test_iend_is_last_and_no_trailing_bytes() -> None:
@@ -147,14 +161,17 @@ def test_chunk_sequence_is_exactly_ihdr_idat_iend() -> None:
     ]
 
 
-def test_palette_has_at_least_three_colors() -> None:
-    colors = _decode_colors(Graph().draw_mermaid_png())
+def test_real_graph_png_has_multiple_colors() -> None:
+    """红点③翻转：占位三色断言（BACKGROUND/BOX_FILL/INK）退役 ⇒ 真实图多色
+    （节点填充 / 描边 / 文本 / 边）。"""
+    colors = _decode_colors(_conditional_graph().draw_mermaid_png())
     assert len(colors) >= 3
-    assert {BACKGROUND, BOX_FILL, INK} <= colors
 
 
-def test_image_is_not_monochrome() -> None:
-    assert len(_decode_colors(Graph().draw_mermaid_png())) > 1
+def test_non_empty_graph_is_not_monochrome() -> None:
+    """红点④翻转：非空图非单色；**空图单色白**（内核判据 E-09 · FR-027）。"""
+    assert len(_decode_colors(_conditional_graph().draw_mermaid_png())) > 1
+    assert _decode_colors(Graph().draw_mermaid_png()) == {(255, 255, 255)}
 
 
 def test_two_calls_are_byte_identical() -> None:
@@ -162,8 +179,10 @@ def test_two_calls_are_byte_identical() -> None:
     assert graph.draw_mermaid_png() == graph.draw_mermaid_png()
 
 
-def test_different_graphs_are_byte_identical() -> None:
-    assert Graph().draw_mermaid_png() == _conditional_graph().draw_mermaid_png()
+def test_different_graphs_are_byte_distinct() -> None:
+    """红点⑤翻转（FR-025 · D-11 · 2026-12-17）：内容相关——
+    不同 ``Graph`` ⇒ **不同**字节（原「相同占位字节」判据退役）。"""
+    assert Graph().draw_mermaid_png() != _conditional_graph().draw_mermaid_png()
 
 
 def test_special_character_node_names_return_png() -> None:
@@ -190,20 +209,20 @@ def test_graph_with_join_edge_returns_png() -> None:
     assert graph.draw_mermaid_png()
 
 
-def test_png_calls_draw_mermaid_once_and_ignores_text(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_png_does_not_call_draw_mermaid(monkeypatch: pytest.MonkeyPatch) -> None:
+    """红点⑥翻转（FR-022 · 图源同构 · 2026-12-17）：内核直读 ``Graph`` 结构 ⇒
+    ``draw_mermaid()`` 调用次数 == **0**（原「恰 1 次且文本被忽略」判据退役）。"""
     graph = Graph(nodes=(Node(id="a"),))
-    baseline = graph.draw_mermaid_png()
+    graph.draw_mermaid_png()
     calls = {"n": 0}
 
     def fake_draw_mermaid(self: Graph) -> str:
         calls["n"] += 1
-        return 'graph TD;\n\tzzz["this text must not be rendered"];'
+        return 'graph TD;\n\tzzz["unused"];'
 
     monkeypatch.setattr(Graph, "draw_mermaid", fake_draw_mermaid)
-    assert graph.draw_mermaid_png() == baseline
-    assert calls["n"] == 1
+    graph.draw_mermaid_png()
+    assert calls["n"] == 0
 
 
 def test_draw_mermaid_output_is_unchanged_by_png() -> None:

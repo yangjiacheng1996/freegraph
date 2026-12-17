@@ -1,6 +1,12 @@
 # Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
 
-"""B33F1 确定性布局：校验 → 回边 → 分层 → 节点盒 → 边路径 → 画布。"""
+"""B33F1 确定性布局：校验 → 回边 → 分层 → 节点盒 → 边路径 → 画布。
+
+2026-12-17 增量（B23F1 · T-2 · 裁定 12）：**簇盒布局**——按节点 id 的 `:` 前缀链
+（复用 L1 `_cluster_ancestors` · 与 `draw_mermaid` 结构簇框同构）派生簇 → 簇盒 =
+成员盒并集 + padding + 顶部标签行 → 画布并集扩展。无 `:` 前缀图 ⇒ `clusters = ()`
+⇒ 输出与本增量前**逐字节相同**（回归锚）。判据 = renderer-contract §12。
+"""
 
 from __future__ import annotations
 
@@ -8,13 +14,20 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 import heapq
 
-from freegraph.contracts.graph import Edge, Graph, Node, _metadata_entries
+from freegraph.contracts.graph import (
+    Edge,
+    Graph,
+    Node,
+    _cluster_ancestors,
+    _metadata_entries,
+)
 
 from ._font import FontAtlas, text_width, wrap_text
 from ._options import RenderOptions
 
 __all__ = [
     "Box",
+    "ClusterBox",
     "Layout",
     "LayoutEdge",
     "LayoutNode",
@@ -24,6 +37,14 @@ __all__ = [
 ]
 
 _MAX_TEXT_WIDTH = 480
+
+#: B23F1 簇盒样式 = **模块级私有常量**（D-15⑤ · MUST NOT 新增 `RenderOptions`
+#: 字段——公开快照零改动 · SC-020）。色板与 mermaid classDef 同族（#f2f0ff 系）。
+_CLUSTER_FILL = "#F2F0FF"
+_CLUSTER_STROKE = "#8B7FD4"
+_CLUSTER_TEXT = "#4C4390"
+_CLUSTER_PADDING = 24
+_CLUSTER_LABEL_GAP = 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,12 +94,24 @@ class LayoutEdge:
 
 
 @dataclass(frozen=True, slots=True)
+class ClusterBox:
+    """B23F1 簇盒（内部符号 · 非公开面）。字段 = data-model §8.1 逐字。"""
+
+    prefix: str
+    label: str
+    box: Box
+    members: tuple[str, ...]
+    parent: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Layout:
     nodes: tuple[LayoutNode, ...]
     edges: tuple[LayoutEdge, ...]
     width: int
     height: int
     margin: int
+    clusters: tuple[ClusterBox, ...] = ()
 
 
 def _validate(graph: Graph) -> tuple[tuple[Node, ...], tuple[Edge, ...]]:
@@ -110,7 +143,72 @@ def _validate(graph: Graph) -> tuple[tuple[Node, ...], tuple[Edge, ...]]:
             raise ValueError(f"Edge.data 必须是 str | None：{edge.data!r}")
         if not isinstance(edge.conditional, bool):
             raise ValueError(f"Edge.conditional 必须是 bool：{edge.conditional!r}")
+    # ── B23F1（D-14 · FR-026）：簇末段重名预扫描——与 `draw_mermaid`
+    #    （contracts/graph.py:407-416）同款失败信号（图源同构）。──
+    seen_tails: dict[str, str] = {}
+    for node in nodes:
+        for prefix in _cluster_ancestors(node.id):
+            tail = prefix.rsplit(":", 1)[-1]
+            if tail in seen_tails and seen_tails[tail] != prefix:
+                raise ValueError(
+                    f"Duplicate subgraph cluster name '{tail}': cluster tail segment "
+                    f"collision (FR-031 · upstream graph_mermaid.py:214-220 "
+                    f"same-type failure signal)"
+                )
+            seen_tails[tail] = prefix
     return nodes, edges
+
+
+def _cluster_order(nodes: tuple[Node, ...]) -> list[str]:
+    """全部簇前缀 · `nodes` 首现顺序（确定性 · 与 `draw_mermaid` D-21 同款）。"""
+    order: list[str] = []
+    seen: set[str] = set()
+    for node in nodes:
+        for prefix in _cluster_ancestors(node.id):
+            if prefix not in seen:
+                seen.add(prefix)
+                order.append(prefix)
+    return order
+
+
+def _cluster_groups(
+    nodes: tuple[Node, ...], laid: dict[str, LayoutNode], line_height: int
+) -> tuple[ClusterBox, ...]:
+    """由已定位节点计算簇盒（首现序 · 外→内 · D-15②③）。纯函数 · 无簇 ⇒ `()`。
+
+    包含性论证（免钳制）：父簇成员集 ⊇ 子簇成员集（前缀链）⇒ 父的扩展盒
+    （同 padding + 同标签行高）天然包含子的扩展盒；成员盒 ⊆ 本簇盒（只扩不缩）。
+    """
+    order = _cluster_order(nodes)
+    if not order:
+        return ()
+    members: dict[str, list[str]] = {prefix: [] for prefix in order}
+    for node in nodes:
+        for prefix in _cluster_ancestors(node.id):
+            members[prefix].append(node.id)
+    label_row = line_height + _CLUSTER_LABEL_GAP
+    result: list[ClusterBox] = []
+    for prefix in order:
+        boxes = [laid[node_id] for node_id in members[prefix]]
+        min_x = min(node.x for node in boxes)
+        min_y = min(node.y for node in boxes)
+        max_x = max(node.x + node.width for node in boxes)
+        max_y = max(node.y + node.height for node in boxes)
+        result.append(
+            ClusterBox(
+                prefix=prefix,
+                label=prefix.rsplit(":", 1)[-1],
+                box=Box(
+                    min_x - _CLUSTER_PADDING,
+                    min_y - _CLUSTER_PADDING - label_row,
+                    (max_x - min_x) + 2 * _CLUSTER_PADDING,
+                    (max_y - min_y) + 2 * _CLUSTER_PADDING + label_row,
+                ),
+                members=tuple(members[prefix]),
+                parent=prefix.rsplit(":", 1)[0] if ":" in prefix else None,
+            )
+        )
+    return tuple(result)
 
 
 def _back_edges(
@@ -259,10 +357,30 @@ def build_layout(graph: Graph, options: RenderOptions, atlas: FontAtlas) -> Layo
     by_rank: dict[int, list[LayoutNode]] = {}
     for node in sized:
         by_rank.setdefault(node.rank, []).append(node)
+    # ── B23F1（D-15①）：层内排序键 = (最深簇首现序 or -1, input_index, id)
+    #    ⇒ 同簇成员同层相邻；无簇图全体 -1 ⇒ 退化为原序（回归锚）。──
+    cluster_first_seen = {
+        prefix: index for index, prefix in enumerate(_cluster_order(nodes))
+    }
+    deepest_cluster: dict[str, int] = {}
+    for node in nodes:
+        ancestors = _cluster_ancestors(node.id)
+        deepest_cluster[node.id] = (
+            cluster_first_seen[ancestors[-1]] if ancestors else -1
+        )
     rank_orders: dict[int, tuple[LayoutNode, ...]] = {}
     rank_widths: dict[int, int] = {}
     for value, group in by_rank.items():
-        ordered = tuple(sorted(group, key=lambda item: (item.input_index, item.id)))
+        ordered = tuple(
+            sorted(
+                group,
+                key=lambda item: (
+                    deepest_cluster[item.id],
+                    item.input_index,
+                    item.id,
+                ),
+            )
+        )
         rank_orders[value] = ordered
         rank_widths[value] = sum(item.width for item in ordered) + options.node_spacing * (
             len(ordered) - 1
@@ -295,12 +413,19 @@ def build_layout(graph: Graph, options: RenderOptions, atlas: FontAtlas) -> Layo
 
     laid_nodes = tuple(sorted(placed, key=lambda item: item.input_index))
     node_map = {node.id: node for node in laid_nodes}
+    # ── B23F1（D-15②③）：簇盒 = 成员盒并集 + padding + 顶部标签行（外→内）。──
+    clusters = _cluster_groups(nodes, node_map, line_height)
     pair_counts: dict[tuple[str, str], int] = {}
     laid_edges: list[LayoutEdge] = []
     max_x = max((node.x + node.width for node in laid_nodes), default=0)
     max_y = max((node.y + node.height for node in laid_nodes), default=0)
     min_x = min((node.x for node in laid_nodes), default=0)
     min_y = min((node.y for node in laid_nodes), default=0)
+    for cluster in clusters:  # 画布并集含簇盒（D-15④ · §12.2）
+        max_x = max(max_x, cluster.box.x + cluster.box.width)
+        max_y = max(max_y, cluster.box.y + cluster.box.height)
+        min_x = min(min_x, cluster.box.x)
+        min_y = min(min_y, cluster.box.y)
 
     for index, edge in enumerate(edges):
         source = node_map[edge.source]
@@ -421,6 +546,21 @@ def build_layout(graph: Graph, options: RenderOptions, atlas: FontAtlas) -> Layo
             )
             for edge in laid_edges
         )
+        clusters = tuple(
+            ClusterBox(
+                prefix=cluster.prefix,
+                label=cluster.label,
+                box=Box(
+                    cluster.box.x + dx,
+                    cluster.box.y + dy,
+                    cluster.box.width,
+                    cluster.box.height,
+                ),
+                members=cluster.members,
+                parent=cluster.parent,
+            )
+            for cluster in clusters
+        )
         width += dx
         height += dy
 
@@ -430,4 +570,5 @@ def build_layout(graph: Graph, options: RenderOptions, atlas: FontAtlas) -> Layo
         width=int(width),
         height=int(height),
         margin=options.margin,
+        clusters=clusters,
     )

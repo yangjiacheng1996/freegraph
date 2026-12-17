@@ -228,6 +228,18 @@ def case_draw_mermaid_png() -> None:
     if ok:
         print(f"  · PNG 字节数 = {len(data)}")
 
+    # ── B23F1 真实渲染增量（2026-12-17 · 串行步 26）：内容相关 + 真实拓扑目检项 ──
+    solo_empty = type(graph)()
+    check(
+        data != solo_empty.draw_mermaid_png(),
+        "B23F1 增量：PNG 内容相关（真实图 ≠ 空图字节 · FR-025）",
+    )
+    check(
+        graph.draw_mermaid_png() == data,
+        "B23F1 增量：同图同字节（确定性保持 · FR-025 核心）",
+    )
+    print("  · 目检项：PNG 应反映真实拓扑（节点 / 边 / 名称 · 非固定示意图标）")
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # V5 · 流式模式：C12
@@ -315,6 +327,29 @@ def case_xray_render() -> None:
     flat = app.get_graph(xray=False)
     ids = {getattr(n, "id", n) for n in flat.nodes}
     check("mid" in ids and not any(":" in str(i) for i in ids), "V7 xray=False 占位保留（SC-021）")
+
+    # ── B23F1 真实渲染增量（2026-12-17 · 串行步 26）：PNG 簇盒目检项 ──
+    try:
+        from freegraph.rendering import render_svg
+
+        xray_graph = app.get_graph(xray=True)
+        svg = render_svg(xray_graph)
+        check(
+            'id="clusters"' in svg and 'data-cluster-id="mid"' in svg,
+            "B23F1 增量：xray PNG 同源 SVG 含簇盒标识 data-cluster-id（FR-023）",
+        )
+        png = xray_graph.draw_mermaid_png()
+        ok, why = looks_like_png(png)
+        check(ok, "B23F1 增量：xray=True 真实 PNG 合法（簇盒上图）", why)
+        flat_png = flat.draw_mermaid_png()
+        check(
+            'id="clusters"' not in render_svg(flat),
+            "B23F1 增量：xray=False（无前缀）无簇盒（同构口径）",
+        )
+        check(png != flat_png, "B23F1 增量：xray 两值 PNG 内容相关（FR-025）")
+        print("  · 目检项：xray PNG 应显示子图簇盒 + 簇内节点 + 跨簇边")
+    except Exception as exc:  # noqa: BLE001
+        check(False, "B23F1 增量：簇盒目检项可完成", f"{type(exc).__name__}: {exc}")
 
 
 def main() -> int:

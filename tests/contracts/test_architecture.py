@@ -128,6 +128,17 @@ OTLP_EXCEPTED_FILES = frozenset(
 )
 OTLP_ALLOWED_THIRD_PARTY = frozenset({"opentelemetry", "grpc"})
 
+#: B23F1 的**具名例外**（裁定 13 · 破冻结面 T-3 · 2026-12-17 · 追认载体 =
+#: spec Session 2026-12-17）：L1 → L3 的**单一目标**惰性接线——
+#: ``src/freegraph/contracts/graph.py`` 的 ``draw_mermaid_png`` 在**调用时**
+#: ``from freegraph.rendering import render_png``（renderer-contract §10）。
+#: 豁免键 = 仓库相对**全路径**（MUST NOT 仅 basename——防 ``tests/contracts/``
+#: 下未来同名文件被误豁免）+ 单一目标模块；MUST NOT 泛化到 contracts 层
+#: 其它文件 / 其它方向 / 其它目标（精确性自检见 ``TestGateSelfCheck``）。
+PNG_WIRING_EXCEPTED: dict[str, str] = {
+    "src/freegraph/contracts/graph.py": "freegraph.rendering",
+}
+
 #: 本 feature 新建的源文件（原则 X 的署名头适用范围，含 ``tests/``）。
 SIGNED_SOURCE_FILES = (
     "src/freegraph/__init__.py",
@@ -298,6 +309,21 @@ def _check_third_party_target(
     return [f"{path.name}:{lineno}: 第三方 import: {module}"]
 
 
+def _png_wiring_exempt(path: Path, module: str, level: int) -> bool:
+    """B23F1 ``png-wiring-L1-L3`` 具名例外判定（**文件 + 目标**双精确）。
+
+    文件键按**路径段**尾部精确匹配（等价仓库相对全路径 · MUST NOT 用
+    裸 ``endswith`` 字符串——``"mysrc/..."`` 也会命中 ``"src/..."``）。
+    """
+    if level != 0:
+        return False
+    for rel, target in PNG_WIRING_EXCEPTED.items():
+        segments = tuple(rel.split("/"))
+        if module == target and tuple(path.parts)[-len(segments):] == segments:
+            return True
+    return False
+
+
 def scan_internal_imports(dirs: Sequence[Path]) -> list[str]:
     """G2 · **内部 import 档** —— 返回违规清单（空清单 = 合规）。
 
@@ -314,10 +340,14 @@ def scan_internal_imports(dirs: Sequence[Path]) -> list[str]:
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
+                    if _png_wiring_exempt(path, alias.name, 0):
+                        continue  # B23F1 png-wiring-L1-L3 具名例外（单一接线）
                     violations.extend(
                         _check_internal_target(path, node.lineno, alias.name, 0)
                     )
             elif isinstance(node, ast.ImportFrom):
+                if _png_wiring_exempt(path, node.module or "", node.level):
+                    continue  # B23F1 png-wiring-L1-L3 具名例外（单一接线）
                 violations.extend(
                     _check_internal_target(
                         path, node.lineno, node.module or "", node.level
@@ -1925,6 +1955,50 @@ class TestGateSelfCheck:
         violations = scan_internal_imports([layer])
         assert violations, "包外相对 import 未被抓出"
         assert any("包外相对 import" in v for v in violations)
+
+    def test_png_wiring_exemption_is_precise(self, tmp_path: Path) -> None:
+        """⑤ B23F1 ``png-wiring-L1-L3`` 具名例外（T-3）：只豁免**单一接线**。
+
+        正例：``src/freegraph/contracts/graph.py`` 的**函数级**惰性
+        ``from freegraph.rendering import render_png`` ⇒ 无违规；
+        反例（豁免 MUST NOT 泛化）：a) 同目录**其它文件**同款 import ⇒ 仍红；
+        b) ``graph.py`` import **其它内部目标**（``freegraph.runtime``）⇒ 仍红；
+        c) **异路径**同名 ``graph.py`` ⇒ 仍红（全路径段锚定 · 非 basename）。
+        """
+        wiring = tmp_path / "repo" / "src" / "freegraph" / "contracts"
+        wiring.mkdir(parents=True)
+        graph_py = wiring / "graph.py"
+        graph_py.write_text(
+            "def _export(self):\n"
+            "    from freegraph.rendering import render_png\n"
+            "    return render_png(self)\n",
+            encoding="utf-8",
+        )
+        assert (
+            scan_internal_imports([wiring]) == []
+        ), "png-wiring 正例被误报（豁免未生效）"
+
+        (wiring / "other.py").write_text(
+            "from freegraph.rendering import render_png\n", encoding="utf-8"
+        )
+        violations = scan_internal_imports([wiring])
+        assert violations, "豁免被泛化：graph.py 之外文件的 rendering import 被放行"
+        assert any("other.py" in v for v in violations)
+        (wiring / "other.py").unlink()
+
+        graph_py.write_text("from freegraph.runtime import X\n", encoding="utf-8")
+        violations = scan_internal_imports([wiring])
+        assert any(
+            "graph.py" in v and "freegraph.runtime" in v for v in violations
+        ), "豁免被泛化：graph.py 的非 rendering 目标被放行"
+
+        elsewhere = tmp_path / "elsewhere" / "contracts"
+        elsewhere.mkdir(parents=True)
+        (elsewhere / "graph.py").write_text(
+            "from freegraph.rendering import render_png\n", encoding="utf-8"
+        )
+        violations = scan_internal_imports([elsewhere])
+        assert violations, "豁免键未按全路径段锚定：异路径同名文件被误放行"
 
     def test_env_var_read_is_detected(self, tmp_path: Path) -> None:
         """③ 属性类违规（``os.environ[...]`` 读取）MUST 被抓出。

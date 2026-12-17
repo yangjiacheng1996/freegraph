@@ -7456,9 +7456,12 @@ def _run_png_scenarios(keyword: str = "") -> list[ProbeResult]:
     add(
         "png D-07 determinism",
         "STRICTER",
-        fg_graph.draw_mermaid_png() == fg_graph.draw_mermaid_png()
-        and type(fg_graph)().draw_mermaid_png() == fg_data,
-        note="same and different graphs are byte-identical; upstream does not promise this",
+        fg_graph.draw_mermaid_png() == fg_graph.draw_mermaid_png(),
+        note=(
+            "D-07'（2026-12-17 真实渲染增量翻转）：同图同字节 STRICTER 保持；"
+            "原「不同 Graph 亦相同」判据退役 ⇒ 内容相关归 D-11；"
+            "上游不承诺字节级确定性"
+        ),
     )
     fg_extra = [name for name in fg_sig.parameters if name != "self"]
     up_extra = [name for name in up_sig.parameters if name != "self"]
@@ -7495,6 +7498,72 @@ def _run_png_scenarios(keyword: str = "") -> list[ProbeResult]:
         and type(up_graph).__module__ == "langchain_core.runnables.graph",
         detail=f"freegraph={type(fg_graph).__module__} | upstream={type(up_graph).__module__}",
         note="freegraph uses its own Graph type (C13); upstream uses langchain_core",
+    )
+
+    # ── B23F1 真实渲染增量（2026-12-17 · 串行步 26）：D-11 / D-12 / D-13 ──
+    from freegraph.contracts import Edge as FG_Edge
+    from freegraph.contracts import Graph as FG_Graph
+    from freegraph.contracts import Node as FG_Node
+    from freegraph.rendering import render_svg as fg_render_svg
+
+    solo = FG_Graph(nodes=(FG_Node(id="solo"),))
+    add(
+        "png D-11 content dependency",
+        "STRICTER",
+        fg_graph.draw_mermaid_png() != solo.draw_mermaid_png(),
+        detail=f"linear={len(fg_data)}B | solo={len(solo.draw_mermaid_png())}B",
+        note=(
+            "2026-12-17 翻转批（D-07 后半退役）：不同 Graph ⇒ 不同字节（FR-025）；"
+            "上游渲染服务不承诺字节可比 ⇒ MUST NOT 断言与上游相等"
+        ),
+    )
+
+    clustered = FG_Graph(
+        nodes=(
+            FG_Node(id="__start__"),
+            FG_Node(id="sub:inner_a"),
+            FG_Node(id="__end__"),
+        ),
+        edges=(
+            FG_Edge(source="__start__", target="sub:inner_a"),
+            FG_Edge(source="sub:inner_a", target="__end__"),
+        ),
+    )
+    cluster_svg = fg_render_svg(clustered)
+    add(
+        "png D-12 cluster grouping",
+        "SAME",
+        'data-cluster-id="sub"' in cluster_svg
+        and _png_looks_valid(clustered.draw_mermaid_png())
+        and hasattr(up_graph, "draw_mermaid_png"),
+        detail="freegraph prefix nodes ⇒ SVG data-cluster-id present; PNG valid",
+        note=(
+            "结构判据 = 分组呈现（FR-023 · 不逐像素对拍）；上游簇框对照需 "
+            "mermaid.ink 网络（缺席即 skip · FREEGRAPH_ALLOW_UPSTREAM_PNG 纪律 · D-18）"
+        ),
+    )
+
+    import freegraph.rendering._layout as fg_layout_module
+
+    mermaid_text = fg_graph.draw_mermaid()
+    projection_svg = fg_render_svg(fg_graph)
+    nodes_ok = all(f'data-node-id="{node.id}"' in projection_svg for node in fg_graph.nodes)
+    edges_ok = projection_svg.count('class="edge') == len(fg_graph.edges)
+    text_ok = all(node.id in mermaid_text for node in fg_graph.nodes)
+    static_ok = "draw_mermaid(" not in inspect.getsource(fg_layout_module)
+    add(
+        "png D-13 diagram-source isomorphism",
+        "SAME",
+        nodes_ok and edges_ok and text_ok and static_ok,
+        detail=(
+            f"nodes={nodes_ok} edges={edges_ok} text={text_ok} "
+            f"no_draw_mermaid_call={static_ok}"
+        ),
+        note=(
+            "图源同构（FR-022 · renderer-contract §10）：内核直读结构"
+            "（_layout 源内无 draw_mermaid 调用）；PNG/SVG 与 mermaid 文本为同源"
+            "投影（结构 vs 结构 · MUST NOT 字节对拍）"
+        ),
     )
     if keyword:
         results = [result for result in results if keyword in result.name]

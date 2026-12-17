@@ -27,7 +27,7 @@
 |---|---|---|
 | **路径** | 反引号包裹的仓库相对路径 | **目录** ⇒ 前缀匹配（该目录下的一切）；**文件** ⇒ 精确匹配 |
 | **层** | `L1`…`L6` 或 `—` | 代码归属层；`—` = **跨层单元**（不属于任何单一层） |
-| **例外** | `—` / `facade-L1-L3` / `trace-wiring-L3-L5` | ARCH-1 的例外标记；`facade-L1-L3` = 公开 API 门面（既有），`trace-wiring-L3-L5` = B19F1 tracer 接线（2026-11-21 新增，仅 `_stategraph.py` → `observability/_inject.py`） |
+| **例外** | `—` / `facade-L1-L3` / `trace-wiring-L3-L5` / `png-wiring-L1-L3` | ARCH-1 的例外标记；`facade-L1-L3` = 公开 API 门面（既有），`trace-wiring-L3-L5` = B19F1 tracer 接线（2026-11-21 新增，仅 `_stategraph.py` → `observability/_inject.py`），`png-wiring-L1-L3` = B23F1 png 接线（2026-12-17 新增，仅 `contracts/graph.py::draw_mermaid_png` 惰性 import `freegraph.rendering`） |
 | **说明** | 自由文本 | 人类可读备注（不参与判定） |
 
 ### 0.2 判定规则（G25 MUST 逐条遵守）
@@ -51,6 +51,7 @@
      import —— 它是**构建期**代码，不属运行时依赖图；
    - 带 `facade-L1-L3` 例外的条目 ⇒ 允许 import **L1–L3**，仍**不得** import **L4 / L5**；
    - 带 `trace-wiring-L3-L5` 例外的条目 ⇒ **只允许** import **`src/freegraph/observability/_inject.py`**（精确文件）；MUST NOT import 其它 L5 模块；其它方向仍按本规则第 2 条；该例外**不是**「L3 → L5 通行证」；
+   - 带 `png-wiring-L1-L3` 例外的条目（B23F1 · 2026-12-17 · 仅 `src/freegraph/contracts/graph.py`）⇒ **只允许** import **`freegraph.rendering`**（精确包 · 且实际接线为 `draw_mermaid_png` 内的**函数级惰性 import** ⇒ G1 惰性不变量保持：`import freegraph.contracts` MUST NOT 连带加载 `freegraph.rendering`）；其它方向仍按本规则；该例外**不是**「L1 → L3 通行证」——MUST NOT import L2 / L4 / L5 或 `freegraph.rendering` 之外的任何内部目标；
    - **同一跨层单元内部**的模块互相 import ⇒ **不产生层边 ⇒ 不构成违规**
      （spec FR-008 ④ · 2026-11-08 分析轮订正）—— 而**不同**跨层单元之间的 import **仍**适用本规则第 1 条
      （「只能 import L1 与更低层」⇒ 违规）。
@@ -93,6 +94,7 @@
 | `src/freegraph/` | `L1` | — | **顶层包面**（目录条目 · **粒度统一为「目录优先 + 文件精确」**）· 新增**顶层模块**的**默认归属 = L1**（**更具体的条目优先** —— 最长前缀优先）· ⚠️ 新模块若属**其它层**，MUST **显式登记**（否则会按 L1 判定 ⇒ 可能误判反向 import） |
 | `src/freegraph/__init__.py` | `L1` | — | 顶层包**惰性 / 空壳**（仅 `__version__`）· 硬约束见 §0.3 **L-1**（ARCH-2 · D1 决议附加约束） |
 | `src/freegraph/contracts/` | `L1` | — | **契约层**（C1–C27 · 5 协议 · 5 纯数据类）· 只允许标准库（G2 · 硬约束见 §0.3 **L-2**） |
+| `src/freegraph/contracts/graph.py` | `L1` | `png-wiring-L1-L3` | **B23F1 png 接线**（2026-12-17 · 裁定 13 · T-3 · 仿 R-1 先例）：仅允许 `draw_mermaid_png` 内**惰性** import `freegraph.rendering`（调用时加载 · G1 惰性不变量保持）；MUST NOT 扩展为本文件其它 import、或契约层其它文件 / 方向 / 目标（G2 侧同口径豁免 = `PNG_WIRING_EXCEPTED`） |
 | `src/freegraph/_stategraph.py` | `L3` | `trace-wiring-L3-L5` | **图定义层**：`StateGraph` 的实现体（立项书 §5.1：`StateGraph` 属 L3）· **B19F1 tracer 接线**：仅允许 import `src/freegraph/observability/_inject.py`（精确文件）；MUST NOT 扩展为任意 L3 → L5 |
 | `src/freegraph/rendering/` | `L3` | — | **B33F1 纯本地图渲染层**：只依赖 L1 `contracts.graph` + 标准库；MUST NOT import L2 / L4 / L5 |
 | `src/freegraph/graph.py` | `—` | `facade-L1-L3` | **公开 API 门面**（B2F2）· 横跨 L1–L3 ⇒ ARCH-1 的**唯一**例外 |
@@ -107,6 +109,12 @@
 > `observability/_inject.py`（L5）是 **ARCH-1 的第二个已批准例外**，仅限 tracer 注入 /
 > 外层屏蔽；G25 实现必须按 `trace-wiring-L3-L5` **精确放行**，**MUST NOT** 放开任意
 > L3 → L5。
+
+> **📌 2026-12-17 B23F1（裁定 13 · T-3 · 发起者批准）**：`contracts/graph.py`（L1）→
+> `freegraph.rendering`（L3）是 **ARCH-1 的第三个已批准例外** `png-wiring-L1-L3`，
+> 仅限 `draw_mermaid_png` 的**函数级惰性接线**（renderer-contract §10 · 调用时加载
+> ⇒ G1 惰性不变量保持）；G25 实现按注册表条目**精确放行**，**MUST NOT** 放开任意
+> L1 → L3；G2 侧同口径豁免 = `tests/contracts/test_architecture.py::PNG_WIRING_EXCEPTED`。
 
 > **📌 条目表粒度（2026-11-08 分析轮订正 · M10 / M11）**：
 > ① **粒度统一为「目录优先 + 文件精确」** —— 新增 `src/freegraph/`（L1）目录条目 ⇒ **新增一个顶层模块不再落入
@@ -129,6 +137,7 @@
 | 门面的横向依赖 | **G18**（门面**不横依赖** L4 / L5） | G25 判**全包**方向；`facade-L1-L3` 例外**声明在注册表里**（MUST NOT 硬编码在门禁实现中） |
 | 跨层单元的导入方向 | 无 | G25 新增（FR-008） |
 | B19F1 tracer 接线 | 无 | G25 新例外 `trace-wiring-L3-L5`：仅 `_stategraph.py` → `observability/_inject.py`（精确文件；2026-11-21 发起者批准 R-1） |
+| B23F1 png 接线 | 无 | G25 新例外 `png-wiring-L1-L3`：仅 `contracts/graph.py::draw_mermaid_png` 惰性 import `freegraph.rendering`（2026-12-17 裁定 13 · T-3；G2 侧同口径 = `PNG_WIRING_EXCEPTED`） |
 
 ---
 

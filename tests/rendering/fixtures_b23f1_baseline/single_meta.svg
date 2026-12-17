@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="126" viewBox="0 0 96 126" role="img" aria-label="freegraph graph">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#52606D"/>
+    </marker>
+    <marker id="arrow-conditional" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#7C3AED"/>
+    </marker>
+  </defs>
+  <rect id="background" x="0" y="0" width="96" height="126" fill="#FFFFFF"/>
+  <g id="edges">
+  </g>
+  <g id="nodes">
+  <g id="node-0" class="node" data-node-id="a">
+    <rect x="16" y="16" width="64" height="94" rx="4" fill="#D9E8FF" stroke="#336699" stroke-width="1.5"/>
+    <text x="48" y="40" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#1F2933">
+      <tspan x="48" y="40">alpha</tspan>
+      <tspan x="48" y="66">k = v</tspan>
+      <tspan x="48" y="92">n = 3</tspan>
+    </text>
+  </g>
+  </g>
+</svg>
