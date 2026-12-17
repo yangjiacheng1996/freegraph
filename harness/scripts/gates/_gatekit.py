@@ -211,11 +211,27 @@ FORBIDDEN_COPY_FINGERPRINTS = (
 FORBIDDEN_BRAND_COLORS: tuple[str, ...] = ()
 
 #: **自有品牌资产白名单** —— **当前为空集**（FR-021 ②④）。
+#: ⚠️ **2026-12-17 注记（拆分而不删）**：B23F1 真实渲染增量起**非空**——
+#: 登记 6 条自有渲染测试基线夹具（`tests/rendering/fixtures_b23f1_baseline/` ·
+#: 图像规则按扩展名全量扫描的自有资产入册 · 见清单内注释）。
 #:
 #: 正确口径 = **禁止第三方品牌资产**；**自有**资产（项目自有 logo / 架构图 /
 #: 演示截图）MUST 登记在本清单中 ⇒ **MUST NOT** 采用「白名单为空 ⇒ 禁止一切
 #: 图像」的过宽口径（那会连**自有** logo 一并禁掉，超出宪法原则 IX 第三条范围）。
-OWN_BRAND_ASSET_ALLOWLIST: frozenset[str] = frozenset()
+OWN_BRAND_ASSET_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        # B23F1 真实渲染增量（2026-12-17 · 串行步 26 · FR-021 ② 登记）：
+        # 簇盒回归锚的**改前基线夹具**（3 图 × PNG+SVG · T049⓪ 采集）——
+        # **自有**渲染测试基线 · 不含任何第三方品牌资产；图像规则按扩展名
+        # 全量扫描 ⇒ 按「自有资产 MUST 登记」口径入册（非豁免入口泛化）。
+        "tests/rendering/fixtures_b23f1_baseline/chain_cjk.png",
+        "tests/rendering/fixtures_b23f1_baseline/chain_cjk.svg",
+        "tests/rendering/fixtures_b23f1_baseline/empty.png",
+        "tests/rendering/fixtures_b23f1_baseline/empty.svg",
+        "tests/rendering/fixtures_b23f1_baseline/single_meta.png",
+        "tests/rendering/fixtures_b23f1_baseline/single_meta.svg",
+    }
+)
 
 #: **禁止文案指纹**扫描的**具名例外**（FR-021 ② · 已写死 · 非「按需新增」的豁免入口）。
 #:

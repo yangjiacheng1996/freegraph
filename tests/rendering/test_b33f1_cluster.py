@@ -7,8 +7,11 @@
 
 from __future__ import annotations
 
+import os
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import pytest
@@ -111,8 +114,15 @@ def test_cjk_cluster_label_renders() -> None:
 
 
 @pytest.mark.parametrize("name", ["empty", "single_meta", "chain_cjk"])
-def test_no_prefix_graphs_are_byte_identical_to_baseline(name: str) -> None:
-    """无 `:` 前缀图 ⇒ 输出与改前基线**逐字节相同**（D-15 回归锚）。"""
+def test_no_prefix_graphs_are_pixel_identical_to_baseline(name: str) -> None:
+    """无 `:` 前缀图 ⇒ 输出与改前基线**像素级相同**（D-15 回归锚）。
+
+    ⚠️ 判据口径（2026-12-17 CI 修复 · renderer-contract §9）：SVG = 全文逐字节
+    （文本确定性跨平台成立）；PNG = **IHDR 尺寸 + IDAT 解压后扫描行**逐字节——
+    **不**比对压缩字节（zlib 压缩字节差异 = 跨平台已登记差异 · 金帧压缩字节
+    测试违反该纪律）。同运行内的 PNG 压缩字节确定性由
+    `test_clustered_png_deterministic_and_content_dependent` 等用例承接。
+    """
     graphs = {
         "empty": Graph(),
         "single_meta": Graph(
@@ -133,8 +143,28 @@ def test_no_prefix_graphs_are_byte_identical_to_baseline(name: str) -> None:
         ),
     }
     graph = graphs[name]
-    assert render_png(graph) == (FIXTURES / f"{name}.png").read_bytes()
     assert render_svg(graph) == (FIXTURES / f"{name}.svg").read_text(encoding="utf-8")
+    assert _png_pixels(render_png(graph)) == _png_pixels(
+        (FIXTURES / f"{name}.png").read_bytes()
+    )
+
+
+def _png_pixels(data: bytes) -> tuple[tuple[int, int], bytes]:
+    """提取 (IHDR 宽高, IDAT 解压后扫描行)——跨平台像素判据。"""
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    pos = 8
+    width = height = 0
+    idat = bytearray()
+    while pos + 12 <= len(data):
+        length = struct.unpack(">I", data[pos : pos + 4])[0]
+        kind = data[pos + 4 : pos + 8]
+        payload = data[pos + 8 : pos + 8 + length]
+        if kind == b"IHDR":
+            width, height = struct.unpack(">II", payload[:8])
+        elif kind == b"IDAT":
+            idat.extend(payload)
+        pos += 12 + length
+    return (width, height), zlib.decompress(bytes(idat))
 
 
 def test_empty_graph_is_32x32() -> None:
@@ -201,7 +231,12 @@ def test_cluster_boxes_contain_members() -> None:
 
 def test_importing_contracts_does_not_load_rendering() -> None:
     """子进程：`import freegraph.contracts` 后 `freegraph.rendering` MUST NOT 在
-    `sys.modules`（G1 惰性 · SC-022 · 接线为函数级惰性 import）。"""
+    `sys.modules`（G1 惰性 · SC-022 · 接线为函数级惰性 import）。
+
+    ⚠️ 环境继承自 `os.environ`（仅覆盖 `PYTHONPATH`）——**MUST NOT** 清空环境：
+    Windows 的 Python 启动依赖 `SystemRoot` 定位 DLL（先例 =
+    `tests/runtime/test_graph_offline.py::test_png_runtime_does_not_load_langchain_family`）。
+    """
     repo_root = Path(__file__).resolve().parents[2]
     code = (
         "import sys\n"
@@ -211,7 +246,7 @@ def test_importing_contracts_does_not_load_rendering() -> None:
     proc = subprocess.run(
         [sys.executable, "-c", code],
         cwd=str(repo_root),
-        env={"PYTHONPATH": str(repo_root / "src"), "PATH": "/usr/bin:/bin"},
+        env={**os.environ, "PYTHONPATH": str(repo_root / "src")},
         capture_output=True,
         text=True,
         timeout=120,

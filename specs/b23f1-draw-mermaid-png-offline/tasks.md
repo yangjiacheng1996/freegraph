@@ -598,7 +598,7 @@ Phase 10 ── T059 ∥ T060 ∥ T061 ∥ T062（全 [P] · 依赖 Phase 9 完�
 | 全量 `pytest tests/` | **3921 passed / 17 skipped / 0 failed**（基线 3903 → +18 新用例） |
 | G28 断网等价（`unshare --net`） | **PASS** · 3909 passed / 19 skipped / 10 deselected |
 | G21 / G22 / G23 / G24 / G25 / G26 / G27 / G29 | **全 PASS**（exit 0） |
-| G30 | ⚠️ **基线即红 · 零新增**——8 条违规与 B10F1 登记基线**逐字相同**（`target.py` 只读基准 ×2 + Q7 报告 / architecture-gates.md ×6）⇒ 不归因本增量（先例判据） |
+| G30 | ⚠️ **基线即红 · 零新增**——8 条违规与 B10F1 登记基线**逐字相同**（`target.py` 只读基准 ×2 + Q7 报告 / architecture-gates.md ×6）⇒ 不归因本增量（先例判据）。**⚠️ 2026-12-17 CI 修复轮订正（拆分而不删 · 原则 VIII）**：上行的「8 条基线」系**相对 `--root .` 调用的误报**——G30 的排除清单 / 具名例外按**相对路径**为键，相对 root 触发绝对路径回退 ⇒ 失配；以**绝对 root**（= CI 默认口径）实测 645fb02 的 G30 = **PASS**（干净 worktree 交叉验证）。本增量**真实新增**的违规 = 6 条基线夹具图像（G30-02 图像规则全量扫描）⇒ 已按 FR-021 ② 登记入 `OWN_BRAND_ASSET_ALLOWLIST`（自有渲染测试基线 · 非豁免入口泛化）⇒ 修复后 G30 **PASS**（exit 0 · 绝对 root 实测） |
 | `test_architecture.py`（G2 豁免自检） | **200 passed**（含 `png-wiring` 精确性正反用例） |
 | `test_gates.py`（G25 自检） | **45 passed**（含 png-wiring 正反用例 ×2） |
 | B23F1 acceptance | **PASS**（exit 0 · A1–A4 + 增量判据：空图 32×32 / 内容相关 / 非单色） |
@@ -633,3 +633,21 @@ Phase 10 ── T059 ∥ T060 ∥ T061 ∥ T062（全 [P] · 依赖 Phase 9 完�
   `ValueError: Duplicate subgraph cluster name ...`（冲突形态 = 多层前缀末段相同 ·
   如 `m:n:x` / `k:n:y`；单层 id 不冲突——实现轮以实测钉死）。
 - **G28 本地可跑**：本环境 `unshare --net` 可用 ⇒ 未走「跳过并注记」先例，直接实跑绿。
+
+### CI 修复轮（2026-12-17 · run #115 失败后 · 三件）
+
+1. **Windows 子进程环境**：`test_importing_contracts_does_not_load_rendering`
+   原清空子进程环境（`PATH=/usr/bin:/bin`）⇒ Windows 启动需 `SystemRoot` 定位
+   DLL ⇒ 必红；改为继承 `os.environ` 仅覆盖 `PYTHONPATH`（先例 =
+   `test_graph_offline.py::test_png_runtime_does_not_load_langchain_family`）。
+2. **跨平台像素锚**：回归锚原比对**提交的 PNG 压缩字节** ⇒ 违反 renderer-contract
+   §9「zlib 压缩字节差异 = 跨平台已登记差异」⇒ macOS / Windows 档可能假红；
+   改为 **SVG 全文逐字节 + PNG（IHDR 尺寸 + IDAT 解压扫描行）逐字节**（像素级锚 ·
+   压缩字节确定性由同运行内用例承接）。
+3. **G30 夹具登记**：6 条基线夹具（3 图 × PNG+SVG）触发 G30-02 图像规则全量扫描
+   ⇒ 按 FR-021 ②「自有资产 MUST 登记」入册 `OWN_BRAND_ASSET_ALLOWLIST`（_gatekit.py ·
+   注释注记「当前为空集」已过期 · 拆分而不删）⇒ G30 PASS（绝对 root = CI 口径）。
+   另订正执行记录中「8 条基线违规」为**相对 root 调用误报**（见上表 G30 行注记）。
+
+**修复后验证**：`test_b33f1_cluster` + `test_gates` + `test_architecture` = **259 passed** ·
+G30（绝对 root）**PASS** · 全量套件复跑绿（见提交信息）。
