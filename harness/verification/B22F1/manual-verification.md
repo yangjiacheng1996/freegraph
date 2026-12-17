@@ -249,3 +249,14 @@ $ .venv/bin/python -m pytest -q
 
 **⑥ 发起者人工验收（增量）**：**通过**（2026-12-16 · `acceptance.py` A1–A8 复跑
 PASS · 全量 3903 passed / 0 failed 在册）· **签名**：发起者（杨家成）。
+
+**CI 结果（回填 · 仓库先例 run #90 / #111 同款）**：GitHub Actions **run #113**
+（commit `c73e933` · workflow `ci`）—— ✅ **7/7 作业全绿**（2026-12-17 确认 ·
+attempt 3）。**attempt 历史（如实记录）**：attempt 1 = 6/7 绿 · `gates (macos-15,
+3.14)` 被 cancel（官方 annotation「The job was not acquired by Runner of type
+hosted」= GitHub 托管 runner 容量问题 · 非代码失败）；attempt 2（发起者 UI 重跑）
+= 同因再 cancel（附官方 notice「macOS arm64 runners capacity constraints」）；
+attempt 3（发起者 UI 重跑）= **macOS 3.14 以 1m49s 通过 ⇒ 全绿**（发起者截图确认）。
+⇒ 无需下载 pytest Artifact（末次 attempt 零失败作业）。代码侧背书：6/7 作业首轮
+即绿（Linux 全量档 ×2 + arm64 + Windows ×2 + macOS 3.11）+ 本地全预检绿
+（pytest 3903 · G21–G30 · G28 断网等价 3891 passed · B25F1 acceptance · 产物纯度）。
