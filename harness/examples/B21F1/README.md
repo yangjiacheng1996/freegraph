@@ -21,8 +21,11 @@ pip install "opentelemetry-exporter-otlp-proto-http>=1.20"
 
 ### Phoenix（gRPC · `endpoint=` · 本地明文）
 
-- 来源：`https://arize.com/docs/phoenix` · **as-of 2026-11-24**。
+- 来源：`https://arize.com/docs/phoenix` · **as-of 2026-11-24**（**2026-12-17 复核可达 ✓** · 仅刷新 as-of）。
 - 协议 / 端口：gRPC OTLP · 默认 `4317`。
+- 获取路径（环境侧 · 只连不嵌 · **2026-12-17 注记**）：docker 容器
+  （`arizephoenix/phoenix` 镜像）或隔离 venv pip `arize-phoenix`（**环境侧包** ·
+  不进 freegraph 依赖声明 · 实测 23.0.0 · 见 quickstart §11.2-A）。
 - 命令：
 
 ```bash
@@ -35,7 +38,8 @@ python harness/examples/B21F1/phoenix.py --endpoint 127.0.0.1:4317
 ### OpenLIT（OTLP/HTTP · `exporter=`）
 
 - 来源：`https://docs.openlit.io/latest/overview` + `https://github.com/openlit/openlit`
-  · **as-of 2026-11-24**。
+  · **as-of 2026-11-24**（**2026-12-17 复核**：现行 URL 可达 200 ✓ · 旧路径
+  `https://openlit.io/docs` 仍 404 ✓ · 仅刷新 as-of）。
 - **OpenLIT 旧路径 404**：`https://openlit.io/docs`（旧路径）；仓库 README 可作回退。
 - 协议 / 端口：OTLP/HTTP · 默认 `4318`。
 - 命令：
@@ -64,6 +68,19 @@ python harness/examples/B21F1/langfuse.py \
 > 摄取面**（"event" observation 类型实为带 `langfuse.observation.type=event` 的 span）
 > ⇒ freegraph 的 fan-out 载体 = **专用 fan-out span**（span 属性是三后端唯一的公分母
 > 摄取面 · B35F1 clarify 拍板）。摄取要求详见 §6.4。上方 as-of 2026-11-24 原文保留。
+>
+> **📌 2026-12-17 增量复核（T067 · 原则 XI · as-of 2026-12-17）**：官方文档现行 v4 ——
+> ① **仅 OTLP/HTTP（不支持 gRPC）结论保持**（"Langfuse supports OTLP over HTTP with
+> both HTTP/JSON and HTTP/protobuf. gRPC is not supported yet."）；② 端点：基础
+> `/api/public/otel` · traces `/api/public/otel/v1/traces`（本地
+> `http://localhost:3000/api/public/otel` · >= v3.22.0）；③ **认证口径已演进**：v4
+> 文档推荐 `Authorization: Bearer sk-...` + `langfuse-project-id` 头 +
+> `x-langfuse-ingestion-version: 4`（实时摄取；缺失可延迟至 10 分钟）；**本示例的
+> Basic auth (`pk:sk`) 在 v4.99.0 实测仍被接受**（SC-017 真跑 export_errors=0 ·
+> 10 observations 落库 · 见 manual-verification §6-5）；④ 摄取要求保持：root span
+> 必需 · 每 span 发 start/end 时间戳 · `gen_ai.*` 支持 · `gen_ai.conversation.id`
+> → sessionId；⑤ v4 `events_only` 模式：旧查询 API `/api/public/traces` 404 ⇒
+> 查询用 `/api/public/v2/observations`。上游 as-of 原文保留（拆分而不删）。
 
 ## 3. 能力分工 / 重叠说明
 
@@ -137,12 +154,12 @@ fan-out span 形态：父 = 该任务节点 span · 时间 = 节点 span 时间�
 - 验证落点：`tests/observability/test_b35f1_receiver.py`（第四方剖面 ≥ 1 例 ·
   `contracts/receiver-stub-contract.md` §4）——第四方剖面不依赖三后端私有口径。
 
-### 6.4 三后端摄取剖面摘要（as-of 2026-12-11 · 实现轮按原则 XI 重核）
+### 6.4 三后端摄取剖面摘要（as-of 2026-12-11 · 2026-12-17 复核 · 实现轮按原则 XI 重核）
 
 | 后端 | 协议 | 文档化摄取要求 | freegraph 满足方式 |
 |---|---|---|---|
-| **Phoenix** | OTLP gRPC · `4317` | 标准 OTLP（id / 父链 / 时间戳） | `endpoint=` 真 wire 直连（剖面验证 ✓） |
-| **Langfuse** | **仅 OTLP/HTTP**（不支持 gRPC）· 自托管 `3000` | 每 span 完整时间戳（「Send both fields on every span」）· 存在 root span · 属性值为标量或标量数组 · 无 span-event 摄取面 | `exporter=` + 用户侧 HTTP exporter；导出形态全满足（剖面验证 ✓）；fan-out 载体 = 专用 span（§6.2） |
+| **Phoenix** | OTLP gRPC · `4317` | 标准 OTLP（id / 父链 / 时间戳） | `endpoint=` 真 wire 直连（剖面验证 ✓ · **SC-016 真实例 wire 级验收 ✓** 见 manual-verification §6-3） |
+| **Langfuse** | **仅 OTLP/HTTP**（不支持 gRPC）· 自托管 `3000` | 每 span 完整时间戳（「Send both fields on every span」）· 存在 root span · 属性值为标量或标量数组 · 无 span-event 摄取面（2026-12-17 复核保持；v4 认证 / 查询口径见上方 2026-12-17 注记） | `exporter=` + 用户侧 HTTP exporter；导出形态全满足（剖面验证 ✓）；fan-out 载体 = 专用 span（§6.2）；**SC-017 真实例 wire 级验收 ✓**（v4.99.0 · 10 observations · 见 manual-verification §6-5） |
 | **OpenLIT** | OTLP/HTTP · `4318` | 标准 OTLP（时间戳 / 标量属性） | `exporter=` + 用户侧 HTTP exporter（剖面验证 ✓） |
 
 **重核条款**：三后端口径演进时按宪法原则 XI「永远跟踪」重核并更新 as-of；漂移记入

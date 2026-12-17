@@ -71,3 +71,28 @@ def test_readme_and_examples_readme_markers() -> None:
         "只连不嵌",
     ):
         assert marker in examples, marker
+
+
+def test_incremental_section_and_sc017_evidence() -> None:
+    """B21F1 增量（2026-12-17）· SC-017 守卫（记录写就后加入 · B-16 先例）。
+
+    二选一终态均可判定（FR-043 纪律 · 不永久红）：
+    - **真跑证据**：`§6-5` LangFuse 证据段非空（`trace_id` / span 数 / `确认方式` 标记）；
+    - **兜底追认**：原因 + 替代证据 + 待补验证项 + 发起者追认 四标记齐全。
+    """
+    text = _text(_RECORD)
+    assert "## 6. 2026-12-17 增量节" in text
+    section = text.split("## 6. 2026-12-17 增量节", 1)[1]
+
+    evidence_markers = ("trace_id", "observations", "确认方式")
+    has_evidence = (
+        "### 6-5" in section
+        and "LangFuse" in section
+        and all(marker in section for marker in evidence_markers)
+    )
+    fallback_markers = ("原因", "替代证据", "待补验证项", "发起者追认")
+    has_fallback = all(marker in section for marker in fallback_markers)
+    assert has_evidence or has_fallback, (
+        "SC-017：§6-5 须含 LangFuse 真实例证据标记"
+        "（trace_id / observations / 确认方式）或兜底追认四件套"
+    )
