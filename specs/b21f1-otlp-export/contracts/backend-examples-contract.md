@@ -178,3 +178,52 @@ python harness/examples/B21F1/langfuse.py \
 5. **不内嵌** Phoenix / Langfuse / OpenLIT；Phoenix 只连不嵌。
 6. **不 import** `langchain*` / `langsmith` / `langgraph*`。
 7. 真实后端冒烟 **至少一个**；其余可用桩；不可静默降级。
+
+---
+
+## 9. 增量修订节（2026-12-17 · 真实后端验收判据 · 裁定 22 / 23 · 拆分而不删）
+
+> 权威 = [spec.md](../spec.md) 文末增量节（FR-042 / FR-043 / FR-044 · SC-016 / SC-017）；
+> 设计落点 = [plan.md](../plan.md) 增量计划节 + [research.md](../research.md) D-16…D-18。
+> §1–§8 全部不变（三示例并列 / 无默认推荐 / 用户侧依赖 / 只连不嵌 / 不变量 1–7 逐字
+> 保持）；本节只**增补**真实后端验收判据与示例核对义务。
+
+### 9.1 SC-016 · Phoenix wire 级验收载体（裁定 22 = A · 增补）
+
+| 项 | 判据 |
+|---|---|
+| 载体 | `harness/verification/B21F1/acceptance.py` A5+ 段 + `tests/observability/test_b21f1_real_backend.py`（新增） |
+| 形态 | 本地 Phoenix 真实例（loopback · gRPC 4317 · `endpoint=` 真 wire · `insecure=True`）≥ 1 轮真实导出 |
+| 机读断言 | trace_id == 预期派生值 · 父子树与执行一致 · 属性面键集合 == 映射表 · fan-out span `freegraph.fanout.*` 5+1 键可见 · 图结果与不导出基线逐字相等 · `export_errors == 0` |
+| 回读通道 | Phoenix GraphQL API（标准库 urllib · 零新增依赖）；schema 以实现轮实测钉死（as-of）；兜底降级 MUST 登记（research D-16） |
+| 环境门控 | Phoenix 不可达 ⇒ `[SKIP]` + 登记待补项 · rc 仍 0 · **MUST NOT 静默降级** · CI 不强依赖 docker |
+| skip 纪律 | `[otlp]` extra 缺席即 skip（MUST NOT 变必需） |
+
+### 9.2 SC-017 · LangFuse 真实例验收（裁定 23 = B · 增补 · 必需交付物）
+
+| 项 | 判据 |
+|---|---|
+| 形态 | LangFuse 本地实例（官方 compose 栈）+ 用户自装 `opentelemetry-exporter-otlp-proto-http`（**用户侧** · 不进 freegraph 闭包）+ `exporter=` 模式（FR-002 / FR-031 锁定形态不变） |
+| 证据 | **wire 级证据落 LangFuse**：≥ 1 轮真实导出 · trace 可见或公共 API 可查 · span 数 == 导出数 · `trace_id` 记录在案 |
+| 载体 | `harness/examples/B21F1/langfuse.py`（既有 · `--help` / 延迟导入纪律保持）+ manual-verification 增量节五段式（端点 / 次数 / span 数 / trace_id / 确认方式 / 零出站归因） |
+| CI 关系 | **不入 CI**（多容器栈不得成 CI 硬依赖 · B21F1 X-4 / B35F1 Q4 先例） |
+| 守卫 | `test_b21f1_manual_record_guard.py` 追加：证据段非空 **∨** 兜底追认段齐全（原因 + 替代证据 + 待补项 + 发起者追认）——记录写就后加入 |
+| 兜底 | 环境确实不可得 ⇒ 登记 + 追认（MUST NOT 静默降级 · MUST NOT 把桩证据写成「已接真实后端」） |
+
+### 9.3 示例 / README 核对义务（FR-044 · 增补）
+
+- OpenLIT：现行文档 URL 复核 + as-of 更新（X-1 旧路径 404 说明保持 · SC-009）。
+- LangFuse：「仅 OTLP/HTTP」结论 + OTLP 端点路径按现行文档复核（as-of 2026-12-11 →
+  复核日 · 原则 XI）；§6.4 摄取剖面摘要与 SC-017 真跑证据互指。
+- Phoenix：容器 / pip 两种获取路径写入 quickstart §11（环境侧 · 只连不嵌保持）。
+- 「能力分工 / 重叠」表、「无默认推荐」、X-1…X-6 风险表、`test_b21f1_examples.py`
+  marker 断言：**逐字不变**。
+
+### 9.4 不变量增补（续接 §8 · 8–10）
+
+8. 真实后端验收 = **必需**（SC-016 载体就位 + SC-017 证据或兜底追认）；「至少一个
+   可选冒烟」（§8-7 旧口径）= 历史下限 · 被本节取代（拆分而不删）。
+9. 真实例的一切获取动作（docker / pip / compose）= **用户侧 / 环境侧**；freegraph
+   依赖声明 / 发行元数据 / `[otlp]` 闭包零变化。
+10. 真实例证据 MUST NOT 被写成 CI 判据；CI 判据只含「载体存在 + skip 纪律 + 守卫
+    文档断言」。

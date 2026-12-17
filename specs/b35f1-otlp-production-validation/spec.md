@@ -13,6 +13,10 @@
 > **范围提醒**：本 feature 是**生产验证 + 映射落地**，不是重做 exporter —— `OtlpExporter` 公开形态（`endpoint` / `exporter=` / `insecure` / `headers` / `timeout` / `on_error`）、`[otlp]` extra 闭包（gRPC-only 声明）、默认关闭 / 零 env / 失败隔离 / 同步语义等全部由 **B21F1 spec「形态锁定裁定 §1–§7」锁定**（plan MUST NOT 再翻）；fan-out 字段名与语义**冻结于 B11F1 spec §C.4**（本 feature 只定义映射与载体 · MUST NOT 改写冻结面）。
 >
 > **MVP 必需（★ 不可砍）**：砍掉 = 对 COMPAT 设计决定 3 的静默弱化。后继：步 27 **B21F1 OTLP 验收落地**（依赖边 `B35F1 → B21F1（验收）`）+ **B25F1**（GAP-1…GAP-5 最终验收闭合 · GAP-5 销账）。
+>
+> ✅ **2026-12-17 兑现回填（T069 · 拆分而不删）**：步 27 **B21F1 OTLP 验收落地** 已交付——
+> SC-016 Phoenix wire 级真跑 + SC-017 LangFuse 真实例证据 · 零 `src/` 改动 · 详见
+> `specs/b21f1-otlp-export/spec.md` 增量节 + `harness/verification/B21F1/manual-verification.md` §6。
 
 ---
 

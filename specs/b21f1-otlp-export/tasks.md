@@ -462,3 +462,210 @@ Phoenix / Langfuse / OpenLIT；基础安装闭包为空；`[otlp]` 只含白名�
   G26 / B19F1 import / egress exceptions; quality gate 5 deviation.
 - `harness/demo/target.py` **零改动**（只读基准）。
 - Full regression baseline: `2345 passed, 10 skipped`（2026-11-24）。
+
+---
+
+## 2026-12-17 增量 · OTLP 验收落地（增量 · 串行步 27 · 裁定 22 / 23 · T057 起）
+
+> **权威** = [spec.md](./spec.md) 文末增量节（裁定 22 / 23 · FR-042…FR-051 · SC-016…SC-018 ·
+> E-4…E-12 · W-1…W-7 · FA-01…FA-10 · §8-1 回溯义务表）+ [plan.md](./plan.md) 增量计划节
+> （D-16…D-19 · R-16…R-20）+ [research.md](./research.md) 增量节 + [quickstart.md](./quickstart.md) §11。
+> **编号续接**：T057 起（复核写死：既有最大 = T056）；本文件 Phase 1–9（T001–T056）全文保留
+> = 历史基线（拆分而不删 · 旧口径「至少一个真实后端可选冒烟」按增量节重读）。
+> **先红后绿**（TDD）：SC-016 / SC-017 判据由实测产生（宪法 v1.11.0「行为断言 MUST 实测」）。
+> **零 `src/` 改动**（FR-047 · SC-018）· **零新增依赖**（FR-045）· **零新增公开符号** ·
+> **导出器形态零重开**（形态锁定裁定 §1–§7 · plan 不得再翻）。
+> **任务顺序红线**：T057 环境权限探针先行 → SC-016 载体（T060–T063）→ SC-017 证据（T064–T066）→
+> 守卫（记录写就后 · T065）→ 示例/README 核对（T067）→ 销账批（T068–T069）→ 审计（T070）→
+> 四实跑复验（T071）→ 全量回归（T072）。
+
+## 增量追溯表（2026-12-17 · FR → 任务）
+
+| FR | 任务 |
+|---|---|
+| FR-042 | T057 / T060 / T061 / T062 / T063 |
+| FR-043 | T057 / T064 / T065 / T066 |
+| FR-044 | T058 / T067 |
+| FR-045 | T058 / T062 / T071 |
+| FR-046 | T058 / T071 / T072 |
+| FR-047 | T058 / T071 / T072 |
+| FR-048 | T068 / T069 / T070 |
+| FR-049 | T070 |
+| FR-050 | T059 / T070 |
+| FR-051 | T070 |
+
+## 增量追溯表（2026-12-17 · SC → 任务）
+
+| SC | 任务 |
+|---|---|
+| SC-016 | T060 / T061 / T062 / T063 |
+| SC-017 | T064 / T065 / T066 |
+| SC-018 | T058 / T071 / T072 |
+
+## 增量追溯表（2026-12-17 · Task → spec）
+
+| Task | Maps to |
+|---|---|
+| T057 | D-18 / R-16 / spec §10 生效条件（FR-042 / FR-043 前置） |
+| T058 | FR-044 / FR-045 / FR-046 / FR-047 / SC-018（四实跑 + 全量套件基线 · 宪法 v1.11.0） |
+| T059 | FR-050（下游承接注记 · 只接线） |
+| T060 | FR-042 / SC-016 · R-17（Phoenix 实例 + GraphQL schema 实测钉死） |
+| T061 | FR-042 / SC-016（pytest 用例 · 先红 TDD） |
+| T062 | FR-042 / FR-045 / SC-016（acceptance A5+ 段扩展） |
+| T063 | FR-042 / SC-016（两路径实跑记录 · 真跑 / skip） |
+| T064 | FR-043 / SC-017（LangFuse 真实例五段式证据 · 人工 · 不入 CI） |
+| T065 | FR-043 / SC-017（守卫 · v1.13.0 · 记录写就后） |
+| T066 | FR-043 / SC-017（定向复跑） |
+| T067 | FR-044 / FR-032 / SC-009（示例 / README as-of 核对） |
+| T068 | FR-048 / W-1…W-4 / SC-018（COMPAT 销账批） |
+| T069 | FR-048 / W-7（B35F1 :15 兑现回填） |
+| T070 | FR-049 / FR-051 / FR-048（最终审计 + manual 增量节 finalize） |
+| T071 | FR-045 / FR-046 / FR-047 / SC-018（四实跑复验） |
+| T072 | 原则 VI / 全量回归 / 基线不下降 |
+
+---
+
+## Phase 10: 增量 Foundational — 环境生效条件 · 基线 · 承接（阻塞 · 无故事标签）
+
+**Goal**: 先探明真实后端验收的生效条件（docker 权限 / 后端可达性），复跑基线（宪法 v1.11.0），
+建立 manual-verification 增量节骨架与下游承接注记。**Independent Test**: T057 探针输出已记录
+（docker rc + 三端口状态）+ T058 四实跑基线全绿（25 / 51 / 125 / 11·50·32·8·57）。
+
+- [X] T057 环境生效条件探针 + 增量节骨架（R-16 · D-18 · spec §10）: run `docker info >/dev/null 2>&1; echo $?` + TCP probe `127.0.0.1` ports `4317` / `6006` / `3000`（标准库 socket · timeout=1s）+ confirm `arize-phoenix` not installed; append a `## 6. 2026-12-17 增量节（OTLP 验收落地 · SC-016 / SC-017）` skeleton to `harness/verification/B21F1/manual-verification.md`（五段式：环境 / 步骤 / 实际输出 / 结论 / 遗留问题 · §6-1 环境生效条件 / §6-2 基线（实施前四实跑 + 全量套件） / §6-3 实际输出（Phoenix 证据 + 复验四实跑） / §6-4 skip 登记 / §6-5 LangFuse 证据（五段式） · 既有 §1–§5 逐字保留不改）; record E-9 facts（docker 29.10.2 已装 · 当前用户不在 docker 组 · 三端口不可达）; docker permission missing ⇒ record the solutions（`sudo usermod -aG docker "$USER" && newgrp docker` 或 `sudo docker`）与 skip 路径生效条件（R-16 · **MUST NOT** 静默降级）.
+- [X] T058 实施前基线复验（四实跑 + 全量套件）+ 记录（D-19 · 宪法 v1.11.0 基线义务）: ① `.venv/bin/python harness/verification/B21F1/acceptance.py` ⇒ expected `checks = 25, failures = 0` + `B21F1 acceptance: PASS`（E-4）② `.venv/bin/python harness/verification/B35F1/acceptance.py` ⇒ expected `checks = 51, failures = 0`（E-5 · 不重复销账核对）③ OTLP 18 文件 `pytest`（命令块 = quickstart §11.4 ③ · `tests/observability/test_b21f1_*` ×6 + `test_b35f1_*` ×5 + `tests/differential/...` ×2 + `tests/contracts/...` ×5 = 18 文件）⇒ expected **125 passed**（E-6 · 只增不减）④ counts（门面 `freegraph.graph.__all__` **11** / 契约层 `freegraph.contracts.__all__` **50** / runtime **32** / `observability.__all__` **8** / COMPAT 机读段 **57** 行 · E-7）+ `git diff --stat src/` == 空 ⑤ **全量套件基线**（v1.11.0 · 实施前 MUST）`.venv/bin/python -m pytest -q --tb=no` ⇒ 记录当日 passed / skipped / failed / elapsed（2026-11-24 旧基线 `2345 passed, 10 skipped` 仅作历史下限）; record actual outputs in `harness/verification/B21F1/manual-verification.md` §6-2. If any baseline is red ⇒ stop and register before proceeding (v1.11.0 归因义务).
+- [X] T059 [P] 下游承接注记（FR-050 · 只接线最小改动）: append a handoff block to `harness/features/README.md`（承接注记区 · 形如「承接注记（B21F1 增量 → B25F1 / B34F1 / B30F1 · 2026-12-17 · 只接线）」）: **B25F1**（H-5 / FR-014 已在位 · E-12 · 本增量 SC-016 / SC-017 证据 = 可消费资产 · **GAP-5 销账归 B25F1** · 本步不重复销账）· **B34F1**（镜头 ③ · 无直接关系 · 注记 · spec 未建 ⇒ 立项轮核对）· **B30F1**（OTLP 同步语义 FR-013 锁定 · 上游零 OTLP（E-8）⇒ 无 async OTLP 镜像义务 · 是否承接 async 导出变体归其立项轮 · spec 未建）; also add a minimal pointer to `harness/features/B21F1_OTLP导出插件与后端对接.md` 文末承接节（只接线）; confirm `specs/b25f1-final-acceptance/spec.md` H-5 / FR-014 untouched（记录核对）.
+
+**Checkpoint**: 环境生效条件与基线在册；承接注记落地；后续三轮可开工。
+
+---
+
+## Phase 11: User Story 4 增量 — SC-016 Phoenix wire 级验收载体（Priority: P2 · 裁定 22 = A）
+
+**Goal**: 本地 Phoenix 真实例 wire 级验收载体就位（环境门控 · 真跑 + 机读断言 / 不可达 skip + 登记）·
+FR-042 · SC-016 · D-16。
+**Independent Test**: quickstart §11.2-B / §11.2-C 命令原样通过（真跑或 skip 两路径）+
+`tests/observability/test_b21f1_real_backend.py` 可收集且按可达性真跑 / skip。
+
+- [X] T060 [US4] Phoenix 本地实例 + GraphQL schema 实测钉死（R-17 · as-of · 原则 XI）: 按 quickstart §11.2-A 起容器 `docker run -d --name freegraph-b21f1-phoenix -p 4317:4317 -p 6006:6006 arizephoenix/phoenix:latest`（docker 权限见 T057；无 docker 时替代 `.venv/bin/pip install arize-phoenix` 环境侧 —— **MUST NOT** 写入 freegraph 依赖声明 / 发行元数据）; 实测 `http://127.0.0.1:6006/graphql`（标准库 `urllib.request` POST · 零新增依赖）按 `trace_id` 查询 span 的 schema 形态并将 query / 字段路径钉死给 T061 / T062; record Phoenix 版本 + 启动命令 + query 形状 + 样例响应到 `harness/verification/B21F1/manual-verification.md` §6-3; 环境不可得或 schema 不可行 ⇒ **登记** + 降级「gRPC Export 成功响应 + 人工 UI 确认」（R-17 · **MUST** 登记 · **MUST NOT** 静默）.
+- [X] T061 [P] [US4] 编写 `tests/observability/test_b21f1_real_backend.py`（TDD 先红 · SC-016）: `@pytest.mark.full_install` 标记 + Phoenix 可达门控（`127.0.0.1:4317` 不可达 ⇒ `pytest.skip`）+ `[otlp]` extra 缺席即 skip 纪律（`importorskip("opentelemetry")` 等 · MUST NOT 把 extra 变必需）; assertion set = ① `trace_id == sha256(b"freegraph:run:" + run_id.encode()).digest()[:16].hex()` ② 父子树与执行一致（差异 == 0）③ 属性面键集合 == 映射表（`gen_ai.*` + `gen_ai.conversation.id`）④ fan-out span `freegraph.fanout.*` 5+1 键可见 ⑤ 图结果与不导出基线逐字相等 ⑥ `export_errors == 0`; carrier graph = 普通节点 span + fan-out 任务双形态（单图并存或两轮皆可 · 实现轮定）; readback = Phoenix GraphQL（标准库 `urllib.request` · schema 来自 T060）; 先跑确认 red/skip（不得先实现后补测试）.
+- [X] T062 [P] [US4] 扩展 `harness/verification/B21F1/acceptance.py` A5+ 段（D-16 · 依赖 T060 schema）: add `_a5_plus()` section called from `main`: TCP 探针 `127.0.0.1:4317`（标准库 socket · timeout≈1s）→ 不可达 ⇒ 打印 `[SKIP] SC-016 Phoenix 不可达（登记待补）` · 不计 failures · 总 rc 仍 0 · 末行 `B21F1 acceptance: PASS` 不变（`test_acceptance_script.py:262` 守卫不破）; 可达 ⇒ `OtlpExporter(endpoint="127.0.0.1:4317", insecure=True)` 注入双形态图 → GraphQL 回读 + 同 T061 断言集 + check() 计数只增（既有 25 项逐字保留）; update the module docstring（A5 段列表追加「A5+ SC-016 Phoenix 真跑」）; **MUST NOT** 改既有 A1–A5 段判据.
+- [X] T063 [US4] SC-016 两路径实跑 + 记录（依赖 T060 / T061 / T062）: ① 环境可得 ⇒ run `.venv/bin/python harness/verification/B21F1/acceptance.py` + `.venv/bin/python -m pytest tests/observability/test_b21f1_real_backend.py -q` + `.venv/bin/python -m pytest tests/runtime/test_acceptance_script.py -q`（`:262` guard 绿）; record actual outputs (assertion pass rate 100%) into `harness/verification/B21F1/manual-verification.md` §6-3; ② 环境不可得 ⇒ capture the `[SKIP]` output + 待补项登记到 §6-4 · **MUST NOT** 静默降级; ③ clean up: `docker stop freegraph-b21f1-phoenix && docker rm freegraph-b21f1-phoenix`（记录）.
+
+**Checkpoint**: SC-016 载体就位；真跑证据或 skip 登记已落 manual 增量节；既有 25 项验收判据不破。
+
+---
+
+## Phase 12: User Story 4 增量 — SC-017 LangFuse 真实例验收（Priority: P2 · 裁定 23 = B · 必需交付物）
+
+**Goal**: LangFuse 本地实例 wire 级证据落 LangFuse（人工五段式 · 不入 CI · 兜底四件套）+
+二选一文档守卫（记录写就后）· FR-043 · SC-017 · D-17。
+**Independent Test**: quickstart §11.3 命令 / 证据五段式在册 + 守卫 `test_b21f1_manual_record_guard.py` 绿。
+
+- [X] T064 [US4] SC-017 LangFuse 本地实例真实验收执行 + 五段式证据（人工 · 不入 CI · D-17）: 按 quickstart §11.3-A 启动 LangFuse 官方 self-hosting docker compose 栈（用户侧 · 多容器 · as-of 复核 `https://langfuse.com/self-hosting`）+ 用户侧 `pip install "opentelemetry-exporter-otlp-proto-http>=1.20"`（**不进** freegraph 依赖声明）; 运行 `python harness/examples/B21F1/langfuse.py --endpoint <OTLP/HTTP 端点> --public-key <pk> --secret-key <sk>`（端点路径以示例 README 现行文档为准 · 实现轮复核）; 确认 trace 落 LangFuse（UI 目视 或 公共 API 查询 · 标准库 urllib + Basic auth 可选）; 把五段式证据写入 `harness/verification/B21F1/manual-verification.md` §6-5（① 环境 ② 步骤命令原文 ③ 实际输出：端点 / 导出次数 / **span 数** / **`trace_id`** / **确认方式** / 零出站归因 = 用户显式启用的合法出站 FR-010 ④ 结论 ⑤ 遗留问题）; 环境确实不可得 ⇒ 兜底四项齐全（**原因** + **替代证据**（注明「未接真实后端」· MUST NOT 写成已接）+ **待补验证项** + **发起者追认** · FR-043 纪律）; **MUST NOT** 把桩证据写成真实后端结果.
+- [X] T065 [US4] 扩展 `tests/runtime/test_b21f1_manual_record_guard.py` 增量节守卫（SC-017 · 宪法 v1.13.0 · **MUST run after T064**）: add assertion(s): `manual-verification.md` contains the `## 6. 2026-12-17 增量节` marker AND（「LangFuse 证据段非空（含 `trace_id` / `span` 数 / 确认方式 标记）」**∨**「兜底追认段齐全（原因 + 替代证据 + 待补项 + 发起者追认 标记）」——**二选一** · 两终态皆可判定）; 既有守卫断言逐字保留; **MUST NOT** 在 T064 记录写就前启用（B-16 先例 · 不永久红）; **MUST NOT** 弱化断言.
+- [X] T066 [US4] SC-017 定向复跑 + 修缺陷: `.venv/bin/python -m pytest tests/runtime/test_b21f1_manual_record_guard.py -q`; fix defects without weakening assertions; record result in `harness/verification/B21F1/manual-verification.md` §6-5.
+
+**Checkpoint**: LangFuse 真实例证据（或兜底追认）在册；守卫绿；CI 硬依赖 == 0。
+
+---
+
+## Phase 13: 增量 Polish（示例核对 · 销账批 · 审计 · 四实跑 · 收尾）
+
+- [X] T067 [P] 示例 / README as-of 核对更新（FR-044 · FR-032 · SC-009）: `harness/examples/B21F1/README.md` — OpenLIT 现行文档 URL 复核 + as-of 更新; LangFuse「仅 OTLP/HTTP」结论 + OTLP 端点路径按现行文档复核 + as-of（2026-12-11 → 复核日）; Phoenix 获取路径（容器 / pip）注记; §6.4 摄取剖面与 SC-017 证据互指; **保持不动**：「能力分工 / 重叠」表 ·「无默认推荐」· X-1…X-6 风险表 · 三示例 CLI 形状 · `test_b21f1_examples.py` marker 断言（`tests/observability/test_b21f1_examples.py` 定向复跑）.
+- [X] T068 [P] COMPAT 销账 / 重读批 W-1…W-4（FR-048 · `COMPAT.md` · **拆分而不删**）: W-1 :112 串行步 27 状态销账注记（指向本增量节 + SC-016 / SC-017 证据）; W-2 :274 E 域行「OTLP 未真部署验证」重读注记（stub 级 = B35F1 已交付 · 真实实例级 = 本增量 SC-016 / SC-017）; W-3 :261 `OtlpExporter` 机读行核对（**逐字不变** · 与 E-8 一致）; W-4 :49 组行承接注记（不重复销账：B35F1 销「生产验证 + GAP-5 映射 + 三后端剖面」· 本步销「验收落地 + 真实后端证据 + 旧口径重读」）; 复核机读段 **57 行**恒定（`tests/contracts/test_b24f1_compat.py:61` · FA-07）.
+- [X] T069 [P] W-7 回填：`specs/b35f1-otlp-production-validation/spec.md` :15 后继指名兑现注记（指向本增量节 · **拆分而不删** · 不改 B35F1 判据原文）.
+- [X] T070 最终审计 + manual 增量节 finalize（FR-049 / FR-051 / FR-048 · 依赖 T063 / T066 / T067–T069）: finalize `harness/verification/B21F1/manual-verification.md` §6 — 裁定 22 / 23 引用 + SC-016 / SC-017 证据或兜底追认 + 遗留问题更新; 核对 `contracts/upstream-parity.md` §8 ↔ spec 增量节 §6 一致（锚点重核落档 · 4 处行号订正 + 1 处行为细节登记 · FR-049）; 核对 spec §5 镜头 ② 闭环表与 FR-042…FR-051 / SC-016…SC-018 判据级追溯双向表（本文件增量追溯表）; FA-01…FA-10 扫描清单复跑记录; W-1…W-7 逐条核对（W-5 已订正 · W-6 行业定位报告 §2.3 注记可选 · 只注记不改正文）; 确认无 unresolved 标记 / 无「留给 v2」runtime 提法 / 无 out-of-scope 改动（`src/` 零改动 · 零新增依赖 · 零新增公开符号）.
+- [X] T071 SC-018 四实跑复验（D-19 · 依赖 T070）: ① `.venv/bin/python harness/verification/B21F1/acceptance.py`（既有 25 项保持 + A5+ 段 · 真跑或 skip 登记）② `.venv/bin/python harness/verification/B35F1/acceptance.py`（51 项 · 不重复销账）③ OTLP 18 文件 pytest（命令块 = quickstart §11.4 ③ · 基线 125 passed · 只增不减 + 新增 `test_b21f1_real_backend.py`）④ counts（11 / 50 / 32 / 8 / 57）+ `git diff --stat src/` == **空**（若 > 0 ⇒ 停下登记 · FR-047）; record actual outputs in `harness/verification/B21F1/manual-verification.md` §6-3.
+- [X] T072 全量回归 + 执行记录 + 收尾: `.venv/bin/python -m pytest -q --tb=no`; record actual output in `harness/verification/B21F1/manual-verification.md` §6-3; compare with T058 记录的当日全量基线（+ 2026-11-24 历史下限 `2345 passed, 10 skipped` · 只增不减）; confirm B21F1 guards green（`test_acceptance_script.py` + `test_b21f1_manual_record_guard.py`）; tick all incremental tasks in this file + append「执行记录 · Phase 10–13」节（实测矩阵：acceptance 计数 / pytest 计数 / 计数断言 / `src/` diff / 门禁）.
+
+**Checkpoint**: 销账 / 回填 / 审计 / 四实跑 / 全量回归全绿；增量任务全部勾选；manual-verification 增量节签署完整。
+
+---
+
+## Dependencies & Execution Order（增量）
+
+```text
+Phase 10（Foundational · 阻塞）
+  T057（环境探针 · manual 增量节骨架）→ T058（四实跑基线）→ T059 [P]（承接注记 · 独立可并行）
+Phase 11（US4 · SC-016 · 裁定 22 = A）
+  T060（Phoenix 实例 + GraphQL schema 钉死）→ T061 [P]（pytest 用例 ∥ T062 [P] acceptance A5+ 段）→ T063（两路径实跑记录）
+Phase 12（US4 · SC-017 · 裁定 23 = B）
+  T064（LangFuse 真实例五段式证据）→ T065（守卫 · 记录写就后）→ T066（定向复跑）
+Phase 13（Polish）
+  T067 [P] ∥ T068 [P] ∥ T069 [P]（不同文件）→ T070（最终审计 · 依赖 T063 / T066 / T067–T069）
+  → T071（四实跑复验）→ T072（全量回归 + 执行记录）
+```
+
+### Parallel Opportunities（增量）
+
+- Phase 10：T059 [P] 与 T057 / T058 互不冲突（`harness/features/README.md` 等不同文件）。
+- Phase 11：T061 与 T062 [P]（不同文件：新测试文件 vs `acceptance.py`）· 两者都依赖 T060 的 schema；T063 依赖三者。
+- Phase 12：T064 → T065 → T066 **严格顺序**（守卫 MUST 在记录写就后 · B-16 先例）。
+- Phase 13：T067 / T068 / T069 三路全 [P]（不同文件）→ T070 → T071 → T072 严格顺序（证据链依赖）。
+
+### Story 覆盖对照（增量）
+
+| spec 故事 | 增量处置 | 任务 |
+|---|---|---|
+| US1 接进我现有的 OTel 栈（P1） | 判据不变（导出语义零改动 · 形态锁定 §1–§7 零重开）· 复验保持 | T058 · T071 / T072 |
+| US2 不导出时零负担（P1） | 判据不变（A4 / G28 保持 · 真实后端 = 用户显式合法出站 FR-010） | T058 · T071 · T072 |
+| US3 导出失败不阻断（P1） | 判据不变（失败隔离判据不变 · 四稳定） | T058 · T072 |
+| US4 三个后端示例（P2） | **增量主体**：SC-016 Phoenix wire 级 + SC-017 LangFuse 真实例 + 示例/README as-of 核对 | T057 · T060–T069 |
+| US5 标准化而非私有格式（P2） | 判据不变（零新增依赖 / 依赖闭包不变 / 无自研编码） | T058 · T071 / T072 |
+
+### 合入顺序 / MVP 建议
+
+- Phase 10 → 11 → 12 → 13 逐阶段合入，每 Phase 后全量重跑（基线不下降）。
+- **MVP 批** = Phase 10 + Phase 11（SC-016 Phoenix wire 级验收载体 · 原子交付：schema 钉死 + 用例 + acceptance A5+ 段不可分）。
+- **必需交付物** = Phase 12（SC-017 LangFuse 真实例证据 · 裁定 23 · 可环境不可得时走兜底追认 · MUST NOT 静默降级）。
+- **红线提醒**：T057 先行（docker 权限 · R-16）；若 docker 权限未解 ⇒ T060 / T063 走 skip + 登记路径（判据不变 · MUST NOT 静默降级），T064 走兜底四件套 + 追认; 守卫 T065 MUST 在 T064 记录写就后启用（v1.13.0 · 不永久红）; `src/` 零改动（T071 判据）。
+- **无新追认包**：裁定 22 / 23 = 发起者当场拍板（spec Clarifications 2026-12-17）；本增量零破冻结面 ⇒ 无需新追认；若 implement 中出现破冻结面情形 ⇒ 停下登记（宪法 XII 三条 · 同段单次签署 · v1.18.1 计数口径）。
+
+---
+
+## 执行记录 · Phase 10–13（2026-12-17 · OTLP 验收落地增量 · 串行步 27）
+
+### 验证矩阵（实测 · 2026-12-17）
+
+| 闸口 | 命令 / 载体 | 实测输出 | 结果 |
+|---|---|---|---|
+| T057 环境探针 | docker info / loopback 4317·6006·3000 / arize-phoenix | docker rc=1（用户不在 docker 组 · 后经 sudo 可用）· 三端口 closed（初始）· arize-phoenix NOT-INSTALLED | ✅ 记录 manual §6-1 |
+| T058 实施前基线 | acceptance / B35F1 / OTLP 18 文件 / counts / 全量 | 25 PASS · 51 PASS · 125 passed · `11 50 32 8` · **3921 passed, 17 skipped**（204.25s） | ✅ manual §6-2 |
+| T060/T063 SC-016 Phoenix | 隔离 venv arize-phoenix 23.0.0（端口 4317/6006）→ acceptance A5+ / pytest | **`checks = 34, failures = 0`** PASS（A5+ 9 项全过）· `test_b21f1_real_backend.py` **4 passed** · skip 路径实测 `[SKIP]` + checks=25 仍 PASS | ✅ manual §6-3-A |
+| T064 SC-017 LangFuse | LangFuse v4.99.0 官方 compose 栈（docker 经 sudo + dockerd 本地代理 127.0.0.1:10808）· 用户侧 HTTP exporter 隔离 venv · 既有 langfuse.py | `export_errors=0` exit 0 · 公共 API `/api/public/v2/observations` = **10 observations**（trace_id `619d4a34…`）· ClickHouse events_full = 10 · 含 3 fanout + 3 worker + a/fan/chat/add | ✅ manual §6-5 |
+| T065/T066 SC-017 守卫 | `tests/runtime/test_b21f1_manual_record_guard.py` | **6 passed**（新增 `test_incremental_section_and_sc017_evidence` · 证据∨兜底二选一 · 记录写就后加入） | ✅ |
+| T067 示例/README as-of | webfetch 三后端文档 + README 增量注记 · `test_b21f1_examples.py` + guard | examples + guard **16 passed** · OpenLIT 200 / 旧路径 404 · LangFuse v4 认证/查询漂移登记 · Phoenix 可达 | ✅ |
+| T068 COMPAT 销账批 | COMPAT :49 / :112 / :274 注记 + :261 核对 | 机读段 **57 行**恒定 · 机读行逐字不变 · `test_b24f1_compat.py` **6 passed** | ✅ |
+| T069 W-7 回填 | `specs/b35f1-otlp-production-validation/spec.md` :15 兑现注记 | 已回填（拆分而不删） | ✅ |
+| T070 最终审计 | manual-verification §6-6 · upstream-parity §8 ↔ spec §6 | 一致 · W-1…W-7 逐条 ✓ · 无 unresolved / 无「留给 v2」/ 无 out-of-scope | ✅ |
+| T071 SC-018 四实跑 | acceptance / B35F1 / OTLP+新文件 pytest / counts + src diff | 34 PASS · 51 PASS · **129 passed**（125+4）· `11 50 32 8` · `src diff: EMPTY` | ✅ |
+| T072 全量回归 | `.venv/bin/python -m pytest -q --tb=no` | **3926 passed, 17 skipped, 17 warnings**（213.89s · 基线 3921 +5） | ✅ |
+
+### 落点清单（本增量改动文件）
+
+- `harness/verification/B21F1/acceptance.py` —— A5+ 段（SC-016 · 环境门控 · 既有 25 项保持只增）
+- `tests/observability/test_b21f1_real_backend.py` —— 新增（SC-016 · 4 用例 · full_install + 可达门控）
+- `tests/runtime/test_b21f1_manual_record_guard.py` —— 追加 SC-017 守卫（证据 ∨ 兜底）
+- `harness/verification/B21F1/manual-verification.md` —— §6 增量节（6-1…6-6）
+- `harness/examples/B21F1/README.md` —— as-of 复核（OpenLIT / Phoenix / LangFuse v4 注记 · §6.4 互指）
+- `COMPAT.md` —— W-1 (:112) · W-2 (:274) · W-4 (:49) · W-3 (:261) 逐字不变核对
+- `specs/b35f1-otlp-production-validation/spec.md` —— W-7 :15 兑现回填
+- `harness/features/README.md` + `harness/features/B21F1_OTLP导出插件与后端对接.md` —— 下游承接注记（T059）
+- `harness/reports/图框架的行业定位.md` —— §2.3 注记（W-6 · 只注记不改正文）
+- `specs/b21f1-otlp-export/{plan,research,quickstart}.md` + `contracts/` —— plan 轮增量节（已落）
+- **`src/` · `pyproject.toml` · 门禁 · CI · 门面 / 契约层** —— **零改动**（`git diff --stat src/` 空）
+
+### 备注
+
+- **真实后端实测发现登记（未修 · 零 src 改动红线）**：① fan-out span_id 跨 run 碰撞
+  （`sha256("freegraph:fanout:"+task_id)` 不含 run_id · Phoenix 以 span_id 去重 ⇒
+  同形图重复运行时次轮 fan-out span 被静默丢弃；验收载体用唯一 token 节点名规避 ·
+  登记 B25F1 / B35F1 后续增量）；② Phoenix GraphQL 属性为嵌套 JSON + 附加
+  openinference / session.id 派生键；③ LangFuse v4 文档认证（Bearer + project-id +
+  x-langfuse-ingestion-version）与查询 API（`/api/public/v2/observations`）漂移。
+- **环境侧动作**（不进 freegraph 依赖声明）：隔离 venv `arize-phoenix 23.0.0`（Phoenix
+  · 端口 4317/6006）· LangFuse v4.99.0 官方 compose（7 容器 · docker 经 sudo + 本地
+  代理 127.0.0.1:10808 拉镜像）· 用户侧 HTTP exporter 隔离 venv。
+- **偶发修复**：全量运行曾一次偶发 `test_b21f1_one_click_acceptance_script_passes`
+  失败（Phoenix 瞬态）⇒ 加固轮询（超时 15→30s · 瞬态错误容忍）⇒ 全量重跑 3926 passed。
+- 真实模型轮仍由 **B25F1** 承接（H-5 / FR-014）；GAP-5 销账归 B25F1（不重复销账）。

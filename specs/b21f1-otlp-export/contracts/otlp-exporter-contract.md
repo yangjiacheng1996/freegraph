@@ -194,3 +194,14 @@ OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://.../v1/traces", headers=
   `RunConfig` 9 字段 / `freegraph.graph` 门面 / `compile()` 签名：**零改动**。
 - `observability.__all__`：**只增** `OtlpExporter`。
 - 不新增 L1 `Protocol`；不新增 `invoke()` / `stream()` 关键字。
+
+---
+
+## 增量核对注记（2026-12-17 · OTLP 验收落地 · 串行步 27）
+
+本增量（spec 文末增量节 · 裁定 22 / 23 · FR-042…FR-051）**对本契约零改动**：
+`OtlpExporter` 公开形态（`endpoint` / `exporter` / `insecure` / `headers` / `timeout` /
+`on_error`）· `TraceSink` 三方法 · 构造校验 / 诊断 / 失败隔离 / 惰性 import / 生命周期
+全部逐字保持（FR-047 · 形态锁定裁定 §1–§7 零重开）；SC-016 / SC-017 的真实后端验收
+= **消费方侧**判据（验收载体 / 证据），不触及导出器契约面；SC-018 以
+`git diff --stat src/` == 空为判据之一。

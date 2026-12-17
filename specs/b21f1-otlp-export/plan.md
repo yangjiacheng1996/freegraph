@@ -11,6 +11,12 @@
 > **📌 2026-12-04 现行口径**：`TraceRecord` **14 字段（含 `fanout`）** · L1 **23** · 门面 **8**；
 > 本计划历史「13 字段 / L1 22 / 门面 7」口径按 **14 / 23 / 8** 重读。fan-out 描述符以
 > **专用 fan-out span / OTel event** 导出，不改 `Span` 11 字段、不映射 `TraceRecord`。
+> ⚠️ 以上为 **2026-12-04 时点历史口径**；2026-12-17 增量节 E-7 现行口径 = 门面 **11** /
+> 契约层 **50** / runtime **32** / `observability.__all__` **8** / 机读段 **57** 行。
+
+> **📌 2026-12-17 增量（串行步 27 · OTLP 验收落地 · 裁定 22 / 23）**：真实后端验收闭合
+> （SC-016 Phoenix wire 级 + SC-017 LangFuse 真实实例）见**文末增量计划节**；本文正文 =
+> 2026-11-24 历史基线（拆分而不删）——「真实后端冒烟按 SC-015 可选」等旧口径按增量节重读。
 
 > **范围提醒**：本 feature 是 **L5 可观测层的导出侧**。它只消费 B18F1 生产、B19F1
 > 推送的 `Span`；**不消费** B20F2 的 `query()`，**不导出** `TraceRecord`，**不修改**
@@ -472,3 +478,192 @@ API 快照未开启更新 · Windows 分支（B20F1 权限 / B20F2 文件锁） 
   许可证归一 / 治理追认 / **质量门禁 5 偏离声明**）；
   由 `tests/runtime/test_b21f1_manual_record_guard.py` 自动守卫。
 - 本命令只到 Phase 1；`tasks.md` 由 `/speckit.tasks` 生成。
+
+---
+
+## 2026-12-17 增量计划：OTLP 验收落地（真实后端验收闭合 · 串行步 27）
+
+> **唯一权威** = [spec.md](./spec.md) 文末增量节
+> `## 2026-12-17 B21F1 OTLP 验收落地（增量 · 串行步 27 · spec 已裁定 · plan / tasks 待更新）`
+> （裁定 22 / 23 · FR-042…FR-051 · SC-016…SC-018 · E-4…E-12 · W-1…W-7 · FA-01…FA-10 ·
+> §8-1 回溯义务表 · §9 下游承接 · §10 生效条件）
+> ⇒ 本节只**承接**设计与落点（**不**复制判定表 / 判词）· **拆分而不删**（2026-11-24
+> 原计划全文保留 = 历史基线；正文「真实后端冒烟按 SC-015 可选」「R-10 旧处置」等旧口径
+> 按增量节重读）。决策点已全部闭合（clarify 轮 2026-12-17 · 裁定 22 = A Phoenix wire 级 /
+> 裁定 23 = B LangFuse 真实实例 · 发起者当场拍板 · 记录 = spec Clarifications
+> Session 2026-12-17）⇒ **零 NEEDS CLARIFICATION**；spec §2 的 7 个执行点由本节
+> D-16…D-19 落成可执行形态（详表见 [research.md](./research.md) 增量节）。
+
+### 增量 Summary
+
+**交付什么**：让「OTLP 导出」从「stub 级生产验证 + 三后端数据级剖面」（B35F1 ✅
+2026-12-11）走到「**真实后端验收闭合**」（v1.0 镜头 ② 最后一环）——
+① **SC-016 Phoenix wire 级验收载体**（裁定 22）：本地 Phoenix 真实例 · `endpoint=`
+真 wire · span 落地机读断言 · 环境门控 skip + 登记；
+② **SC-017 LangFuse 真实例验收证据**（裁定 23）：用户侧 HTTP exporter + `exporter=` +
+本地容器栈 · wire 级证据落 LangFuse · 人工五段式 · **必需交付物** · 不入 CI；
+③ **A1–A5 现状复验**（acceptance 实跑 · E-4 基线 25 项）+ **示例 / README 核对**
+（OpenLIT / LangFuse as-of 更新 · FR-044）；
+④ **销账 / 重读批**（COMPAT W-1…W-4 · B35F1 :15 回填 W-7）+ **锚点重核落地**
+（`contracts/upstream-parity.md` §8 · 本轮 ✅）+ **下游承接登记**（B25F1 / B34F1 /
+B30F1 · spec §9）。
+
+**零改动红线**：`src/freegraph/` **零改动**（FR-047 · Q7 / Q8 均为验收面 · 零导出器
+形态例外）；零新增依赖（`[otlp]` 闭包不变 · `dependencies = []` · FR-045）；零新增公开
+符号（计数恒定 = E-7：门面 11 / 契约层 50 / runtime 32 / `observability.__all__` 8 /
+机读段 57）；零出站红线不变（FR-046 · loopback 后端 = 用户显式启用的合法出站 ·
+FR-010 口径 · 默认路径框架出站 == 0）；**导出器形态零重开**（形态锁定裁定 §1–§7 ·
+plan MUST NOT 再翻）。
+
+**改动文件面**（对照原计划的「新增 src 模块 + 门禁」面）：
+
+| 文件 | 动作 | 轮次 |
+|---|---|---|
+| `harness/verification/B21F1/acceptance.py` | **扩展**：新增 A5+ 段（SC-016 · 环境门控）· 既有 25 项保持只增 | implement |
+| `tests/observability/test_b21f1_real_backend.py` | **新增**：SC-016 pytest 用例（`full_install` 标记 + Phoenix 可达门控） | implement |
+| `harness/verification/B21F1/manual-verification.md` | **扩展**：增量节（SC-016 skip/真跑记录 + SC-017 LangFuse 证据五段式 + 裁定 22/23 引用） | implement |
+| `tests/runtime/test_b21f1_manual_record_guard.py` | **扩展**：增量节守卫断言（证据 ∨ 兜底追认 二选一 · **安排在记录写就之后** · B-16 先例） | implement |
+| `harness/examples/B21F1/README.md`（+ 三示例核对） | **核对 + 最小更新**：OpenLIT / LangFuse as-of 复核（FR-044）· LangFuse OTLP 路径按现行文档复核 | implement |
+| `specs/b21f1-otlp-export/{plan,research,quickstart}.md` + `contracts/` | 增量节（**本轮 ✅** · 拆分而不删） | plan（本轮） |
+| `COMPAT.md`（W-1…W-4）· `specs/b35f1-otlp-production-validation/`（W-7）· 下游提示词初稿承接注记 | 销账 / 回填 / 接线 | implement |
+| **`src/` · `pyproject.toml` · 门禁（`_gatekit.py` 等）· CI · 门面 / 契约层** | **零改动**（FR-045 / FR-047 · SC-018） | — |
+
+### 设计决策（续接 research.md D 编号 · 详表见 [research.md](./research.md) 增量节）
+
+| # | 决策 | 要点（一句话） | 依据 |
+|---|---|---|---|
+| **D-16** | SC-016 载体 = acceptance.py **A5+ 段** + 新 pytest 用例 · **环境门控** | TCP 探针（127.0.0.1:4317 · 标准库 socket）⇒ 可达 = 真跑 + **GraphQL 回读机读断言**（标准库 urllib · 零新增依赖）；不可达 = `[SKIP]` + 登记（rc 仍 0 · 既有 25 项与 `B21F1 acceptance: PASS` 末行不变）；载体图 = 普通节点 span + fan-out span 双形态（5+1 键断言顺带为 B25F1 GAP-5 备验收侧证据 · **销账仍归 B25F1**） | 裁定 22 · FR-042 · SC-016 |
+| **D-17** | SC-017 载体 = **人工五段式证据** + 文档守卫（证据 ∨ 兜底追认 · 二选一） | 运行载体 = 既有 `langfuse.py` 示例（`exporter=` · 用户侧 HTTP exporter · 延迟导入纪律保持）；证据 = 端点 / 次数 / span 数 / `trace_id` / 确认方式（UI 或公共 API）/ 零出站归因；守卫扩展 `test_b21f1_manual_record_guard.py`（**记录写就后**加入 · 不得永久红） | 裁定 23 · FR-043 · SC-017 · 宪法 v1.13.0 / v1.18.1 |
+| **D-18** | 环境生效条件 = docker 权限 + Phoenix 获取路径 + LangFuse 栈（**全部用户侧 / 环境侧**） | docker 权限探针为首任务（R-16）；Phoenix = docker 容器（主）或 pip `arize-phoenix`（替 · 环境侧包 · 不进 freegraph 闭包）；LangFuse = 官方 self-hosting compose（多容器 · 用户侧）；SC-016 判据**环境无关**（可达 = 真跑 · 不可达 = skip）⇒ 获取路径不影响判据 | E-9 · FR-045 · spec §10 |
+| **D-19** | 复验与红线保持 = **四实跑**（acceptance / OTLP 测试基线 / 计数 / `src/` diff） | A1–A5 复验 = acceptance 实跑（E-4 基线）+ B35F1 51 项核对（E-5 · 不重复销账）+ OTLP 18 文件基线（E-6 · 125 passed · 只增不减）+ 计数断言（E-7）+ `git diff --stat src/` == 空（SC-018）；全量回归照旧；**实施前全量套件基线（v1.11.0）由 T058 记录并与 T072 比较**（2026-12-17 analyze 轮修 A6） | SC-018 · FR-044 / FR-047 · 宪法 v1.11.0 |
+
+### 技术路线（增量 · `src/` 零改动 · 落点逐条可核）
+
+1. **SC-016 载体（acceptance.py A5+ 段 · D-16）**：
+   - 探针：`socket.create_connection(("127.0.0.1", 4317), timeout=1)`（标准库 · 与既有
+     A4 零出站夹具同库不同用——A4 是**拦截归因**，此处是**可达性探测**，不冲突）；
+   - 真跑：`OtlpExporter(endpoint="127.0.0.1:4317", insecure=True)` 注入两形态图
+     （普通节点 span + fan-out 任务）→ `invoke` → 断言 gRPC Export 成功 +
+     `export_errors == 0` + 图结果与不导出基线逐字相等；
+   - **落地回读**：Phoenix GraphQL API（`http://127.0.0.1:6006/graphql` · 标准库
+     `urllib.request` POST · **零新增依赖**）按 `trace_id`（= 预期派生值
+     `sha256("freegraph:run:"+run_id)[:16]` hex）查询 ⇒ 断言 span 父子树 / 属性面键集合
+     （`gen_ai.*` + `gen_ai.conversation.id`）/ fan-out span `freegraph.fanout.*` 5+1 键；
+     **具体 GraphQL schema 以实现轮实测 Phoenix 版本钉死**（as-of 纪律 · 原则 XI）；
+   - **回读兜底**（仅当实测 schema 不可行）：降级 = 「gRPC Export 成功响应 + 人工 UI
+     确认」⇒ **MUST 登记偏离**（manual-verification 增量节 · MUST NOT 静默）；
+   - skip 语义：不可达 ⇒ 打印 `[SKIP] SC-016 Phoenix 不可达（登记待补）` · 不计
+     failures · 总 rc 仍 0 · 末行 `B21F1 acceptance: PASS` 不变（守卫
+     `test_b21f1_one_click_acceptance_script_passes`（`test_acceptance_script.py:262`）
+     与 `test_acceptance_script_exists` 不破）；
+   - pytest 用例：`tests/observability/test_b21f1_real_backend.py`（新增 · `full_install`
+     标记沿既有惯例 + Phoenix 可达门控 skip · extra 缺席即 skip 纪律 · MUST NOT 把
+     `[otlp]` 变必需）。
+2. **SC-017 证据（manual-verification 增量节 · D-17）**：
+   - 前置（用户侧）：LangFuse 栈起（官方 compose）+ `pip install
+     opentelemetry-exporter-otlp-proto-http`（用户侧 · 不进 freegraph 闭包）；
+   - 运行：`python harness/examples/B21F1/langfuse.py --endpoint <OTLP/HTTP 端点>
+     --public-key pk --secret-key sk …`（端点路径以示例 README 现行文档为准 · 实现轮
+     复核 · as-of 更新）；
+   - 证据五段式：环境 / 步骤 / 实际输出（端点 · 导出次数 · span 数 · `trace_id` ·
+     确认方式 = LangFuse UI 或公共 API 查询）/ 结论 / 遗留问题；零出站归因 = 用户显式
+     启用的合法出站（FR-010）；
+   - 守卫：`test_b21f1_manual_record_guard.py` 追加增量节断言——**「LangFuse 证据段
+     非空（含 trace_id / span 数 / 确认方式标记）」∨「兜底追认段齐全（原因 + 替代证据 +
+     待补项 + 发起者追认）」二选一**（两终态皆可判定 · 记录写就后加入 · 不永久红）。
+3. **示例 / README 核对（FR-044）**：OpenLIT 现行文档 URL 复核 + as-of 更新（SC-009 /
+   FR-032）；LangFuse「仅 OTLP/HTTP」结论 + OTLP 端点路径按现行文档复核（as-of
+   2026-12-11 → 复核日）；「能力分工 / 重叠」表与「无默认推荐」纪律保持
+   （`test_b21f1_examples.py` + 守卫 marker 不破）。
+4. **销账 / 重读批（W-1…W-4 / W-7 · implement 轮）**：COMPAT :112 步 27 销账 · :274
+   E 域重读 · :261 机读行核对（**逐字不变** · 与 E-8 一致）· :49 承接注记；B35F1 spec
+   :15 兑现回填；全部**拆分而不删**。
+5. **下游承接（FR-050 · 只接线）**：B25F1（H-5 / FR-014 已在位 · E-12 · 本增量证据 =
+   可消费资产 · GAP-5 销账归它）；B34F1 / B30F1（spec 未建 · 注记登记给立项轮 ·
+   `harness/features/` 初稿承接节）。
+
+### 增量 Green Baseline（2026-12-17 实跑 · 宪法 v1.11.0 基线义务）
+
+```text
+harness/verification/B21F1/acceptance.py → checks = 25, failures = 0 · B21F1 acceptance: PASS（E-4）
+harness/verification/B35F1/acceptance.py → checks = 51, failures = 0 · B35F1 acceptance: PASS（E-5）
+pytest tests/observability/test_b21f1_* + test_b35f1_* + 差分×2 + 契约/门禁×5
+                                          → 125 passed in 10.2s（E-6）
+计数：门面 11 / 契约层 50 / runtime 32 / observability.__all__ 8 / 机读段 57 行（E-7）
+环境：docker 29.10.2 已装 · 当前用户不在 docker 组 · loopback 4317/6006/3000 不可达（E-9）
+```
+
+### 增量变红清单（预登记 · 实测后 MUST 逐条核对）
+
+**预期零红**（`src/` 零改动 + 门禁零改动 + 计数恒定）。唯一变化面 = acceptance.py
+扩展（既有 25 项保持只增 · FA-01）与守卫扩展（记录写就后 · B-16 先例）；spec §8-2
+FA-01…FA-10 = 实测扫描清单（2026-12-17 基线全绿）。若任何断言变红 ⇒ 先判「是否由本
+增量落地形态导致」⇒ 登记 + 回溯修订 + 追认；**MUST NOT** 写永久红 CI · **MUST NOT**
+以弱化既有断言「修复」（B-17 同款硬约束）。
+
+### Constitution Check（增量复核 · Phase 1 后再核）
+
+| 宪法条款 | 增量落点 | 状态 |
+|---|---|---|
+| 原则 I（零出站 / 零 env） | Phoenix / LangFuse loopback = 用户显式启用的合法出站（FR-010 口径）；默认路径框架出站 == 0 不变（FR-046 · SC-002 / A4 判据在册）；acceptance A4 段与 G28 复跑 | 通过 |
+| 原则 IV（可诊断性） | 本增量 = 镜头 ② 收口（可被加载到第三方平台）；导出失败隔离判据不变 | 通过 |
+| 原则 V（人工验收） | SC-017 = 人工五段式证据（不入 CI）；SC-016 skip 路径 = 登记 + 待补项；真实模型轮仍由 B25F1 承接（H-5 / FR-014 在位 · 无新偏离） | 通过 |
+| 原则 VI（判据级追溯） | SC-016…018 挂判定任务（T057 起 · `/speckit.tasks` 落双向表）；SC-017 守卫 = 文档守卫（v1.13.0 · 记录写就后） | 通过（tasks 后） |
+| 原则 VIII（证据与术语） | E-4…E-12 实测在册；锚点重核 = spec §6 + `contracts/upstream-parity.md` §8（本轮 ✅）；as-of 纪律（LangFuse / OpenLIT / Phoenix 文档复核日） | 通过 |
+| 原则 IX（许可证） | Phoenix（ELv2）/ LangFuse 栈 = **环境侧外部后端**（只连不嵌 · FR-037 不变）；用户侧 HTTP exporter 不进 freegraph 闭包（FR-002 / FR-034）；`[otlp]` 闭包零变化（FR-045 · G21 / G23 / G26 恒绿） | 通过 |
+| 原则 XI（上游优先） | 锚点重核完成（结论零翻转 · 行号订正 4 处 + 行为细节 1 处登记）；内核零 OTLP 复证（E-8）⇒ 无新增对齐项；D-609+ 未启用（无新差分场景） | 通过 |
+| 原则 XII（最优设计） | 复用既有 acceptance / 示例 / 守卫载体（零新公开符号 · 零新模块）；不另立私有验收框架 | 通过 |
+| v1.17.0（`[otlp]` 唯一具名例外） | 例外条件①②⑤ 全保持（闭包 / 空依赖 / 默认关闭零变化） | 通过 |
+| 质量门禁 5 | 真实模型轮承接不变（B25F1）；真实后端验收 = 本增量必需（裁定 22/23）——**无新门禁偏离** | 通过 |
+
+**Gate 结论：无违规 · 无 ERROR · 零破冻结面**（FR-047 · spec §2 冻结面影响列 = 零 / 零）。
+
+### Complexity Tracking（增量追加）
+
+| 复杂度 | Why Needed | Simpler Alternative Rejected Because |
+|---|---|---|
+| **真实后端验收载体引入环境依赖**（docker 权限 / Phoenix 实例 / LangFuse 多容器栈） | 镜头 ②「可被加载到第三方平台」需要**真实实例级**证据（裁定 22 / 23 · 发起者拍板 · v1.0 圆满定义） | 纯 stub / 剖面证据（拒绝：B35F1 已覆盖该层 · 不足以闭合镜头 ② · 步 27 空心化）；CI 硬依赖 docker / 多容器栈（拒绝：违反缺席即 skip 纪律 · 永久红风险 · 提示词 Q1-A 明示理由） |
+| **GraphQL 回读兜底降级通道**（R-17） | Phoenix schema 随版本漂移不可预知；机读断言不能因 schema 变化而静默失效 | 只断言 gRPC Export 成功响应（拒绝：不证明「落地」· 弱于 SC-016 判据）；引入第三方 Phoenix client 包（拒绝：新增依赖 · 违 FR-045） |
+
+### 风险登记（增量追加 · 续接 R 编号）
+
+| # | 风险 / 事项 | 处置 |
+|---|---|---|
+| **R-16** | docker 权限未解决（当前用户不在 docker 组 · socket `root:docker` · E-9） | implement 首任务 = 权限探针（`docker info` rc）；未解决 ⇒ SC-016 / SC-017 走 skip + 登记路径（判据不变 · MUST NOT 静默降级 · SC-017 兜底需追认） |
+| **R-17** | Phoenix GraphQL 回读 schema 随版本漂移 | 主通道 = 标准库 urllib GraphQL；schema 以实现轮实测钉死（as-of）；不可行 ⇒ 登记 + 降级「Export 成功响应 + 人工 UI 确认」（MUST 登记） |
+| **R-18** | LangFuse 栈重（多容器）· 起停成本高 | 人工证据 · 不入 CI（裁定 23 先例）；quickstart §11 给启动 / 验证 / 清理命令；不可得 ⇒ 登记 + 替代证据 + 追认（FR-043 纪律） |
+| **R-19** | acceptance.py 扩展破既有守卫（`test_acceptance_script.py:262` / `test_b21f1_manual_record_guard.py`） | 扩展保持末行 `B21F1 acceptance: PASS` + 既有 25 项只增；守卫扩展在记录写就后；同批复跑 FA-01…FA-10 |
+| **R-20** | OpenLIT / LangFuse / Phoenix 文档再漂移（as-of 2026-12-11 → implement 轮） | FR-044 as-of 复核 + 更新；README 风险表 X-1…X-6 保持；不承诺长期兼容；漂移 ⇒ 按原则 XI 重核登记 |
+
+> **R-10 重读（拆分而不删）**：原「三示例真实后端环境不可得 ⇒ 至少一个真实后端冒烟 +
+> 其余桩」的处置被本增量取代——现行口径 = **SC-016（环境门控自动化载体）+ SC-017
+> （必需人工证据 + 兜底追认）**；原文保留为历史。
+
+### 承接义务继承（spec §8-1 / §8-2 → `/speckit.tasks` 分解预告）
+
+- **W-1…W-4（COMPAT）· W-7（B35F1 :15 回填）** ⇒ implement 轮任务（拆分而不删 ·
+  机读段 57 行恒定）。
+- **FA-01…FA-10 扫描清单** ⇒ implement 前后各复跑一遍（2026-12-17 基线 = 全绿 · 见增量
+  Green Baseline）；变红 ⇒ 归因 + 登记 + 回溯修订。
+- **承接义务三条**：① 本增量预期**零破冻结面**（扫描清单 = 实测基线）；②
+  `harness/verification/B21F1/` 同批同步（acceptance 扩展 + manual 增量节）；③ 现行
+  口径重读已完成（E-7）。
+- **contracts/ 增量修订节**：`upstream-parity.md` §8（**本轮 ✅**）·
+  `backend-examples-contract.md` §9（**本轮 ✅**）· `otlp-exporter-contract` /
+  `span-to-otlp-mapping-contract` / `dependency-and-gate-contract` = 零改动核对注记
+  （**本轮 ✅**）。
+- **data-model.md**：**零改动**（增量无新数据模型——纯验收面；`Span` / `OtlpExporter` /
+  fan-out 描述符形态全部沿用已冻结口径）。
+
+### 后续（Phase 2 · `/speckit.tasks` 增量任务化）
+
+- T 续接 **T057** 起（复核写死：tasks.md 既有最大 = T056）。
+- SC-016…SC-018 判据级追溯**双向表**（宪法 v1.11.0 · SC MUST 挂判定任务 · 实现任务
+  不构成判定覆盖）。
+- **任务顺序红线**：环境权限探针（R-16）先行 → SC-016 载体（acceptance A5+ 段 +
+  pytest 用例）→ SC-017 证据（LangFuse 运行 + manual 增量节）→ **守卫（记录写就后）**
+  → 示例 / README as-of 核对 → 销账批（W-1…W-4 / W-7）→ 四实跑复验（D-19）+ 全量回归。
+- 裁定 22 / 23 = 发起者当场拍板（记录 = spec Clarifications Session 2026-12-17）；本
+  增量**零破冻结面** ⇒ **无新追认包**（manual-verification 增量节记裁定引用 + 证据；
+  若 implement 中出现破冻结面情形 ⇒ 停下登记 · 同段单次签署 · v1.18.1 计数口径）。
+- plan MUST NOT 重开形态锁定裁定 §1–§7。

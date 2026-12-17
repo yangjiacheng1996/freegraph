@@ -189,6 +189,19 @@
 > （立项时复核即可 · 不销任何账）。锚点 = `specs/b23f1-draw-mermaid-png-offline/
 > spec.md` 增量节 §7 回溯义务表。
 >
+> **承接注记（B21F1 增量 → B25F1 / B34F1 / B30F1 · 2026-12-17 · 只接线）**：B21F1 增量
+> （串行步 27 · OTLP 验收落地 · 裁定 22 / 23 · FR-042…FR-051 · SC-016…SC-018）已交付
+> ⇒ **B25F1**（步 30 · 终验）MUST 覆盖：**GAP-1…GAP-5 最终验收闭合**（**GAP-5 销账归属 =
+> B25F1** · B35F1 :15 已裁定 · 本步不重复销账）+ **真实模型轮含 OTLP 导出证据**
+> （:849 承接条款 = B25F1 spec **H-5** / **FR-014** 已在位）；**本增量 SC-016 / SC-017
+> 验收证据 = B25F1 可消费资产**（Phoenix wire 级 + LangFuse 真实例证据 · 见
+> `harness/verification/B21F1/manual-verification.md` §6）。**B34F1**（IDE / SDK · 步 28）
+> 立项时注记：与本 feature **无直接关系**（镜头 ③ 另路 · 立项轮核对）。**B30F1**（async ·
+> 步 29）：OTLP 导出 = **同步语义 FR-013 锁定** · 上游内核零 OTLP（spec 增量节 E-8）⇒
+> **无 async OTLP 镜像义务** · 是否承接 async 导出变体归其立项轮（spec 未建 · 立项时核对）。
+> 锚点 = `specs/b21f1-otlp-export/spec.md` 增量节 §9 · `plan.md` 增量计划节 ·
+> `tasks.md` Phase 10–13（T057–T072）。
+>
 > **状态更新（2026-12-09 · B7F3 Runtime 注入 + 键集收口增量已交付）**：`Runtime` /
 > `ExecutionInfo` 落地 L1 `freegraph.contracts`（契约层 **27 → 29** · 门面**不**转出 ⇒ 10 不变）
 > + `_wrap_node_action` 签名检测注入（**注解不参与** · `VALID_KINDS` 上游同款 · DD-14）+

@@ -437,3 +437,122 @@ freegraph 的合规 extra 只含 gRPC，HTTP 由用户自装 exporter，不进�
     OpenLIT URL、分工 / 重叠表、无默认推荐声明、HTTP exporter 用户侧依赖说明。
 
 **无未决澄清。**
+
+---
+
+## 增量研究（2026-12-17 · OTLP 验收落地 · 串行步 27 · D-16…D-19）
+
+> **口径**：本节承接 spec.md 文末增量节（裁定 22 / 23 · FR-042…FR-051 · SC-016…018）
+> 与 plan.md 增量计划节；D 编号续接 D-15。取证 = 2026-12-17 沙箱实跑（E-4…E-12 ·
+> spec 增量节 §1）+ 上游锚点重核（spec 增量节 §6 · langchain-core 1.9.1 / langsmith
+> 0.16.8 / OTel Python 1.46.1 时代）。**无 `[NEEDS CLARIFICATION]`**——决策点已由
+> clarify 轮闭合（Q7 = A · Q8 = B），本节只把执行点落成可执行形态。
+
+## D-16 · SC-016 Phoenix wire 级验收载体：环境门控 + GraphQL 回读（标准库零依赖）
+
+**Decision**：
+
+| 项 | 锁定值 |
+|---|---|
+| 载体落点 | `harness/verification/B21F1/acceptance.py` 新增 **A5+ 段**（既有 25 项保持只增）+ 新增 `tests/observability/test_b21f1_real_backend.py`（pytest · `full_install` 标记惯例 + 可达门控） |
+| 可达性探针 | 标准库 `socket.create_connection(("127.0.0.1", 4317), timeout≈1s)`；不可达 ⇒ `[SKIP]` + 登记待补项 · 总 rc 仍 0 · 末行 `B21F1 acceptance: PASS` 不变 |
+| 导出运行 | `OtlpExporter(endpoint="127.0.0.1:4317", insecure=True)` · `compile(tracer=...)` 注入 · 载体图 = **普通节点 span + fan-out 任务双形态**（单图并存或两轮皆可 · 实现轮定） |
+| 落地回读 | Phoenix **GraphQL API**（`http://127.0.0.1:6006/graphql` · 标准库 `urllib.request` POST · **零新增依赖**）按预期 `trace_id`（`sha256("freegraph:run:"+run_id)[:16]` hex）查询 ⇒ 断言 span 父子树 / 属性面键集合 / fan-out `freegraph.fanout.*` 5+1 键；**GraphQL schema 以实现轮实测 Phoenix 版本钉死**（as-of · 原则 XI） |
+| 回读兜底 | 仅当实测 schema 不可行 ⇒ 降级「gRPC Export 成功响应 + 人工 UI 确认」· **MUST 登记偏离**（manual-verification 增量节 · MUST NOT 静默） |
+| 断言集 | ① trace_id == 预期派生值；② 父子树与执行一致（差异 == 0）；③ 属性面 = 逐键直映射 + `gen_ai.conversation.id`；④ fan-out span 5+1 键可见；⑤ 图结果与不导出基线逐字相等；⑥ `export_errors == 0` |
+| skip 纪律 | `[otlp]` extra 缺席即 skip（MUST NOT 变必需）；Phoenix 不可达即 skip + 登记（CI 不强依赖 docker · 不写永久红） |
+
+**Rationale**：裁定 22（发起者 2026-12-17 = A）+ FR-042 / SC-016；Phoenix 与 `[otlp]`
+gRPC-only 闭包最贴合（`endpoint=` 真 wire · 零用户侧额外包）；GraphQL 回读 = 「落地」
+的机读证据（stub wire 断言 B35F1 已覆盖 · 真实例的增量价值 = 第三方后端真实摄取）；
+标准库 urllib ⇒ 零新增依赖红线（FR-045）不破；fan-out 双形态顺带为 B25F1 GAP-5 备
+**验收侧证据**（销账仍归 B25F1 · B35F1 :15 · 本增量不重复销账）。
+
+**Alternatives considered**：
+- 只断言 gRPC Export 成功响应、不回读 — 拒绝：不证明「落地」· 弱于 SC-016 判据（且与
+  B35F1 stub 层证据同质 · 步 27 增量价值归零）。
+- 引入 `arize-phoenix-client` 或 requests 做回读 — 拒绝：新增依赖（违 FR-045 / 宪法
+  v1.17.0 例外条件①）；标准库 urllib 足够。
+- 用 OTel Collector 转发到 Phoenix — 拒绝：Collector 为 Go 产品（B35F1 FR-001 已裁定
+  不内置）· 多一个环境组件 · Phoenix 原生 gRPC 4317 直连即可。
+- 把 SC-016 做成 CI 必跑 — 拒绝：CI 不强依赖 docker（提示词 Q1-A 明示）；环境门控
+  skip + 登记是唯一合规形态。
+- fan-out 图单独一轮 — 可选：并入同一载体图（实现轮定 · 判据不变）。
+
+## D-17 · SC-017 LangFuse 真实例验收：人工五段式证据 + 二选一守卫
+
+**Decision**：
+
+| 项 | 锁定值 |
+|---|---|
+| 运行载体 | 既有 `harness/examples/B21F1/langfuse.py`（`exporter=` 模式 · 用户侧 HTTP exporter **延迟导入**纪律保持 · `--help` 不触发导入） |
+| 接入形态 | 用户自装 `opentelemetry-exporter-otlp-proto-http`（**用户侧 pip 动作** · 其闭包含 `certifi` 等**不进** freegraph 声明 · FR-002 / FR-034）+ LangFuse 本地容器栈（官方 self-hosting compose · OTLP/HTTP · Basic auth = pk:sk · 端点路径以示例 README 现行文档为准 · 实现轮复核 as-of） |
+| 证据落点 | `harness/verification/B21F1/manual-verification.md` **增量节**五段式：环境 / 步骤 / 实际输出（端点 · 导出次数 · span 数 · `trace_id` · 确认方式）/ 结论 / 遗留问题；零出站归因 = 用户显式启用的合法出站（FR-010） |
+| 确认方式 | LangFuse UI 目视 **或** 公共 API 查询（标准库 urllib + Basic auth · 可选）——两者皆记入证据；MUST NOT 把桩证据写成「已接真实后端」 |
+| 守卫 | `tests/runtime/test_b21f1_manual_record_guard.py` 追加：增量节存在 且（「LangFuse 证据段非空（含 trace_id / span 数 / 确认方式标记）」∨「兜底追认段齐全（原因 + 替代证据 + 待补项 + 发起者追认）」）——**记录写就后加入**（B-16 先例 · v1.13.0 · 不永久红） |
+| CI 关系 | **不入 CI**（多容器栈不得成 CI 硬依赖）；pytest 零新增用例（证据 = 人工记录 + 文档守卫） |
+
+**Rationale**：裁定 23（发起者 2026-12-17 = B · 点名平台 ⇒ 必需交付物）+ FR-043 /
+SC-017；人工证据载体沿 B21F1 X-4 / B35F1 Q4 / 原则 V 先例（真实后端 = 本地起服务 ·
+不入 CI）；二选一守卫 = 两终态（真跑证据 / 兜底追认）皆可自动判定 · 判据不弱于原
+断言（v1.14.0）。
+
+**Alternatives considered**：
+- LangFuse 验收进自动化（pytest 门控） — 拒绝：多容器栈环境不可由 CI 保证；即使本地
+  门控也几乎恒 skip · 维护成本高而证据增量小（人工五段式已满足 SC-017）。
+- 用 langfuse SDK 直摄（非 OTLP） — 拒绝：绕开 OTLP 标准协议出口 · 与本 feature 命题
+  （标准协议 → 第三方平台可加载）无关；`exporter=` + OTLP/HTTP 才是锁定接入形态
+  （FR-031）。
+- 只更新剖面 / 文档、不起真实例 — 拒绝：= Q8 选项 A · 发起者已选 B（真实实例证据）。
+- 守卫只认「真跑证据」单一终态 — 拒绝：环境确实不可得时会造成永久红或逼写假证据；
+  兜底追认分支是 SC-015 既有降级纪律的延续（MUST NOT 静默）。
+
+## D-18 · 环境生效条件：docker 权限 + Phoenix 获取 + LangFuse 栈（全用户侧 / 环境侧）
+
+**Decision**：
+
+| 条件 | 主路径 | 替代路径 | 不可得时 |
+|---|---|---|---|
+| docker 权限（R-16 · implement 首任务） | `sudo usermod -aG docker <user>` + 重新登录（用户侧） | `sudo docker`（逐命令） | SC-016 / SC-017 走 skip + 登记（判据不变） |
+| Phoenix 实例 | docker 容器（`arizephoenix/phoenix` 镜像 · `-p 4317:4317 -p 6006:6006`） | `.venv` pip 装 `arize-phoenix`（**环境侧包** · 不进 freegraph 依赖声明 / 发行元数据） | SC-016 skip + 登记待补项 |
+| LangFuse 栈 | 官方 self-hosting docker compose（多容器 · 用户侧部署） | 任一用户可达的 LangFuse 实例（自管 / 远程 · 用户显式启用） | SC-017 兜底：登记 + 替代证据 + 待补项 + 发起者追认（FR-043） |
+
+**Rationale**：E-9 实测（docker 29.10.2 已装 · 当前用户不在 docker 组 · loopback
+4317 / 6006 / 3000 不可达 · arize-phoenix 未装）；SC-016 判据**环境无关**（按可达性
+判定）⇒ 获取路径不影响判据、只影响能否真跑；全部获取动作 = 用户侧 / 环境侧 ⇒
+FR-045（freegraph 依赖声明零改动）与宪法 v1.17.0 例外条件不破；Phoenix（ELv2）/
+LangFuse 只连不嵌（FR-037 / 原则 IX）。
+
+**Alternatives considered**：
+- 把 Phoenix / LangFuse 装进 freegraph dev-dependencies — 拒绝：`[otlp]` 闭包与
+  `dependencies = []` 是 v1.17.0 例外的成立条件①②；dev 组虽不入运行时闭包，但
+  「缺组件不 pip」与「验证接收端源码内置」的既有纪律（B35F1 FR-001）指向环境侧动作。
+- 用远程 SaaS（Phoenix Cloud / Langfuse Cloud）替代本地实例 — 降级为可选：SC-016 /
+  SC-017 的「本地后端 = 用户显式合法出站」口径以 loopback 为主；远程端点属用户显式
+  启用（FR-010 同样合法）但引入网络不确定性 · 实现轮以本地为主、远程仅兜底并登记。
+- 等环境就绪再开工 — 拒绝：skip + 登记纪律就是为「环境暂不可得」设计的；载体先行
+  就位（SC-016 自动化载体 + SC-017 守卫框架），环境可得即真跑。
+
+## D-19 · 复验与红线保持：四实跑 + 销账批 + 承接登记
+
+**Decision**：
+
+| 项 | 锁定值 |
+|---|---|
+| A1–A5 复验 | `acceptance.py` 实跑（E-4 基线 25 项 · 扩展后既有项全保持）+ `test_acceptance_script.py:262` 守卫复跑 |
+| 不重复销账核对 | B35F1 acceptance 实跑（E-5 · 51 项）· B35F1 判据原文零改动 |
+| 测试基线 | OTLP 相关 18 文件复跑（E-6 · 125 passed · **只增不减**）；extra 缺席 skip 纪律不变 |
+| 计数断言 | 门面 11 / 契约层 50 / runtime 32 / `observability.__all__` 8 / 机读段 57（E-7 · FA-07…FA-10） |
+| `src/` 零改动 | `git diff --stat src/` == 空（SC-018）；若 > 0 ⇒ 停下登记（FR-047） |
+| 销账批 | W-1…W-4（COMPAT :112 / :274 / :261 / :49）+ W-7（B35F1 :15 回填）· 拆分而不删 · implement 轮执行 |
+| 下游承接 | B25F1（H-5 / FR-014 已在位 · E-12）；B34F1 / B30F1（spec 未建 · `harness/features/` 初稿承接节注记 · 只接线） |
+
+**Rationale**：SC-018 / FR-044 / FR-048 / FR-050；宪法 v1.11.0 基线义务（绿基线 =
+E-4 / E-5 / E-6 已实测 · 变红可归因）；「销账不重复」（COMPAT :49 注记已挂 B35F1
+交付）；GAP-5 销账归属 = B25F1（B35F1 :15 · 本增量只做验收侧准备）。
+
+**Alternatives considered**：
+- 以全量 pytest 替代四实跑 — 拒绝：acceptance / 计数 / `src/` diff 不在 pytest 判据面
+  内；四实跑各守一条红线。
+- 销账批提前到 plan 轮 — 拒绝：销账注记应指向**已交付**的验收证据（implement 完成 +
+  SC-016 / SC-017 证据在册后才有实据可指）；本轮只登记义务（spec §7 / §8-1）。

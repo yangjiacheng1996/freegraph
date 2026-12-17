@@ -219,3 +219,13 @@ result = exporter.export([readable])
 | M-12 | `end < start` | 钳到 start + WARNING |
 | M-13 | Resource / Scope | `service.name=freegraph`；scope name/version 正确 |
 | M-14 | 无自研编码 | AST / 静态扫描无 protobuf encoder / wire format |
+
+---
+
+## 增量核对注记（2026-12-17 · OTLP 验收落地 · 串行步 27）
+
+本增量**对本契约零改动**：`Span` 11 字段 → OTLP 映射表 / 身份哈希 / 纳秒时间 / 属性
+值归一 / `error.type` → status / `SpanKind` / Resource / Scope 全部逐字保持；
+fan-out `freegraph.fanout.*` 5+1 键口径沿用 B35F1 FR-003（B11F1 §C.4 字段名冻结）。
+SC-016 的「fan-out 5+1 键可见」断言 = 对本契约既有映射的**真实例侧复验**（判据不变 ·
+只增验收载体）；`checkpoint_id` 负向守卫（wire 不出现）保持。

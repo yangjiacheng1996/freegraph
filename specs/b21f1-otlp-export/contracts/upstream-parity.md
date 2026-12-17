@@ -133,3 +133,39 @@ P-07 ↔ X-5。**逐字一致**，无「对照表说 STRICTER、偏离登记说 
 - 不对上游做逐字节结果对比；只对 freegraph 侧做可执行断言。
 - D-601 / D-605 / D-606 / D-608 的上游侧为**能力 / 表示说明**，不要求实测。
 - 差分测试 MUST NOT 引入 `langchain*` / `langsmith` 到 freegraph 运行时路径。
+
+---
+
+## 8. 增量修订节（2026-12-17 · 上游锚点重核 · 串行步 27 · 拆分而不删）
+
+> 权威 = [spec.md](../spec.md) 文末增量节 **§6 上游锚点重核表**（B35F1 spec :129 登记
+> 的「锚点重核归下一个触碰该条的轮次」⇒ 步 27 即该轮 · 本节为契约侧落地）。
+> 重核环境：langgraph **1.2.11** · langchain-core **1.9.1** · langsmith **0.16.8** ·
+> OTel Python **1.46.1**（2026-12-17 `.venv` 实测）。
+
+### 8.1 重核结论（P-01…P-07 · 结论层零翻转）
+
+| 锚点 | 旧取证（2026-11-21 · 1.7.6 / 0.14.17） | 当前实测（1.9.1 / 0.16.8） | 处置 |
+|---|---|---|---|
+| P-01 `langsmith/client.py:139` | httpx 客户端 | `:139` = `from langsmith._httpx import httpx as _httpx`（shim import 行） | 结论维持 · 行号口径注记 |
+| P-01 `langsmith/client.py:619` | 默认 `api.smith.langchain.com` | **:627** | **行号订正** |
+| P-01 `_internal/_background_thread.py:377` | 批量 ingest | 现约 **:40–155** | **行号订正** · 结论维持 |
+| P-02 `tracers/context.py:114-120` | 仅启用 tracing 才构造 tracer | `_get_trace_callbacks` 现约 **:113–126**（含 `_tracing_v2_is_enabled()` 分支） | 行号订正 · SAME 判定不变 |
+| P-02 `langsmith/utils.py:119-144` | `LANGSMITH_*` 可影响开关 | `tracing_is_enabled` 现 **:119** | ✅ 零漂移 |
+| P-03 `callbacks/manager.py:351-354` | handler 异常捕获 + 警告 | 现约 **:345–350** · **新增 `if handler.raise_error: raise` opt-in 传播分支** | 行号订正 + **行为细节漂移登记**；freegraph 口径（隔离 + 四路诊断 + `BaseException` 不吞）仍 **STRICTER** · D-604 判词不变 |
+| P-06 `tracers/base.py:261` / `:306` | on_chain_start / on_chain_end | **:261** / **:306** | ✅ 逐字零漂移 |
+| P-07 `Requires-Dist: langsmith<1.0.0,>=0.14.9` | 1.7.6 同款 | 1.9.1 METADATA **不变** | ✅ 零漂移 |
+| LangSmith OTel 摄取口径 `monitor.txt:49` | 产品摄取口径（非内核能力） | **:49** 逐字 | ✅ 零漂移（B35F1 :131 解读维持） |
+| **langgraph 内核零 OTLP**（P-01 核心） | 结论 | 1.2.11 全包 grep `otlp\|OTLP` = **0 命中**（E-8） | ✅ 维持 ⇒ 镜头 ① 审计 = **无新增 runtime 对齐项** |
+
+### 8.2 对本契约既有判定的影响
+
+- **P ↔ X 三态标注**：P-01…P-07 与 X-1…X-5 的关系标注**全部不变**（SAME / STRICTER /
+  DIFF 逐字维持 · 原则 XI 三态一致性保持）；**X-6+ 未启用**（增量零新增偏离）。
+- **D-601…D-608**：判词与证据口径不变；**D-609+ 未启用**（增量无新增上游差分场景；
+  SC-016 / SC-017 的真实后端验收**不是**上游差分场景——上游无 OTLP 对应物 · 属自研区
+  ③ 的验收侧证据）。
+- **E-1…E-3**（B19F1 实测基线）：沿用；增量不新增上游行为断言（P-02 / P-03 / P-06
+  重核支持其行为面结论在 1.9.1 口径下不变）。
+- **冻结面 / 回溯修订**：增量的冻结面负向守卫 = spec 增量节 §8-2 FA-01…FA-10（实测基线
+  全绿）；本契约**零判据改动**（只增重核登记节 · 拆分而不删）。

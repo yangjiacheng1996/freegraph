@@ -253,3 +253,14 @@ typing-extensions (PSF-2.0)
 5. `import freegraph` / `import freegraph.observability` **不加载 OTel / grpc**。
 6. 门禁例外 **具名、最小、可审计**；MUST NOT 出现通用豁免入口。
 7. v1.17.0 具名例外 **仅 `[otlp]`**；其它四个 extra 仍归 v2.0。
+
+---
+
+## 增量核对注记（2026-12-17 · OTLP 验收落地 · 串行步 27）
+
+本增量**对本契约零改动**：`[otlp]` 声明 / 精确闭包 / G3 白名单 / G21 / G23（`protobuf`
+归一）/ G26 例外 / B19F1 import 例外 / v1.17.0 具名例外 / CI 安装范围 /
+`THIRD_PARTY_NOTICES` 全部逐字保持（FR-045 · 零新增依赖 · G21 / G23 / G26 恒绿）。
+Phoenix（ELv2）/ LangFuse 栈 / 用户侧 HTTP exporter 均为**环境侧 / 用户侧**动作
+（research D-18）· 不进 freegraph 依赖声明与发行元数据；SC-018 以依赖声明 diff == 0
++ 计数恒定（门面 11 / 契约层 50 / runtime 32 / 机读段 57）为判据。
