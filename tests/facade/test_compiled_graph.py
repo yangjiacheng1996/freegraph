@@ -495,5 +495,7 @@ class TestImportSurface:
 class TestReadmeDocumentation:
     def test_readme_states_store_and_checkpointer_boundaries(self) -> None:
         readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
-        assert "v1 不支持 `Store`" in readme
+        # 2026-12-18 B25F1 文档重读（FR-028 · 拆分而不删）：Store 已于 B31F1/B30F1 交付，
+        # 旧的「v1 不支持 `Store`」表述被现行口径替换；checkpointer 边界断言保持。
+        assert "Store 已交付" in readme
         assert "checkpointer 的行为已由 B14F1 的 `MemorySaver` 落地" in readme

@@ -300,3 +300,67 @@ start → 环境检查
 | `time_travel` | 重放 / `update_state` / 分叉 / 中断组合 | 原历史不变 / 覆盖与归约正确 |
 
 **退出码**：`0 = PASS` / `1 = 断言失败` / `2 = 环境未就绪`。
+
+---
+
+## 增量实体（2026-12-18 · v1.0 最终验收扩展）
+
+> 对应 spec 增量节与 plan「2026-12-18 增量计划」节；旧实体 §1–§14 全部保留不变。
+
+## 15. `FinalSurfaceMatrixRow`（最终 API 面矩阵行 · A6）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `capability` | str | 能力名（如 `ainvoke` / `Send fan-out` / `defer`） |
+| `sync_or_async` | `Literal["sync", "async", "both"]` | 面别 |
+| `owner` | str | v1 owner feature（如 `B30F1`） |
+| `evidence` | list[str] | 可执行证据资产路径（acceptance / pytest / differential / demo / manual 节） |
+| `action` | `Literal["reuse", "aggregate", "matrix_assert", "doc_check"]` | B25F1 验证动作（直接复用 / 聚合调用 / 矩阵断言 / 文档核对） |
+| `boundary` | bool | 是否边界登记项（是 ⇒ 不判缺口、MUST NOT 写 v2） |
+
+**校验规则**：计数类行（门面 11 / 契约 52 / runtime 32 / observability 8 / persistence 8 /
+机读段 59）的期望值以 **2026-12-18 实测**为准；运行时 `__all__` 长度、
+`public-api-snapshot.txt`、spec 记载值**三方必须一致**，任一不等 ⇒ A6 失败（退出码 1）。
+
+## 16. `GapClosureEntry`（GAP 闭合条目 · A8）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `gap_id` | `Literal["GAP-1",…,"GAP-5"]` | GAP 编号 |
+| `owner_fact` | str | 上游 owner 已交付事实（引用 · 不改判据） |
+| `evidence_paths` | list[str] | 证据资产路径 |
+| `verdict` | `Literal["closed", "blocked_env", "fail"]` | B25F1 判定 |
+| `write_off` | bool | 是否由本 feature 销账（**仅 GAP-5 = true**；其余 false · 不重复上游销账） |
+
+**状态转移**：`fail` / `blocked_env` ⇒ 增量验收不通过（SC-008）；GAP-4 的 `closed` 语义 =
+「运行期可调用面已闭合 · 文档级 owner = B34F1（步 30）」（Q4 = A）。
+
+## 17. `AcceptanceRun`（增量扩展 · A6…A10）
+
+既有 `AcceptanceRun`（§6）的 `steps` 集合**追加** `A6 / A7 / A8 / A9 / A10`；
+既有 `DEP / A1 / A2 / A3 / A4 / A5` 的语义、顺序与退出码映射**不变**。
+
+| 新步骤 | 档位 | 缺席 / 受限处置 |
+|---|---|---|
+| A6 | CI 快速档 | 无 skip 路径（纯本地）；边界 marker = 内置 6 常量核对 `contracts/runtime.py` · `contracts/run_stream.py` · `COMPAT.md`（缺失 ⇒ 失败） |
+| A7 | CI 快速档 | 单资产缺席 = skip 登记；环境受限 = 偏离登记；SKIP 计数记入台账 / 聚合表并显式可见；通过 = 退出码 0 + 无 FAIL + 总判词 PASS |
+| A8 | CI 快速档 | `[otlp]` 缺席 ⇒ GAP-5 wire 级子项 skip（记录不判失败） |
+| A9 | CI 快速档 | 无 skip 路径 |
+| A10 | 人工 / 发布档（`--real`） | CI `--skip-real` 同 A2 规则 skip（不计入判定）；**人工档未跑 / 环境偏离 ⇒ 增量验收不通过**（Q3 = B）；`--real` 档 rc=2 ⇒ 整体退出码 **2**（不折叠为 0/PASS · A10 单列特判） |
+
+## 18. `IncrementalRealRoundEvidence`（A10 增量真实轮证据）
+
+| 字段 | 说明 |
+|---|---|
+| `segment` | `subgraph` / `store_realdb` / `otlp` / `policies`（四段 · D-16） |
+| `env` | OS / Python / 依赖 / `LANGSMITH_*` 清理方式 / 凭据来源（MUST NOT 记录凭据值） |
+| `access_path` | 官方直连 / 兼容网关（MUST 写明实际路径与原因） |
+| `actual_output` | 非空实测输出（消息 / db 行数 / span 摘录 / 重试轨迹）；MUST NOT「符合预期」 |
+| `egress` | 框架出站 == 0；用户出站逐条记录 |
+| `deviation` | 环境偏离（已完成 / 未完成范围）；**偏离 ⇒ verdict = blocked_env** |
+
+## 19. `ManualRecordIncrement`（manual 增量新节 · 追加式）
+
+`harness/verification/B25F1/manual-verification.md` 的**新节**（如 `## 增量轮（2026-12-18…）`）：
+五要素 + `GapClosureEntry`（GAP-5 销账记录）+ `IncrementalRealRoundEvidence` + 基线留痕。
+**不变式**：旧节（2026-11-26 已签署内容）字节级不变（A-10 · 守卫测试逐字核对旧节关键锚点）。

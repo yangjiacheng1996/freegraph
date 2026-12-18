@@ -33,9 +33,9 @@
 | `Command.goto` 缺省 | `()` | `None` | **Y-01** |
 | `get_state` 无快照 | 空 `StateSnapshot` | `None` | Y-02 |
 | `Send` 可变性 | 可变 | 不可变 | Y-03 |
-| `draw_mermaid_png()` | 真实渲染 | v1 固定占位 PNG | B23F1 |
+| `draw_mermaid_png()` | 经 `mermaid.ink` 真实渲染 | 本地离线真实渲染（零出站 · 内容相关 · 零参） | B23F1（2026-12-17 交付 · 无 DIFF） |
 | `Command` 非法目标 / 非 dict `update` | 静默忽略 | 显式失败（更严） | X-06 |
-| `update_state` | 支持 `task_id` / `values=None, as_node=END` | v1 不支持（能力边界） | — |
+| `update_state` | 支持 `task_id` / `values=None, as_node=END` | 已支持 `task_id` / `values=None, as_node=END` + `bulk_update_state` / `StateUpdate` | B16F1 增量（已交付） |
 
 #### C. 需改写 / 不属 freegraph 范围
 
@@ -45,8 +45,11 @@
 | `@tool` / `tool.name` / `tool.invoke` | `langchain` 层；freegraph 鸭子类型承载 |
 | `ToolMessage(...)` / `HumanMessage(...)` | `langchain.messages`；freegraph 原样流转 |
 | `display(Image(...))` | IPython；脚本自身 |
-| `Store` | 契约已冻结、v1 不实现（v2） |
-| Postgres / 子图 / async / 完整 Studio | v2 范围 |
+| `Store` | **已实现**：`InMemoryStore` / `SqliteStore` / `get_store()` / `Runtime.store` / `compile(store=)`（B31F1 2026-12-13）+ async 六法（B30F1 2026-12-18） |
+| 子图 / async | **已交付**：子图 = B27F1（2026-12-15）· async = B30F1（2026-12-18） |
+| Postgres / 完整 Studio | 不做：PostgreSQL 后端 / Studio SaaS / IDE 前端本体（文档 owner = B34F1 · 步 30） |
+
+> **修订记录（2026-12-18 · FR-028 · 拆分而不删）**：上表旧行（占位 PNG / `Store` 不实现（v2） / `update_state` 不支持 `task_id` / 子图·async v2 范围）已按「增量重读」映射表替换为现行口径；旧原文保留于本节末尾映射表可追溯。
 
 ### 1.2 Y-01 的 v1 行为提示（MUST）
 
@@ -140,3 +143,29 @@ MUST 更新：
 [FAIL] README 的 COMPAT.md 链接是相对路径
 [FAIL] 迁移说明把 langchain 层写成 freegraph 能力
 ```
+
+---
+
+## 增量重读（2026-12-18 · FR-028 · implement 轮执行）
+
+> 本节登记**旧表 → 现行口径**映射与修订义务（拆分而不删：旧行在 implement 轮按下表替换，
+> 替换前的原文以本节为据可追溯）。历史记录正文与上游 spec 判据一律不改。
+
+### 旧表 stale 条目 → 现行口径映射
+
+| 旧口径（stale） | 现行口径（2026-12-18） | owner / 证据 |
+|---|---|---|
+| `draw_mermaid_png()` = 「v1 固定占位 PNG」 | **真实渲染**（内容相关 · 零参 · 零出站仍成立） | B23F1 增量（2026-12-17）+ B33F1 |
+| `Store` = 「契约已冻结、v1 不实现（v2）」 | **已实现**：`InMemoryStore` / `SqliteStore` / `get_store()` / `Runtime.store` / `compile(store=)` + async 六法 | B31F1（2026-12-13）+ B30F1 |
+| 「Postgres / 子图 / async / 完整 Studio = v2 范围」 | 子图 = B27F1 ✅ · async = B30F1 ✅；仍不做：PostgreSQL 后端 / Studio SaaS / IDE 前端本体（文档 owner = B34F1） | B27F1 / B30F1 · COMPAT v1 圆满清单 |
+| `update_state` = 「v1 不支持 `task_id`（能力边界）」 | **已支持** `task_id` + `bulk_update_state` + `StateUpdate`（+ async 四法镜像） | B16F1 增量（2026-11-11/12-18） |
+| `Command.goto` 缺省「运行时对齐归 v2」 | **保留**：Y-01 仍为已登记 DIFF（本 feature 不改运行时）；但「v2」措辞按 COMPAT v1 清单重读——不再以「v2 延后」口径表述已交付能力 | B24F1 登记 · spec Y-01 |
+
+### 修订义务（同批 · implement 轮）
+
+1. `harness/proposals/更名与迁移说明.md`：grep 实测上表 stale 措辞 → 按映射表修订；
+   Y-01 提示保留。
+2. `README.md`：同上（能力处置表若含 stale 行）。
+3. 本文件旧表：implement 轮按映射表替换（保留修订记录句）。
+4. **守卫**：`tests/runtime/test_b25f1_docs_guard.py` 只增断言——stale 关键词清零 +
+   历史化标注在位 + 「B25F1 产物不含 B34F1 文档判据」（Q4 = A）。

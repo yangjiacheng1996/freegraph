@@ -11,8 +11,8 @@
 > 迁移说明与最终 README；v1 图运行时能力随 `0.0.x` 占位序列继续发布。
 >
 > 当前仓库已交付 v1 的图运行时能力（Graph API、状态 / 持久化 / 时间旅行、可观测与 OTLP 导出、
-> PNG 占位渲染）；发行包仍将在 v1.0 收口时一次性离开 `0.0.x`。实现路线见仓库内
-> `harness/proposals/立项书.md`（32 个 feature / 96 人日 / v1.0）。
+> 本地真实 PNG 渲染（零出站）、子图 / defer / 节点策略 / async 全套）；发行包仍将在 v1.0
+> 收口时一次性离开 `0.0.x`。实现路线见仓库内 `harness/proposals/立项书.md`（32 个 feature / 96 人日 / v1.0）。
 
 > **独立实现声明**：freegraph 为**独立实现、非 LangChain Inc. 产品**——
 > 与 LangChain / LangGraph / LangSmith 无从属、授权或合作关系。
@@ -170,10 +170,10 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 | 能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1 |
 |---|---|---|---|---|
 | Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ 不做（评测平台范畴） |
-| 本地图结构可视化（mermaid） | ✅（OSS 自带） | ✅ | ✅ | ✅ 做（零出站；B33F1 提供 SVG/PNG 内核，`draw_mermaid_png` 仍占位到 B23F1） |
+| 本地图结构可视化（mermaid） | ✅（OSS 自带） | ✅ | ✅ | ✅ 做（零出站；B33F1 提供 SVG/PNG 内核，`draw_mermaid_png` 本地真实渲染（B23F1 2026-12-17）） |
 | 本地 trace 记录 / thread / trajectory | ✅（须账号） | ✅ | ✅ | ✅ 做（本地存储） |
 | 状态快照 + checkpoint 历史 + time-travel | ✅（须账号 + 云） | ✅ | ✅ | ✅ 做 |
-| 交互式图运行时 IDE（node/edge 可交互图视图 + 运行时事件流联动） | ✅（须账号 + 云） | ✅ | ✅ | ❌ **不做（v2）**：完整 IDE 属 B26，本轮未排 feature |
+| 交互式图运行时 IDE（node/edge 可交互图视图 + 运行时事件流联动） | ✅（须账号 + 云） | ✅ | ✅ | ❌ 不做：交互式 IDE 前端本体不做（只留可调用接口 / 事件流 / 文档化 schema · 文档 owner = B34F1） |
 | 本地图运行时诊断**能力层**（mermaid 图视图 + trace 查询 + 回放 API，不含任何前端 UI 代码） | ✅（须账号 + 云） | ✅ | ✅ | ✅ 做（v1 三件套，能力层优先） |
 | Deployment 托管与扩缩 / Engine / Insights / Tuned Evaluators / Bulk export | ❌ | 部分 | ✅ | ❌ 永不做 |
 | Fleet / Sandboxes / LLM Gateway（免费但必出站） | ✅ | ✅ | ✅ | ❌ 永不做 |
@@ -186,8 +186,8 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 > 下一次 `invoke()` 的输入（无值 key 省略 ⇒ 回喂不注入 `None` · 上游同款实测 E-5）。
 > 归约型 key 的类型空值（`[]` / `0`）即使从未被写也**原样保留**（上游同款 E-11）。
 
-> **v1 的 `store=` 边界**：`compile(store=...)` 仍被接受（API 兼容），但
-> **v1 不支持 `Store`**——该参数只被记录并发出 1 条 warning，不会生效。
+> **Store 已交付**（B31F1 2026-12-13）：`compile(store=...)` 生效；`InMemoryStore` /
+> `SqliteStore` / `get_store()` / `Runtime.store` + B30F1 async 六法（`AsyncSqliteStore` 等）。
 > **checkpointer 的行为已由 B14F1 的 `MemorySaver` 落地**：`compile(checkpointer=...)`
 > 在编译期校验类型，挂载真实 saver 后可按 `thread_id` 持久化 / 恢复。
 > **B15F1 增补**：新增 `SqliteSaver`（磁盘 · 默认推荐）与
@@ -198,11 +198,12 @@ OTel 后端 API / 版本变更可能使示例失效；HTTP exporter 是**用户�
 > `stream(version="v2")` 产出**统一信封**：values 档四键 `{type, ns, data, interrupts}` ·
 > 其余六档三键 `{type, ns, data}` · 全部档另带 `run_id` / `thread_id`（E-19）；
 > `stream(subgraphs=True)` 产出 `(ns, 事件)` 二元元组（根命名空间 `ns=()` ·
-> 子图运行期本体 → **B27F1**）。`stream_events()` **只承载 v3**（缺省 `"v3"` ·
+> 子图运行期本体**已交付** · B27F1 2026-12-15）。`stream_events()` **只承载 v3**（缺省 `"v3"` ·
 > 返回 `GraphRunStream` 投影 · 上游同款命名与契约面 · X-7：上游三态 v1/v2/v3 不交付）。
-> **FR-044 边界（无实现任务 · 归 owner）**：async 变体（`astream` / `astream_events`）
-> → **B30F1**；子图执行本体 → **B27F1**；SDK / LangFuse 等第三方导出适配器 →
-> **B35F1 / B34F1**（本增量只固化**可导出的数据面** · 裁定 15）。
+> **已交付面**：async 变体（`ainvoke` / `astream` / `astream_events` / 异步状态四法）**已交付**
+> （B30F1 2026-12-18）；子图 **B27F1** 已交付；`defer` **B28F1** / 节点策略 **B29F1** 已交付；
+> OTLP 生产验证与 GAP-5 映射 **B35F1** 已交付；SDK 文档 / 示例 / 稳定 JSON schema →
+> **B34F1**（文档 owner · 终验之后 · 步 30）。
 
 ## API 兼容矩阵
 

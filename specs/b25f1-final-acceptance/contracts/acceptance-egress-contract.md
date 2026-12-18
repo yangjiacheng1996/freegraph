@@ -167,3 +167,51 @@
 [ENV]  A2 真实模型凭据缺失 —— 已完成：fake 轮 / 四组 / 诊断；未完成：真实轮
 [FAIL] 记录：真实轮只有「符合预期」，无实际输出 —— 违反证据门禁
 ```
+
+---
+
+## 9. 增量扩展（2026-12-18 · A6…A10 · v1.0 最终验收）
+
+> 对应 spec 增量节 §5（Q1 = A · Q2 = A · Q3 = B）与 plan「2026-12-18 增量计划」节。
+> §1–§8 全部保留不变；本节只**追加**步骤契约。
+
+### 9.1 步骤与顺序
+
+`harness/verification/B25F1/acceptance.py` 的 STEPS 在既有
+`DEP → A1 → A3 → A4 → A5（→ A2 仅 --real）` 之后**追加**：
+
+```text
+DEP → A1 → A3 → A4 → A5 → A6 → A7 → A8 → A9（→ A2 / A10 仅 --real）
+```
+
+- **A6 最终 API 面矩阵核验**：子进程调用 `final_surface.py`；退出码归并
+  （0 = PASS / 1 = 断言失败 / 2 = 环境未就绪）；计数断言以 2026-12-18 实测值
+  （11 / 52 / 32 / 8 / 8 / 59）为准，MUST NOT 沿用旧值；边界 marker = 内置 6 常量核对
+  `src/freegraph/contracts/runtime.py` · `src/freegraph/contracts/run_stream.py` ·
+  `COMPAT.md` 既有注记（缺失 ⇒ A6 失败）。
+- **A7 既有 feature 验收资产聚合复验**：按消费清单逐个 subprocess 调用（D-14）；
+  单资产缺席 = skip 登记；环境受限 = 环境偏离登记；MUST NOT 冒充通过；
+  **SKIP 判定（2026-12-18 拍板 A）**：解析各资产 SKIP / 跳过计数记入台账并写入聚合表；
+  通过 = 退出码 0 + 无 FAIL + 总判词 PASS；SKIP 不算失败但 MUST 显式可见；
+  MUST NOT 重跑全量 pytest。
+- **A8 GAP-1…GAP-5 闭合项**：`gap_closure.py`（D-15）；`[otlp]` 缺席 ⇒ GAP-5 wire 级
+  子项 skip；GAP-5 销账记录草稿输出（签署在 manual 增量新节）。
+- **A9 证据 / 文档守卫**：历史化标注在位（spec Status / :19-20 / P-04 / FR-016）·
+  docs-migration-contract 修订完成 · 迁移说明 / README stale 条目清零 ·
+  COMPAT 机读段 59 行核对 · 「不含 B34F1 文档判据」核对（Q4 = A）。
+- **A10 增量真实模型轮**：`--real` 专属（CI `--skip-real` 同 A2 规则 skip · v1.13.0）；
+  `real_round_increment.py` 四段探针（D-16）；**人工 / 发布档未跑 ⇒ 增量验收不通过**
+  （Q3 = B 硬判据）；环境偏离登记（已完成 / 未完成范围）且**偏离即阻断**；
+  **退出码（2026-12-18 拍板 A）**：`--real` 档 A10 rc=2（环境未就绪）⇒ 整体退出码 **2**
+  且 MUST NOT 折叠为 0/PASS（区别于 `main()` 既有 `env_only` 聚合——A10 单列特判）；
+  `--skip-real` 档 A10 不计入判定；A10 rc=1 ⇒ 整体退出码 1。
+
+### 9.2 不变式（增量）
+
+1. DEP / A1–A5 的含义、顺序、退出码 `0/1/2` 语义**不变**；旧判据只增不放宽。
+2. **零新增正式 G 门禁编号**（A6…A10 是本 feature 内部验收步骤）。
+3. `harness/demo/target.py` 与 `harness/demo/acceptance.py`（四组编排器）**零改动**（Q1 = A）。
+4. A6…A9 纯本地（标准库 + freegraph + 既有测试组依赖）；A10 才可能触网（真实模型 /
+   用户启用的 OTLP 端点），沿用「框架出站 = 0 · 用户出站记录」口径（G27 归因 · v1.18.0）。
+5. manual-verification.md 只**追加新节**；旧节字节级不变（A-10）。
+6. 新脚本 MUST 带署名头（G30）；MUST NOT 进入发行包（`src/` 与打包元数据零改动）。

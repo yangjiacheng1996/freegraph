@@ -2,7 +2,7 @@
 
 **Branch**: `b25f1-final-acceptance`（**未创建分支** —— 本仓库无 `.specify/extensions.yml`，无 `before_plan` 钩子；当前实际分支为 `main`，既有 feature 同样在 `main` 上开发）
 
-**Date**: 2026-11-25 | **Status**: Completed / Accepted（2026-11-26） | **Spec**: [spec.md](./spec.md)
+**Date**: 2026-11-25 | **Status**: Completed / Accepted（2026-11-26）· **增量轮（2026-12-18）：实现落地——A6–A9 确定性档 PASS；A10 增量真实模型轮 PASS（MiniMax-M4 兼容网关 · 四段实测 · 框架出站 0）⇒ 增量终验闭合（发起者人工验收通过并签署 2026-12-18）** | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `/specs/b25f1-final-acceptance/spec.md`
 
@@ -398,3 +398,158 @@ T052（发布门禁）为准。
 - **实现顺序建议**：A → B → C → D → E；F 与 G 可并行；H 收口。
 - **完成判定**：A1–A5 全成立 + SC-001…SC-006 + 人工记录五要素 / 三附件；**真实模型轮未完成
   不得宣布 v1.0 收口**（原则 V）。
+
+---
+
+## 2026-12-18 v1.0 最终验收扩展（增量计划 · 串行步 29 · post-B30F1）
+
+> **本节性质**：为 spec 增量节 `## 2026-12-18 B25F1 v1.0 最终验收扩展`（H-12…H-24 /
+> FR-023…FR-031 / SC-007…SC-011 / A6…A10 / B25F1-D-05/D-06）落实现方法与设计。
+> **旧 A–H 阶段表与全部 `[X]` 勾选状态不回退**；增量另立阶段 **I–N**（§I-5）。
+> 决策已定（spec Clarifications Session 2026-12-18）：**Q1 = A**（既有 acceptance.py 增量扩展）·
+> **Q2 = A**（分层覆盖）· **Q3 = B**（强制增量真实模型轮 · 未跑不通过）· **Q4 = A**（GAP-4 只验
+> 运行期可调用面 · 文档 owner = B34F1）。**Q5 = 执行点**（旧记录原样 + 新节追加 · B21F1 §6 先例）。
+> **红线继承（FR-030）**：`src/freegraph/` 零改动 · `dependencies == []` · 零新增公开符号 ·
+> 零出站 · `target.py` 双重基线零 diff · 零新增正式 G 门禁编号 · 旧判据只增不放宽。
+
+### I-1. 增量 Summary 与交付物
+
+| 交付物 | 语义 | 关键规则 |
+|---|---|---|
+| **最终面矩阵探针** | `harness/verification/B25F1/final_surface.py`（新模块）：§3.1 计数/冻结面断言 + §3.2/§3.3 同步与 async 关键 API 冒烟 + 边界登记 marker 核对 | 计数以实测值写死：**11 / 52 / 32 / 8 / 8 / 59**；MUST NOT 引用旧值；纯本地断言（不依赖上游）；**边界 marker 锚点（2026-12-18 拍板 A）**：内置 6 条常量核对 `contracts/runtime.py` · `contracts/run_stream.py` · `COMPAT.md` 既有注记（缺失 ⇒ A6 失败） |
+| **A6 步骤** | `acceptance.py` 新增 `a6()`：调用 `final_surface.py`（子进程），退出码归并 | DEP/A1–A5 不动；退出码 `0/1/2` 语义不变 |
+| **A7 聚合复验** | `acceptance.py` 新增 `a7()`：按清单逐个**子进程**调用既有 per-feature acceptance + 关键差分文件；缺席 = skip、环境受限 = 环境偏离登记 | 消费清单 = spec §5 A7 行（含 B19F1）；MUST NOT 重跑全量 pytest（全量归 CI 既有套件）；单资产超时预算（默认 600 s，可 env 覆盖）；**SKIP 判定（2026-12-18 拍板 A）**：解析 SKIP / 跳过计数记入台账并写入聚合表；通过 = 退出码 0 + 无 FAIL + 总判词 PASS；SKIP 不算失败但 MUST 显式可见 |
+| **A8 GAP 闭合** | `acceptance.py` 新增 `a8()` + `harness/verification/B25F1/gap_closure.py`：GAP-1/2/3 关键场景断言（复用既有 acceptance 的构造方式）+ GAP-4 fan-out 5 键可重建 + GAP-5 证据消费与**销账记录草稿** | GAP-5 销账记录写入 manual **增量新节**；不重复上游销账 |
+| **A9 证据/文档守卫** | `acceptance.py` 新增 `a9()`：历史化标注在位（spec Status / :19-20 / P-04 / FR-016）+ `docs-migration-contract.md` 修订完成 + 迁移说明 / README stale 条目清零 + COMPAT 机读段 59 行核对 | 守卫扩展落 `tests/runtime/test_b25f1_docs_guard.py`（只增不放宽） |
+| **A10 增量真实轮** | **新增** `harness/verification/B25F1/real_round_increment.py`（复用 `real_round.py` 的 env 清理 / 出站夹具 / 记录工具）：四段探针（§I-4 D-16） | **Q3 = B 硬判据**：未跑 ⇒ 增量验收不通过；环境偏离即阻断；`target.py` 零改动；人工/发布档（`--real`），CI `--skip-real` 同 A2 规则 skip；**退出码（2026-12-18 拍板 A）**：`--real` 档 A10 rc=2 ⇒ 整体退出码 **2**（不折叠为 0/PASS · A10 单列特判）；`--skip-real` 不计入判定 |
+| **manual 增量新节** | `manual-verification.md` 追加 `## 增量轮（2026-12-18…）`：五要素 + GAP-5 销账记录 + 环境偏离（如有）+ 基线留痕 | **旧节一字不改**（A-10）；守卫 `test_b25f1_manual_record_guard.py` 只增断言 |
+| **差分 D-05 / D-06** | **新增** `tests/differential/test_b25f1_final_surface.py`：D-05 冻结守卫 + D-06 fan-out 5 键可重建 | 两者均为纯本地断言（无上游对应物 ⇒ 不适用「上游缺席 skip」；该纪律只适用于引用上游的场景）；D-05 基线 ref 不可用 ⇒ 复用 A5 口径（`B25F1_BASELINE_REF` + 显式环境偏离，快照/计数断言照常） |
+| **contracts 修订** | `acceptance-egress-contract.md` §9（A6…A10 步骤契约）· `docs-migration-contract.md`「增量重读」节（旧表 → 现行口径映射） | **增节已在 plan 轮落地**；implement 轮仅执行旧表 stale 行替换（T066）与随 A6…A10 实现核对文字 |
+| **文档重读** | `harness/proposals/更名与迁移说明.md` / `README.md` stale 条目（「Store v1 不实现」「子图/async v2」「update_state 不支持 task_id」「占位 PNG」等）grep 实测后同批修订 | FR-028；历史记录正文不改 |
+| **COMPAT / 下游接线** | `COMPAT.md` B25F1 行 :53 / 步 29 :114 销账措辞 + 机读段 59 行核对（implement 轮更新）；`harness/features/README.md` + 上游 spec 终验消费注记（只接线）；B34F1 承接注记 | FR-031 / Q4 = A |
+
+### I-2. 增量 Technical Context
+
+- **语言 / 依赖**：不变（Python ≥ 3.11；运行时零依赖；`acceptance` 测试组既有）。
+  A6/A7/A8/D-05/D-06 全部**纯标准库 + freegraph 本体**，不新增依赖。
+- **计数 / 冻结面（2026-12-18 沙箱实测 · A6 断言基准）**：门面 **11**
+  （`freegraph.graph.__all__`）/ 契约层 **52** / runtime **32** / observability **8** /
+  persistence **8** / COMPAT 机读段（API 兼容矩阵行）**59**（计数断言
+  `tests/contracts/test_b24f1_compat.py:63` · 符号集合 `tests/runtime/test_parse_contract.py`）；
+  快照 `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 一致。
+- **消费资产清单（A7 · 全部已存在 · 只读调用）**：
+  `harness/verification/{B30F1,B31F1,B27F1,B29F1,B28F1,B35F1,B21F1,B22F1,B23F1,B14F1,B15F1,B16F1,B19F1,B20F1,B20F2,B24F1}/acceptance.py`
+  （存在者逐个调用；缺席 = skip 登记）+ `tests/differential/test_b30f1_async_parity.py` 等关键差分。
+- **增量约束 → plan 落点**：
+
+| 约束 | spec 条目 | plan 落点 |
+|---|---|---|
+| 承接扩编落地（H-12…H-24 逐条有动作） | FR-023 | §I-5 阶段 I/J/K 的追溯表 + tasks 双向追溯 |
+| 最终面矩阵（计数实测值 · owner + 证据） | FR-024 · SC-007 | `final_surface.py`（阶段 I） |
+| GAP-1…5 闭合 + GAP-5 销账 | FR-025 · SC-008 | `gap_closure.py` + manual 新节（阶段 K） |
+| 载体扩展（A6…A10 · 0/1/2 · --skip-real · 无新 G） | FR-026 · SC-010 | `acceptance.py` 扩展（阶段 I/J/K/L） |
+| 增量真实轮（未跑不通过 · 偏离阻断） | FR-027 · SC-009 | `real_round_increment.py`（阶段 M） |
+| 旧口径历史化 + 文档重读 | FR-028 · SC-011 | contracts 修订 + docs guard（阶段 L） |
+| v1.0 完整性审计落表 | FR-029 | spec §9 已落表；tasks 加核对任务 |
+| 红线继承 | FR-030 | 阶段 N 冻结断言扫描（spec §10 清单） |
+| 下游 / COMPAT 义务登记 | FR-031 | 阶段 N 接线 |
+
+- **新增测试 / 脚本文件**：
+  - `harness/verification/B25F1/final_surface.py`（新增 · A6 核心）
+  - `harness/verification/B25F1/gap_closure.py`（新增 · A8 核心）
+  - `harness/verification/B25F1/real_round_increment.py`（新增 · A10 · 不进 `tests/`）
+  - `tests/runtime/test_b25f1_final_surface.py`（新增 · A6 模块守卫 + D-05 联动）
+  - `tests/differential/test_b25f1_final_surface.py`（新增 · D-05 / D-06）
+  - **修改**：`harness/verification/B25F1/acceptance.py`（新增 a6…a10 + STEPS 续接）·
+    `tests/runtime/test_b25f1_acceptance.py`（新步骤断言 · 只增）·
+    `tests/runtime/test_b25f1_docs_guard.py`（A9 断言 · 只增）·
+    `tests/runtime/test_b25f1_manual_record_guard.py`（增量新节断言 · 只增）·
+    `harness/verification/B25F1/manual-verification.md`（**追加新节**）·
+    `contracts/docs-migration-contract.md`（旧表 stale 行替换 · 增节已在 plan 轮）·
+    `harness/proposals/更名与迁移说明.md` / `README.md`（stale 条目 · 实测后修订）
+  - **零改动**：`src/freegraph/**` · `harness/demo/target.py` · `harness/demo/acceptance.py`
+    （四组编排器职责不变 · Q1 = A）· `COMPAT.md`（implement 轮才动销账行）。
+  - **上游 spec 消费注记（2026-12-18 拍板 A）**：其他 feature 的 spec **仅允许追加终验消费注记**
+    （T077 · 只增不改判据、不重复销账）——不再列入零改动清单。
+
+### I-3. 增量 Constitution Check
+
+| 宪法条款 | 增量落点 | 状态 |
+|---|---|---|
+| 原则 I（零出站） | A6–A9 纯本地；A10 真实轮沿用 EgressProbe（框架出站 = 0 · 用户出站记录）；`[otlp]` 缺席 skip | 通过 |
+| 原则 II（零 LangChain） | 新脚本只用 `freegraph` + 标准库；async 冒烟用标准库 asyncio + fake/确定性模型 | 通过 |
+| 原则 III（`target.py` 只读） | A10 探针另起脚本；A5 双重基线守卫不变 | 通过 |
+| 原则 V（人工验收） | **Q3 = B**：A10 为硬判据，未跑 ⇒ 增量验收不通过；环境偏离阻断；旧 A2 签字仅历史 | 通过（人工门禁加严） |
+| 原则 VI（判据级追溯） | FR-023…031 / SC-007…011 ↔ tasks 双向追溯；H-12…H-24 逐条落验收动作 | 通过 |
+| 原则 VII（职责边界） | 不新增契约条目 / 运行时符号 / 门禁编号；B34F1 判据不提前（Q4 = A） | 通过 |
+| 原则 VIII（证据与术语） | manual 旧节不回改（A-10）；实测输出非空；GAP-5 销账带来源 | 通过 |
+| 原则 XI（上游优先 · 版本重核实） | 计数以 2026-12-18 实测复核（11/52/32/8/8/59）；`langgraph==1.2.11` 口径不变 | 通过 |
+| 原则 XII（最优设计 · 零重复载体） | Q2 = A 分层覆盖：消费既有资产、只补薄矩阵探针；不重写实现级测试 | 通过 |
+| v1.11.0（冻结断言扫描） | 阶段 N MUST 沙箱实测复扫 spec §10 清单（计数断言 / 记录守卫 / acceptance 输出 / docs guard） | 通过（任务化） |
+| v1.13.0（常驻 CI 与人工门禁） | CI 快速档 = A6…A9（A10 skip 同 A2 规则）；发布门禁按 A10 证据存在性独立阻断 | 通过 |
+| v1.14.0（拆分而不删） | 旧 A–H / 旧记录 / 旧契约文字全部保留；增量另立节 / 阶段 / 新文件 | 通过 |
+| v1.17.0（`[otlp]` 例外） | A10 OTLP 段用 `[otlp]`（缺席 skip 登记）；用户显式端点不计框架出站 | 通过 |
+| v1.18.0（零出站归因） | A10 沿用 G27「第一个非标准库帧」归因 | 通过 |
+
+**无 gate 失败**；无 NEEDS CLARIFICATION（Q1–Q4 已拍板 · Q5 为执行点）。
+
+### I-4. Phase 0 · 增量研究（摘要 · 全文见 [research.md](./research.md) D-13…D-18）
+
+| 决策 | 结论 |
+|---|---|
+| **D-13 A6 载体形态** | 新模块 `final_surface.py`（可独立跑 / 可被 acceptance 子进程调用）；计数断言 = import 时 `__all__` 长度 + `specs/b2f2-public-api-facade/contracts/public-api-snapshot.txt` 逐行 + COMPAT 机读段行计数（解析 API 兼容矩阵节 `` | ` `` 起始行）；边界 marker = 内置 6 常量核对 `contracts/runtime.py` / `contracts/run_stream.py` / `COMPAT.md` |
+| **D-14 A7 聚合方式** | **子进程逐个调用** per-feature acceptance（隔离崩溃 / 超时）；缺席 skip；**不重跑全量 pytest**；输出聚合表进 STEPS；SKIP 计数记入台账并显式可见（通过 = 退出码 0 + 无 FAIL + 总判词 PASS） |
+| **D-15 A8 GAP 判定** | GAP-1/2/3 = `gap_closure.py` 内关键场景断言（构造方式对齐上游 acceptance · fake/确定性）；GAP-4 = fan-out 5 键可重建（D-06 同源逻辑复用）；GAP-5 = 证据消费 + 销账草稿生成 |
+| **D-16 A10 探针组织** | 新脚本 `real_round_increment.py`（**不改** `real_round.py` 旧行为）；四段：① 子图 × 真实模型 ② Store（`SqliteStore` 真实 db 文件 + `InMemoryStore`）③ OTLP × 真实轮（`exporter=` 记录型 · 可选 `endpoint=`）④ 节点策略（retry / timeout）× 真实模型组合；模型无关能力引用上游「不适用」登记（spec §5.1 第 3 条） |
+| **D-17 D-05/D-06 落点** | `tests/differential/test_b25f1_final_surface.py`；两者为**纯本地断言**（无上游对应物）⇒「上游缺席 skip」纪律不适用；D-05 兼作冻结守卫 |
+| **D-18 旧口径重读方法** | grep 实测 stale 条目（`Store` 不实现 / 子图/async v2 / `task_id` 不支持 / 占位 PNG / `goto` 归 v2 措辞）→ 按 docs-migration-contract「增量重读」映射表逐条修订；历史记录正文不改；A9 守卫核对 |
+
+### I-5. 实施阶段增量（I–N · 供 `/speckit.tasks` 拆分 · 旧 A–H 不动）
+
+| 阶段 | 目标 | 主要产物 | 依赖 |
+|---|---|---|---|
+| **I · 冻结面矩阵** | A6 核心 + SC-007 | `final_surface.py` · `tests/runtime/test_b25f1_final_surface.py` · `tests/differential/test_b25f1_final_surface.py`（D-05） | — |
+| **J · 聚合复验** | A7 | `acceptance.py::a7()` + 消费清单表 | I（步骤序） |
+| **K · GAP 闭合** | A8 + SC-008 + D-06 | `gap_closure.py` · `acceptance.py::a8()` · D-06 断言 | I |
+| **L · 文档 / 契约重读** | A9 + FR-028 + SC-011 | contracts 两文件增节 · 迁移说明 / README stale 修订 · docs guard 扩展 | 可与 I/J/K 并行 |
+| **M · 增量真实轮** | A10 + SC-009（**硬判据**） | `real_round_increment.py` · manual 增量新节（含 GAP-5 销账记录）· manual guard 扩展 | I（复用矩阵构造）· K（销账记录） |
+| **N · 收口** | FR-029/030/031 + 全量回归 | 冻结断言扫描（spec §10 清单沙箱实测）· COMPAT 销账行更新（implement 轮）· `harness/features/README.md` + 上游 spec 消费注记 + B34F1 接线 · 全量 pytest / G27 / G28 / G30 | J/K/L/M |
+
+**依赖顺序**：I → (J ∥ K ∥ L) → M → N。**记录守卫顺序**（v1.13.0）：manual 增量新节未收口时
+`test_b25f1_manual_record_guard.py` 对**新节**的严格断言 skip（旧节断言保持）；A10 未跑 ⇒
+**增量验收不通过**（发布判定 · 非常驻 CI 红）。
+
+### I-6. Post-Design Re-check（增量）
+
+| 检查 | 结果 |
+|---|---|
+| A6…A10 落在既有 `acceptance.py`；DEP/A1–A5 与退出码 `0/1/2` 不变 | 设计验证（§I-1 + `test_b25f1_acceptance.py` 只增断言） |
+| CI `--skip-real` 快速档可跑（A10 同 A2 规则 skip · 无永久红 CI） | 设计验证（v1.13.0 · §I-5 阶段 N） |
+| 计数断言用 2026-12-18 实测值（11/52/32/8/8/59）而非旧值 | 设计验证（D-13 + FR-024） |
+| GAP-1…5 逐条有 owner / 证据 / 复验动作；GAP-5 销账 = 本 feature；不重复上游销账 | 设计验证（D-15 + spec §4 表） |
+| GAP-4 只验运行期证据；不写 B34F1 文档判据 | 设计验证（Q4 = A · spec §4） |
+| A10 未跑 ⇒ 增量验收不通过；环境偏离阻断；旧 A2 签字不回改 | 设计验证（FR-027 + A-10 + manual 追加节） |
+| `target.py` / `src/freegraph/` / `harness/demo/acceptance.py` 零改动 | 设计验证（A5 守卫 + git diff + 冻结扫描） |
+| 零新增 G 门禁编号；零新增公开符号；`dependencies == []` | 设计验证（DEP 步骤 + 快照守卫） |
+| 旧口径零现行冲突（Status / :19-20 / P-04 / FR-016 / contracts / 迁移说明 / README） | 设计验证（A9 + docs guard + grep 实测清单） |
+| 冻结断言扫描清单沙箱实测（v1.11.0） | 任务化（阶段 N · spec §10） |
+
+### I-7. 风险与缓解（增量）
+
+| 风险 | 缓解 |
+|---|---|
+| A7 聚合复验耗时过长（十几个 acceptance 串行） | 子进程 + 单资产超时预算；缺席 skip；聚合表只记摘要；CI 快速档可选 `--a7-lite`（仅关键资产：B30F1/B31F1/B27F1/B29F1/B35F1）——具体档位 tasks 定 |
+| 上游 acceptance 脚本接口漂移（参数 / 退出码不一致） | A7 以「退出码 + 输出含 PASS 标记」双判据；不一致 = 登记偏差而非静默通过；implement 轮实测后修清单 |
+| A10 真实轮凭据不可得 ⇒ 增量验收卡死 | 这是 Q3 = B 的**预期行为**（不得偷懒）；环境偏离如实登记（已完成 / 未完成范围）；`--real` 档 A10 rc=2 ⇒ 整体退出码 2（不折叠为 0/PASS · 2026-12-18 拍板 A）；fake 档（`--skip-real` · A6…A9）仍可独立绿，用于开发迭代 |
+| 计数断言把快照文件当唯一真值（快照本身过期） | A6 同时断言 `__all__` 运行时长度 == 快照行数 == spec 实测值（三方一致） |
+| manual 新节追加破坏旧节守卫 | guard 测试只增断言；旧节断言逐字保留；追加后全量跑 guard |
+| COMPAT 机读段 59 行计数脆弱（表格格式变化） | D-13 解析规则写死（API 兼容矩阵节内 `` | ` `` 起始行）；格式变化 ⇒ 显式失败提醒重核（不静默） |
+| B34F1 提前返工（文档判据被误拉入终验） | Q4 = A 已钉死；A9 守卫含「B25F1 产物不含 B34F1 文档判据」核对 |
+
+### I-8. 后续
+
+- **`/speckit.tasks`**：按 §I-5 阶段 I–N 增量拆分（**旧任务 `[X]` 不回退**；新任务另立阶段）；
+  FR-023…031 / SC-007…011 / H-12…H-24 / A6…A10 / D-05/D-06 双向追溯。
+- **完成判定（增量）**：A6…A9 全绿（CI 快速档）+ **A10 真实轮证据齐备**（人工/发布档）+
+  SC-007…SC-011 全成立 + manual 增量新节签署（含 GAP-5 销账）⇒ 方可宣布 **v1.0 终验闭合**；
+  随后才进入步 30 B34F1（文档 / 示例）。

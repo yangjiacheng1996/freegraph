@@ -9,7 +9,7 @@
 > | 所属 功能块 | B34（IDE 接口 / 钩子 / SDK · v1 圆满清单新增 · COMPAT §2 新 feature 表 · **立项书 §5.2 无本行** ⇒ COMPAT v1 圆满清单 = 唯一权威） |
 > | 架构层 | **文档 / 示例 Feature**（零 `src/` 改动 · 不新增公开符号 · 消费既有公开 API 面；文档守卫 + 示例验收落 `harness/` 与 `tests/`） |
 > | 里程碑 | v1 圆满清单 · **COMPAT 串行步 30**（**2026-12-17 发起者重排**：从步 28 移至**终验之后** · 前置步 = **29 B25F1 终验** + 步 1–28 全部 v1 feature 已交付） |
-> | 前置依赖 | **B25F1 终验已通过**（步 29 · 先终验、后写文档 ⇒ 不返工）+ 全部 v1 feature（最终 API 面冻结：步 1–27 同步面 + **28 B30F1 async**）+ 承接面：B6F1 · B22F1 · B23F1 · B16F1 · B11F1 · B10F1 · B8F2 · B21F1 · B35F1 等（详见 §4） |
+> | 前置依赖 | **B25F1 终验已通过**（步 29 · **已人工验收通过并签署 2026-12-18**：A6–A9 确定性档 PASS + A10 增量真实模型轮 PASS · 增量终验闭合 · 先终验、后写文档 ⇒ 不返工）+ 全部 v1 feature（最终 API 面冻结：步 1–27 同步面 + **28 B30F1 async**）+ 承接面：B6F1 · B22F1 · B23F1 · B16F1 · B11F1 · B10F1 · B8F2 · B21F1 · B35F1 等（详见 §4） |
 > | 后继 | **无**（v1 串行**最后一步** · v1.0 圆满收口文档） |
 > | 规模 | 建议 ~600–1,000 行（文档 + 示例 + 文档守卫 · **`src/` 零改动**）· 1–2 人日（**建议值 · 立项核实**） |
 > | 建议 short-name | `b34f1-ide-docs-examples` |
@@ -433,3 +433,24 @@ async 面）订阅运行时事件，实时展示执行进度 / 状态变化 / ch
   · `streaming.md:88-100`。
 - 宪法 `.specify/memory/constitution.md`：原则 I / II / IV / V / VI / VII / VIII / IX /
   X / XI / XII。
+
+## 上游终验消费注记（B25F1 → 本 feature · 2026-12-18 · 只接线）
+
+- **B25F1 终验扩展已落地**（步 29 · 增量 · 零 `src/` 改动）：最终 API 验收面矩阵（同步 + async
+  + 计数/冻结面 11/52/32/8/8/59）· GAP-1…GAP-5 闭合表（GAP-4 = 运行期可调用面已闭合 ·
+  **文档级 owner = 本 feature（步 30）**）· A6–A10 验收步骤（`acceptance.py`）·
+  `final_surface.py` / `gap_closure.py` / `real_round_increment.py` · 差分 D-05/D-06。
+- **本 feature 的边界（Q4 = A）**：B25F1 不反向实现文档 / JSON schema / 示例 / GAP-4 文档化；
+  这些仍归 B34F1。文档与示例以 B25F1 最终 API 面（`specs/b25f1-final-acceptance/spec.md` §3
+  矩阵）与终验结论为准；**终验状态**：A6–A9 确定性档 PASS，A10 增量真实模型轮 PASS
+  （2026-12-18 补跑 · MiniMax-M4 兼容网关四段实测 · 框架出站 0）⇒ **增量终验闭合**
+  （见 `harness/verification/B25F1/manual-verification.md`「增量轮」新节）。
+- **可交叉引用**：`harness/verification/B25F1/final_surface.py` · `gap_closure.py` ·
+  `tests/differential/test_b25f1_final_surface.py`（D-05 / D-06）· `manual-verification.md`
+  增量节（§9 人工验收签署 2026-12-18）。**只增消费注记 · 不改上游判据。**
+
+> **启动状态（2026-12-18）**：B25F1 已人工验收通过并签署 2026-12-18（增量终验闭合）⇒ 本
+> feature 的前置依赖已满足，**可按本提示词执行 `/speckit.specify` 立项**（建议 short-name
+> `b34f1-ide-docs-examples` · COMPAT 串行步 30 · 最后一步）。文档 / 示例 / 文档化 JSON
+> schema / GAP-4 示例级重建以 B25F1 最终 API 面（spec §3 矩阵）与 manual §9 签署结论为准；
+> `src/` 零改动 · 不新增公开符号 · 不新增依赖。

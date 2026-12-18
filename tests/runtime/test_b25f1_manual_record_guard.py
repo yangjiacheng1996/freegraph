@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 
@@ -21,6 +22,12 @@ _B14_ACCEPTANCE = _REPO_ROOT / "harness" / "verification" / "B14F1" / "acceptanc
 _PLACEHOLDERS = ("待填", "TODO", "⬜")
 _REAL_MARKERS = ("B25F1 real round", "真实模型轮", "真实轮")
 _ENV_MARKERS = ("环境偏离", "environment_deviation", "凭据未配置")
+
+#: 2026-12-18 增量轮追加前旧节的字节级 SHA-256（A-10 · 旧节不可回改）。
+_OLD_SECTION_SHA256 = "3f4b21a64483c7a6feae785bb6fcf3666b4d0095858f61b6ecf746cd231dbc2e"
+_INCREMENTAL_SEPARATOR = "\n---\n\n## 增量轮（2026-12-18".encode("utf-8")
+_INCREMENTAL_HEADING = "## 增量轮（2026-12-18"
+_INCREMENTAL_PASS_MARKER = "B25F1 real round increment: PASS"
 
 
 def _strict() -> bool:
@@ -96,3 +103,49 @@ def test_record_legacy_issues_non_empty() -> None:
     legacy = text.split("## 5.", 1)[-1].split("## 附件", 1)[0]
     assert legacy.strip()
     assert "Y-01" in legacy
+
+
+# ── 2026-12-18 增量轮守卫（T074 · A-10 旧节字节级不变 + A10 增量证据）────
+
+
+def _incremental_section() -> str:
+    raw = _RECORD.read_bytes()
+    if _INCREMENTAL_SEPARATOR not in raw:
+        _gate("增量新节缺失（2026-12-18 增量轮未追加）")
+    return raw.split(_INCREMENTAL_SEPARATOR, 1)[1].decode("utf-8")
+
+
+def test_incremental_old_section_bytes_unchanged() -> None:
+    """A-10：2026-11-26 已签署旧节字节级不变；新节只追加。"""
+    raw = _RECORD.read_bytes()
+    assert _INCREMENTAL_SEPARATOR in raw, "增量新节缺失"
+    old = raw.split(_INCREMENTAL_SEPARATOR, 1)[0]
+    assert hashlib.sha256(old).hexdigest() == _OLD_SECTION_SHA256
+
+
+def test_incremental_section_has_five_elements_and_evidence() -> None:
+    """增量新节：五要素 + 四段证据 + GAP-5 销账记录（环境偏离或 PASS 均须显式）。"""
+    section = _incremental_section()
+    for marker in ("### 1.", "### 2.", "### 3.", "### 4.", "### 5."):
+        assert marker in section, marker
+    for marker in ("subgraph", "store_realdb", "otlp", "policies", "GAP-5 销账记录"):
+        assert marker in section, marker
+    assert len(section.strip()) > 500
+    if _INCREMENTAL_PASS_MARKER not in section:
+        # 环境偏离路径：必须写明已完成 / 未完成范围 + 增量验收阻断（MUST NOT 冒充通过）
+        for marker in ("环境偏离", "已完成", "未完成", "未通过"):
+            assert marker in section, marker
+        assert "B25F1 real round increment: ENV" in section
+
+
+def test_incremental_real_round_closed() -> None:
+    """严格门禁：增量真实轮 PASS 证据存在性（常驻 CI 在新节未收口时 skip · v1.13.0）。"""
+    section = _incremental_section()
+    if _INCREMENTAL_PASS_MARKER not in section:
+        _gate(
+            "增量真实模型轮未执行（仅环境偏离，Q3=B 增量验收阻断）——"
+            "配置凭据后运行 real_round_increment.py 并更新增量新节"
+        )
+    for marker in ("subgraph", "store_realdb", "otlp", "policies", "GAP-5 销账记录"):
+        assert marker in section, marker
+    assert "环境偏离：\n\n- 无" in section or "环境偏离：" in section

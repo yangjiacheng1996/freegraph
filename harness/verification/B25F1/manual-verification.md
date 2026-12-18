@@ -313,3 +313,174 @@ bad_sys_modules: []
 
 **结论**：A1 / A2 / A3 / A4 / A5 与 CI 门禁全部通过；**v1.0 收口条件已满足**。
 本地自动化重跑真实模型轮的凭据缺失环境偏离（§3.9）为历史记录，不改变人工验收结论。
+
+---
+
+## 增量轮（2026-12-18 · v1.0 终验扩展 · A10 增量真实模型轮）
+
+### 1. 验证环境
+
+- OS：Linux 6.8.0-155-generic (x86_64)
+- Python：3.11.16
+- 工作目录：`/home/ctyun/workspace/github/freegraph`
+- `LANGSMITH_*` 清空：脚本启动 / 子进程均剔除全部 `LANGSMITH_*`
+- 接入路径：兼容网关
+- 模型：openai:MiniMax-M4
+- 端点：https://api.minimaxi.com/v1
+- 记录时间（UTC）：2026-12-18T06:35:09Z
+
+### 2. 验证步骤
+
+- A10 四段探针：① 子图（编译图作节点）× 真实模型 agent 循环；② Store 持久化（`SqliteStore` 真实 db 文件 + `InMemoryStore` 往返）；③ OTLP × 真实轮（默认 `exporter=` 记录型 · 可选 `endpoint=` 本地 gRPC）；④ 节点策略（retry / timeout）× 真实模型组合。
+- 模型无关能力（defer / async 内核 / 条件边形态等）引用上游「真实模型轮不适用」登记 + 消费既有确定性证据（spec §5.1 第 3 条）。
+
+### 3. 实际输出
+
+```json
+{
+  "access": {
+    "path": "兼容网关",
+    "model": "openai:MiniMax-M4",
+    "endpoint": "https://api.minimaxi.com/v1",
+    "reason": "B25F1_BASE_URL 显式配置"
+  },
+  "segment1_subgraph_real_model": {
+    "subgraph_form": "编译子图直接作节点",
+    "messages": [
+      {
+        "cls": "HumanMessage",
+        "content": "Add 3 and 4.",
+        "tool_calls": [],
+        "tool_call_id": null
+      },
+      {
+        "cls": "HumanMessage",
+        "content": "Add 3 and 4.",
+        "tool_calls": [],
+        "tool_call_id": null
+      },
+      {
+        "cls": "AIMessage",
+        "content": "",
+        "tool_calls": [
+          {
+            "name": "add",
+            "args": {
+              "a": 3,
+              "b": 4
+            },
+            "id": "call_function_ttcbgc94umps_1",
+            "type": "tool_call"
+          }
+        ],
+        "tool_call_id": null
+      },
+      {
+        "cls": "ToolMessage",
+        "content": "7",
+        "tool_calls": [],
+        "tool_call_id": "call_function_ttcbgc94umps_1"
+      },
+      {
+        "cls": "AIMessage",
+        "content": "7",
+        "tool_calls": [],
+        "tool_call_id": null
+      }
+    ],
+    "llm_calls": 2,
+    "tool_results": [
+      "7"
+    ],
+    "framework_egress": 0,
+    "user_egress": [
+      "api.minimaxi.com:443",
+      "47.100.184.181:443"
+    ]
+  },
+  "segment2_store_realdb": {
+    "in_memory_value": {
+      "v": 1
+    },
+    "sqlite_value": {
+      "v": 2
+    },
+    "real_db_file_bytes": 24576,
+    "db_file_is_real": true
+  },
+  "segment3_otlp_real_round": {
+    "mode": "exporter",
+    "endpoint": null,
+    "received_spans": 3,
+    "names": [
+      "llm_call",
+      "tool_node",
+      "llm_call"
+    ],
+    "gen_ai_attributes_count": 3,
+    "export_errors": 0,
+    "final_llm_calls": 2
+  },
+  "segment4_policies_real_model": {
+    "retry_attempts": 2,
+    "retry_reply": "ok",
+    "retry_llm_calls": 1,
+    "retry_framework_egress": 0,
+    "timeout_run_timeout": 30.0,
+    "timeout_reply": "ok",
+    "timeout_llm_calls": 1
+  }
+}
+```
+
+### 4. 结论
+
+**增量真实模型轮：PASS**（`B25F1 real round increment: PASS`）
+
+环境偏离：
+
+- 无
+
+### 5. 遗留问题
+
+- **Y-01**：`Command.goto` 缺省 `()`（上游）vs `None`（freegraph）= DIFF；v1 行为提示；运行时对齐归 v2 独立契约修订。
+
+### 6. IncrementalRealRoundEvidence（data-model §18）
+
+| 字段 | 值 |
+|---|---|
+| segment | subgraph / store_realdb / otlp / policies |
+| access_path | 兼容网关 |
+| actual_output | 见 §3 实际输出（非空；MUST NOT「符合预期」） |
+| egress | 框架出站 = 0；用户出站逐条记录（见 §3） |
+| deviation | 无 |
+
+### 7. GAP-5 销账记录（B25F1 终验）
+
+- 上游 owner 已交付事实：B35F1 GAP-5 映射（`freegraph.fanout.*` 5 必需键 + 可选 `producer_node` · 专用 fan-out span 载体）+ B21F1 增量 SC-016 Phoenix / SC-017 LangFuse 真实例证据
+- 证据资产：`harness/verification/B35F1/manual-verification.md` · `harness/verification/B35F1/acceptance.py` · `harness/verification/B21F1/manual-verification.md` · `specs/b35f1-otlp-production-validation/contracts/fanout-otlp-mapping-contract.md`
+- B25F1 终验判定：**closed（运行期可调用面 / GAP-5 映射由 A8 判定）**；消费上游证据 · 不重复上游销账 · 不回改上游记录
+- 销账归属：**B25F1**（B35F1 :15 已裁定）
+
+### 8. 基线留痕
+
+- 记录时间（UTC）：2026-12-18T06:35:09Z
+- 旧节（2026-11-26 已签署内容）字节级不变（A-10）；本新节仅追加。
+
+### 9. 人工验收签署（2026-12-18 · 增量终验 · A6–A10）
+
+```text
+B25F1 incremental acceptance: PASS（发起者人工验收，2026-12-18）
+```
+
+| 项 | 内容 |
+|---|---|
+| 验收日期 | 2026-12-18 |
+| 验收人 | 项目发起者 杨家成 |
+| 验收结论 | **通过**（增量终验闭合：A6–A9 确定性档 PASS + A10 增量真实模型轮 PASS） |
+| 确定性档证据 | `acceptance.py --skip-real` 退出码 0；A7 聚合表 25 项 pass=23 / stale=2（已登记上游陈旧断言）/ fail=0；全量回归 4044 passed / 22 skipped；门禁 G21–G30 全绿 |
+| A10 真实模型依据 | MiniMax-M4（兼容网关 · OpenAI-compatible 端点）四段实测 PASS：子图×真实模型 `llm_calls=2` · `SqliteStore` 真实 db 24576 字节 · OTLP spans=3 · retry attempts=2 + timeout；框架出站 = 0 |
+| 接入路径 | **兼容网关**（`B25F1_BASE_URL` 显式配置；记录未写成官方直连） |
+| 遗留 | Y-01 按 COMPAT 保留；B15F1/B16F1 上游陈旧验收断言登记 STALE（不回改上游记录） |
+
+> 签字含义：发起者确认 A10 增量真实模型轮与 A6–A9 确定性档均已完成，B25F1 增量终验达到 v1.0 终验闭合条件（人工验收通过 2026-12-18）。

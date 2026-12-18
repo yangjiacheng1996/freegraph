@@ -40,3 +40,9 @@
 - `target.py` 只读基准、`COMPAT.md` 唯一权威、`Y-01` 保留三项为**硬约束**，已在 FR / SC / Assumptions 三处交叉落点。
 - 无待澄清项；真实模型轮凭据缺失按「环境偏离」登记，不阻塞规格就绪。
 - 可进入 `/speckit.plan`。
+- **2026-12-18 增量轮补注（复验 · 不删历史）**：v1.0 最终验收扩展已 clarify 完成
+  （Session 2026-12-18 · Q1=A 载体扩展 / Q2=A 分层覆盖 / Q3=B 强制增量真实模型轮 /
+  Q4=A GAP-4 边界）；承接续接 H-12…H-24 · FR-023…FR-031 · SC-007…SC-011 ·
+  D-05/D-06 · A6…A10；旧口径（Status / :19-20 / P-04 / FR-016）已历史化标注；
+  全部 checkbox 复验仍通过（无状态变化）。仍无 NEEDS CLARIFICATION 项；
+  增量实施（A6…A10 / 真实轮 / 守卫）待 `/speckit.plan` → tasks → implement。

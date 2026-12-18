@@ -433,3 +433,15 @@
 > 50→52 · persistence 6→8 · COMPAT 机读段 57→59。⇒ **下一步 = 步 29 B25F1 终验**
 > （按文末 B30F1 承接注记覆盖 async 最终 API 面 + 验收资产；`specs/b25f1-final-acceptance/
 > spec.md` 已补承接注记）→ 步 30 **B34F1** 文档 / 示例（提示词初稿已按最终 async 面更新）。
+
+> **状态更新（2026-12-18 · B25F1 终验扩展落地）**：串行**步 29 B25F1 增量终验资产已落地**（零
+> `src/` 改动 · `target.py` 零 diff · 机读段 59 行保持）：`harness/verification/B25F1/acceptance.py`
+> 新增 A6（最终面矩阵）· A7（既有验收资产聚合复验）· A8（GAP-1…GAP-5 闭合 + GAP-5 销账草稿）·
+> A9（证据 / 文档守卫）· A10（增量真实模型轮四段探针）；新增 `final_surface.py` /
+> `gap_closure.py` / `real_round_increment.py` · 差分 `tests/differential/test_b25f1_final_surface.py`
+> （D-05/D-06）· `manual-verification.md` 追加「增量轮」新节（旧节字节级不变）· contracts 旧表
+> stale 行重读 + 迁移说明 / README 收口。**状态：A6–A9 确定性档 PASS；A10 增量真实模型轮 PASS**
+> （2026-12-18 补跑 · MiniMax-M4 兼容网关 · 四段实测 · 框架出站 0 · 严格记录守卫 7/7）⇒
+> **增量终验闭合（发起者人工验收通过并签署 2026-12-18 · manual §9）**。⇒ **下一步 = 步 30
+> B34F1 文档 / 示例**（以 B25F1 最终 API 面与终验结论为准 · GAP-4 文档级 owner · 提示词已就绪
+> ⇒ 可执行 `/speckit.specify` 立项）。
