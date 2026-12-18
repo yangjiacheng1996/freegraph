@@ -1341,3 +1341,14 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
 
 > **文末既有承接节（B13F1 / B6F1 / B7F2 / 2026-12-07 B14F1 注记）原样保留**（承接义务：
 > I-9 的回填按 R-4 在实现轮执行 · 本轮不改 B14F1 spec / harness features 文件）。
+
+---
+
+## B30F1 → B7F3 承接兑现注记（2026-12-18 · X-7 收窄）
+
+- **`Runtime.heartbeat` 已由 B30F1 交付**（IC-2 裁决 A · 私有 contextvar 注入 ·
+  缺省 `_no_op_heartbeat`）：`Runtime` 字段 5 → **6**，与上游 8 字段差集收窄为
+  `{server_info, control}`（仍不交付 · 全免费宗旨 · 平台化立项时核对）。
+- 既有冻结断言按「拆分而不删」更新：`test_runtime_fields` / `test_b31f1_freeze_guards` /
+  差分 `D-148`（5→6 字段 + 差集精确为两项）。
+- 本注记只更新 X-7 / 裁定 18 的交付状态，不改变历史条款文本（历史值保留）。

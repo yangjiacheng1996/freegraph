@@ -91,6 +91,9 @@ from freegraph.contracts import (
     InvalidNamespaceError, # 非法命名空间异常（上游 :540-541 对位 · 继承族逐字 ValueError · 不进 FreegraphError 家族）
     # ── B27F1 增量（2026-12-15）新增的 1 个（G7 49 → 50 · PARENT 载体 · 上游 errors.py:129 对位 · 只增不改 · 追认逐条列明）──
     ParentCommand,         # PARENT 命令载体（上游 errors.py:129 对位 · 结构 DIFF ②：⊂ FreegraphError · 载体级语义 Q1 = A · 投递归步 23 B9F1）
+    # ── B30F1 增量（2026-12-18）新增的 2 个（G7 50 → 52 · async 全套 · 上游同名对位 · 只增不改）──
+    AsyncGraphRunStream,   # astream_events(v3) 异步投影（上游 stream/run_stream.py:320 同名对位 · X-06 结构 · 门面不转出）
+    NodeCancelledError,    # 节点自抛 CancelledError 载体（上游 errors.py:168 对位 · ⊂ FreegraphError · 门面不转出）
 )
 ```
 

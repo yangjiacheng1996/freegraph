@@ -466,3 +466,28 @@
   **立项书 §4.2 S4 / §9.2** 与简报中的「3（System + AI + Tool）」仅是三点投影，
   **不**作为长度断言；立项书已事实性更正为 4。该口径由 `operator.add` 归约与
   上游同款 Quickstart 行为直接决定，**不需再澄清、只照抄**。
+
+---
+
+## B30F1 → B25F1 承接注记（2026-12-18 · 只接线）
+
+- **B30F1 async 全套已交付**（COMPAT 串行步 28 · 2026-12-18 人工验收通过）：终验 MUST
+  覆盖 async 最终 API 面——
+  - `ainvoke` / `astream`（7 mode · v2 信封 · `subgraphs=True` 元组）/
+    `astream_events(version="v3")` → `AsyncGraphRunStream`（`.output()` / `.values` /
+    `.interrupted()` / `.interrupts()` · `.messages` / `.subgraphs` 恒空 · `.extensions` 空
+    Mapping）；
+  - 异步状态四法 `aget_state` / `aget_state_history` / `aupdate_state` /
+    `abulk_update_state`；
+  - 超时计时强制（`TimeoutPolicy` · `NodeTimeoutError`）· `NodeCancelledError` 转换 ·
+    `Runtime.heartbeat`（缺省 no-op · 字段 5→6）· 重试 / 缓存 / handler async 路径 ·
+    异步并发确定性失败（Q5=A STRICTER）· 异步子图 / 跨层中断 / async fan-out（GAP-3）·
+    条件边 async callable + 同步鸭子 `Runnable`；
+  - `Checkpointer` 十法 async + `Store` 六法 async（`MemorySaver` / `AsyncSqliteSaver` /
+    `InMemoryStore` / `AsyncSqliteStore`）；
+  - 计数：契约层 52 · persistence 8 符号 · `runtime.__all__` 32 · 门面 11 · COMPAT 机读段
+    59 行；全量回归 4022 passed / 21 skipped（对照 Green Baseline 3922/21 零回退）。
+- 可消费验收资产：`harness/verification/B30F1/acceptance.py`（A1…A10）·
+  `harness/verification/B30F1/manual-verification.md` · 差分
+  `tests/differential/test_b30f1_async_parity.py`。
+- 本注记只追加覆盖义务，不改变本 spec 既有 A1–A5 / FR / SC 编号（拆分而不删）。

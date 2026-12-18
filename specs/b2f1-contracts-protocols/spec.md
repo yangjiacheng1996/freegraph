@@ -1356,3 +1356,21 @@ C1–C27 全部条目且无遗漏——即算独立交付。
 | `Pregel.get_state_history(config, ...)` | `langgraph/pregel/main.py:1480` |
 | `Pregel.update_state(config, values, as_node=None, task_id=None)` | `langgraph/pregel/main.py:2515` |
 | `Pregel.stream(..., subgraphs=False, version="v1")` | `langgraph/pregel/main.py:2655` |
+
+---
+
+## B30F1 → B2F1 承接兑现注记（2026-12-18 · FR-201 销账）
+
+- **async 契约唯一 owner（FR-201）已兑现**（COMPAT 串行步 28 · 2026-12-18 人工验收通过）：
+  - `Checkpointer` 恰十法 async（`aget` / `aget_tuple` / `alist` / `aput` / `aput_writes` /
+    `adelete_thread` / `adelete_for_runs` / `acopy_thread` / `aprune` /
+    `aget_delta_channel_history`）；`MemorySaver` / `SqliteSaver` 真实现 + IC-1 裁决 A
+    （同步类亦承载 async 方法保住 `isinstance` 接缝）+ `AsyncSqliteSaver` 独立同名子类。
+  - `Store` 六法 async（`abatch` + 便捷族）· `InMemoryStore` / `SqliteStore` /
+    `AsyncSqliteStore` 真实现。
+  - `CompiledGraph` 七 async 法（`ainvoke` / `astream` / `astream_events` / `aget_state` /
+    `aget_state_history` / `aupdate_state` / `abulk_update_state`）。
+- 契约层符号 50 → **52**（+`AsyncGraphRunStream` / `NodeCancelledError`）；persistence 6 →
+  **8**（+`AsyncSqliteSaver` / `AsyncSqliteStore`）；`Runtime` 字段 5 → **6**（+`heartbeat`）；
+  COMPAT 机读段 57 → **59** 行。详见 `specs/b30f1-async/` 与
+  `harness/verification/B30F1/manual-verification.md`。

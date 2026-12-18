@@ -61,7 +61,7 @@
 | 29 | **B16F1** | [B16F1_update_state与时间旅行.md](B16F1_update_state与时间旅行.md) | L4 | M3 | B15F1 | 1,040 | 可从历史 checkpoint 重放 | ✅ **已交付（2026-11-24 核心 · 2026-12-11 增量：task_id / bulk_update_state / StateUpdate / None+END / fresh-thread / L-2 run_id · T-1…T-6 已签署 · 余量 stream 回放 → B16F1 后续增量 D-09）** |
 | 30 | **B21F1** | [B21F1_OTLP导出插件与后端对接.md](B21F1_OTLP导出插件与后端对接.md) | L5 | M4 | B20F2 | 700 | OTLP exporter（可选 extra）+ 三个后端最小对接示例 + 失效风险说明；默认关闭 | |
 | 31 | **B24F1** | [B24F1_打包分发与兼容矩阵.md](B24F1_打包分发与兼容矩阵.md) | — | M4 | B23F1,B16F1 | 900 | 发行包就绪；兼容矩阵与归属清单齐备；**发行产物纯度门禁通过** | ✅ **已交付（2026-11-24）** |
-| 32 | **B25F1** | [B25F1_双跑验收与迁移说明.md](B25F1_双跑验收与迁移说明.md) | — | M4 | B24F1 | 620 | **MVP 完成**：双跑通过，框架零出站断言通过 | ✅ **已交付（2026-11-26）** |
+| 32 | **B25F1** | [B25F1_双跑验收与迁移说明.md](B25F1_双跑验收与迁移说明.md) | — | M4 | B24F1 | 620 | **MVP 完成**：双跑通过，框架零出站断言通过 | ✅ **已交付（2026-11-26）**  ⚠️ **2026-12-18 B30F1 承接注记**：终验 MUST 覆盖 async 最终 API 面（详见 B25F1 文件文末承接注记；不改变既有交付状态）|
 
 **合计**：**32 feature / 24 功能块 / 33,005 行 / 96 人日 / 报价 192,000 元 / 96 天**。
 
@@ -288,6 +288,14 @@
 | 16 | **B28F1** defer | [B28F1_defer全局finalizer.md](B28F1_defer全局finalizer.md) | **新** | 7,8,9,10 | ✅ **已交付（2026-12-12 · 版本门接线 · 一键验收 6/6 PASS · 全量回归 3364 passed 零回退 · 人工验收通过 · CI run #96 全绿）** |
 | 18 | **B29F1** 节点策略 | [B29F1_节点策略.md](B29F1_节点策略.md) | **新** | 5 | ✅ **已交付（2026-12-13 · 六能力 + 两桩退役 + GAP-1 拒绝面 · 一键验收 7/7 PASS · 全量回归 3553 passed 零回退 · 人工验收通过（发起者签署）· 差分 D-01…D-26 全 SAME · CI 终态 run #101 全绿（7/7 作业 · 历史：#98 因 fake_round.py 署名头缺失全红 ⇒ G30-01 修复 · #100 arm G28 偶发（兄弟取消端到端断言竞态 2.25% · SC-028 纪律对齐修复 ⇒ #101 转绿））** |
 | 22 | **B27F1** 子图（C26） | [B27F1_子图与checkpoint_ns.md](B27F1_子图与checkpoint_ns.md) | **新** | 8,9,10 | ✅ **已交付（2026-12-15 · 两形态 + ns 全链 + 跨层 HITL + checkpointer 继承 + xray 递归 + PARENT 载体级传播通道 + DeltaChannel 写侧 · 一键验收 A1…A8 全 PASS · 全量回归 3835 passed 零回退 · 人工验收通过（发起者签署 §6.8）· 差分 D-01…D-19 判词 19/19（DIFF 2 处 = Q1 冻结裁定边界）· 契约层 49 → 50 · CI 终态 run #106 全绿（7/7 作业 · attempt 1 一次通过））** |
+| 28 | **B30F1** async 全套 | [B30F1_async全套.md](B30F1_async全套.md) | **新** | 27（同步 API 冻结后 · 全部同步面已交付） | ✅ **已交付（2026-12-18 · 串行步 28 · async 节点/调度/流式/checkpointer+store · GAP-3 · GAP-1 计时强制 · 一键验收 A1…A10 全 PASS · 全量回归 4022 passed / 21 skipped 零回退 · 人工验收通过（发起者签署）· 差分 D-01…D-22 场景组全绿 · 契约层 50→52 · persistence 6→8 · `Runtime.heartbeat` · COMPAT 机读段 57→59）** |
+| 30 | **B34F1** IDE 接口文档与示例 | [B34F1_IDE接口文档与示例.md](B34F1_IDE接口文档与示例.md) | **新** | 29 | 待立项（初稿已入库 · 2026-12-17 重定性为文档 / 示例 Feature · 终验后收口 · 零 `src/` 改动 · GAP-4 · 图描述交换格式归并 · **2026-12-18 初稿已按 B30F1 最终 async 面更新**：契约层 52 / 机读段 59 / `heartbeat` 已交付） |
+
+> ⚠️ **2026-12-17 串行重排（发起者拍板 · 拆分而不删 · 权威 = `COMPAT.md` §4.1）**：
+> **B34F1** 由原步 28（IDE SDK）重定性为**文档 / 示例 Feature**（零 `src/` 改动 · 不新增公开符号）
+> 并移至**步 30（终验之后 · v1 串行最后一步）**——先终验、后写文档，避免返工；
+> 重排后序 = **28 B30F1（async）→ 29 B25F1（终验）→ 30 B34F1（文档 / 示例）**。
+> 本文件上方承接注记中的旧步号（B34F1 步 28 / B30F1 步 29 / B25F1 步 30）一律按 COMPAT 重排后序重读。
 
 ---
 
@@ -413,3 +421,15 @@
 > 后端对位注入面契约 · W-3）· **B7F3**（resolver 单点复用 · W-1）· **B14F1**（X-06
 > `True` 半翻转已注记 · W-4）。COMPAT B7F2 行 / 串行步 21 / 依赖边 :147 / :151 /
 > `StateGraph` 机读行已同批销账（`debug` / async / `store`（B31F1 已销）**未**重复销账）。
+
+> **状态更新（2026-12-18 · B30F1 async 全套已交付）**：串行**步 28 完成**——`ainvoke` /
+> `astream` / `astream_events`（`AsyncGraphRunStream` · v3-only）/ 异步状态四法 /
+> `Checkpointer` 十法 async + `Store` 六法 async（`MemorySaver` / `AsyncSqliteSaver` /
+> `InMemoryStore` / `AsyncSqliteStore`）/ native-asyncio 执行内核 / 超时计时强制 +
+> `NodeTimeoutError` / `NodeCancelledError` + `Runtime.heartbeat` / 条件边 async callable +
+> 同步鸭子 `Runnable` / 异步子图 + 跨层中断 + async fan-out（GAP-3）。一键验收
+> `harness/verification/B30F1/acceptance.py` **A1…A10 全 PASS**（发起者人工验收复跑通过并签署）·
+> 全量回归 **4022 passed / 21 skipped**（零回退）· 差分 D-01…D-22 场景组全绿 · 契约层
+> 50→52 · persistence 6→8 · COMPAT 机读段 57→59。⇒ **下一步 = 步 29 B25F1 终验**
+> （按文末 B30F1 承接注记覆盖 async 最终 API 面 + 验收资产；`specs/b25f1-final-acceptance/
+> spec.md` 已补承接注记）→ 步 30 **B34F1** 文档 / 示例（提示词初稿已按最终 async 面更新）。
