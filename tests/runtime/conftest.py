@@ -67,6 +67,12 @@ _SUBPROCESS_PRELUDE = r'''
 import json as _json
 import os as _os
 import socket as _socket
+# ⚠️ 2026-12-18 B30F1 CI 修复（Python 3.14）：`freegraph.graph` 现会经
+# `_stategraph` → `runtime._async_loop` → `asyncio` → stdlib `subprocess` 导入；
+# Python 3.14 的 `subprocess` 模块导入期会读 `os.environ.get(...)`。在打补丁
+# **之前**预导入 stdlib `subprocess`：① 避免 stdlib 导入期被计入被测 env 读取；
+# ② 避免被下方 `_Environ` 类方法补丁影响（原实例级补丁在 3.14 下缺 `self` 绑定）。
+import subprocess as _subprocess  # noqa: F401
 import sys as _sys
 
 COUNTERS = {"env": 0, "egress": 0}
@@ -95,8 +101,11 @@ def _patched_getenv(key, default=None):
     return _orig_environ_get(_os.environ, key, default)
 
 
-_os.environ.__getitem__ = _patched_environ_getitem
-_os.environ.get = _patched_environ_get
+# 类级补丁（而非实例属性）：§环境变量读取三条路径在 `environ[key]` / `get(...)`
+# 与 `os.getenv(...)` 调用时均能正确完成描述符绑定（Python 3.14 起 `subprocess`
+# 导入期会调用 `os.environ.get` ⇒ 实例级裸函数补丁会触发 TypeError 缺 `self`）。
+_Environ.__getitem__ = _patched_environ_getitem
+_Environ.get = _patched_environ_get
 _os.getenv = _patched_getenv
 
 # ── ② 出站：覆盖 socket.socket.connect / socket.create_connection **两个**入口。
