@@ -33,7 +33,7 @@
 ### 0.2 实测命令形态
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 .venv/bin/python - <<'PY'
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END

@@ -15,7 +15,7 @@
 | 项 | 值 |
 |---|---|
 | 上游版本 | **`langgraph` 1.2.11** · **`langchain-core` 1.6.3** |
-| 取证位置 | `/home/ctyun/.local/lib/python3.12/site-packages/` |
+| 取证位置 | `/path/to/site-packages/` |
 | 取证日期 | **2026-11-12** |
 | 本机 Python | 3.12 · `os.cpu_count()` = **8** ⇒ 缺省并发上限 = `min(32, 8+4)` = **12** |
 | freegraph 现状 | `tests/` **1067** 用例（`pytest --collect-only` 实测）· `superstep.py` 阶段 ③ 仍**串行**（`:903-938`）· `SchedulerState` **无** `interrupts` 字段 |

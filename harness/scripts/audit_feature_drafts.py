@@ -24,7 +24,7 @@ import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path('/home/ctyun/workspace/github/freegraph')
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 FEAT = ROOT / 'harness/features'
 CHARTER = ROOT / 'harness/proposals/立项书.md'
 Q8 = ROOT / 'harness/reports/Q8-图运行时最小契约.md'

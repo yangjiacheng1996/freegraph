@@ -6,7 +6,7 @@
 ## 0. 前置
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 .venv/bin/python --version          # 3.11（仓库既有 .venv）
 .venv/bin/python -c "import freegraph" # 可导入
 # 上游对照（可选 · 缺席 ⇒ 差分自动 skip）：

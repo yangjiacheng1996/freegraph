@@ -15,7 +15,7 @@
 |---|---|
 | `langgraph` | **1.2.11** · `.venv` 已安装（2026-11-22） |
 | `langgraph-checkpoint-sqlite` | **3.1.1**（MIT）· uv 缓存 |
-| SQLite 源码 | `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`（645 行） |
+| SQLite 源码 | `/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py`（645 行） |
 | 状态读取 | `.venv/lib/python3.11/site-packages/langgraph/pregel/main.py` |
 | 文档 | `harness/docs/oss/python/langgraph/checkpointers.md:130,170` |
 | 实测 | E8 `HISTORY: 6`（`harness/reports/Q3-LangGraph的开源边界.md:43`） |
@@ -127,7 +127,7 @@
 
 > 取证环境（**2026-12-08 重测**）：`langgraph 1.2.11` + `langgraph-checkpoint 4.3.2`
 > （`.venv` 实装）· `langgraph-checkpoint-sqlite 3.1.1`（uv 缓存
-> `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`
+> `/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py`
 > · 645 行 · **未安装 · MUST NOT pip**）。基线 §1…§5 保留。
 
 ### 6.1 语义点索引增量（P-26…P-30 · 详表见 spec 增量节）

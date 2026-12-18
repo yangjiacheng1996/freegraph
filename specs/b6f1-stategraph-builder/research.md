@@ -5,7 +5,7 @@
 
 **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Date**: 2026-11-15
 **上游版本**: `langgraph` **1.2.11**
-**取证环境**: `/home/ctyun/workspace/github/freegraph/.venv/lib/python3.11/site-packages/langgraph`
+**取证环境**: `/path/to/freegraph/.venv/lib/python3.11/site-packages/langgraph`
 
 > **原则 XI**：上游是唯一权威。每条行为断言带版本 + `路径:行号`；行为断言有实测支撑。
 > 本文件是 plan 的设计底稿；语义冲突时以 `spec.md` 为准。

@@ -230,6 +230,33 @@ OWN_BRAND_ASSET_ALLOWLIST: frozenset[str] = frozenset(
         "tests/rendering/fixtures_b23f1_baseline/empty.svg",
         "tests/rendering/fixtures_b23f1_baseline/single_meta.png",
         "tests/rendering/fixtures_b23f1_baseline/single_meta.svg",
+        # B34F1 文档资产（2026-12-18 · 自有插图 · 面向 README 的图文展示）：
+        # 均为本项目自绘的示意图 / freegraph 自家渲染器产出的 19 张特性配图，
+        # 不含任何第三方品牌资产；按「自有资产 MUST 登记」口径入册。
+        "docs/assets/hero.svg",
+        "docs/assets/logo.svg",
+        "docs/assets/logo-mark.svg",
+        "docs/assets/badges.svg",
+        "docs/assets/star-history.svg",
+        "docs/assets/feature-01-graph-building.svg",
+        "docs/assets/feature-02-state-reducers.svg",
+        "docs/assets/feature-03-conditional-routing.svg",
+        "docs/assets/feature-04-streaming.svg",
+        "docs/assets/feature-05-checkpointing.svg",
+        "docs/assets/feature-06-time-travel.svg",
+        "docs/assets/feature-07-hitl.svg",
+        "docs/assets/feature-08-command.svg",
+        "docs/assets/feature-09-fanout.svg",
+        "docs/assets/feature-10-subgraphs.svg",
+        "docs/assets/feature-11-defer.svg",
+        "docs/assets/feature-12-node-policies.svg",
+        "docs/assets/feature-13-runtime-context.svg",
+        "docs/assets/feature-14-store.svg",
+        "docs/assets/feature-15-async.svg",
+        "docs/assets/feature-16-observability.svg",
+        "docs/assets/feature-17-visualization.svg",
+        "docs/assets/feature-18-json-exchange.svg",
+        "docs/assets/feature-19-agent-loop.svg",
     }
 )
 

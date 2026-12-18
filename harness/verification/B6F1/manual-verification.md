@@ -4,7 +4,7 @@
 
 | 项 | 实际值 |
 |---|---|
-| 仓库 | `freegraph`（`/home/ctyun/workspace/github/freegraph`） |
+| 仓库 | `freegraph`（`/path/to/freegraph`） |
 | 平台 | Linux x86_64 |
 | Python | CPython **3.11.16**（`.venv/bin/python`） |
 | 上游差分 | `langgraph 1.2.11`（开发期依赖，未进入发行面） |

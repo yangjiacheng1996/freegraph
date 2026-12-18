@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="freegraph 飞瓜 标志">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1F3A"/>
+      <stop offset="1" stop-color="#155E8F"/>
+    </linearGradient>
+    <radialGradient id="melon" cx="0.34" cy="0.28" r="0.85">
+      <stop offset="0" stop-color="#B9F6D8"/>
+      <stop offset="0.45" stop-color="#34D399"/>
+      <stop offset="1" stop-color="#059669"/>
+    </radialGradient>
+    <linearGradient id="wing" x1="0" y1="1" x2="0.8" y2="0">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#BAE6FD"/>
+    </linearGradient>
+    <clipPath id="clip">
+      <circle cx="64" cy="73" r="29"/>
+    </clipPath>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.5"/>
+
+  <!-- 双翼：向两侧上方展开，呼应「飞」 -->
+  <path d="M 50,62 C 34,58 19,48 10,29 C 27,33 42,44 54,54 Z" fill="url(#wing)" opacity="0.96"/>
+  <path d="M 78,62 C 94,58 109,48 118,29 C 101,33 86,44 74,54 Z" fill="url(#wing)" opacity="0.96"/>
+  <path d="M 47,74 C 31,75 17,69 8,56 C 23,58 37,62 49,68 Z" fill="url(#wing)" opacity="0.62"/>
+  <path d="M 81,74 C 97,75 111,69 120,56 C 105,58 91,62 79,68 Z" fill="url(#wing)" opacity="0.62"/>
+
+  <!-- 瓜体 -->
+  <circle cx="64" cy="73" r="29" fill="url(#melon)"/>
+  <g clip-path="url(#clip)" fill="none" stroke="#047857" stroke-opacity="0.5" stroke-width="3.2" stroke-linecap="round">
+    <path d="M 64,44 C 48,58 48,88 64,102"/>
+    <path d="M 64,44 C 80,58 80,88 64,102"/>
+    <path d="M 44,52 C 34,64 34,82 44,94"/>
+    <path d="M 84,52 C 94,64 94,82 84,94"/>
+  </g>
+
+  <!-- 瓜蒂与叶 -->
+  <path d="M 64,45 C 64,37 69,31 78,29 C 76,38 71,44 64,45 Z" fill="#34D399"/>
+  <path d="M 62,45 C 60,38 58,35 54,32" fill="none" stroke="#15803D" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- 图：三个节点 + 连线（也是瓜籽） -->
+  <g stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.95">
+    <line x1="53" y1="64" x2="78" y2="62"/>
+    <line x1="53" y1="64" x2="66" y2="88"/>
+    <line x1="78" y1="62" x2="66" y2="88"/>
+  </g>
+  <g fill="#FFFFFF">
+    <circle cx="53" cy="64" r="5.4"/>
+    <circle cx="78" cy="62" r="5.4"/>
+    <circle cx="66" cy="88" r="5.4"/>
+  </g>
+</svg>

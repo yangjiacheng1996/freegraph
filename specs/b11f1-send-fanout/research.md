@@ -1,7 +1,7 @@
 # Research · B11F1 · `Send`：动态 fan-out / map-reduce
 
 **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Date**: 2026-11-14
-**上游取证版本**: `langgraph` **1.2.11**（`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）
+**上游取证版本**: `langgraph` **1.2.11**（`/path/to/site-packages/langgraph`）
 
 > **本文件是 Phase 0 的产物**：把 spec 里**上游没答案**的点**逐条查上游 / 查仓库现状**，
 > 并把**必须由 plan 冻结**的设计决策（名字 / 形状 / 落点）落成**可判定**的条款。

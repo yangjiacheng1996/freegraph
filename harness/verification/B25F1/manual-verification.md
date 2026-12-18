@@ -322,7 +322,7 @@ bad_sys_modules: []
 
 - OS：Linux 6.8.0-155-generic (x86_64)
 - Python：3.11.16
-- 工作目录：`/home/ctyun/workspace/github/freegraph`
+- 工作目录：`/path/to/freegraph`
 - `LANGSMITH_*` 清空：脚本启动 / 子进程均剔除全部 `LANGSMITH_*`
 - 接入路径：兼容网关
 - 模型：openai:MiniMax-M4

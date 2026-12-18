@@ -32,7 +32,7 @@
 | **F-11** | `StreamSession` 当前忽略 checkpointer；不暴露 run table | `runtime/_stream.py:1-160` | 需增可选 saver / writer / table 暴露 |
 | **F-12** | 门面禁止转出 L4（G18）；层注册表固定 L4 = `persistence` | `tests/facade/_gatesupport.py` · `layer-registry.md` §1 | `SqliteSaver` 只从 `freegraph.persistence` 导入 |
 | **F-13** | 基线 **2191 passed / 8 skipped**（2026-11-22 实跑） | `.venv/bin/python -m pytest -q --tb=no` | 实施后必须回到全绿（除 skip） |
-| **F-14** | 上游 SQLite 同步 saver 源码 645 行 | `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py` | 连接 / 锁 / WAL / setup / filter 可照抄 |
+| **F-14** | 上游 SQLite 同步 saver 源码 645 行 | `/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py` | 连接 / 锁 / WAL / setup / filter 可照抄 |
 | **F-15** | 上游 SQLite 依赖 `aiosqlite` / `sqlite-vec` / `langchain_core` / `JsonPlusSerializer` | `langgraph_checkpoint_sqlite-3.1.1.dist-info/METADATA` · `__init__.py:1-40` | **不照抄依赖**；只移植同步 `sqlite3` 路径 |
 
 ---

@@ -6,7 +6,7 @@
 
 ## 1. 验证环境
 
-- **仓库**：`/home/ctyun/workspace/github/freegraph`（main · B31F1 实施轮）
+- **仓库**：`/path/to/freegraph`（main · B31F1 实施轮）
 - **Python**：`.venv`（3.11 · `requires-python >= 3.11` 纪律）
 - **依赖**：`dependencies == []`（零第三方运行时依赖 · G3 门禁照旧）
 - **对照侧（仅测试）**：`langgraph 1.2.11`（.venv wheel · `store/memory` + `store/base`

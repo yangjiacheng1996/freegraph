@@ -441,7 +441,7 @@ list 被归一化为 `{"tool_node": "tool_node", "__end__": "__end__"}`，dict �
 ## Upstream Parity *(mandatory — 宪法 v1.9.0 原则 XI「上游优先」)*
 
 **Upstream version**: `langgraph` **1.2.11**（取证于 2026-11-15 ·
-`/home/ctyun/workspace/github/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
+`/path/to/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|

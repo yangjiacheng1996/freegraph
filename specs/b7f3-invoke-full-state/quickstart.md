@@ -10,14 +10,14 @@
 | 项 | 值 |
 |---|---|
 | Python | **3.11.16**（`.venv/bin/python`） |
-| 工作目录 | 仓库根 `/home/ctyun/workspace/github/freegraph` |
+| 工作目录 | 仓库根 `/path/to/freegraph` |
 | 安装 | `PYTHONPATH=src`（源码树运行；**不**需要安装） |
 | 第三方运行时依赖 | **零**（`dependencies = []`） |
 | 上游差分依赖 | `langgraph==1.2.11`（**仅**测试侧 · `differential` 依赖组）⇒ 缺席即 skip |
 | 前置 feature | **B7F1**（调度内核）· **B7F2**（`compile()`）· **B10F1**（中断/恢复）· **B12F1**（并发）· **B13F1**（递归上限 / 静态断点） |
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 ```
 
 ---

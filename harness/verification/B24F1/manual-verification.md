@@ -79,7 +79,7 @@ Building wheel from source distribution...
 Successfully built /tmp/b24f1-dist-1rlb65_s/freegraph-0.0.3.tar.gz
 Successfully built /tmp/b24f1-dist-1rlb65_s/freegraph-0.0.3-py3-none-any.whl
 
-$ /home/ctyun/workspace/github/freegraph/.venv/bin/python /home/ctyun/workspace/github/freegraph/harness/scripts/check_dist_purity.py /tmp/b24f1-dist-1rlb65_s
+$ /path/to/freegraph/.venv/bin/python /path/to/freegraph/harness/scripts/check_dist_purity.py /tmp/b24f1-dist-1rlb65_s
 [纯度门禁] ✅ freegraph-0.0.3-py3-none-any.whl（wheel）——仅含包代码与必要元数据
 [纯度门禁] ✅ freegraph-0.0.3.tar.gz（sdist）——仅含包代码与必要元数据
 
@@ -155,7 +155,7 @@ typing_extensions==4.16.0
 [PASS] US2 sdist 含 pyproject.toml
 [PASS] US2 sdist 不含 .gitignore
 [PASS] US2 sdist 无仓库内容
-$ /home/ctyun/workspace/github/freegraph/.venv/bin/python /home/ctyun/workspace/github/freegraph/harness/scripts/check_dist_purity.py /tmp/b24f1-negative-ztw0qaft
+$ /path/to/freegraph/.venv/bin/python /path/to/freegraph/harness/scripts/check_dist_purity.py /tmp/b24f1-negative-ztw0qaft
 [纯度门禁] ❌ freegraph-0.0.3-py3-none-any.whl（wheel）
     · wheel 含有非包内容：harness/report.md
     · wheel 含有禁止目录内容：harness/report.md

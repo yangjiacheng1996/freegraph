@@ -43,7 +43,7 @@
 > （PEP 668）⇒ 在那儿 `pip install` 会**失败**（退出码 2）。
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 
 # ① 发行产物（**可编辑安装**）—— 门禁 G27 / G28 会重跑 pytest，
 #    其中 7 条用例读 freegraph 的 dist-info 元数据 ⇒ **不装会假红**

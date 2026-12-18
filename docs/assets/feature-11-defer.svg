@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250" role="img" aria-label="defer 全局收尾">
+<defs>
+<marker id="ar-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748B"/></marker>
+<marker id="ar-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2563EB"/></marker>
+<marker id="ar-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#059669"/></marker>
+<marker id="ar-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7C3AED"/></marker>
+<marker id="ar-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#D97706"/></marker>
+<marker id="ar-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#DC2626"/></marker>
+<marker id="ar-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#0D9488"/></marker>
+<marker id="ar-pink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#DB2777"/></marker>
+<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#CBD5E1" opacity="0.45"/></pattern>
+</defs>
+<style>
+.f{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",sans-serif}
+.m{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+</style>
+<rect x="1.5" y="1.5" width="397" height="247" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+<rect x="1.5" y="1.5" width="397" height="247" rx="18" fill="url(#dots)"/>
+<circle cx="384" cy="10" r="70" fill="#7C3AED" opacity="0.055"/>
+<rect x="42" y="34" width="92" height="36" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.3"/>
+<text x="88.0" y="51.0" class="m" font-size="12" font-weight="700" fill="#1E40AF" text-anchor="middle">a</text>
+<text x="88.0" y="66.0" class="m" font-size="9" font-weight="500" fill="#3B82F6" text-anchor="middle">并行任务</text>
+<rect x="266" y="34" width="92" height="36" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.3"/>
+<text x="312.0" y="51.0" class="m" font-size="12" font-weight="700" fill="#1E40AF" text-anchor="middle">b</text>
+<text x="312.0" y="66.0" class="m" font-size="9" font-weight="500" fill="#3B82F6" text-anchor="middle">并行任务</text>
+<path d="M 88,70 C 88,104 142,100 176,108" fill="none" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ar-slate)"/>
+<path d="M 312,70 C 312,104 258,100 224,108" fill="none" stroke="#64748B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#ar-slate)"/>
+<rect x="148" y="92" width="104" height="52" rx="10" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.3"/>
+<text x="200.0" y="117.0" class="f" font-size="11.2" font-weight="700" fill="#92400E" text-anchor="middle">全图静默门</text>
+<text x="200.0" y="132.0" class="f" font-size="9" font-weight="500" fill="#B45309" text-anchor="middle">无待执行任务</text>
+<line x1="200" y1="144" x2="200" y2="172" stroke="#7C3AED" stroke-width="1.6" marker-end="url(#ar-purple)"/>
+<rect x="136" y="174" width="128" height="42" rx="10" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.3"/>
+<text x="200.0" y="194.0" class="f" font-size="11.5" font-weight="700" fill="#5B21B6" text-anchor="middle">defer 节点 ×1</text>
+<text x="200.0" y="209.0" class="f" font-size="9" font-weight="500" fill="#7C3AED" text-anchor="middle">全图收尾</text>
+<rect x="18" y="182" width="98" height="30" rx="15.0" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.2"/>
+<text x="67.0" y="200.6" class="m" font-size="10" font-weight="600" fill="#5B21B6" text-anchor="middle">defer=True</text>
+<text x="200" y="236" class="f" font-size="9.3" font-weight="500" fill="#64748B" text-anchor="middle">普通节点每轮触发 · defer 节点等所有任务结束后只跑一次</text>
+</svg>

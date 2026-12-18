@@ -485,7 +485,7 @@ NotImplementedError("<方法名> 尚未接线（由 <feature> 交付）")
 
 ## 6. 上游证据（本 feature 引用的全部上游位置）
 
-**核实环境**：`langgraph 1.2.11`（`/home/ctyun/.local/lib/python3.12/site-packages/langgraph/`）
+**核实环境**：`langgraph 1.2.11`（`/path/to/site-packages/langgraph/`）
 · `langchain-core 1.6.3` · CPython 3.12.3。**逐条实测命中 ✓**。
 
 | 上游对象 | 位置 | 本 feature 的用法 |

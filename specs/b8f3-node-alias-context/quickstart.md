@@ -10,7 +10,7 @@
 ## 0. 前置检查
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 .venv/bin/python -V
 .venv/bin/python -m pytest --collect-only -q | tail -3
 ```

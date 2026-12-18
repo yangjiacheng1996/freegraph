@@ -586,7 +586,7 @@ A8 组（`{"recursion_limit": 3}`）都是**硬断言**；B13F1 已把「dict �
 ## Upstream Parity *(mandatory — 宪法 v1.12.0 原则 XI「上游优先」)*
 
 **Upstream version**: `langgraph` **1.2.11**（取证于 2026-11-16 ·
-`/home/ctyun/workspace/github/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
+`/path/to/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
 · `langchain-core` **1.7.6**（同目录取证）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |

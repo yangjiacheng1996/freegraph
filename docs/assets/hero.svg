@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" role="img" aria-label="freegraph 六层架构">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B1F3A"/>
+      <stop offset="0.55" stop-color="#103B66"/>
+      <stop offset="1" stop-color="#155E8F"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#FFFFFF" stroke-opacity="0.055" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7DD3FC" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7DD3FC" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#03101F" flood-opacity="0.35"/>
+    </filter>
+    <style>
+      .f { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Segoe UI", sans-serif; }
+      .mono { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
+      .h1 { font-size: 42px; font-weight: 800; fill: #FFFFFF; letter-spacing: 0.5px; }
+      .sub { font-size: 17px; fill: #BED7EF; }
+      .chip { font-size: 13.5px; font-weight: 600; fill: #EAF3FC; }
+      .layer { font-size: 19px; font-weight: 700; fill: #FFFFFF; }
+      .tag { font-size: 13.5px; font-weight: 600; }
+      .foot { font-size: 13.5px; fill: #9EBEDC; }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1200" height="640" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="640" fill="url(#grid)"/>
+  <circle cx="1060" cy="90" r="190" fill="#5BA8E6" opacity="0.10"/>
+  <circle cx="140" cy="580" r="200" fill="#34D399" opacity="0.08"/>
+  <rect x="600" y="128" width="2" height="440" fill="url(#beam)" opacity="0.35"/>
+
+  <!-- 标题区 -->
+  <text x="64" y="70" class="f h1">freegraph</text>
+  <rect x="286" y="40" width="86" height="30" rx="15" fill="#10B981" opacity="0.92"/>
+  <text x="329" y="60" class="f chip" text-anchor="middle">飞瓜</text>
+  <text x="66" y="98" class="f sub">六层架构 · 从公开门面到本地渲染，全部内置、零第三方依赖</text>
+  <g>
+    <rect x="866" y="42" width="94" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.22"/>
+    <text x="913" y="62" class="f chip" text-anchor="middle">零依赖</text>
+    <rect x="970" y="42" width="82" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.22"/>
+    <text x="1011" y="62" class="f chip" text-anchor="middle">零出站</text>
+    <rect x="1062" y="42" width="82" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.10" stroke="#FFFFFF" stroke-opacity="0.22"/>
+    <text x="1103" y="62" class="f chip" text-anchor="middle">零账号</text>
+  </g>
+
+  <!-- 金字塔 · 六层（自顶向下逐层变宽） -->
+  <g filter="url(#soft)">
+    <!-- 1. graph -->
+    <rect x="390" y="150" width="420" height="54" rx="14" fill="#FFFFFF" fill-opacity="0.10" stroke="#7DD3FC" stroke-opacity="0.55" stroke-width="1.5"/>
+    <!-- 2. contracts -->
+    <rect x="340" y="218" width="520" height="54" rx="14" fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.2"/>
+    <!-- 3. runtime -->
+    <rect x="290" y="286" width="620" height="54" rx="14" fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.2"/>
+    <!-- 4. persistence -->
+    <rect x="240" y="354" width="720" height="54" rx="14" fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.2"/>
+    <!-- 5. observability -->
+    <rect x="200" y="422" width="800" height="54" rx="14" fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.2"/>
+    <!-- 6. rendering -->
+    <rect x="160" y="490" width="880" height="54" rx="14" fill="#FFFFFF" fill-opacity="0.09" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="1.2"/>
+  </g>
+
+  <!-- 层：图标 + 名称 + 角色标签 -->
+  <g>
+    <!-- graph -->
+    <g transform="translate(410,164)" fill="none" stroke="#7DD3FC" stroke-width="2" stroke-linecap="round">
+      <circle cx="4" cy="6" r="3.2"/><circle cx="22" cy="4" r="3.2"/><circle cx="13" cy="21" r="3.2"/>
+      <path d="M 7,5 L 19,4.5 M 5.5,9 L 11.5,18.5 M 21,7 L 15,18.5"/>
+    </g>
+    <text x="456" y="183" class="mono layer">freegraph.graph</text>
+    <rect x="716" y="164" width="74" height="26" rx="13" fill="#7DD3FC" fill-opacity="0.16"/>
+    <text x="753" y="182" class="f tag" text-anchor="middle" fill="#BAE6FD">公开门面</text>
+
+    <!-- contracts -->
+    <g transform="translate(360,232)" fill="none" stroke="#93C5FD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4" y="3" width="20" height="22" rx="3"/>
+      <path d="M 9,10 L 19,10 M 9,15 L 19,15 M 9,20 L 15,20"/>
+    </g>
+    <text x="406" y="251" class="mono layer">freegraph.contracts</text>
+    <rect x="756" y="232" width="84" height="26" rx="13" fill="#93C5FD" fill-opacity="0.16"/>
+    <text x="798" y="250" class="f tag" text-anchor="middle" fill="#BFDbfe">契约层</text>
+
+    <!-- runtime -->
+    <g transform="translate(310,300)" fill="none" stroke="#60A5FA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 22,13 A 9.5,9.5 0 1 1 17,4.8"/>
+      <path d="M 17.5,1 L 17.5,6 L 12.5,6"/>
+      <circle cx="13" cy="13" r="2.2" fill="#60A5FA" stroke="none"/>
+    </g>
+    <text x="356" y="319" class="mono layer">freegraph.runtime</text>
+    <rect x="786" y="300" width="94" height="26" rx="13" fill="#60A5FA" fill-opacity="0.16"/>
+    <text x="833" y="318" class="f tag" text-anchor="middle" fill="#BFDBFE">执行内核</text>
+
+    <!-- persistence -->
+    <g transform="translate(260,368)" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round">
+      <ellipse cx="14" cy="6" rx="9" ry="3.5"/>
+      <path d="M 5,6 L 5,21 A 9,3.5 0 0 0 23,21 L 23,6"/>
+      <path d="M 5,13.5 A 9,3.5 0 0 0 23,13.5"/>
+    </g>
+    <text x="306" y="387" class="mono layer">freegraph.persistence</text>
+    <rect x="816" y="368" width="114" height="26" rx="13" fill="#34D399" fill-opacity="0.16"/>
+    <text x="873" y="386" class="f tag" text-anchor="middle" fill="#A7F3D0">持久化</text>
+
+    <!-- observability -->
+    <g transform="translate(220,436)" fill="none" stroke="#2DD4BF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 2,14 L 8,14 L 11,6 L 16,22 L 19,14 L 26,14"/>
+    </g>
+    <text x="266" y="455" class="mono layer">freegraph.observability</text>
+    <rect x="856" y="436" width="104" height="26" rx="13" fill="#2DD4BF" fill-opacity="0.16"/>
+    <text x="908" y="454" class="f tag" text-anchor="middle" fill="#99F6E4">可观测</text>
+
+    <!-- rendering -->
+    <g transform="translate(180,504)" fill="none" stroke="#A78BFA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="4" width="22" height="18" rx="3"/>
+      <circle cx="9" cy="10" r="1.8"/>
+      <path d="M 5,19 L 12,13 L 16,16 L 20,11 L 24,15"/>
+    </g>
+    <text x="226" y="523" class="mono layer">freegraph.rendering</text>
+    <rect x="886" y="504" width="114" height="26" rx="13" fill="#A78BFA" fill-opacity="0.16"/>
+    <text x="943" y="522" class="f tag" text-anchor="middle" fill="#DDD6FE">渲染内核</text>
+  </g>
+
+  <!-- 底部一行极简注脚 -->
+  <text x="600" y="598" class="f foot" text-anchor="middle">数据可导出 · 可被调用 · MIT License · 独立实现、非 LangChain Inc. 产品</text>
+</svg>

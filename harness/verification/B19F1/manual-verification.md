@@ -4,7 +4,7 @@
 
 - 日期：2026-11-21
 - Python：3.11.16（Linux x86_64）
-- 仓库：`freegraph`（`/home/ctyun/workspace/github/freegraph`）
+- 仓库：`freegraph`（`/path/to/freegraph`）
 - 上游取证版本：`langgraph 1.2.11` / `langchain-core 1.7.6` / `langsmith 0.14.17`
 - 运行时依赖：**空集**（`pyproject.toml` 未改动）
 - 零环境变量 / 零主动出站：新模块静态扫描 + 动态 socket 监测（框架出站 == 0）

@@ -43,7 +43,7 @@
 
 ### Session 2026-11-22
 
-- Q: 是否有上游 `langgraph` 作为参考？ → A: 有。`langgraph 1.2.11` 已安装，可核对 `get_state` / `get_state_history`；`langgraph-checkpoint-sqlite 3.1.1`（MIT）在本机 uv 缓存中，源码路径 `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`（645 行）。
+- Q: 是否有上游 `langgraph` 作为参考？ → A: 有。`langgraph 1.2.11` 已安装，可核对 `get_state` / `get_state_history`；`langgraph-checkpoint-sqlite 3.1.1`（MIT）在本机 uv 缓存中，源码路径 `/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py`（645 行）。
 - Q: 既然上游 SQLite 源码可用，是否把现有 spec 中自研的连接 / 并发 / `get_state` 口径改为与上游对齐？ → A: **全面对齐上游**。只保留 freegraph 已冻结的跨 feature 契约（B14F1 的 `put` 关键字 / `CheckpointTuple` 三字段 / int 版本号）与本项目红线（零第三方、`context` 不持久化）。
 - Q: 中断挂起时，`get_state()` / `get_state_history()` 的 `StateSnapshot.tasks` 应如何承载「哪个节点要审批」？ → A: **`get_state` 与历史都从 pending `__interrupt__` 重建**。每个 `task_id` 一个 `PregelTask`：`id` = `task_id`，`name` = 节点名（fan-out 取冒号前），`path` = `(节点名,)`，`interrupts` = 该任务中断元组，其余字段 `None`。**（2026-11-23 修订：`tasks` 改为上游 next-tasks 语义，见下）**
 
@@ -658,7 +658,7 @@ pending writes，结束后每个线程的快照数 / `pending_writes` 内容正�
 
 **Upstream version**: `langgraph` **1.2.11**（取证于 **2026-11-22** · 本仓库 `.venv`）；
 上游 SQLite 后端 **`langgraph-checkpoint-sqlite 3.1.1`**（MIT）源码已在本机 uv 缓存
-（`/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`，645 行），
+（`/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py`，645 行），
 **作为行为锚点**；该发行包**未安装进 `.venv`** ⇒ 差分测试在不可导入时 **skip**。
 SQLite 的**连接 / 并发 / WAL / 构造入口**按上游源码照抄；仅**序列化**因零第三方改为标准库 JSON
 （登记 **X-05**），`put` / id 空间 / `CheckpointTuple` / `task_path` 排序因 **B14F1 已冻结**而保留
@@ -1176,7 +1176,7 @@ freegraph 口径。
   `langgraph/types.py:684-701`（`StateSnapshot` 8 字段）·
   `langgraph/_internal/_constants.py:9,11,13,17`（保留通道名）。
 - 源码参照（**langgraph-checkpoint-sqlite 3.1.1** · uv 缓存
-  `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/`）：
+  `/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/`）：
   `__init__.py:45-130`（`SqliteSaver` / `__init__` / `from_conn_string`）·
   `:95`（`threading.Lock`）· `:124`（`check_same_thread=False`）·
   `:132-166`（`setup()`：WAL + `checkpoints` / `writes` 表）·
@@ -1322,7 +1322,7 @@ freegraph 口径。
 > 本轮**重新核实**全部锚点（不沿用其它补丁版行号）。环境：`langgraph 1.2.11` +
 > `langgraph-checkpoint 4.3.2`（本仓库 `.venv` 实装 · `importlib.metadata` 实测）·
 > **`langgraph-checkpoint-sqlite 3.1.1` 未安装**（实测 `NOT INSTALLED`）· 其源码只读参照于
-> uv 缓存 `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`
+> uv 缓存 `/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py`
 > （645 行 · **MUST NOT pip 安装** —— 宪法 v1.7.0 / v1.17.0「缺组件不 pip」）。
 
 #### §0.1 十三法上游锚点（`langgraph/checkpoint/base/__init__.py` · 与 2026-12-07 重测真值一致）

@@ -241,9 +241,10 @@ Thumbs.db
 harness/demo/tmp.py
 langgraph.json
 
-# B25F1 · local provider verification scripts (contain credentials) — MUST NOT commit
-harness/verification/B25F1/verify_deepseek.py
-harness/verification/B25F1/verify_minimax.py
+# B25F1 · 本地 provider 验证脚本已脱敏：凭据仅从环境变量 VERIFY_API_KEY 注入（无可提交的密钥），不再忽略。
+
+# B34F1 · 特性证明脚本的运行产物（HTML 报告 / PNG 等 · 不入库 · 重跑脚本生成）
+harness/demo/features/out/
 
 # ── 敏感数据（MUST NOT 入库 · 2026-12-04 收尾补齐）──
 # 本地环境 / 凭据 / 私钥 / 令牌 / 数据库；命中者一律不入库。

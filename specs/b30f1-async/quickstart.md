@@ -8,7 +8,7 @@
 ## 0. 前置与工具链
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 # 环境：.venv（Python 3.11 · langgraph 1.2.11 已装 = 差分对照侧）
 .venv/bin/python -c "import freegraph; print(freegraph.__version__)"
 ```

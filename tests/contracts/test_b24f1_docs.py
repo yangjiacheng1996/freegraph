@@ -64,7 +64,7 @@ def test_compat_pointer_is_absolute_and_readme_has_no_matrix(repo_root: Path) ->
 
 
 def test_otlp_section_keeps_three_backends_without_default(repo_root: Path) -> None:
-    section = _section(_readme(repo_root), "## OTLP 导出（B21F1 · 可选 `[otlp]`）")
+    section = _section(_readme(repo_root), "## OTLP 导出（可选 `[otlp]`）")
     for backend in ("OpenLIT", "Langfuse", "Phoenix"):
         assert backend in section
     assert "无默认推荐" in section
@@ -99,7 +99,17 @@ def test_chinese_first_structure_and_no_old_counts(repo_root: Path) -> None:
 
 
 def test_no_brand_assets(repo_root: Path) -> None:
+    """README 不得嵌入第三方品牌资产 / 外链图片。
+
+    ⚠️ 2026-12-18 B34F1（README 图文改版 · 发起者要求）：放行**自有**文档插图
+    （``docs/assets/`` 下 · 已在 G30 自有品牌资产白名单登记），仍禁止外链图片与
+    品牌文案。
+    """
     text = _readme(repo_root)
-    assert not re.search(r"!\[[^\]]*\]\(", text)
+    for match in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", text):
+        target = match.group(1).strip()
+        assert not re.match(r"https?://", target), f"README 不得嵌入外链图片：{target}"
+        assert target.startswith("docs/assets/"), f"README 图片须为自有文档插图：{target}"
+        assert (repo_root / target).is_file(), f"README 图片不存在：{target}"
     assert "官方推荐" not in text
     assert "默认后端" not in text

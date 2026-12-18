@@ -12,7 +12,7 @@
 >
 > **核实环境**：CPython **3.12.3**（系统解释器）· CPython **3.11.16**（`.venv`）·
 > `typing_extensions 4.16.0`（`.venv`）· 上游 `langgraph 1.2.11`
-> （`/home/ctyun/.local/lib/python3.12/site-packages/langgraph/graph/state.py`）。
+> （`/path/to/site-packages/langgraph/graph/state.py`）。
 
 ---
 

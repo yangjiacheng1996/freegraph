@@ -18,7 +18,7 @@
 
 | 项 | 值 |
 |---|---|
-| 仓库根 | `/home/ctyun/workspace/github/freegraph` |
+| 仓库根 | `/path/to/freegraph` |
 | 分支 | `b7f4-multisource-join` |
 | Python | CPython **3.11.16**（`.venv/bin/python`） |
 | 平台 | `Linux-6.8.0-139-generic-x86_64-with-glibc2.39` |
@@ -101,8 +101,8 @@ PY
 ==============================================================================
 B7F4 人工验收 · 判据 A1–A10（对照 specs/b7f4-multisource-join/quickstart.md §2）
 ==============================================================================
-仓库根    : /home/ctyun/workspace/github/freegraph
-Python    : /home/ctyun/workspace/github/freegraph/.venv/bin/python
+仓库根    : /path/to/freegraph
+Python    : /path/to/freegraph/.venv/bin/python
 平台      : Linux-6.8.0-139-generic-x86_64-with-glibc2.39
 上游 langgraph: 已安装
 

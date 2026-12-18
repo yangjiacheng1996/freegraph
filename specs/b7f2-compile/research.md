@@ -311,7 +311,7 @@
 ## 7. 2026-12-13 增量取证与决策（注入面生效 · Phase 0 增补）
 
 > **上游环境（2026-12-13 重核）**：`importlib.metadata.version("langgraph") == "1.2.11"` ·
-> 源码 = `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`（旧 `.venv` py3.11 路径
+> 源码 = `/path/to/site-packages/langgraph`（旧 `.venv` py3.11 路径
 > 仅为 2026-11 取证环境）。E 编号自 **E-56** 起（E-25…E-55 属本 feature 2026-11 基线；
 > 全仓扫描确认 E-56…E-89 未被占用）。DR 编号自 **DR-17** 起。
 

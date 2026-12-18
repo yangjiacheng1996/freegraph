@@ -13,7 +13,7 @@
 ## 1. 前置条件
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 .venv/bin/python -V          # 期望 3.11.x
 .venv/bin/python -m pytest -q
 ```

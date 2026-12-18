@@ -704,7 +704,7 @@ Task: "T036 [US3] src/freegraph/_stategraph.py get_state_history"
 - [x] T088 [P] 层 ② / ③ 核对（**只跑不改**既有差分）：① 层 ②：
   `.venv/bin/python -m pytest tests/differential/test_b15f1_state_parity.py -q` ⇒
   D-01…D-21 **判词逐字不变**恒绿（D-28）；② 层 ③：对照 uv 缓存源码
-  （`/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/checkpoint/sqlite/__init__.py`）
+  （`/path/to/uv-cache/archive-v0/<hash>/langgraph/checkpoint/sqlite/__init__.py`）
   逐条核对「是否覆写」事实表（plan 增量 §6.1 · D-29）：乙档三法 + `with_allowlist` +
   `config_specs` + `get` **未覆写** · `get_delta_channel_history:503` **覆写** ·
   schema 两表（`:129-166` 无 blobs）；运行时 `pytest.importorskip("langgraph.checkpoint.sqlite")`

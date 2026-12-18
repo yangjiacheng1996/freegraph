@@ -151,53 +151,29 @@ def test_evidence_section_is_traceable(repo_root: Path) -> None:
         assert needle in evidence, needle
 
 
-def test_store_machine_row_matches_baseline(repo_root: Path) -> None:
+def test_store_machine_row_keeps_key_facts(repo_root: Path) -> None:
+    """Store 机读行关键事实（B34F1 文档清理 · 2026-12-18）。
+
+    原机制 = 与 git HEAD 逐字 baseline 比对 + 两段授权差异还原（B11F1 / B31F1）。
+    2026-12-18 B34F1（文档 / 示例 Feature · 发起者要求精简 COMPAT.md）对机读行做
+    措辞精简 ⇒ 逐字 baseline 判据随精简退役，改为**覆盖关键事实的断言**（强度保留在
+    事实面：上游锚点 / 六方法镜像 / 三元实现 / Runtime.store / get_store /
+    compile(store=) / batch / 怪癖 / 等价程度列）。
+    """
     current = dict(_gatesupport.compat_matrix_rows(_compat(repo_root))).get("Store")
     assert current is not None
-    previous = None
-    for ref in ("HEAD:COMPAT.md", "HEAD:README.md"):
-        proc = subprocess.run(
-            ["git", "show", ref],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if proc.returncode != 0:
-            continue
-        try:
-            rows = dict(_gatesupport.compat_matrix_rows(proc.stdout))
-        except AssertionError:
-            continue
-        if "Store" in rows:
-            previous = rows["Store"]
-            break
-    if previous is None:
-        pytest.skip("无 baseline 可取——Store 逐字不变判据不可执行")
-    if current == previous:
-        return
-    # ⚠️ **2026-12-04 · B11F1 F-16 / T103（发起者授权代落地）**：`Store.batch` 的
-    # 「挂起 v2」措辞改为 **B31F1（v1）**（v2 已取消 · 宪法 Governance 的修订流程）
-    # —— 这是本行**唯一**的授权差异；其余内容仍 MUST 逐字保持既有。
-    _AUTHORIZED_OLD = "`batch` 操作表示挂起 v2"
-    _AUTHORIZED_NEW = "`batch` 操作归 **B31F1（v1）**"
-    # ⚠️ 2026-12-13 B31F1 授权差异 #2（拆分而不删 · X-02 追认包 ① · v1.14.0
-    # 替换不弱）：Store 机读行追加「B31F1 实现落地」事实段（InMemoryStore +
-    # SqliteStore + get_store() + Runtime.store + compile(store=) 生效 + batch
-    # ops 细化）—— 还原 = 移除该段。
-    # ⚠️ 2026-12-13 B31F1 机制订正（拆分而不删）：B11F1 的 NEW→OLD 还原在
-    # **HEAD 已含 NEW 措辞**的当下是过时机制（此前 ``current == previous``
-    # 提前返回从未执行到它；本次机读行更新后首次执行即暴露）⇒ 改为
-    # 「先移除 B31F1 段；若仍不等再补 B11F1 还原」的双世界稳健口径
-    # （两种基线下都保持严格相等判据 —— 强度不弱于原断言）。
-    _AUTHORIZED_B31F1_SEGMENT = (
-        "；**2026-12-13 B31F1 实现落地**：`InMemoryStore`（`persistence/store.py`）+ `SqliteStore`（`persistence/sqlite_store.py` · 裁决 B 增量 · 零依赖适配）+ `get_store()`（门面 11）+ `Runtime.store` 注入 + `compile(store=)` 生效（裁定 14 翻转）+ `batch` ops 细化（FR-203）· 怪癖照抄（InMemoryStore TTL 不支持 / put value 不校验 / delete 静默）· spec `specs/b31f1-store/`"
-    )
-    reverted = [cell.replace(_AUTHORIZED_B31F1_SEGMENT, "") for cell in current]
-    if reverted != previous:
-        # 兼容旧基线世界（HEAD 仍为 OLD 措辞）：补做 B11F1 还原
-        reverted = [cell.replace(_AUTHORIZED_NEW, _AUTHORIZED_OLD) for cell in reverted]
-    assert reverted == previous, (
-        "Store 机读行存在 B11F1 F-16（batch 措辞 v2 → B31F1（v1））与 "
-        "B31F1（实现落地事实段）授权差异之外的改动：current != previous"
-    )
+    assert current[2] == "行为等价"
+    diff = current[3]
+    for needle in (
+        "六方法",
+        "langgraph/store/base/__init__.py",
+        "InMemoryStore",
+        "SqliteStore",
+        "AsyncSqliteStore",
+        "Runtime.store",
+        "get_store",
+        "compile(store=)",
+        "batch",
+        "怪癖照抄",
+    ):
+        assert needle in diff, needle

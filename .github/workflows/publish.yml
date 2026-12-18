@@ -11,11 +11,25 @@ name: publish
 #     Environment name   : pypi              （与下面 job 的 environment 对应）
 #
 # 首次运行成功后，pending publisher 会自动转成正式 publisher，项目随之创建。
+#
+# 触发方式：
+#   · release: published —— 发布 GitHub Release 时触发（tag 必须与版本号一致，如 v0.0.5）；
+#   · workflow_dispatch  —— 在 Actions 页手动触发；可选填 expected_version 做防呆校验
+#                           （须与 pyproject.toml 的 version 一致，例如 0.0.5）。
+#
+# 发布前自检链：版本一致性 → uv build → 发行产物纯度门禁 → wheel 冒烟安装 → 发布到 PyPI。
+# 当前版本号来源 = pyproject.toml 的 version（须与 src/freegraph/__init__.py 的
+# __version__ 一致；本工作流第一步会断言）。
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      expected_version:
+        description: "预期发布版本（可选；须与 pyproject.toml 一致，例如 0.0.5）"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -39,6 +53,36 @@ jobs:
         uses: astral-sh/setup-uv@v10.3.3  # 该项目只提供到 v7 的浮动 major 标签，v10 需钉具体版本
         with:
           enable-cache: true
+
+      # 版本一致性门禁：pyproject.toml = src/freegraph/__init__.py；手动触发可填预期版本；
+      # release 触发时 tag 必须与版本一致（tag 可带或不带 v 前缀）。防误发不可撤回的 PyPI 版本。
+      - name: Verify release version
+        env:
+          EXPECTED_VERSION: ${{ github.event.inputs.expected_version }}
+        run: |
+          set -euo pipefail
+          PYPROJECT_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -n 1)"
+          INIT_VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' src/freegraph/__init__.py | head -n 1)"
+          if [ -z "$PYPROJECT_VERSION" ]; then
+            echo "::error::pyproject.toml 缺少 version"
+            exit 1
+          fi
+          if [ "$PYPROJECT_VERSION" != "$INIT_VERSION" ]; then
+            echo "::error::版本不一致：pyproject.toml=$PYPROJECT_VERSION src/freegraph/__init__.py=$INIT_VERSION"
+            exit 1
+          fi
+          if [ -n "${EXPECTED_VERSION:-}" ] && [ "$EXPECTED_VERSION" != "$PYPROJECT_VERSION" ]; then
+            echo "::error::手动触发预期版本 $EXPECTED_VERSION 与 pyproject.toml 版本 $PYPROJECT_VERSION 不一致"
+            exit 1
+          fi
+          if [[ "${GITHUB_REF:-}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            if [ "${TAG#v}" != "$PYPROJECT_VERSION" ]; then
+              echo "::error::Git tag $TAG 与版本 $PYPROJECT_VERSION 不一致"
+              exit 1
+            fi
+          fi
+          echo "::notice::准备发布 freegraph $PYPROJECT_VERSION（ref=${GITHUB_REF:-?}）"
 
       - name: Build
         run: uv build
@@ -68,6 +112,39 @@ jobs:
             echo "::notice::未找到 python3 / python，改用 uv 运行（--offline）"
             exec uv run --offline --no-project python harness/scripts/check_dist_purity.py dist/
           fi
+
+      # 发布前最后一道自检：把构建出的 wheel 装进隔离 venv，实际 import 并跑一个最小图。
+      # 失败即中止发布（PyPI 版本不可撤回），避免「能构建、不能运行」的产物上线。
+      - name: Smoke test wheel
+        run: |
+          set -euo pipefail
+          SMOKE_DIR="${RUNNER_TEMP:-/tmp}/freegraph-smoke"
+          rm -rf "$SMOKE_DIR"
+          uv venv --python 3.11 "$SMOKE_DIR" || uv venv "$SMOKE_DIR"
+          uv pip install --python "$SMOKE_DIR/bin/python" dist/*.whl
+          "$SMOKE_DIR/bin/python" - <<'PY'
+          from typing import TypedDict
+
+          import freegraph
+          from freegraph.graph import END, START, StateGraph
+
+
+          class State(TypedDict):
+              value: int
+
+
+          def add_one(state: State) -> dict:
+              return {"value": state.get("value", 0) + 1}
+
+
+          builder = StateGraph(State)
+          builder.add_node("add_one", add_one)
+          builder.add_edge(START, "add_one")
+          builder.add_edge("add_one", END)
+          out = builder.compile().invoke({"value": 0})
+          assert out == {"value": 1}, out
+          print(f"[publish] smoke ok: freegraph {freegraph.__version__}")
+          PY
 
       - name: Publish to PyPI
         run: uv publish --trusted-publishing always

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250" role="img" aria-label="图可视化">
+<defs>
+<marker id="ar-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#64748B"/></marker>
+<marker id="ar-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#2563EB"/></marker>
+<marker id="ar-green" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#059669"/></marker>
+<marker id="ar-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#7C3AED"/></marker>
+<marker id="ar-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#D97706"/></marker>
+<marker id="ar-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#DC2626"/></marker>
+<marker id="ar-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#0D9488"/></marker>
+<marker id="ar-pink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#DB2777"/></marker>
+<pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#CBD5E1" opacity="0.45"/></pattern>
+</defs>
+<style>
+.f{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC","Segoe UI",sans-serif}
+.m{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
+</style>
+<rect x="1.5" y="1.5" width="397" height="247" rx="18" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.5"/>
+<rect x="1.5" y="1.5" width="397" height="247" rx="18" fill="url(#dots)"/>
+<circle cx="384" cy="10" r="70" fill="#2563EB" opacity="0.055"/>
+<rect x="14" y="20" width="148" height="140" rx="12" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.3"/>
+<rect x="26" y="32" width="46" height="20" rx="10.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="49.0" y="45.168" class="m" font-size="8.8" font-weight="600" fill="#334155" text-anchor="middle">START</text>
+<rect x="38" y="64" width="78" height="28" rx="10" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.3"/>
+<text x="77.0" y="81.5" class="m" font-size="10" font-weight="700" fill="#1E40AF" text-anchor="middle">prepare</text>
+<rect x="54" y="110" width="74" height="26" rx="10" fill="#ECFDF5" stroke="#6EE7B7" stroke-width="1.3"/>
+<text x="91.0" y="126.36" class="m" font-size="9.6" font-weight="700" fill="#065F46" text-anchor="middle">render</text>
+<line x1="58" y1="52" x2="66" y2="63" stroke="#64748B" stroke-width="1.3" marker-end="url(#ar-slate)"/>
+<line x1="88" y1="92" x2="92" y2="109" stroke="#64748B" stroke-width="1.3" marker-end="url(#ar-slate)"/>
+<text x="26" y="152" class="m" font-size="8.4" font-weight="500" fill="#64748B" text-anchor="start">owner = team-a</text>
+<line x1="164" y1="80" x2="184" y2="56" stroke="#2563EB" stroke-width="1.6" marker-end="url(#ar-blue)"/>
+<line x1="164" y1="108" x2="184" y2="138" stroke="#2563EB" stroke-width="1.6" marker-end="url(#ar-blue)"/>
+<rect x="186" y="20" width="198" height="62" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+<text x="198" y="38" class="f" font-size="9.8" font-weight="700" fill="#1D4ED8" text-anchor="start">mermaid 文本</text>
+<text x="198" y="54" class="m" font-size="8.6" font-weight="500" fill="#475569" text-anchor="start">graph TD;</text>
+<text x="198" y="69" class="m" font-size="8.6" font-weight="500" fill="#475569" text-anchor="start">prepare["prepare"] --&gt; render;</text>
+<rect x="186" y="94" width="198" height="68" rx="10" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.4"/>
+<text x="198" y="112" class="f" font-size="9.8" font-weight="700" fill="#059669" text-anchor="start">本地真实 PNG</text>
+<rect x="198" y="120" width="76" height="30" rx="6" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.3"/>
+<text x="236" y="139" class="f" font-size="8.6" font-weight="600" fill="#1D4ED8" text-anchor="middle">PNG 渲染</text>
+<text x="288" y="132" class="f" font-size="9.2" font-weight="600" fill="#059669" text-anchor="start">零出站 · 零依赖</text>
+<text x="288" y="148" class="f" font-size="9.2" font-weight="500" fill="#64748B" text-anchor="start">xray 展开子图</text>
+<rect x="16" y="176" width="132" height="28" rx="14.0" fill="#EFF6FF" stroke="#93C5FD" stroke-width="1.2"/>
+<text x="82.0" y="193.348" class="m" font-size="9.3" font-weight="600" fill="#1E40AF" text-anchor="middle">xray → child:inner_a</text>
+<rect x="158" y="176" width="116" height="28" rx="14.0" fill="#F5F3FF" stroke="#C4B5FD" stroke-width="1.2"/>
+<text x="216.0" y="193.42" class="f" font-size="9.5" font-weight="600" fill="#5B21B6" text-anchor="middle">metadata 上标签</text>
+<rect x="284" y="176" width="100" height="28" rx="14.0" fill="#FFFBEB" stroke="#FCD34D" stroke-width="1.2"/>
+<text x="334.0" y="193.348" class="f" font-size="9.3" font-weight="600" fill="#92400E" text-anchor="middle">defer / 断点标记</text>
+<rect x="16" y="212" width="368" height="28" rx="14.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="200.0" y="229.384" class="f" font-size="9.4" font-weight="600" fill="#334155" text-anchor="middle">draw_mermaid() 文本 · draw_mermaid_png() 本地 PNG · RenderOptions 定制</text>
+</svg>

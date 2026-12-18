@@ -25,7 +25,7 @@
 | 上游版本 | `langgraph` **1.2.11** · `langchain-core` **1.7.6** | `importlib.metadata.version` |
 | 版本钉死 | `pyproject.toml:100`（`"langgraph==1.2.11"` · 属 `differential` **依赖组**） | 读文件 |
 | 解释器 | CPython **3.11.16** | `.venv/bin/python -c "import sys"` |
-| 探针解释器 | `/home/ctyun/workspace/github/freegraph/.venv/bin/python` | —— |
+| 探针解释器 | `/path/to/freegraph/.venv/bin/python` | —— |
 | 探针脚本目录 | `/tmp/opencode/b8f1/`（**干净目录** · **仓库之外**） | —— |
 | 上游包根 | `.venv/lib/python3.11/site-packages/langgraph/` | —— |
 | 仓库改动 | **零**（`pyproject.toml` 未动 ⇒ 门禁 **G3 / G21 / G22 / G23** 恒绿） | `git status --porcelain` |
@@ -44,12 +44,12 @@
 
 ```bash
 # ① 源码锚点定位（行号 MUST 逐条复核，不凭记忆）
-SP=/home/ctyun/workspace/github/freegraph/.venv/lib/python3.11/site-packages
+SP=/path/to/freegraph/.venv/lib/python3.11/site-packages
 awk 'NR>=96 && NR<=114 {printf "%d: %s\n", NR, $0}' $SP/langgraph/graph/_branch.py
 
 # ② 行为断言（探针脚本 · 仓库外）
 cd /tmp/opencode/b8f1
-/home/ctyun/workspace/github/freegraph/.venv/bin/python p1_routing.py
+/path/to/freegraph/.venv/bin/python p1_routing.py
 ```
 
 本轮共 **7** 个探针脚本（`p1`…`p7`），覆盖 §2 的 **全部** 行为断言。

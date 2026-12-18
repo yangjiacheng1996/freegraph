@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -68,11 +69,13 @@ def test_acceptance_script_exists_and_prints_pass() -> None:
 
 
 def test_compat_settlement_notes_present() -> None:
-    """COMPAT 销账注记（B-12 · 拆分而不删）：§1 行 / §2 B35F1 行 / §4.1 步 15。"""
+    """COMPAT 销账注记（B-12 · 拆分而不删）：B34F1 精简后落在交付总账（步 15）+ 功能域 E。"""
     text = _text(_COMPAT)
-    assert "2026-12-11 B35F1 已交付" in text  # §1 B18F1–B21F1 行注记
-    assert "串行步 15 销账" in text  # §2 B35F1 行注记
-    assert "已交付销账" in text  # §4.1 步 15 注记
+    ledger = re.search(r"^## v1 完结状态\s*$(.*?)(?=^## |\Z)", text, re.S | re.M)
+    assert ledger, "COMPAT.md 缺 v1 完结状态节"
+    assert "B35F1 OTLP 验证" in ledger.group(1)  # 交付总账步 15 行
+    assert "已交付销账" in ledger.group(1)  # 步 15 交付状态
+    assert "OTLP 生产验证与三后端对接" in text  # 功能域 E 现状
 
 
 def test_verification_readme_row_present() -> None:

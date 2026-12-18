@@ -1,7 +1,7 @@
 # 与上游 LangGraph 的逐条对照（`Send` 的运行期语义）
 
 **Spec**: [../spec.md](../spec.md) · **Research**: [../research.md](../research.md) · **Date**: 2026-11-14
-**上游版本**: `langgraph` **1.2.11**（取证于 **2026-11-14** · `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）
+**上游版本**: `langgraph` **1.2.11**（取证于 **2026-11-14** · `/path/to/site-packages/langgraph`）
 
 > **原则 XI 的纪律**：① 每条上游行为断言 MUST 带 **版本 + `路径:行号`**；② **行为**断言 MUST 有
 > **实测**支撑（**E-1…E-11** · 见 [../research.md](../research.md) §1）；③ 每条 MUST 标关系

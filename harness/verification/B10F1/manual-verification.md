@@ -12,7 +12,7 @@
 
 | 项 | 值 |
 |---|---|
-| **仓库** | `/home/ctyun/workspace/github/freegraph`（分支 `b10f1-interrupt-resume`） |
+| **仓库** | `/path/to/freegraph`（分支 `b10f1-interrupt-resume`） |
 | **Python** | 3.11（`.venv/bin/python`）· **typing 构件上限 = 3.11**（宪法运行时环境基线） |
 | **上游（差分测试侧）** | `langgraph 1.2.11`（**仅 dev/test 依赖** · PEP 735 依赖组 · **不进** `Requires-Dist`） |
 | **平台** | Linux（`platform.system() == "Linux"`）· 跨平台口径见 `plan.md` §Technical Context |

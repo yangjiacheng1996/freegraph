@@ -58,7 +58,7 @@ def test_b25f1_downstream_clause_is_wired() -> None:
 
 def test_readme_and_examples_readme_markers() -> None:
     readme = _text(_README)
-    for marker in ("OTLP 导出（B21F1", "freegraph[otlp]", "无默认推荐"):
+    for marker in ("OTLP 导出（可选", "freegraph[otlp]", "无默认推荐"):
         assert marker in readme, marker
     examples = _text(_EXAMPLES_README)
     for marker in (

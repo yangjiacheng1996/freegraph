@@ -4,7 +4,7 @@
 
 ## 1. 验证环境
 
-- Python：**3.11.16**（`/home/ctyun/workspace/github/freegraph/.venv`）。
+- Python：**3.11.16**（`/path/to/freegraph/.venv`）。
 - 平台：Linux x86_64。
 - `[otlp]` 实测闭包（`uv pip install -e ".[otlp]"`）：`opentelemetry-api 1.45.2` ·
   `opentelemetry-sdk 1.45.2` · `opentelemetry-semantic-conventions 0.66b2` ·

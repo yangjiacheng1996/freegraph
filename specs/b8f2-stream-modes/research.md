@@ -45,7 +45,7 @@
 ### 0.3 实测命令形态
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 .venv/bin/python - <<'PY'
 # 探针：构造 StateGraph，逐 mode 消费 stream()，打印类型 / 条数 / 载荷
 ...

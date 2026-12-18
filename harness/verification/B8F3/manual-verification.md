@@ -6,7 +6,7 @@
 ## 1. 环境
 
 - Feature: `B8F3 · context 独立通道 + RunConfig 运行期接线（alias 已移除）`
-- 仓库: `/home/ctyun/workspace/github/freegraph`
+- 仓库: `/path/to/freegraph`
 - Python: `.venv`（CPython 3.11）
 - 上游: `langgraph 1.2.11` / `langchain-core 1.7.6`（实测 `importlib.metadata.version`）
 - 环境变量: 清空 `LANGSMITH_*` / `LANGCHAIN_*` / `LANGGRAPH_CLOUD_LICENSE_KEY`

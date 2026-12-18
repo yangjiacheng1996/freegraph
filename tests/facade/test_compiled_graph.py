@@ -498,4 +498,6 @@ class TestReadmeDocumentation:
         # 2026-12-18 B25F1 文档重读（FR-028 · 拆分而不删）：Store 已于 B31F1/B30F1 交付，
         # 旧的「v1 不支持 `Store`」表述被现行口径替换；checkpointer 边界断言保持。
         assert "Store 已交付" in readme
-        assert "checkpointer 的行为已由 B14F1 的 `MemorySaver` 落地" in readme
+        # 2026-12-18 B34F1（README 图文改版 · 发起者要求）：README 不再出现内部 feature 编号
+        # ⇒ 判据 needle 跟随现行无编号措辞；边界语义不变（checkpointer 由 saver 三件套落地）。
+        assert "checkpointer 的行为已由 `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` 落地" in readme

@@ -1,7 +1,7 @@
 # 上游对照 · B13F1 · 静态中断点 + `recursion_limit`
 
 **Spec**: [../spec.md](../spec.md) · **Research**: [../research.md](../research.md) · **Date**: 2026-11-15
-**上游版本**: `langgraph` **1.2.11**（`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）
+**上游版本**: `langgraph` **1.2.11**（`/path/to/site-packages/langgraph`）
 
 > **原则 XI**：上游是**唯一权威**；行为断言 MUST 有**实测**支撑。
 > 本文件是 spec 的「上游对照表 + 差分场景组 + 偏离登记」的**取证底稿**；

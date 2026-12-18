@@ -8,7 +8,7 @@
 ## §0 前置
 
 ```bash
-cd /home/ctyun/workspace/github/freegraph
+cd /path/to/freegraph
 .venv/bin/python --version          # 期望 Python 3.11.x
 .venv/bin/python -m pytest -q       # 基线：1661 passed, 4 skipped
 ```

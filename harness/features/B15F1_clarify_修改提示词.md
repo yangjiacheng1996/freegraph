@@ -164,7 +164,7 @@ LangGraph 的**十三方法完整实现面 + 序列化集成面**
      `counters_since_delta_snapshot :62-81` · async 十法真值
      `:441,453,468,493,516,536,547,565,585,680` —— **只登记不实现**（B30F1））
    - **`langgraph-checkpoint-sqlite 3.1.1`**（MIT · **未装入 `.venv`** ·
-     源码在 uv 缓存 `/home/ctyun/.cache/uv/archive-v0/UtTk-BJ9thKpSH0Q/langgraph/
+     源码在 uv 缓存 `/path/to/uv-cache/archive-v0/<hash>/langgraph/
      checkpoint/sqlite/__init__.py` · 645 行 · **只作语义参照 · MUST NOT pip 安装**
      ——「缺组件不 pip」· 宪法 v1.7.0）：上游 `SqliteSaver` 的 msgpack serde /
      `checkpoint_blobs` 表 / `with_allowlist` 的 serde 派生——**本增量逐条对照后

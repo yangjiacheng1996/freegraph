@@ -1,11 +1,53 @@
 # harness/demo —— 验收脚本集
 
-本目录是 freegraph 的**验收靶场**。两类脚本，性质完全不同：
+本目录是 freegraph 的**验收靶场**，含两类脚本 + 一个特性证明脚本子目录：
 
 | 脚本 | 性质 | 依赖 | 改它需要谁批准 |
 |---|---|---|---|
 | `target.py` | **只读基准**（LangGraph Quickstart 的机械替换版） | 自带 `langchain.*` | 不可改（宪法原则 III：只换包名、不改脚本） |
-| 其余 5 个 | **可演进的验收脚本** | **只 import `freegraph` + 标准库**（`acceptance.py` 例外：会调起 target fake 旁路） | 随内核演进，每次 v1 交付前必须全绿 |
+| 其余 5 个根脚本 | **可演进的验收脚本** | **只 import `freegraph` + 标准库**（`acceptance.py` 例外：会调起 target fake 旁路） | 随内核演进，每次 v1 交付前必须全绿 |
+| `features/`（B34F1） | **特性证明脚本**——与 `COMPAT.md` 的「特性表」**一一对应**（19 个特性 / 19 个脚本） | `freegraph` + 标准库 + 本地 `_featurekit.py`；运行后在 `features/out/` 生成 HTML 报告 | 随特性表同步演进（新增特性必须同步加脚本与文档） |
+
+## 特性证明脚本（`features/` · B34F1）
+
+`COMPAT.md` 的 `## 特性表` 列出 19 个开发者可见特性，每个特性对应 `features/` 下一个
+**证明脚本**（`NN_<slug>.py`）和 `docs/features/` 下一份开发者文档。脚本运行后：
+
+- 控制台打印断言结果与数据表（退出码 `0` = PASS · `1` = 断言失败 · `2` = 环境未就绪）；
+- 在 `features/out/<NN-slug>.html` 生成自包含 HTML 报告（含证明点清单、数据表、mermaid /
+  PNG 等可视化），供人眼验收。
+
+```bash
+python harness/demo/features/run_all.py          # 顺序跑全部 19 个并生成 out/INDEX.html
+python harness/demo/features/run_all.py --list   # 只看清单
+python harness/demo/features/01_graph_building.py  # 单跑一个（人工验收推荐逐个运行）
+```
+
+| # | 脚本 | 特性 |
+|---|---|---|
+| 1 | `features/01_graph_building.py` | 图构建与校验 |
+| 2 | `features/02_state_reducers.py` | 状态与归约器 |
+| 3 | `features/03_conditional_routing.py` | 条件路由 |
+| 4 | `features/04_streaming.py` | 流式输出 |
+| 5 | `features/05_checkpointing.py` | 检查点与多会话 |
+| 6 | `features/06_time_travel.py` | 时间旅行 |
+| 7 | `features/07_hitl.py` | 人机协同（中断 / 恢复） |
+| 8 | `features/08_command.py` | Command 原语 |
+| 9 | `features/09_fanout.py` | Send 动态扇出 |
+| 10 | `features/10_subgraphs.py` | 子图与跨层 |
+| 11 | `features/11_defer.py` | defer 全局收尾 |
+| 12 | `features/12_node_policies.py` | 节点策略 |
+| 13 | `features/13_runtime_context.py` | Runtime 注入与上下文 |
+| 14 | `features/14_store.py` | Store 长期记忆 |
+| 15 | `features/15_async.py` | async 全套 |
+| 16 | `features/16_observability.py` | 可观测性 |
+| 17 | `features/17_visualization.py` | 图可视化 |
+| 18 | `features/18_json_exchange.py` | 图描述 JSON 交换格式 |
+| 19 | `features/19_agent_loop.py` | Agent 工具循环 |
+
+> `features/_featurekit.py` 是这 19 个脚本共用的报告收集器（标准库 only，输出控制台 +
+> HTML）。与根部五件验收脚本的「刻意内联单文件」惯例不同：特性证明脚本以**可读性 /
+> 一致性**优先，共用本地工具包，仍不引入任何第三方包。`features/out/` 是运行产物，不入库。
 
 ## 为什么要拆成「前置 + 后置」
 

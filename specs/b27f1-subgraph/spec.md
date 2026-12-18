@@ -40,7 +40,7 @@
 ### 上游锚点重核记录（specify 轮 · 2026-12-14 · `langgraph 1.2.11`）
 
 按立项要求「上游行号 MUST 在 specify 轮重新核实 · 不得沿用」⇒ 全部候选锚点已对**本地
-user-site 实装**（`/home/ctyun/.local/lib/python3.12/site-packages/langgraph` · `pip show
+user-site 实装**（`/path/to/site-packages/langgraph` · `pip show
 langgraph` = 1.2.11）逐条重核。结果：✅ = 原锚点成立；✏️ = 订正（订正只增不改 · 拆分而不删）。
 
 | 候选锚点（初稿） | 重核结果（2026-12-14） |
@@ -345,7 +345,7 @@ runtime 价值 ⇒ P3；其判据（零遗漏 / 零回归 / 单签署）全部�
 ## Upstream Parity *(mandatory — 宪法 v1.9.0 原则 XI「上游优先」)*
 
 **Upstream version**: `langgraph` 1.2.11（取证于 2026-12-14 · 本地 user-site 实装
-`/home/ctyun/.local/lib/python3.12/site-packages/langgraph` · 全部锚点 specify 轮重核 ·
+`/path/to/site-packages/langgraph` · 全部锚点 specify 轮重核 ·
 重核记录见 Clarifications 节）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |

@@ -295,7 +295,7 @@ def _us5_readme() -> None:
     api = _section(text, "## API 兼容矩阵")
     check(_ABS_COMPAT in api, "US5 COMPAT 绝对链接")
     check(not re.search(r"^\|\s*`[A-Za-z_][A-Za-z0-9_]*`\s*\|", api, re.M), "US5 README 无完整矩阵")
-    otlp = _section(text, "## OTLP 导出（B21F1 · 可选 `[otlp]`）")
+    otlp = _section(text, "## OTLP 导出（可选 `[otlp]`）")
     check(all(name in otlp for name in ("OpenLIT", "Langfuse", "Phoenix")), "US5 OTLP 三后端")
     check("无默认推荐" in otlp, "US5 OTLP 无默认推荐")
     check(_section(text, "## English") != "", "US5 English 关键段存在")

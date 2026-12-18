@@ -1,0 +1,41 @@
+# Copyright (c) 2026 杨家成 · MIT License · https://github.com/yangjiacheng1996/freegraph
+# 每日刷新 README 文末的 star 历史折线图（docs/assets/star-history.svg）与增长史。
+# README 引用的是仓库内本地 SVG —— 渲染期零外链；数字新鲜度由本工作流保证。
+name: repo-stats
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: repo-stats
+  cancel-in-progress: true
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Refresh repo stats badge
+        run: python harness/scripts/update_repo_stats.py --token "${{ github.token }}"
+
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/assets/star-history.svg harness/stats/history.json
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "chore(stats): refresh GitHub repo stats [skip ci]"
+            git push
+          fi

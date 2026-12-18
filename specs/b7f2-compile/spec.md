@@ -519,7 +519,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 
 **Upstream version**: `langgraph` **1.2.11**（2026-11-16 初取证；2026-12-13 clarify 轮重核：
 `importlib.metadata.version("langgraph") == "1.2.11"`，源码路径
-`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`；行号以本次重核锚点为准）
+`/path/to/site-packages/langgraph`；行号以本次重核锚点为准）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|
@@ -968,7 +968,7 @@ store=None)`、`compile(checkpointer=object(), store=object())` ⇒ 三次都**�
 
 ## Assumptions
 
-- 上游版本固定为 `langgraph 1.2.11`。2026-12-13 clarify 轮重核：`importlib.metadata.version("langgraph") == "1.2.11"`，源码路径为 `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`（旧 `.venv/lib/python3.11/site-packages/langgraph` 仅为 2026-11 取证环境）。换版本或换环境 MUST 重新核实 `路径:行号`，MUST NOT 凭记忆沿用。
+- 上游版本固定为 `langgraph 1.2.11`。2026-12-13 clarify 轮重核：`importlib.metadata.version("langgraph") == "1.2.11"`，源码路径为 `/path/to/site-packages/langgraph`（旧 `.venv/lib/python3.11/site-packages/langgraph` 仅为 2026-11 取证环境）。换版本或换环境 MUST 重新核实 `路径:行号`，MUST NOT 凭记忆沿用。
 - B6F1 的 `_build_spec()` / `_BuilderSpec` / `_ConditionalEdgeSpec` / `_NodeRecord`
   已交付且冻结；本 feature 只消费，MUST NOT 私自扩展其字段（需要扩展 MUST 走正式
   回溯修订）。

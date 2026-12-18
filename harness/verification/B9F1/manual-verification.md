@@ -65,8 +65,8 @@
 待环境就绪 1 条（不判失败）：
   ◌ V12 · 人工验证记录（五段式 + 来源覆盖表 + 追认栏） · 发起者追认已闭合（tasks T039 · **阻断合入**） — 追认 MUST 由**发起者本人**作出（宪法 v1.6.0）⇒ 实现者**未代签** ⇒ **未追认前 MUST NOT 合入**
   ⇒ **skip ≠ pass** —— 补齐环境后请重跑：
-      uv pip install --python /home/ctyun/workspace/github/freegraph/.venv/bin/python -e .   # 发行产物
-      uv pip install --python /home/ctyun/workspace/github/freegraph/.venv/bin/python coverage   # 开发期取证工具
+      uv pip install --python /path/to/freegraph/.venv/bin/python -e .   # 发行产物
+      uv pip install --python /path/to/freegraph/.venv/bin/python coverage   # 开发期取证工具
 结论：PASS
   · 耗时 66.7s
 ```

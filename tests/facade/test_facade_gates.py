@@ -605,6 +605,48 @@ class TestCompatMatrixCoversTheFacade:
     #: 等价程度列不变（部分等价保持 · 判据不弱化）。
     MATRIX_ROWS_UPDATABLE_BY_B27F1 = frozenset({"GraphRunStream"})
 
+    #: **B34F1 白名单**（2026-12-18 · 文档 / 示例 Feature · 发起者要求精简 COMPAT.md）：
+    #: 本 feature 对全部机读行做「语言精炼 · 删除过程性历史」的措辞重写（等价程度列
+    #: **零变化**、符号集合**零变化**、必要裁决编号与上游来源锚点保留）。只放行
+    #: 「差异说明」列措辞；等价程度仍受 `_degree_downgrade_violations` 约束。
+    MATRIX_ROWS_UPDATABLE_BY_B34F1 = frozenset(
+        {
+            "AsyncGraphRunStream",
+            "CachePolicy",
+            "FreegraphError",
+            "GetOp",
+            "GraphRecursionError",
+            "IndexConfig",
+            "InvalidNamespaceError",
+            "InvalidUpdateError",
+            "Item",
+            "ListNamespacesOp",
+            "MatchCondition",
+            "Message",
+            "MessagesState",
+            "NodeCancelledError",
+            "NodeError",
+            "NodeTimeoutError",
+            "Op",
+            "ParentCommand",
+            "PutOp",
+            "REMOVE_ALL_MESSAGES",
+            "RemoveMessage",
+            "Result",
+            "RetryPolicy",
+            "Runtime",
+            "SearchItem",
+            "SearchOp",
+            "StateUpdate",
+            "StreamWriter",
+            "TracePolicy",
+            "TraceQuery",
+            "TraceSink",
+            "default_retry_on",
+            "omit_payload",
+        }
+    )
+
     def test_existing_contract_rows_are_unchanged(self, repo_root: Path) -> None:
         """**既有契约层行逐字未改** —— 与 git 中**上一版**逐字节比对。
 
@@ -657,6 +699,7 @@ class TestCompatMatrixCoversTheFacade:
             | self.MATRIX_ROWS_UPDATABLE_BY_B16F1
             | self.MATRIX_ROWS_UPDATABLE_BY_P4
             | self.MATRIX_ROWS_UPDATABLE_BY_B27F1
+            | self.MATRIX_ROWS_UPDATABLE_BY_B34F1
         )
         changed = sorted(
             name

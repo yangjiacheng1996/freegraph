@@ -1,7 +1,7 @@
 # Research · B13F1 · 静态中断点 + `recursion_limit`
 
 **Spec**: [spec.md](./spec.md) · **Plan**: [plan.md](./plan.md) · **Date**: 2026-11-15
-**上游取证版本**: `langgraph` **1.2.11**（`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）
+**上游取证版本**: `langgraph` **1.2.11**（`/path/to/site-packages/langgraph`）
 
 > **本文件是 Phase 0 的产物**：把 spec 里「上游有答案」的点逐条查上游 / 查仓库现状，
 > 把「上游没答案」的点落成 **plan 冻结**的设计决策（名字 / 形状 / 落点）。

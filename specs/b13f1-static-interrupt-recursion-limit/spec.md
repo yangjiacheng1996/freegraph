@@ -406,7 +406,7 @@ after 时，before 先挂起，恢复后 after 在**下一次**执行后挂起�
 ## Upstream Parity *(mandatory — 宪法 v1.9.0 原则 XI「上游优先」)*
 
 **Upstream version**: `langgraph` **1.2.11**（取证于 2026-11-15 ·
-`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）
+`/path/to/site-packages/langgraph`）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|
@@ -836,7 +836,7 @@ after 时，before 先挂起，恢复后 after 在**下一次**执行后挂起�
 - **内核依赖面**：**零第三方依赖**（`dependencies = []`）；`langgraph` **仅**以 PEP 735
   依赖组出现在**测试侧**（`differential` 组）⇒ 本 feature MUST NOT 让内核依赖它。
 - **上游取证环境**：本机已安装 `langgraph 1.2.11`
-  （`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）⇒ 本 spec 引用的行为与
+  （`/path/to/site-packages/langgraph`）⇒ 本 spec 引用的行为与
   行号均为**本轮实际核对 / 实测**所得；换版本 MUST 重新核实（宪法原则 VIII · FR-024）。
 - **上游实测记录（本轮 · 脚本不进仓库）**：
   **E-01** 自环 + `recursion_limit=3` ⇒ `GraphRecursionError`（消息含 limit）

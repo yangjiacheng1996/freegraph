@@ -622,7 +622,7 @@ A5 组的**硬断言**内容（该组当前是**软断言**并注「归 B8F1」�
 ## Upstream Parity *(mandatory — 宪法 v1.12.0 原则 XI「上游优先」)*
 
 **Upstream version**: `langgraph` **1.2.11**（取证于 2026-11-17 ·
-`/home/ctyun/workspace/github/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
+`/path/to/freegraph/.venv/lib/python3.11/site-packages/langgraph`）
 · `langchain-core` **1.7.6**（同目录取证）· 仓库钉死：`pyproject.toml:100`
 （`"langgraph==1.2.11"` ⇒ 换版本 MUST **重新核实全部行号**）。
 

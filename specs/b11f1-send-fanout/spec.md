@@ -31,7 +31,7 @@
 > 反过来覆盖本文件。
 >
 > **版本口径**：上游引用统一为 **`langgraph 1.2.11`**（核实环境
-> `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）；旧基线里标注 1.2.11 但
+> `/path/to/site-packages/langgraph`）；旧基线里标注 1.2.11 但
 > 内容已随 B1F1 变化的行（P-01 / P-02 / X-5 / F-5 / F-7）已在原处改为「历史注记 + 新口径」。
 >
 > **📌 历史边界（2026-12-04 spec 修订轮）**：当时只改本 spec；`plan.md` / `tasks.md` /
@@ -371,7 +371,7 @@ freegraph 的 map-reduce 写法与上游**能力不对等**（用户在 freechai
 > `send_index` / `PUSH_TRIGGER` 审计）。旧基线中 P-02 的 `DIFF` 结论**不再现行**。
 
 **Upstream version**: `langgraph` **1.2.11**（取证于 **2026-11-14** ·
-核实环境 `/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）
+核实环境 `/path/to/site-packages/langgraph`）
 
 | # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 | 理由 |
 |---|---|---|---|---|---|
@@ -1129,7 +1129,7 @@ freegraph 的 map-reduce 写法与上游**能力不对等**（用户在 freechai
 - **内核依赖面**：**零第三方依赖**（`dependencies = []`）；`langgraph` **仅**以 PEP 735 依赖组
   出现在**测试侧**（`differential` 组）⇒ 本 feature **MUST NOT** 让内核依赖它。
 - **上游取证环境**：本机**已安装** `langgraph 1.2.11`
-  （`/home/ctyun/.local/lib/python3.12/site-packages/langgraph`）⇒ 本 spec 引用的行号
+  （`/path/to/site-packages/langgraph`）⇒ 本 spec 引用的行号
   （`types.py:704-792` · `graph/state.py:1488-1492` / `:1749-1775` ·
   `pregel/_algo.py:253-256` / `:962-965` / `:978` · `pregel/main.py:809` ·
   `pregel/_write.py:172-192`）均为**本轮实际核对**所得；
