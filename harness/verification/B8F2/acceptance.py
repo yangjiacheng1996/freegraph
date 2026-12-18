@@ -319,7 +319,7 @@ def _public_surface() -> None:
     # ⚠️ 2026-12-13 B31F1 增量基线更新：contracts 38 → 49（+Store 载体 11 · 门面不转出 ⇒ 门面 10 不变）
     # ⚠️ 2026-12-15 B27F1 增量基线更新：contracts 49 → 50（+ParentCommand · PARENT 载体 · 门面不转出 ⇒ 门面 11 不变）
     assert len(graph.__all__) == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store）
-    assert len(contracts.__all__) == 50
+    assert len(contracts.__all__) == 52  # 2026-12-18 B30F1 增量：50 → 52
     assert len(runtime.__all__) == 32
 
 

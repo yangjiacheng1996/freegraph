@@ -799,7 +799,7 @@ class TestMessagesIncrementGates:
         assert set(contracts_mod.__all__) == contract_manifest, (
             "契约层 __all__ 与 B2F1 public-api.md §0 清单不同步（G7）"
         )
-        assert len(contract_manifest) == 50, (  # ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）
+        assert len(contract_manifest) == 52, (  # ⚠️ 2026-12-18 B30F1 增量：50 → 52（+AsyncGraphRunStream / NodeCancelledError） · ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11）
             f"G7 清单 != 50（实得 {len(contract_manifest)}）——增量冻结预期"
             "（⚠️ 2026-12-12 B29F1 增量：31 → 38 · 节点策略载体 7；"
             "此前 2026-12-11 B16F1 增量：30 → 31 · Q2=A / T-1 · StateUpdate；"

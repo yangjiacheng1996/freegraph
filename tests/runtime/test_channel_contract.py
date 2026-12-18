@@ -359,7 +359,7 @@ def test_contract_error_rules_e1_to_e5_hold() -> None:
     # ⚠️ 2026-12-09 B7F3 增量基线更新：27 → 29（+Runtime / ExecutionInfo · 裁定 20 ①）
     # ⚠️ 2026-12-10 B8F2 增量基线更新：29 → 30（+GraphRunStream · 裁定 14 · T-8）
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert len(contracts.__all__) == 50  # ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7）
+    assert len(contracts.__all__) == 52  # ⚠️ 2026-12-18 B30F1 增量：50 → 52 · ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7）
     assert len(facade.__all__) == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store）
     # E-2：用户侧 except FreegraphError 均能捕获
     channel = LastValue("k", int)

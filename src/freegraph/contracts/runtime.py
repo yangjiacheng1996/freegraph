@@ -33,10 +33,21 @@ B34F1**（平台化立项时核对））⇒ 节点访问 ``runtime.heartbeat`` =
 **签名头**（宪法原则 X）：本文件带署名头且模块 docstring 是首个语句。
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 from .types import StreamWriter
+
+
+def _no_op_heartbeat() -> None:
+    """``Runtime.heartbeat`` 的缺省 no-op（上游 ``runtime.py:110`` 同款）。
+
+    ⚠️ **2026-12-18 B30F1 增量（Q1=A · 拆分而不删）**：``heartbeat`` 由「X-7 不交付」
+    改判为**交付**——上游实测缺省即 ``_no_op_heartbeat``（免费 no-op 进度信号 ·
+    非平台付费面）⇒ 用于 ``TimeoutPolicy(refresh_on="heartbeat")`` 的 idle 时钟
+    手动刷新（计时尝试外 no-op）；``server_info`` / ``control`` 维持不交付。
+    """
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,3 +193,10 @@ class Runtime:
 
     execution_info: ExecutionInfo | None = None
     """运行现场信息（任务执行现场构造 · DD-16 载体映射）。"""
+
+    heartbeat: Callable[[], None] = _no_op_heartbeat
+    """超时进度信号（**B30F1 · Q1=A** · 上游 ``runtime.py:209`` 同款缺省 no-op）。
+
+    ``TimeoutPolicy(refresh_on="heartbeat")`` 下节点调用本函数手动刷新
+    ``idle_timeout`` 时钟；计时尝试之外调用为 no-op。由 async 执行层经私有
+    contextvar 在计时尝试期间绑定（尝试外回落本缺省 no-op）。"""

@@ -186,13 +186,18 @@ def _up_d148() -> dict[str, Any]:
 
 
 def _compare_d148(fg: dict[str, Any], up: dict[str, Any]) -> None:
-    """D-148 投影比较（SAME 面逐字一致 + X-7 边界**精确**核对）。"""
-    # ① X-7 能力边界：freegraph 恰 5 字段 · 上游恰 8 字段 · 差集恰为平台向三项
-    assert len(fg["fields"]) == 5, fg["fields"]
+    """D-148 投影比较（SAME 面逐字一致 + X-7 边界**精确**核对）。
+
+    ⚠️ 2026-12-18 B30F1 增量（拆分而不删 · Q1=A）：``heartbeat`` 由「X-7 不交付」
+    改判为交付（超时进度信号 · 缺省 no-op）⇒ freegraph 恰 **6** 字段 · 与上游 8 字段
+    的差集恰为 ``{server_info, control}``。
+    """
+    # ① X-7 能力边界：freegraph 恰 6 字段 · 上游恰 8 字段 · 差集恰为剩余平台向两项
+    assert len(fg["fields"]) == 6, fg["fields"]
     assert set(fg["fields"]) < set(up["fields"]), (fg["fields"], up["fields"])
     assert (
         set(up["fields"]) - set(fg["fields"])
-        == {"heartbeat", "server_info", "control"}
+        == {"server_info", "control"}
     ), set(up["fields"]) - set(fg["fields"])
     # ② SAME 投影：形状与可比值项两侧一致（差异项**不入**投影 · 见 note）
     for key in (

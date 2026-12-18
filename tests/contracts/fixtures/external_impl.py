@@ -129,6 +129,21 @@ class InMemoryCheckpointer:
             "with_allowlist is not implemented in the test fixture"
         )
 
+    # ── B30F1 async 十法（stub · 夹具仅满足结构化协议）──
+    async def aget(self, config): return None
+    async def aget_tuple(self, config): return None
+    async def alist(self, config=None, *, filter=None, before=None, limit=None):
+        if False:
+            yield None
+    async def aput(self, config, *, values, metadata): return config
+    async def aput_writes(self, config, *, writes, task_id, task_path=""): return None
+    async def adelete_thread(self, thread_id): return None
+    async def adelete_for_runs(self, run_ids): return None
+    async def acopy_thread(self, source_thread_id, target_thread_id): return None
+    async def aprune(self, thread_ids, *, strategy="keep_latest"): return None
+    async def aget_delta_channel_history(self, *, config, channels): return {}
+
+
 
 class InMemoryStore:
     """假 **Store** —— 内存命名空间 + 键值存储。
@@ -199,6 +214,21 @@ class InMemoryStore:
         for op in ops or []:
             results.append(op)
         return results
+
+    # ── B30F1 async 六法（stub）──
+    async def aget(self, namespace, key, *, refresh_ttl=None):
+        return self.get(namespace, key)
+    async def asearch(self, namespace_prefix, /, *, query=None, filter=None, limit=10, offset=0, refresh_ttl=None):
+        return self.search(namespace_prefix)
+    async def aput(self, namespace, key, value, index=None, *, ttl=None):
+        return self.put(namespace, key, value)
+    async def adelete(self, namespace, key):
+        return self.delete(namespace, key)
+    async def alist_namespaces(self, *, prefix=None, suffix=None, max_depth=None, limit=100, offset=0):
+        return self.list_namespaces(prefix=prefix)
+    async def abatch(self, ops):
+        return self.batch(ops)
+
 
 
 class RecordingTraceSink:

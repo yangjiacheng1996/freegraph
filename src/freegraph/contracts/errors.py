@@ -208,6 +208,20 @@ class NodeTimeoutError(FreegraphError):
         self.run_timeout = run_timeout
 
 
+class NodeCancelledError(FreegraphError):
+    """**节点体内自抛取消** —— 上游对位（``langgraph/errors.py:168`` · B30F1）。
+
+    用户节点体自己 ``raise asyncio.CancelledError()``（``task.cancelling() == 0``）
+    时由 async 执行层转换成本类 ⇒ 走**常规失败路径**（重试判定 / error_handler /
+    快照）；框架自身的取消（兄弟失败传播 / 超时取消 · ``task.cancelling() >= 1``）
+    **不转换**、原样传播。单参 ``node``（上游 ``NodeCancelledError(task.name)`` 同款）。
+    """
+
+    def __init__(self, node: str) -> None:
+        super().__init__(f"Node '{node}' was cancelled from within its own body.")
+        self.node = node
+
+
 class InvalidNamespaceError(ValueError):
     """**非法命名空间** —— Store 寻址校验失败（B31F1 · C20 数据面）。
 

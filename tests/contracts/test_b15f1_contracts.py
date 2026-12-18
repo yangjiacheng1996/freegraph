@@ -96,6 +96,8 @@ def test_no_new_contract_exceptions() -> None:
         "NodeTimeoutError",
         "InvalidNamespaceError",
         "ParentCommand",
+        # ── 2026-12-18 B30F1 增量（合法加性 · 上游 errors.py:168 对位）──
+        "NodeCancelledError",
     }
 
 
@@ -179,6 +181,9 @@ def test_persistence_all_unchanged() -> None:
         "SqliteSaver",
         "InMemoryStore",
         "SqliteStore",
+        # ── 2026-12-18 B30F1 增量：6 → 8 ──
+        "AsyncSqliteSaver",
+        "AsyncSqliteStore",
     ]
 
 

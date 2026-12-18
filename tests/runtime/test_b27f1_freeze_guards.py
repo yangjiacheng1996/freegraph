@@ -109,7 +109,7 @@ def test_f3_contracts_all_count() -> None:
     逐条列明）**已同批翻转**为 50（2026-12-15 · 本 feature 落地）⇒ 判据
     保持「计数**恰等**」（只可更严）。
     """
-    assert len(contracts.__all__) == 50  # T035 已翻转 49 → 50（+ParentCommand）
+    assert len(contracts.__all__) == 52  # ⚠️ 2026-12-18 B30F1 增量：50 → 52（+AsyncGraphRunStream / NodeCancelledError） · 2026-12-15 B27F1：49 → 50（+ParentCommand）
     assert "ParentCommand" in contracts.__all__  # T035 后恒在
 
 

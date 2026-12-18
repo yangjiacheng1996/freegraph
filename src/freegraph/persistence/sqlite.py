@@ -27,6 +27,7 @@ L2 / L3 / L5；零第三方依赖、零环境变量、零出站。
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import json
 import re
@@ -962,3 +963,79 @@ class SqliteSaver:
         clone = copy.copy(self)
         clone._extra_allowlist = tuple(extra_allowlist)
         return clone
+
+    # ── B30F1 增量（2026-12-18 · async 十法 · asyncio.to_thread 薄包装 · IC-1）──
+
+    async def aget(self, config: RunConfig) -> StateSnapshot | None:
+        return await asyncio.to_thread(self.get, config)
+
+    async def aget_tuple(self, config: RunConfig) -> CheckpointTuple | None:
+        return await asyncio.to_thread(self.get_tuple, config)
+
+    async def alist(
+        self,
+        config: RunConfig | None = None,
+        *,
+        filter: Mapping[str, Any] | None = None,
+        before: RunConfig | None = None,
+        limit: int | None = None,
+    ) -> Any:
+        items = await asyncio.to_thread(
+            lambda: list(
+                self.list(config, filter=filter, before=before, limit=limit)
+            )
+        )
+        for item in items:
+            yield item
+
+    async def aput(
+        self,
+        config: RunConfig,
+        *,
+        values: Mapping[str, Any],
+        metadata: Mapping[str, Any],
+    ) -> RunConfig:
+        return await asyncio.to_thread(
+            lambda: self.put(config, values=values, metadata=metadata)
+        )
+
+    async def aput_writes(
+        self,
+        config: RunConfig,
+        *,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        return await asyncio.to_thread(
+            lambda: self.put_writes(
+                config, writes=writes, task_id=task_id, task_path=task_path
+            )
+        )
+
+    async def adelete_thread(self, thread_id: str) -> None:
+        return await asyncio.to_thread(self.delete_thread, thread_id)
+
+    async def adelete_for_runs(self, run_ids: Sequence[str]) -> None:
+        return await asyncio.to_thread(self.delete_for_runs, run_ids)
+
+    async def acopy_thread(
+        self, source_thread_id: str, target_thread_id: str
+    ) -> None:
+        return await asyncio.to_thread(
+            self.copy_thread, source_thread_id, target_thread_id
+        )
+
+    async def aprune(
+        self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
+    ) -> None:
+        return await asyncio.to_thread(
+            lambda: self.prune(thread_ids, strategy=strategy)
+        )
+
+    async def aget_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Mapping[str, DeltaChannelHistory]:
+        return await asyncio.to_thread(
+            lambda: self.get_delta_channel_history(config=config, channels=channels)
+        )

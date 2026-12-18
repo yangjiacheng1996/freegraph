@@ -292,7 +292,7 @@ print(json.dumps({
     # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（+节点策略载体 7）
     # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（+Store 载体 11 · spec b31f1-store）
     # ⚠️ 2026-12-15 B27F1 增量基线更新：49 → 50（+PARENT 载体 1 · spec b27f1-subgraph · T035 追认）
-    assert payload["contracts"] == 50
+    assert payload["contracts"] == 52  # 2026-12-18 B30F1 增量：50 → 52
     assert payload["facade"] == 11  # ⚠️ 2026-12-13 B31F1 增量：10 → 11（+get_store）
 
 

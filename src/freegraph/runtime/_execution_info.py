@@ -32,6 +32,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Any
 
 from freegraph.contracts.runtime import ExecutionInfo
 from freegraph.contracts.types import NodeError
@@ -88,3 +89,29 @@ def set_execution_info(info: ExecutionInfo | None) -> None:
     负责（contextvars 语义：``reset(old_token)`` 复原旧值 · 不受其间裸置影响）。
     """
     _EXECUTION_INFO.set(info)
+
+
+#: **B30F1 · IC-2 裁决 A**：超时进度信号（heartbeat）私有 contextvar。
+#: 计时尝试期间由 ``_arun_with_timeout`` 以 ``bind_heartbeat(scope.touch)`` 绑定；
+#: 尝试外未绑定 ⇒ ``get_heartbeat()`` 返回模块私有 no-op（上游 ``runtime.py:110`` 同款）。
+_HEARTBEAT: ContextVar[Any] = ContextVar("freegraph_heartbeat", default=None)
+
+
+def _no_op_heartbeat() -> None:
+    """缺省 no-op 心跳（计时尝试外调用安全）。"""
+
+
+@contextmanager
+def bind_heartbeat(fn: Any) -> Iterator[None]:
+    """计时尝试期间绑定心跳回调；退出时用 token **复原**（含取消路径）。"""
+    token = _HEARTBEAT.set(fn)
+    try:
+        yield
+    finally:
+        _HEARTBEAT.reset(token)
+
+
+def get_heartbeat() -> Any:
+    """返回当前绑定的心跳回调（未绑定 ⇒ 模块私有 no-op）。"""
+    bound = _HEARTBEAT.get()
+    return bound if bound is not None else _no_op_heartbeat

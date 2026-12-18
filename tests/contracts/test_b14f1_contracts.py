@@ -30,6 +30,9 @@ def test_public_exports_and_alias() -> None:
         "SqliteSaver",
         "InMemoryStore",
         "SqliteStore",
+        # ── 2026-12-18 B30F1 增量：6 → 8（+AsyncSqliteSaver +AsyncSqliteStore · Q4=A）──
+        "AsyncSqliteSaver",
+        "AsyncSqliteStore",
     ]
     assert persistence.InMemorySaver is persistence.MemorySaver
     assert persistence.CheckpointTuple is not None
@@ -146,7 +149,7 @@ def test_increment_delta_snapshot_not_exported_and_all_frozen() -> None:
     freegraph = importlib.import_module("freegraph")
 
     # ⚠️ 2026-12-11 B16F1 增量基线更新：30 → 31（+StateUpdate · Q2=A / T-1）
-    assert len(contracts.__all__) == 50  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）；此前 2026-12-11 B16F1：30 → 31（+StateUpdate）；2026-12-10 B8F2：29 → 30（+GraphRunStream）
+    assert len(contracts.__all__) == 52  # ⚠️ 2026-12-18 B30F1 增量：50 → 52（+AsyncGraphRunStream / NodeCancelledError） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）；此前 2026-12-11 B16F1：30 → 31（+StateUpdate）；2026-12-10 B8F2：29 → 30（+GraphRunStream）
     for name in ("_DeltaSnapshot", "DeltaChannelHistory", "CheckpointTupleShape"):
         assert name not in contracts.__all__, name
         assert name not in persistence.__all__, name

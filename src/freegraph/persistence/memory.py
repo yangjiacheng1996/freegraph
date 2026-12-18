@@ -701,5 +701,67 @@ class MemorySaver:
         clone._extra_allowlist = tuple(extra_allowlist)
         return clone
 
+    # ── B30F1 增量（2026-12-18 · async 十法 · 直接委托同步法）──
+
+    async def aget(self, config: RunConfig) -> StateSnapshot | None:
+        hit = await self.aget_tuple(config)
+        return hit.snapshot if hit is not None else None
+
+    async def aget_tuple(self, config: RunConfig) -> CheckpointTuple | None:
+        return self.get_tuple(config)
+
+    async def alist(
+        self,
+        config: RunConfig | None = None,
+        *,
+        filter: Mapping[str, Any] | None = None,
+        before: RunConfig | None = None,
+        limit: int | None = None,
+    ) -> Any:
+        for item in self.list(config, filter=filter, before=before, limit=limit):
+            yield item
+
+    async def aput(
+        self,
+        config: RunConfig,
+        *,
+        values: Mapping[str, Any],
+        metadata: Mapping[str, Any],
+    ) -> RunConfig:
+        return self.put(config, values=values, metadata=metadata)
+
+    async def aput_writes(
+        self,
+        config: RunConfig,
+        *,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        return self.put_writes(
+            config, writes=writes, task_id=task_id, task_path=task_path
+        )
+
+    async def adelete_thread(self, thread_id: str) -> None:
+        return self.delete_thread(thread_id)
+
+    async def adelete_for_runs(self, run_ids: Sequence[str]) -> None:
+        return self.delete_for_runs(run_ids)
+
+    async def acopy_thread(
+        self, source_thread_id: str, target_thread_id: str
+    ) -> None:
+        return self.copy_thread(source_thread_id, target_thread_id)
+
+    async def aprune(
+        self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
+    ) -> None:
+        return self.prune(thread_ids, strategy=strategy)
+
+    async def aget_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Mapping[str, DeltaChannelHistory]:
+        return self.get_delta_channel_history(config=config, channels=channels)
+
 
 InMemorySaver = MemorySaver

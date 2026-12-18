@@ -29,7 +29,8 @@ from ._invoke_support import State
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 #: **X-7 不交付字段**（裁定 18 · 假效果 == 0 的判词）。
-_FORBIDDEN_FIELDS = ("heartbeat", "server_info", "control")
+# B30F1 · Q1=A：heartbeat 已交付（超时进度信号）；余下两字段维持 X-7 不交付
+_FORBIDDEN_FIELDS = ("server_info", "control")
 
 
 def _run_single(node: Callable[..., Any], *, config: Any = None) -> Any:
@@ -183,7 +184,7 @@ class TestExecutionInfoFields:
 
 
 class TestNoFakeEffectFields:
-    """SC-023 · 裁定 18（X-7）—— ``heartbeat`` / ``server_info`` / ``control`` 不存在。"""
+    """SC-023 · 裁定 18（X-7）—— ``server_info`` / ``control`` 不存在（heartbeat 自 B30F1 交付）。"""
 
     def test_forbidden_fields_absent_from_type_face(self) -> None:
         """类型面：dataclass 字段集合**恰为**冻结清单（AST 无关的运行时判定）。"""
@@ -194,6 +195,8 @@ class TestNoFakeEffectFields:
             "stream_writer",
             "previous",
             "execution_info",
+            # ── 2026-12-18 B30F1 增量（Q1=A）：+heartbeat 第 6 字段 ──
+            "heartbeat",
         }
         info_fields = {f.name for f in dataclasses.fields(ExecutionInfo)}
         assert info_fields == {

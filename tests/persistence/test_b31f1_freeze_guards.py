@@ -90,6 +90,8 @@ class TestFreezeGuards:
             "stream_writer",
             "previous",
             "execution_info",
+            # ── 2026-12-18 B30F1 增量（Q1=A）：+heartbeat 第 6 字段 ──
+            "heartbeat",
         ]
 
     def test_f3_compile_signature_has_store(self) -> None:

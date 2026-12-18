@@ -244,9 +244,11 @@ def test_v1_capability_boundaries() -> None:
     assert fresh_snapshot is not None
     assert fresh_snapshot.next == ("a",)  # 入口点归属（多节点 · versions_seen 空）
 
-    # v1 不提供分支树 / 按分支枚举 / async API（保留 · Q3 重裁后仍不属 v1 runtime 缺口）
-    for name in ("get_state_tree", "get_branches", "aupdate_state"):
+    # v1 不提供分支树 / 按分支枚举（保留）；⚠️ 2026-12-18 B30F1 增量（拆分而不删）：
+    # ``aupdate_state`` 已由 B30F1 async 全套交付（原「v1 无 async」为历史口径）。
+    for name in ("get_state_tree", "get_branches"):
         assert not hasattr(compiled, name)
+    assert hasattr(compiled, "aupdate_state")
 
 
 def test_update_state_does_not_persist_context() -> None:

@@ -52,13 +52,14 @@ from .errors import (
     GraphRecursionError,
     InvalidNamespaceError,
     InvalidUpdateError,
+    NodeCancelledError,
     NodeTimeoutError,
     ParentCommand,
 )
 from .graph import Edge, Graph, Node
 from .message import REMOVE_ALL_MESSAGES, Message, MessagesState, RemoveMessage
 from .protocols import Checkpointer, CompiledGraph, NodeFunc, Store, TraceSink
-from .run_stream import GraphRunStream
+from .run_stream import AsyncGraphRunStream, GraphRunStream
 from .runtime import ExecutionInfo, Runtime
 from .store import (
     GetOp,
@@ -126,6 +127,9 @@ __all__ = [
     "ExecutionInfo",
     # ── B8F2 增量（2026-12-10 · G7 清单 29 → 30 · 裁定 14 · T-8 · stream_events v3 投影）──
     "GraphRunStream",
+    # ── B30F1 增量（2026-12-18 · G7 清单 50 → 52 · async 全套 · 上游同名对位）──
+    "AsyncGraphRunStream",
+    "NodeCancelledError",
     # ── B16F1 增量（2026-12-11 · G7 清单 30 → 31 · Q2=A · T-1 · bulk_update_state 载体）──
     "StateUpdate",
     # ── B29F1 增量（2026-12-12 · G7 清单 31 → 38 · 节点策略载体 · 上游 types/errors 对位）──

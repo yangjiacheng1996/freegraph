@@ -21,13 +21,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Protocol, runtime_checkable
 
 from ._checkpoint_tuple import CheckpointTupleShape
 from ._delta import DeltaChannelHistory
 from .graph import Graph
-from .run_stream import GraphRunStream
+from .run_stream import AsyncGraphRunStream, GraphRunStream
 from .store import Op, Result
 from .trace import Span
 from .types import Command, RunConfig, Send, StateDict, StateSnapshot, StateUpdate
@@ -205,6 +205,54 @@ class Checkpointer(Protocol):
         self, extra_allowlist: Collection[tuple[str, ...]]
     ) -> Checkpointer: ...
 
+    # ── B30F1 增量（2026-12-18 · 上游 async 十法对应物 · 上游无对应物的三法不杜撰）──
+
+    async def aget(self, config: RunConfig) -> StateSnapshot | None: ...
+
+    async def aget_tuple(self, config: RunConfig) -> CheckpointTupleShape | None: ...
+
+    async def alist(
+        self,
+        config: RunConfig | None = None,
+        *,
+        filter: Mapping[str, Any] | None = None,
+        before: RunConfig | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[CheckpointTupleShape]: ...
+
+    async def aput(
+        self,
+        config: RunConfig,
+        *,
+        values: Mapping[str, Any],
+        metadata: Mapping[str, Any],
+    ) -> RunConfig: ...
+
+    async def aput_writes(
+        self,
+        config: RunConfig,
+        *,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None: ...
+
+    async def adelete_thread(self, thread_id: str) -> None: ...
+
+    async def adelete_for_runs(self, run_ids: Sequence[str]) -> None: ...
+
+    async def acopy_thread(
+        self, source_thread_id: str, target_thread_id: str
+    ) -> None: ...
+
+    async def aprune(
+        self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
+    ) -> None: ...
+
+    async def aget_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Mapping[str, DeltaChannelHistory]: ...
+
 
 @runtime_checkable
 class TraceSink(Protocol):
@@ -309,6 +357,52 @@ class Store(Protocol):
     # 只查属性存在 ⇒ 运行期语义零变化。操作表示 = ``contracts/store.py`` 的
     # ``GetOp`` / ``SearchOp`` / ``PutOp`` / ``ListNamespacesOp`` 四元 + ``Op`` /
     # ``Result`` 联合（P-12）。
+
+    # ── B30F1 增量（2026-12-18 · async 六法 · 同步面委托链照抄）──
+
+    async def aget(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        *,
+        refresh_ttl: bool | None = None,
+    ) -> Any: ...
+
+    async def asearch(
+        self,
+        namespace_prefix: tuple[str, ...],
+        /,
+        *,
+        query: str | None = None,
+        filter: dict[str, Any] | None = None,
+        limit: int = 10,
+        offset: int = 0,
+        refresh_ttl: bool | None = None,
+    ) -> Any: ...
+
+    async def aput(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        value: dict[str, Any],
+        index: "bool | list[str] | None" = None,
+        *,
+        ttl: Any = None,
+    ) -> None: ...
+
+    async def adelete(self, namespace: tuple[str, ...], key: str) -> None: ...
+
+    async def alist_namespaces(
+        self,
+        *,
+        prefix: tuple[str, ...] | None = None,
+        suffix: tuple[str, ...] | None = None,
+        max_depth: int | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[tuple[str, ...]]: ...
+
+    async def abatch(self, ops: Iterable[Op]) -> list[Result]: ...
 
 
 @runtime_checkable
@@ -451,6 +545,64 @@ class CompiledGraph(Protocol):
     ) -> RunConfig: ...
 
     def bulk_update_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        supersteps: Sequence[Sequence[StateUpdate]],
+    ) -> RunConfig: ...
+
+    # ── B30F1 增量（2026-12-18 · async 七法 · 与同步同参 + await/async 迭代）──
+
+    async def ainvoke(
+        self,
+        input: StateDict | Command | None,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        context: Any = None,
+    ) -> StateDict: ...
+
+    def astream(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        stream_mode: str | Sequence[str] | None = None,
+        version: str = "v1",
+        subgraphs: bool = False,
+        context: Any = None,
+    ) -> AsyncIterator[dict[str, Any]]: ...
+
+    def astream_events(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        version: str = "v3",
+        **kwargs: Any,
+    ) -> Any: ...
+
+    async def aget_state(
+        self, config: RunConfig | Mapping[str, Any] | None, *, subgraphs: bool = False
+    ) -> StateSnapshot | None: ...
+
+    def aget_state_history(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        *,
+        filter: Mapping[str, Any] | None = None,
+        before: RunConfig | Mapping[str, Any] | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[StateSnapshot]: ...
+
+    async def aupdate_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        values: StateDict | None,
+        as_node: str | None = None,
+        *,
+        task_id: str | None = None,
+    ) -> RunConfig: ...
+
+    async def abulk_update_state(
         self,
         config: RunConfig | Mapping[str, Any] | None,
         supersteps: Sequence[Sequence[StateUpdate]],

@@ -71,7 +71,7 @@ class TestPublicSurfaceCounts:
 
     def test_contracts_all_is_31_with_state_update(self) -> None:
         assert "StateUpdate" in contracts_pkg.__all__
-        assert len(contracts_pkg.__all__) == 50  # ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）
+        assert len(contracts_pkg.__all__) == 52  # ⚠️ 2026-12-18 B30F1 增量：50 → 52（+AsyncGraphRunStream / NodeCancelledError） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7）
 
 
 class TestCompiledGraphProtocol:
@@ -92,6 +92,14 @@ class TestCompiledGraphProtocol:
             "get_state",
             "get_state_history",
             "update_state",
+            # ── 2026-12-18 B30F1 增量：+ async 七法 ──
+            "ainvoke",
+            "astream",
+            "astream_events",
+            "aget_state",
+            "aget_state_history",
+            "aupdate_state",
+            "abulk_update_state",
             "bulk_update_state",
         }
 

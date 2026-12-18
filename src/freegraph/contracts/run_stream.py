@@ -29,9 +29,10 @@ freechain）；``.subgraphs`` 恒空（⚠️ 2026-12-15 B27F1 措辞重读 · Q
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Any, Iterator
 
-__all__: list[str] = ["GraphRunStream"]
+__all__: list[str] = ["GraphRunStream", "AsyncGraphRunStream"]
 
 #: 投影 mapper 的「跳过此事件」哨兵。
 _SKIP = object()
@@ -155,3 +156,139 @@ class GraphRunStream:
                     yield result
 
         return _gen()
+
+class AsyncGraphRunStream:
+    """``astream_events(version="v3")`` 的**异步投影对象**（**B30F1** · 上游
+    ``langgraph/stream/run_stream.py:320`` 同名对位 · X-06 结构）。
+
+    ``stream = await graph.astream_events(inp, version="v3")`` 取得；投影类型
+    **镜像同步 :class:`GraphRunStream`**（AM-1 裁决 A）：
+
+    * ``values`` —— 单消费者**异步迭代器**属性（各 values 事件的 ``data``）；
+    * ``messages`` / ``subgraphs`` —— 恒空异步迭代器（B8F2 边界）；
+    * ``extensions`` —— 恒空 Mapping；
+    * ``output()`` / ``interrupted()`` / ``interrupts()`` —— 幂等**异步协程**
+      （先驱动到耗尽再取值 · 上游 ``:537-578`` 同款）；
+    * ``__aiter__`` —— 原始 v2 统一信封事件（单消费者）；
+    * ``__aenter__`` 返回自身 · ``__aexit__`` = ``abort()``（幂等）。
+
+    **惰性**（构造不驱动源迭代器 · 首次投影访问 / 迭代才驱动 · 调用方驱动泵 ·
+    无后台任务 / 线程 / 事件循环）。投影在首次驱动时一次性缓冲（fan-out 分发）。
+    """
+
+    __slots__ = ("_source", "_buffer", "_consumed", "_closed")
+
+    def __init__(self, event_aiter: AsyncIterator[dict[str, Any]]) -> None:
+        self._source: AsyncIterator[dict[str, Any]] | None = event_aiter
+        self._buffer: list[dict[str, Any]] | None = None
+        self._consumed: set[str] = set()
+        self._closed = False
+
+    # ── 调用方驱动泵（无后台任务 · 惰性） ──────────────────────────────
+    async def _adrive(self) -> list[dict[str, Any]]:
+        """推进底层异步迭代器并缓冲全部事件（首次驱动时一次性 fan-out）。"""
+        if self._buffer is None:
+            buf: list[dict[str, Any]] = []
+            source = self._source
+            try:
+                if source is not None:
+                    async for event in source:
+                        buf.append(event)
+            finally:
+                self._source = None
+                aclose = getattr(source, "aclose", None)
+                if aclose is not None:
+                    await aclose()
+            self._buffer = buf
+        return self._buffer
+
+    # ── 值投影（异步协程 · 幂等） ──────────────────────────────────────
+    async def output(self) -> Any:
+        """最终输出 = 最后一条 values 事件 ``data``（终态 · 惰性驱动到耗尽）。"""
+        for event in reversed(await self._adrive()):
+            if event.get("type") == "values":
+                return event["data"]
+        return None
+
+    async def interrupts(self) -> tuple[Any, ...]:
+        """中断载荷 = 收尾 values 事件 ``interrupts`` 键（无中断 ⇒ ``()``）。"""
+        for event in reversed(await self._adrive()):
+            if event.get("type") == "values":
+                return tuple(event.get("interrupts") or ())
+        return ()
+
+    async def interrupted(self) -> bool:
+        """运行是否因中断暂停（B10F1 语义）。"""
+        return bool(await self.interrupts())
+
+    # ── 迭代器投影（单消费者） ─────────────────────────────────────────
+    @property
+    def values(self) -> AsyncIterator[Any]:
+        """状态快照流 = 各 values 事件 ``data``（**单消费者** · 二次迭代抛 ``RuntimeError``）。"""
+        return self._single_consumer(
+            "values",
+            lambda e: e["data"] if e.get("type") == "values" else _SKIP,
+        )
+
+    @property
+    def messages(self) -> AsyncIterator[Any]:
+        """LLM 消息流 —— **恒空**（B8F2 边界 · MUST NOT 伪造）。"""
+
+        async def _empty() -> AsyncIterator[Any]:
+            if False:  # pragma: no cover
+                yield None
+
+        return _empty()
+
+    @property
+    def subgraphs(self) -> AsyncIterator[Any]:
+        """子图运行流 —— **恒空**（owner = B8F2 后续增量 · X-06）。"""
+
+        async def _empty() -> AsyncIterator[Any]:
+            if False:  # pragma: no cover
+                yield None
+
+        return _empty()
+
+    @property
+    def extensions(self) -> dict[str, Any]:
+        """自定义 transformer 投影 —— **恒空**（v1 无用户 transformer）。"""
+        return {}
+
+    def __aiter__(self) -> AsyncIterator[dict[str, Any]]:
+        """原始事件流 = v2 统一信封事件（values 档 · **单消费者**）。"""
+        return self._single_consumer("raw", lambda e: e)
+
+    # ── async 上下文管理器（退出 = abort · 上游 :526-535 同款） ─────────
+    async def __aenter__(self) -> AsyncGraphRunStream:
+        return self
+
+    async def __aexit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        await self.abort()
+
+    async def abort(self) -> None:
+        """幂等中止：关闭上游迭代器并释放缓冲（安全可重复调用）。"""
+        if self._closed:
+            return
+        self._closed = True
+        source = self._source
+        self._source = None
+        aclose = getattr(source, "aclose", None)
+        if aclose is not None:
+            await aclose()
+
+    # ── 单消费者守卫 ───────────────────────────────────────────────────
+    def _single_consumer(self, name: str, mapper: Any) -> AsyncIterator[Any]:
+        async def _agen() -> AsyncIterator[Any]:
+            if name in self._consumed:
+                raise RuntimeError(
+                    f"projection {name!r} is single-consumer (already iterated); "
+                    "freegraph v1 无 tee（控制面不承载 · 契约 §11.3）"
+                )
+            self._consumed.add(name)
+            for event in await self._adrive():
+                result = mapper(event)
+                if result is not _SKIP:
+                    yield result
+
+        return _agen()

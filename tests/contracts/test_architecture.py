@@ -570,6 +570,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
             elif "B27F1 增量" in stripped:
                 # ── 2026-12-15 B27F1 增量（G7 49 → 50 · PARENT 载体 · 只增不改）──
                 bucket = new
+            elif "B30F1 增量" in stripped:
+                # ── 2026-12-18 B30F1 增量（G7 50 → 52 · async 全套 · 只增不改）──
+                bucket = new
             continue
         name = stripped.split(",")[0].split("#")[0].strip()
         assert re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name), (
@@ -585,8 +588,8 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
     # ⚠️ 2026-12-12 B29F1 增量基线更新：31 → 38（节点策略载体 7 个 · spec b29f1-node-policies）
     # ⚠️ 2026-12-13 B31F1 增量基线更新：38 → 49（Store 载体 11 个 · spec b31f1-store）
     # ⚠️ 2026-12-15 B27F1 增量基线更新：49 → 50（PARENT 载体 1 个 · spec b27f1-subgraph · 追认逐条列明）
-    assert len(symbols) == 50, (
-        f"{manifest} §0 解析出的符号数 MUST 为 50（2026-12-15 B27F1 增量 +1），"
+    assert len(symbols) == 52, (
+        f"{manifest} §0 解析出的符号数 MUST 为 52（2026-12-18 B30F1 增量 +2），"
         f"实得 {len(symbols)}：{symbols}"
     )
     assert len(existing) == 8, (
@@ -632,6 +635,9 @@ def parse_public_api_symbols(manifest: Path) -> tuple[list[str], list[str]]:
         "InvalidNamespaceError",
         # ── 2026-12-15 B27F1 增量（G7 49 → 50 · PARENT 载体 1）──
         "ParentCommand",
+        # ── 2026-12-18 B30F1 增量（G7 50 → 52 · async 全套 2 符号）──
+        "AsyncGraphRunStream",
+        "NodeCancelledError",
     }
     assert set(new) | set(aligned) == expected_new, (
         f"{manifest} §0 的「新增 + 上游对齐」段 MUST 恰为 FR-012 所列的 10 个 + "
@@ -970,6 +976,9 @@ class TestPublicSymbolSurface:
             "InvalidNamespaceError",
             # ── 2026-12-15 B27F1 增量（PARENT 载体 1 · spec b27f1-subgraph）──
             "ParentCommand",
+            # ── 2026-12-18 B30F1 增量（async 全套 2 符号 · G7 50 → 52）──
+            "AsyncGraphRunStream",
+            "NodeCancelledError",
         }
 
     def test_all_equals_public_symbols(self, repo_root: Path) -> None:
@@ -1774,7 +1783,7 @@ class TestPublicSymbolAnnotations:
         # ⚠️ 2026-12-12 B29F1 增量：31 → 38（节点策略载体 7 个）
         # ⚠️ 2026-12-13 B31F1 增量：38 → 49（Store 载体 11 个）
         # ⚠️ 2026-12-15 B27F1 增量：49 → 50（PARENT 载体 1 个）
-        assert len(symbols) == 50
+        assert len(symbols) == 52
 
         for name in symbols:
             symbol = getattr(contracts, name)

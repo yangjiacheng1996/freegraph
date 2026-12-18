@@ -128,6 +128,9 @@ def test_the_runtime_all_export_surface_holds_the_expected_symbols() -> None:
         "InvalidNamespaceError",
         # ── 2026-12-15 B27F1 增量（G7 49 → 50 · PARENT 载体 · 只增不改）──
         "ParentCommand",
+        # ── 2026-12-18 B30F1 增量（G7 50 → 52 · async 全套 2 符号）──
+        "AsyncGraphRunStream",
+        "NodeCancelledError",
     }
     assert set(contracts.__all__) == expected_l1
 
@@ -292,7 +295,7 @@ def test_increment_symbol_surfaces_are_constant() -> None:
     assert set(runtime.__all__) == set(RUNTIME_EXPORT_SYMBOLS)
     # 门面 / 契约层：长度快照（2026-12-16 实测口径 = 11 / 50）
     assert len(facade.__all__) == 11
-    assert len(contracts.__all__) == 50
+    assert len(contracts.__all__) == 52  # 2026-12-18 B30F1 增量：50 → 52
     # 零第三方运行时依赖（pyproject 的 dependencies 为空表 · pyproject 非
     # Python ⇒ 文本级正则判定）
     pyproject = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
@@ -385,11 +388,13 @@ def test_increment_mechanism_paths_remain_single() -> None:
         encoding="utf-8"
     )
 
-    assert stategraph_src.count("scratchpad.bubbled =") == 1, (
-        "ns 冒泡写回点必须恰 1 处（I-19 · 零重造）"
+    # ⚠️ 2026-12-18 B30F1 增量（拆分而不删）：async 子图 wrapper 为同步母版的
+    # 同构镜像 ⇒ 同两点各 2 处（sync 母版 + async 镜像 · 同一载体 / 同职责）。
+    assert stategraph_src.count("scratchpad.bubbled =") == 2, (
+        "ns 冒泡写回点必须恰 2 处（sync 母版 + async 镜像 · I-19 · 零重造）"
     )
-    assert stategraph_src.count("configurable[RESUME_SEED_KEY] =") == 1, (
-        "resume 种子写入点必须恰 1 处（I-19 · 零重造）"
+    assert stategraph_src.count("configurable[RESUME_SEED_KEY] =") == 2, (
+        "resume 种子写入点必须恰 2 处（sync 母版 + async 镜像 · I-19 · 零重造）"
     )
     assert superstep_src.count(".get(RESUME_SEED_KEY)") == 1, (
         "resume 种子消费点必须恰 1 处（I-19 · 零重造）"

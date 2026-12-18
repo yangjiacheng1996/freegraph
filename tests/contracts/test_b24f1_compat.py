@@ -58,7 +58,9 @@ def test_machine_section_is_exactly_two_layers(repo_root: Path) -> None:
     #    11 · 门面 10 → 11 · +get_store · 49 ∪ 11 · 去重交集 4 ⇒ 56）
     # ⚠️ 2026-12-15 B27F1 增量基线更新：56 → 57（契约层 49 → 50 · +ParentCommand ·
     #    门面 11 不变 · 50 ∪ 11 · 去重交集 4 ⇒ 57）
-    assert len(rows) == 57
+    # ⚠️ 2026-12-18 B30F1 增量基线更新：57 → 59（契约层 50 → 52 · +AsyncGraphRunStream /
+    #    NodeCancelledError · 门面 11 不变 · 52 ∪ 11 · 去重交集 4 ⇒ 59）
+    assert len(rows) == 59
     assert all(len(cells) == 4 for _, cells in rows)
     names = [name for name, _ in rows]
     assert len(names) == len(set(names))

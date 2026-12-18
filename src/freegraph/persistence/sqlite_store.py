@@ -58,6 +58,7 @@ from __future__ import annotations
 import concurrent.futures
 import datetime
 import json
+import asyncio
 import logging
 import math
 import re
@@ -1350,6 +1351,79 @@ class SqliteStore:
                 return f"json_extract(value, '$.{key}') != ?", [_json_dumps_compact(value)]
         else:
             raise ValueError(f"Unsupported operator: {op}")
+
+    # ── B30F1 增量（2026-12-18 · async 六法 · asyncio.to_thread 薄包装 · IC-1）──
+
+    async def abatch(self, ops: Iterable[Op]) -> list[Result]:
+        return await asyncio.to_thread(self.batch, ops)
+
+    async def aget(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        *,
+        refresh_ttl: bool | None = None,
+    ) -> Item | None:
+        return await asyncio.to_thread(
+            lambda: self.get(namespace, key, refresh_ttl=refresh_ttl)
+        )
+
+    async def asearch(
+        self,
+        namespace_prefix: tuple[str, ...],
+        /,
+        *,
+        query: str | None = None,
+        filter: dict[str, Any] | None = None,
+        limit: int = 10,
+        offset: int = 0,
+        refresh_ttl: bool | None = None,
+    ) -> list[SearchItem]:
+        return await asyncio.to_thread(
+            lambda: self.search(
+                namespace_prefix,
+                query=query,
+                filter=filter,
+                limit=limit,
+                offset=offset,
+                refresh_ttl=refresh_ttl,
+            )
+        )
+
+    async def aput(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        value: dict[str, Any],
+        index: "Literal[False] | list[str] | None" = None,
+        *,
+        ttl: float | None = None,
+    ) -> None:
+        return await asyncio.to_thread(
+            lambda: self.put(namespace, key, value, index, ttl=ttl)
+        )
+
+    async def adelete(self, namespace: tuple[str, ...], key: str) -> None:
+        return await asyncio.to_thread(self.delete, namespace, key)
+
+    async def alist_namespaces(
+        self,
+        *,
+        prefix: tuple[str, ...] | None = None,
+        suffix: tuple[str, ...] | None = None,
+        max_depth: int | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[tuple[str, ...]]:
+        return await asyncio.to_thread(
+            lambda: self.list_namespaces(
+                prefix=prefix,
+                suffix=suffix,
+                max_depth=max_depth,
+                limit=limit,
+                offset=offset,
+            )
+        )
 
 
 def _ensure_index_config(

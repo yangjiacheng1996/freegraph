@@ -314,3 +314,20 @@ class StubCheckpointer:
     def with_allowlist(self, extra_allowlist: Any) -> Any:
         """协议结构面：v1 不实现（owner: B14F1 / B15F1）。"""
         raise NotImplementedError
+
+    # ── 2026-12-18 B30F1 async 十法 stub（协议扩成员 · IC-1 接缝）──
+    async def aget(self, config: Any) -> Any: return None
+    async def aget_tuple(self, config: Any) -> Any:
+        return self.get_tuple(config)
+    async def alist(self, config: Any = None, **kwargs: Any) -> Any:
+        for item in self.list(config):
+            yield item
+    async def aput(self, config: Any, **kwargs: Any) -> Any:
+        return self.put(config, values=kwargs.get("values"), metadata=kwargs.get("metadata"))
+    async def aput_writes(self, config: Any, **kwargs: Any) -> Any:
+        return self.put_writes(config, writes=kwargs.get("writes"), task_id=kwargs.get("task_id"), task_path=kwargs.get("task_path"))
+    async def adelete_thread(self, thread_id: str) -> None: return self.delete_thread(thread_id)
+    async def adelete_for_runs(self, run_ids: Any) -> None: return None
+    async def acopy_thread(self, s: str, t: str) -> None: return None
+    async def aprune(self, thread_ids: Any, *, strategy: str = "keep_latest") -> None: return None
+    async def aget_delta_channel_history(self, *, config: Any, channels: Any) -> Any: return {}

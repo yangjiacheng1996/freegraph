@@ -57,6 +57,14 @@ _EXPECTED_METHODS = {
     "update_state",
     # ⚠️ 2026-12-11 B16F1 增量（T-2 · Q2=A · 拆分而不删）：方法集 7 → 8
     "bulk_update_state",
+    # ── 2026-12-18 B30F1 增量：+ async 七法（方法集 8 → 15）──
+    "ainvoke",
+    "astream",
+    "astream_events",
+    "aget_state",
+    "aget_state_history",
+    "aupdate_state",
+    "abulk_update_state",
 }
 
 

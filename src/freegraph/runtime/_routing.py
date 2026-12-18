@@ -201,6 +201,11 @@ def call_route_function(
     · **MUST NOT** 用 ``context`` 通道顶替）⇒ ⇒ ⇒ 这是 freegraph **自有的载体
     语义** ⇒ ⇒ ⇒ 与上游的 ``RunnableConfig`` **形态不同** ⇒ ⇒ ⇒ **X-5**。
     """
+    if _is_duck_runnable(path):
+        invoker = path.invoke
+        if _accepts_config(invoker):
+            return invoker(fresh_view, config=config)
+        return invoker(fresh_view)
     if _accepts_config(path):
         return path(fresh_view, config=config)
     return path(fresh_view)
@@ -324,3 +329,51 @@ def _dedupe(values: Sequence[str]) -> list[str]:
         seen.add(value)
         result.append(value)
     return result
+
+
+def _is_duck_runnable(path: Any) -> bool:
+    """B8F1 余量 / B30F1：**同步鸭子 Runnable**（具 ``.invoke`` 形态 · 零依赖）。"""
+    if inspect.isfunction(path) or inspect.ismethod(path) or inspect.isbuiltin(path):
+        return False
+    invoker = getattr(path, "invoke", None)
+    return callable(invoker)
+
+
+def _is_async_callable(func: Any) -> bool:
+    """上游 ``is_async_callable`` 对位（``_internal/_runnable.py:528-536``）。"""
+    if inspect.iscoroutinefunction(func):
+        return True
+    call = getattr(func, "__call__", None)
+    return call is not None and not inspect.isfunction(func) and inspect.iscoroutinefunction(call)
+
+
+async def acall_route_function(
+    path: Any,
+    fresh_view: Mapping[str, Any],
+    config: Any,
+) -> Any:
+    """async 路径条件边路由求值（B8F1 余量 · B30F1 · FR-033）。
+
+    判别序：``.ainvoke`` 优先 await → 异步可调用体（``async def`` / 协程 ``__call__``）
+    → 同步可调用体 / 鸭子 ``Runnable`` 直调（事件循环内 · 上游怪癖照抄）；
+    返回 awaitable 一律 await（单次调用 + awaitable 检查）。
+    """
+    ainvoke = getattr(path, "ainvoke", None)
+    if callable(ainvoke) and not inspect.isfunction(path) and not inspect.ismethod(path):
+        res = (
+            ainvoke(fresh_view, config=config)
+            if _accepts_config(ainvoke)
+            else ainvoke(fresh_view)
+        )
+    elif _is_duck_runnable(path):
+        res = call_route_function(path, fresh_view, config)
+        if inspect.isawaitable(res):
+            res = await res
+        return res
+    elif _accepts_config(path):
+        res = path(fresh_view, config=config)
+    else:
+        res = path(fresh_view)
+    if inspect.isawaitable(res):
+        res = await res
+    return res

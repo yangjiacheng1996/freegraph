@@ -84,4 +84,4 @@ print(json.dumps({
     #    · 门面 10 → 11（+get_store · Q4 追认 X-03）
     # ⚠️ 2026-12-15 B27F1 增量基线更新：contracts 49 → 50（+ParentCommand ·
     #    PARENT 载体 · spec b27f1-subgraph T035 · F-3 唯一计数变更 · 门面 11 不变）
-    assert payload == {"graph": 11, "contracts": 50, "runtime": 32, "steps": 5}
+    assert payload == {"graph": 11, "contracts": 52, "runtime": 32, "steps": 5}

@@ -79,7 +79,7 @@ from .contracts import (
     TimeoutPolicy,
     TracePolicy,
 )
-from .contracts.run_stream import GraphRunStreamBetaWarning
+from .contracts.run_stream import AsyncGraphRunStream, GraphRunStreamBetaWarning
 from .contracts.types import DeprecatedNodeKwargWarning
 from .runtime import (
     Channel,
@@ -100,7 +100,7 @@ from .runtime._execution_info import get_node_error
 from .runtime._node_cache import _InProcessNodeCache
 from .runtime._retry import sync_timeout_unsupported
 from .runtime._context import _is_coercible_schema, coerce_context, get_context
-from .runtime._execution_info import get_execution_info
+from .runtime._execution_info import get_execution_info, get_heartbeat
 from .runtime._stream import StreamSession
 from .runtime._stream_checkpoint import StreamCheckpointWriter
 from .runtime._recursion import resolve_config
@@ -130,6 +130,12 @@ from .runtime._ns import (
     task_ns_segment,
 )
 from .runtime.superstep import _stream_tick
+from .runtime._async_loop import (
+    _afirst_graph,
+    _aresume_graph,
+    _astream_tick,
+    arun_graph,
+)
 
 _START = "__start__"
 _END = "__end__"
@@ -413,6 +419,7 @@ def _make_subgraph_runner(
     # 识别「wrapper 任务」（认领判据 = PARENT 哨兵 + wrapper 任务 · research
     # D-11 · 上游 ``pregel/_retry.py:622`` 认领对位）。──
     _subgraph_run.__freegraph_subgraph__ = True
+    _subgraph_run.__freegraph_async_capable__ = True
     return _subgraph_run
 
 
@@ -1279,6 +1286,7 @@ def _wrap_node_action(
                 stream_writer=get_stream_writer(),
                 previous=None,
                 execution_info=get_execution_info(),
+                heartbeat=get_heartbeat(),
             )
         if inject_node_error:
             # B29F1 · T024：运行期读 contextvar（③″ handler 批绑定 · T023）；
@@ -1288,6 +1296,7 @@ def _wrap_node_action(
                 kwargs["error"] = _node_error
         return action(mapper(state) if mapper is not None else state, **kwargs)
 
+    wrapped._freegraph_async_capable = _is_async_callable_action(action)  # type: ignore[attr-defined]
     return wrapped
 
 
@@ -2008,6 +2017,238 @@ class CompiledGraph:
         )
 
 
+    # ── B30F1 增量（2026-12-18 · CompiledGraph 异步门面 · +8 方法）──
+
+    async def ainvoke(
+        self,
+        input: StateDict | Command | None,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        context: Any = None,
+    ) -> StateDict:
+        """``invoke`` 的异步对位（同参同终态 / 同异常 / 同 ``__interrupt__`` 形态）。"""
+        config = self._takeover_context_config(config, context)
+        mode = _trace_mode(self._tracer)
+        if mode == _TRACE_OWN:
+            run_id = uuid.uuid4().hex
+            thread_id = resolve_config(config).resolved_thread_id()
+            id_cm: Any = bind_run_ids(run_id, thread_id)
+            from .observability._inject import trace_run_scope
+
+            scope_cm: Any = trace_run_scope(self._tracer)
+        elif mode == _TRACE_MASK:
+            id_cm = nullcontext()
+            from .observability._inject import trace_run_scope
+
+            scope_cm = trace_run_scope(None)
+        else:
+            id_cm = nullcontext()
+            scope_cm = nullcontext()
+        store_cm = bind_store(self.store)
+        with id_cm, scope_cm, store_cm:
+            result = await arun_graph(
+                self._spec,
+                input,
+                checkpointer=_resolve_run_checkpointer(self.checkpointer, config),
+                config=config,
+                node_cache=self._effective_node_cache(),
+            )
+        if isinstance(result, InterruptResult):
+            return _full_state(self._spec, result.as_result_dict())
+        return _full_state(self._spec, result.state)
+
+    def astream(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        stream_mode: str | Sequence[str] | None = None,
+        version: str = "v1",
+        subgraphs: bool = False,
+        context: Any = None,
+    ) -> Any:
+        """``stream`` 的异步对位（async generator；调用即返回 · 校验立即）。"""
+        if not isinstance(version, str):
+            raise TypeError(
+                f"astream(version=...) must be str; got {type(version).__name__}"
+            )
+        if version not in ("v1", "v2"):
+            raise ValueError(
+                f"invalid version {version!r}; legal values: ['v1', 'v2']"
+            )
+        config = self._takeover_context_config(config, context)
+        modes = _normalize_stream_modes(stream_mode)
+        run_id = uuid.uuid4().hex
+        return self._astream_iter(input, config, modes, run_id, version, subgraphs)
+
+    async def _astream_iter(self, input, config, modes, run_id, version, subgraphs):
+        if version == "v2":
+            if subgraphs:
+                async for ns, event in _astream_main_loop_tagged(
+                    self, input, config, modes, run_id
+                ):
+                    yield _v2_envelope(event, ns)
+                return
+            async for event in _astream_main_loop(
+                self, input, config, modes, run_id
+            ):
+                yield _v2_envelope(event)
+            return
+        if subgraphs:
+            async for item in _astream_main_loop_tagged(
+                self, input, config, modes, run_id
+            ):
+                yield item
+            return
+        async for event in _astream_main_loop(self, input, config, modes, run_id):
+            yield event
+
+    def astream_events(
+        self,
+        input: StateDict,
+        config: RunConfig | Mapping[str, Any] | None = None,
+        *,
+        version: str = "v3",
+        **kwargs: Any,
+    ) -> Any:
+        """``stream_events`` 的异步对位 —— 普通 def 返回 awaitable（IC-3 裁决 A）。"""
+        if not isinstance(version, str):
+            raise TypeError(
+                f"astream_events(version=...) must be str; got {type(version).__name__}"
+            )
+        if version != "v3":
+            raise ValueError(
+                "astream_events only carries version='v3' "
+                f"(freegraph v1 只承载 v3 协议 · 裁定 12); got {version!r}"
+            )
+        if kwargs:
+            unsupported = ", ".join(sorted(kwargs))
+            raise TypeError(
+                f"stream_events() v1 does not carry the parameter(s) {unsupported} "
+                "(上游 v3 的 interrupt_before / interrupt_after / control / "
+                "transformers 等 v1 不承载 · 扩签名须走契约修订)"
+            )
+        warnings.warn(
+            "The v3 streaming protocol (stream_events) on freegraph is experimental "
+            "(beta); 投影面是契约面，原始事件流为 v2 统一信封（freegraph 自有载体 · "
+            "与上游 v3 wire 协议不同）。",
+            GraphRunStreamBetaWarning,
+            stacklevel=2,
+        )
+        config = self._takeover_context_config(config, None)
+        run_id = uuid.uuid4().hex
+        return self._aevents_result(input, config, run_id)
+
+    async def _aevents_result(self, input, config, run_id):
+        async def _events():
+            async for event in _astream_main_loop(
+                self, input, config, ("values",), run_id
+            ):
+                yield _v2_envelope(event)
+
+        return AsyncGraphRunStream(_events())
+
+    async def aget_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        *,
+        subgraphs: bool = False,
+    ) -> StateSnapshot | None:
+        """``get_state`` 异步对位（经 ``saver.aget_tuple`` · FR-017）。"""
+        cfg = _state_read.resolve_read_config(config)
+        saver = _state_read.require_saver(self.checkpointer)
+        checkpoint_tuple = await saver.aget_tuple(cfg)
+        if checkpoint_tuple is None:
+            return None
+        configurable = cfg.configurable
+        has_id = bool(
+            isinstance(configurable, Mapping)
+            and configurable.get("checkpoint_id")
+        )
+        snapshot = _state_read.assemble_snapshot(
+            checkpoint_tuple.snapshot,
+            checkpoint_tuple.scheduler,
+            checkpoint_tuple.pending_writes,
+            apply_values=not has_id,
+            spec=self._spec,
+        )
+        if not subgraphs:
+            return snapshot
+        return await _aggregate_subgraph_states_async(self, snapshot, saver, cfg)
+
+    def aget_state_history(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        *,
+        filter: Mapping[str, Any] | None = None,
+        before: RunConfig | Mapping[str, Any] | None = None,
+        limit: int | None = None,
+    ) -> Any:
+        """``get_state_history`` 异步对位（异步迭代器 · 经 ``saver.alist``）。"""
+        cfg = _state_read.resolve_read_config(config)
+        saver = _state_read.require_saver(self.checkpointer)
+
+        async def _agen():
+            async for item in saver.alist(
+                cfg, filter=filter, before=before, limit=limit
+            ):
+                yield _state_read.assemble_snapshot(
+                    item.snapshot,
+                    item.scheduler,
+                    item.pending_writes,
+                    apply_values=False,
+                    spec=self._spec,
+                )
+
+        return _agen()
+
+    async def aupdate_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        values: StateDict | None,
+        as_node: str | None = None,
+        *,
+        task_id: str | None = None,
+    ) -> RunConfig:
+        """``update_state`` 异步对位（≡ ``abulk_update_state`` 单条目）。"""
+        return await _time_travel.abulk_update_state(
+            self._spec,
+            self.checkpointer,
+            config,
+            [[StateUpdate(values, as_node, task_id)]],
+        )
+
+    async def abulk_update_state(
+        self,
+        config: RunConfig | Mapping[str, Any] | None,
+        supersteps: Sequence[Sequence[StateUpdate]],
+    ) -> RunConfig:
+        """``bulk_update_state`` 异步对位（经 saver a* 法 · FR-017）。"""
+        return await _time_travel.abulk_update_state(
+            self._spec,
+            self.checkpointer,
+            config,
+            supersteps,
+        )
+
+
+def _is_async_callable_action(action: Any) -> bool:
+    """B30F1：节点 action 是否为 async 可调用体（或编译子图 = async 能力）。"""
+    if isinstance(action, CompiledGraph):
+        return True
+    import inspect as _inspect
+
+    if _inspect.iscoroutinefunction(action):
+        return True
+    call = getattr(action, "__call__", None)
+    return (
+        call is not None
+        and not _inspect.isfunction(action)
+        and _inspect.iscoroutinefunction(call)
+    )
+
+
+
 class StateGraph:
     """**图构建器**——用户从门面取到的建图入口（B6F1 已接线建图环节）。
 
@@ -2266,7 +2507,9 @@ class StateGraph:
             raise TypeError(
                 f"add_conditional_edges source must be str, got {type(source).__name__}"
             )
-        if not callable(path):
+        if not callable(path) and not (
+            hasattr(path, "invoke") and callable(getattr(path, "invoke"))
+        ):
             raise TypeError("add_conditional_edges path must be callable")
 
         normalized = _normalize_path_map(path, path_map)
@@ -2390,6 +2633,8 @@ class StateGraph:
         defaults_timeout = self._node_defaults.get("timeout")
         for name, record in self._nodes.items():
             if record.timeout is not None or defaults_timeout is not None:
+                if _is_async_callable_action(record.action):
+                    continue  # B30F1：async 节点支持超时（native-asyncio 计时强制）
                 raise sync_timeout_unsupported(name)
 
     def validate(self, interrupt: Sequence[str] | None = None) -> Self:
@@ -2615,6 +2860,11 @@ class StateGraph:
                     parent_keys=parent_state_keys,
                     child_keys=_state_channel_keys(record.action._spec.channels),
                 )
+                run._freegraph_async_runner = _make_async_subgraph_runner(  # type: ignore[attr-defined]
+                    record.action,
+                    parent_keys=parent_state_keys,
+                    child_keys=_state_channel_keys(record.action._spec.channels),
+                )
             else:
                 run = _wrap_node_action(
                     record.action, mapper=per_node_mappers[name]
@@ -2750,3 +3000,384 @@ class StateGraph:
             interrupt_after_nodes=spec.interrupt_after,
             tracer=tracer,
         )
+
+
+# ── B30F1 增量（2026-12-18 · async 子图 wrapper / 状态聚合 / 流式孪生）──
+
+
+async def _adrive_child_streamed_async(
+    child_graph: "CompiledGraph",
+    child_input: StateDict | None,
+    patched: RunConfig,
+    task_ns: str,
+) -> dict[str, Any]:
+    """stream 父会话下的 async 子图驱动（同步 ``_drive_child_streamed`` 对位）。"""
+    ns_tuple = ns_to_stream_tuple(task_ns)
+    parent_modes = current_sub_modes()
+    modes = tuple(dict.fromkeys((*parent_modes, "updates", "values")))
+    run_id = uuid.uuid4().hex
+    interrupts: tuple[Any, ...] | None = None
+    final: dict[str, Any] | None = None
+    async for envelope in _astream_main_loop(
+        child_graph, child_input, patched, modes, run_id
+    ):
+        mode = envelope["stream_mode"]
+        payload = envelope["payload"]
+        if (
+            mode == "updates"
+            and isinstance(payload, dict)
+            and "__interrupt__" in payload
+        ):
+            interrupts = tuple(payload["__interrupt__"])
+        elif (
+            mode == "values"
+            and isinstance(payload, dict)
+            and "__interrupt__" not in payload
+        ):
+            final = dict(payload)
+        if mode in parent_modes:
+            push_subgraph_event(ns_tuple, envelope)
+    if interrupts is not None:
+        raise GraphInterrupt(interrupts)
+    return final if final is not None else {}
+
+
+def _make_async_subgraph_runner(
+    child_graph: "CompiledGraph",
+    *,
+    parent_keys: tuple[str, ...],
+    child_keys: tuple[str, ...],
+):
+    """async 子图 wrapper 工厂（W4 镜像 · B27F1 同步面为母版）。"""
+
+    async def _asubgraph_run(node_input: dict[str, Any]) -> dict[str, Any]:
+        run_config = current_run_config()
+        parent_saver = current_run_saver()
+        scratchpad = current_scratchpad()
+        task_ns = current_task_ns()
+        seed = list(scratchpad.resume) if scratchpad is not None else []
+        pinned = (
+            bool(seed)
+            and scratchpad is not None
+            and scratchpad.existing is not None
+        )
+        configurable = (
+            dict(run_config.configurable) if run_config is not None else {}
+        )
+        configurable.pop("checkpoint_id", None)
+        configurable[CHECKPOINT_NS_KEY] = task_ns
+        if parent_saver is not None:
+            configurable[_CHECKPOINTER_CONFIG_KEY] = parent_saver
+        if pinned:
+            configurable[RESUME_SEED_KEY] = seed
+            configurable[RESUMING_KEY] = True
+        patched = RunConfig(
+            thread_id=(
+                run_config.resolved_thread_id() if run_config is not None else None
+            ),
+            context=(run_config.context if run_config is not None else None),
+            metadata=(run_config.metadata if run_config is not None else {}),
+            tags=(run_config.tags if run_config is not None else ()),
+            configurable=configurable,
+            max_concurrency=(
+                run_config.max_concurrency if run_config is not None else None
+            ),
+            recursion_limit=(
+                run_config.recursion_limit if run_config is not None else 10007
+            ),
+        )
+        child_input: StateDict | None = (
+            None
+            if pinned
+            else {key: node_input[key] for key in child_keys if key in node_input}
+        )
+        try:
+            with bind_nested():
+                if current_subgraph_streaming():
+                    final_state = await _adrive_child_streamed_async(
+                        child_graph, child_input, patched, task_ns
+                    )
+                else:
+                    child_saver = _resolve_run_checkpointer(
+                        child_graph.checkpointer, patched
+                    )
+                    result = await arun_graph(
+                        child_graph._spec,
+                        child_input,
+                        checkpointer=child_saver,
+                        config=patched,
+                        node_cache=child_graph._effective_node_cache(),
+                    )
+                    final_state = dict(result.state)
+        except GraphInterrupt as exc:
+            if scratchpad is not None and exc.args and exc.args[0]:
+                scratchpad.existing = exc.args[0][0]
+                scratchpad.bubbled = tuple(exc.args[0])
+            raise
+        if scratchpad is not None and seed:
+            scratchpad.resume = []
+        return {key: final_state[key] for key in parent_keys if key in final_state}
+
+    _asubgraph_run.__freegraph_subgraph__ = True
+    _asubgraph_run.__freegraph_async_capable__ = True
+    return _asubgraph_run
+
+
+def _aggregate_subgraph_states_async(
+    graph: "CompiledGraph",
+    snapshot: StateSnapshot,
+    saver: Any,
+    cfg: RunConfig,
+) -> Any:
+    """async ``get_state(subgraphs=True)`` 的子图聚合（经 ``saver.aget_tuple``）。"""
+
+    async def _run() -> StateSnapshot:
+        thread_id = cfg.resolved_thread_id()
+        loop_ns = cfg.configurable.get("checkpoint_ns") or ""
+        new_tasks: list[Any] = []
+        changed = False
+        for task in snapshot.tasks:
+            record = graph._builder_spec.node_records.get(task.name)
+            child_graph = (
+                record.action
+                if record is not None and isinstance(record.action, CompiledGraph)
+                else None
+            )
+            if child_graph is None:
+                new_tasks.append(task)
+                continue
+            task_key = task.id
+            child_ns = assemble_task_ns(
+                loop_ns, task.name, task_ns_segment(thread_id, task_key)
+            )
+            child_cfg = RunConfig(
+                thread_id=thread_id,
+                configurable={"checkpoint_ns": child_ns},
+            )
+            child_tuple = await saver.aget_tuple(child_cfg)
+            if child_tuple is None:
+                new_tasks.append(task)
+                continue
+            child_snapshot = _state_read.assemble_snapshot(
+                child_tuple.snapshot,
+                child_tuple.scheduler,
+                child_tuple.pending_writes,
+                apply_values=True,
+                spec=child_graph._spec,
+            )
+            child_snapshot = await _aggregate_subgraph_states_async(
+                child_graph, child_snapshot, saver, child_cfg
+            )
+            new_tasks.append(task._replace(state=child_snapshot))
+            changed = True
+        if not changed:
+            return snapshot
+        return snapshot._replace(tasks=tuple(new_tasks))
+
+    return _run()
+
+async def _astream_main_loop(
+    graph,
+    input: StateDict,
+    config: RunConfig | Mapping[str, Any] | None,
+    modes: tuple[str, ...],
+    run_id: str,
+) -> Iterator[dict[str, Any]]:
+    """L3 主循环：反复驱动 L2 私有单轮入口（与上游 ``while loop.tick()`` 同构）。"""
+    spec = graph._spec
+    mode = _trace_mode(graph._tracer)
+    if mode == _TRACE_OWN:
+        from .observability._inject import trace_run_scope
+
+        trace_cm: Any = trace_run_scope(graph._tracer)
+    elif mode == _TRACE_MASK:
+        from .observability._inject import trace_run_scope
+
+        trace_cm = trace_run_scope(None)
+    else:
+        trace_cm = nullcontext()
+    # ⚠️ B31F1（2026-12-13 · FR-006）：store 绑定于 stream 共同内环 ——
+    # stream / stream_events / v3 投影三入口共环（research 遗留项 4 闭环：
+    # 三入口均经本方法 ⇒ 单点绑定全覆盖）。
+    # B7F2 增量（FR-026 · DD-19）：运行期 bool / config 覆盖解析同落本内环
+    # （单点 ⇒ stream / stream_events / v3 投影三入口全覆盖）。
+    checkpointer = _resolve_run_checkpointer(graph.checkpointer, config)
+    # B7F2 增量（FR-027 · DD-21）：有效缓存后端两级回落（单点解析一次）。
+    node_cache = graph._effective_node_cache()
+    with (
+        trace_cm,
+        bind_store(graph.store),
+        StreamSession(spec, input, config, run_id=run_id) as session,
+    ):
+        thread_id = session.thread_id
+        run_config = resolve_config(config)
+        # B27F1 · T020 补漏：stream 路径的 loop ns（任务 ns 装配式的
+        # parent_ns 输入 · 与 _run_graph_loop 同款口径 · D-07 探针实证）
+        loop_ns = run_config.configurable.get("checkpoint_ns") or ""
+        writer: StreamCheckpointWriter | None = None
+        if (
+            "checkpoints" in modes
+            and checkpointer is not None
+            and not isinstance(checkpointer, bool)
+            and thread_id
+        ):
+            writer = StreamCheckpointWriter(spec, checkpointer, run_config)
+            written = writer.prepare(session.state)
+            if written is not None:
+                yield _event(
+                    "checkpoints",
+                    writer.snapshot_of(written),
+                    run_id,
+                    thread_id,
+                )
+        if "values" in modes:
+            yield _event(
+                "values",
+                _full_state(spec, session.initial_sparse),
+                run_id,
+                thread_id,
+            )
+
+        round_index = 1
+        while True:
+            step = round_index
+            round_index += 1
+            if writer is not None:
+                collector, token = bind_error_interrupts()
+            else:
+                collector, token = [], None
+            try:
+                result = await _astream_tick(
+                    spec,
+                    session.state,
+                    max_steps=session.max_steps,
+                    max_concurrency=session.max_concurrency,
+                    route_config=session.route_config,
+                    node_cache=node_cache,
+                    loop_ns=loop_ns,  # B27F1 · T020 补漏
+                )
+            except GraphInterrupt as exc:
+                if token is not None:
+                    reset_error_interrupts(token)
+                interrupts = tuple(exc.args[0]) if exc.args else ()
+                for value in session.take_custom():
+                    if "custom" in modes:
+                        yield _event("custom", value, run_id, thread_id)
+                if "updates" in modes:
+                    yield _event(
+                        "updates",
+                        {"__interrupt__": interrupts},
+                        run_id,
+                        thread_id,
+                    )
+                captured = session.take_round_tasks()
+                if "tasks" in modes:
+                    for task in captured:
+                        yield _event("tasks", task, run_id, thread_id)
+                if "debug" in modes:
+                    for task in captured:
+                        yield _debug_event(step, task, run_id, thread_id)
+                if "values" in modes:
+                    sparse = dict(session.sparse_state())
+                    sparse["__interrupt__"] = interrupts
+                    yield _event(
+                        "values",
+                        _full_state(spec, sparse),
+                        run_id,
+                        thread_id,
+                    )
+                if writer is not None:
+                    written = writer.on_interrupt(
+                        session.state, captured, interrupts
+                    )
+                    yield _event(
+                        "checkpoints",
+                        writer.snapshot_of(written),
+                        run_id,
+                        thread_id,
+                    )
+                break
+            except BaseException:
+                if token is not None:
+                    reset_error_interrupts(token)
+                for value in session.take_custom():
+                    if "custom" in modes:
+                        yield _event("custom", value, run_id, thread_id)
+                if writer is not None:
+                    writer.on_error(collector)
+                raise
+            else:
+                if token is not None:
+                    reset_error_interrupts(token)
+
+            if result is None:
+                break
+
+            for value in session.take_custom():
+                if "custom" in modes:
+                    yield _event("custom", value, run_id, thread_id)
+            if "updates" in modes:
+                for task in result.tasks:
+                    yield _event(
+                        "updates",
+                        {task.name: task.result},
+                        run_id,
+                        thread_id,
+                    )
+            if "tasks" in modes:
+                for task in result.tasks:
+                    yield _event("tasks", task, run_id, thread_id)
+            if "debug" in modes:
+                for task in result.tasks:
+                    yield _debug_event(step, task, run_id, thread_id)
+            if "values" in modes:
+                yield _event(
+                    "values",
+                    _full_state(spec, result.state),
+                    run_id,
+                    thread_id,
+                )
+            if writer is not None:
+                written = writer.after_result(session.state, result)
+                yield _event(
+                    "checkpoints",
+                    writer.snapshot_of(written),
+                    run_id,
+                    thread_id,
+                )
+
+
+async def _astream_main_loop_tagged(
+    graph,
+    input: StateDict,
+    config: RunConfig | Mapping[str, Any] | None,
+    modes: tuple[str, ...],
+    run_id: str,
+) -> Iterator[tuple[tuple[str, ...], dict[str, Any]]]:
+    """**B27F1 · T013**：``subgraphs=True`` 穿透管道（R-9 / I-10）。
+
+    产出 ``(ns, 四键信封)`` 二元组：**根事件** ns =
+    ``ns_to_stream_tuple(本 loop ns)``（普通根 = ``()`` · F-6 / KEEP-1）；
+    **子层事件**来自扇出收集器（wrapper ``push_subgraph_event`` ·
+    每轮 tick 后**先排空收集器再发本层事件** ⇒ 子层先于父层 ·
+    P-hitl / D-09 顺序判词）。
+
+    ``bind_subgraph_fanout`` / ``bind_sub_modes`` 在本生成器体绑定
+    （worker 线程经 ``copy_context()`` 继承 ⇒ wrapper 可写 · 父内环可读）；
+    ``run_config`` / stream 驱动形态由 ``StreamSession`` 绑定（单点）。
+
+    ⚠️ 错误路径：内环异常 ⇒ 收集器残留**弃置**（异常原样传播 · 事件
+    顺序判词不适用）。
+    """
+    run_config = resolve_config(config)
+    root_ns = ns_to_stream_tuple(
+        run_config.configurable.get("checkpoint_ns") or ""
+    )
+    collector: list[tuple[tuple[str, ...], dict[str, Any]]] = []
+    with bind_subgraph_fanout(collector), bind_sub_modes(modes):
+        async for envelope in _astream_main_loop(graph, input, config, modes, run_id):
+            for ns, child_envelope in take_subgraph_events():
+                yield (ns, child_envelope)
+            yield (root_ns, envelope)
+        for ns, child_envelope in take_subgraph_events():
+            yield (ns, child_envelope)

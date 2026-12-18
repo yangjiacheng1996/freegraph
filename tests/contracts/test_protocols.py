@@ -61,6 +61,17 @@ CHECKPOINTER_METHODS = {
     "prune",
     "get_delta_channel_history",
     "with_allowlist",
+    # ── 2026-12-18 B30F1 async 十法（拆分而不删 · 上游 async 对应物）──
+    "aget",
+    "aget_tuple",
+    "alist",
+    "aput",
+    "aput_writes",
+    "adelete_thread",
+    "adelete_for_runs",
+    "acopy_thread",
+    "aprune",
+    "aget_delta_channel_history",
 }
 
 STORE_METHODS = {
@@ -70,6 +81,13 @@ STORE_METHODS = {
     "delete",
     "list_namespaces",
     "batch",
+    # ── 2026-12-18 B30F1 async 六法 ──
+    "aget",
+    "asearch",
+    "aput",
+    "adelete",
+    "alist_namespaces",
+    "abatch",
 }
 
 
@@ -274,6 +292,14 @@ COMPILED_GRAPH_METHODS = {
     "update_state",
     # ⚠️ 2026-12-11 B16F1 增量（T-2 · Q2=A · spec FR-028 · 拆分而不删）：方法集 7 → 8
     "bulk_update_state",
+    # ── 2026-12-18 B30F1 async 七法（拆分而不删）──
+    "ainvoke",
+    "astream",
+    "astream_events",
+    "aget_state",
+    "aget_state_history",
+    "aupdate_state",
+    "abulk_update_state",
 }
 
 
@@ -535,18 +561,34 @@ class TestIncrement20261204:
         assert by_name["task_id"].default is None
 
     @pytest.mark.parametrize("proto", [Checkpointer, Store, CompiledGraph])
-    def test_no_async_members(self, proto: type) -> None:
-        """SC-022 / SC-023：三协议的 **async 成员数 == 0**（FR-201 · async 归 B30F1）。"""
-        async_members: list[str] = []
+    def test_async_members_exact(self, proto: type) -> None:
+        """B30F1（拆分而不删）：异步成员集合恰为十法/六法/七法（FR-201 交接兑现）。
+
+        ⚠️ 原 ``test_no_async_members``（SC-022/SC-023 · FR-201 排期裁定「async 归
+        B30F1」）为 B2F1 增量时点历史口径；B30F1 交付后翻为 async 成员恰集断言。
+        """
+        expected = {
+            "Checkpointer": {
+                "aget", "aget_tuple", "alist", "aput", "aput_writes",
+                "adelete_thread", "adelete_for_runs", "acopy_thread", "aprune",
+                "aget_delta_channel_history",
+            },
+            "Store": {
+                "aget", "asearch", "aput", "adelete", "alist_namespaces", "abatch",
+            },
+            "CompiledGraph": {
+                # astream / astream_events / aget_state_history 按契约是普通 def
+                # 返回异步迭代器 / awaitable（非 coroutine function）
+                "ainvoke", "aget_state", "aupdate_state", "abulk_update_state",
+            },
+        }[proto.__name__]
+        async_members: set[str] = set()
         for name in _protocol_methods(proto):
             attr = inspect.getattr_static(proto, name)
             func = attr.fget if isinstance(attr, property) else attr
             if inspect.iscoroutinefunction(func):
-                async_members.append(name)
-        assert async_members == [], (
-            f"{proto.__name__} MUST NOT 含 async 成员（FR-201 · async 签名归 B30F1）："
-            f"{async_members}"
-        )
+                async_members.add(name)
+        assert async_members == expected, (proto.__name__, async_members)
 
     def test_store_batch_first_param_is_ops(self) -> None:
         """SC-023：``Store.batch`` 首参名 == ``ops``（逐字对齐上游 :733）。"""
@@ -630,7 +672,7 @@ from freegraph.contracts import Checkpointer
 from typing import get_type_hints
 import inspect
 
-assert len(contracts.__all__) == 50, contracts.__all__  # ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7 · RetryPolicy/default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/NodeTimeoutError）；此前 2026-12-11 B16F1 增量：30 → 31（+StateUpdate · Q2=A · T-1）
+assert len(contracts.__all__) == 52, contracts.__all__  # ⚠️ 2026-12-18 B30F1 增量：50 → 52（+AsyncGraphRunStream / NodeCancelledError） · ⚠️ 2026-12-15 B27F1 增量：49 → 50（+ParentCommand 载体 1 · T035 追认） · ⚠️ 2026-12-13 B31F1 增量：38 → 49（+Store 载体 11） · ⚠️ 2026-12-12 B29F1 增量：31 → 38（+节点策略载体 7 · RetryPolicy/default_retry_on/CachePolicy/TracePolicy/omit_payload/NodeError/NodeTimeoutError）；此前 2026-12-11 B16F1 增量：30 → 31（+StateUpdate · Q2=A · T-1）
 for name in contracts.__all__:
     getattr(contracts, name)
 for attr_name, attr in vars(Checkpointer).items():

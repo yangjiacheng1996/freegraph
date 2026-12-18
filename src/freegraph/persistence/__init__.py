@@ -28,6 +28,7 @@ L2 / L3 / L5；零第三方依赖、零环境变量、零出站。门面 ``freeg
 from __future__ import annotations
 
 from ._types import CheckpointTuple
+from .aio import AsyncSqliteSaver, AsyncSqliteStore
 from .memory import InMemorySaver, MemorySaver
 from .sqlite import SqliteSaver
 from .sqlite_store import SqliteStore
@@ -40,4 +41,6 @@ __all__ = [
     "SqliteSaver",
     "InMemoryStore",
     "SqliteStore",
+    "AsyncSqliteSaver",
+    "AsyncSqliteStore",
 ]

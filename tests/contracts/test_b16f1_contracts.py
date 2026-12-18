@@ -81,6 +81,8 @@ def test_no_new_l1_exception_types() -> None:
         "NodeTimeoutError",
         "InvalidNamespaceError",
         "ParentCommand",
+        # ── 2026-12-18 B30F1 增量（合法加性）──
+        "NodeCancelledError",
     }
 
 
@@ -95,6 +97,9 @@ def test_persistence_exports_and_facade_stay_unchanged() -> None:
         "SqliteSaver",
         "InMemoryStore",
         "SqliteStore",
+        # ── 2026-12-18 B30F1 增量：6 → 8 ──
+        "AsyncSqliteSaver",
+        "AsyncSqliteStore",
     }
     facade = importlib.import_module("freegraph.graph")
     assert not hasattr(facade, "MemorySaver")
