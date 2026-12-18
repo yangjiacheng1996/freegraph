@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import importlib.util
+import json
 import operator
 import sys
 import tempfile
@@ -237,9 +238,19 @@ def _gap3() -> list[str]:
         failures.append(
             f"GAP-3: fan-out 描述符数 sync={len(sync_desc)} async={len(async_desc)} != 2"
         )
-    elif sync_desc != async_desc:
+    elif _canonical(sync_desc) != _canonical(async_desc):
+        # 并发完成顺序不保证稳定（同步 = 线程池 / 异步 = 事件循环）⇒ 按描述符内容做
+        # **与顺序无关**的多重集比较（禁止直接比较 list 顺序 —— macOS 上曾偶发误报）。
         failures.append(f"GAP-3: async 与同步描述符不同构\n  sync={sync_desc!r}\n  async={async_desc!r}")
     return failures
+
+
+def _canonical(descriptors: list[dict[str, Any]]) -> list[str]:
+    """把描述符列表规范化成与顺序无关的可比较形态（多重集 · 排序后的 JSON 文本）。"""
+    return sorted(
+        json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+        for item in descriptors
+    )
 
 
 def _gap4() -> list[str]:
