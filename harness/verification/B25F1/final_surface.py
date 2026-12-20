@@ -53,7 +53,7 @@ EXPECTED_COUNTS: dict[str, int] = {
     "freegraph.contracts": 52,
     "freegraph.runtime": 32,
     "freegraph.observability": 8,
-    "freegraph.persistence": 8,
+    "freegraph.persistence": 9,  # 2026-12-20 B15F1 增量：8 → 9（+TypeCodec · X-11）
 }
 EXPECTED_COMPAT_ROWS = 59
 

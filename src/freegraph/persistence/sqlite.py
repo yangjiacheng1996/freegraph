@@ -38,11 +38,11 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Any
 
-from freegraph.contracts._delta import DeltaChannelHistory
-from freegraph.contracts.types import RunConfig, StateSnapshot
+from freegraph.contracts._delta import DeltaChannelHistory, _DeltaSnapshot
+from freegraph.contracts.types import Interrupt, RunConfig, StateSnapshot
 
 from . import _json
-from ._types import CheckpointTuple
+from ._types import CheckpointTuple, TypeCodec
 from .memory import _WRITES_IDX_MAP
 
 __all__ = ["SqliteSaver"]
@@ -192,6 +192,11 @@ class SqliteSaver:
         # ``with_allowlist`` 浅克隆时替换；缺省空 ⇒ 门禁按「清单外不可表达形态
         # 显式失败」运行（纯 JSON 集恒可序列化 · 不因空清单收窄）。
         self._extra_allowlist: tuple[tuple[str, ...], ...] = ()
+        # 2026-12-20 B15F1 增量：通用 duck-typed 登记表（spec 裁定 20 · FR-118 ·
+        # X-11）。``with_registered_types`` 浅克隆时替换（**原实例零变化**）；缺省
+        # 空 ⇒ 纯 JSON 快路径（FR-119 · 行为与 2026-12-08 基线逐字节一致）。
+        self._registered_types: tuple[TypeCodec, ...] = ()
+        self._registered_codecs: Any = _json._EMPTY_REGISTRY
 
     # ── 构造入口（上游同款）─────────────────────────────────────────
 
@@ -260,8 +265,8 @@ class SqliteSaver:
         ns = row[1] if isinstance(row[1], str) else ""
         checkpoint_id = row[2]
         parent_id = row[3]
-        values = _json.decode_values(row[4])
-        metadata = _json.decode_metadata(row[5])
+        values = _json.decode_values(row[4], registry=self._registered_codecs)
+        metadata = _json.decode_metadata(row[5], registry=self._registered_codecs)
         created_at = row[6]
         snapshot_config = RunConfig(
             thread_id=thread_id,
@@ -309,7 +314,9 @@ class SqliteSaver:
         finally:
             cursor.close()
         return tuple(
-            (task_id, channel, _json.decode_write_value(channel, value))
+            (task_id, channel, _json.decode_write_value(
+                channel, value, registry=self._registered_codecs
+            ))
             for task_id, channel, value in rows
         )
 
@@ -416,7 +423,9 @@ class SqliteSaver:
                         if before_id and cid >= str(before_id):
                             continue
                         if filter:
-                            metadata = _json.decode_metadata(row[5])
+                            metadata = _json.decode_metadata(
+                                row[5], registry=self._registered_codecs
+                            )
                             if not _metadata_matches(metadata, filter):
                                 continue
                         if remaining is not None:
@@ -442,9 +451,13 @@ class SqliteSaver:
             raise TypeError("metadata must be a Mapping")
 
         values_json = _json.encode_values(
-            values, extra_allowlist=self._extra_allowlist
+            values,
+            extra_allowlist=self._extra_allowlist,
+            registry=self._registered_codecs,
         )
-        metadata_json = _json.encode_metadata(metadata)
+        metadata_json = _json.encode_metadata(
+            metadata, registry=self._registered_codecs
+        )
         explicit = _checkpoint_id(config)
         explicit_id = explicit if isinstance(explicit, str) and explicit else None
         # B27F1 · T018（I-9 开列 · 缺省 '' = 既有行为逐字）
@@ -511,10 +524,10 @@ class SqliteSaver:
         callback = self._on_checkpoint
         if callback is not None:
             snapshot = StateSnapshot(
-                values=_json.decode_values(values_json),
+                values=_json.decode_values(values_json, registry=self._registered_codecs),
                 next=tuple(metadata.get("next") or ()),
                 config=result,
-                metadata=_json.decode_metadata(metadata_json),
+                metadata=_json.decode_metadata(metadata_json, registry=self._registered_codecs),
                 created_at=created_at,
                 parent_config=(
                     RunConfig(
@@ -572,7 +585,10 @@ class SqliteSaver:
                     inner_index,
                     channel,
                     _json.encode_write_value(
-                        channel, value, extra_allowlist=self._extra_allowlist
+                        channel,
+                        value,
+                        extra_allowlist=self._extra_allowlist,
+                        registry=self._registered_codecs,
                     ),
                 )
             )
@@ -962,6 +978,71 @@ class SqliteSaver:
             return self
         clone = copy.copy(self)
         clone._extra_allowlist = tuple(extra_allowlist)
+        return clone
+
+    def with_registered_types(
+        self, type_codecs: Collection[TypeCodec]
+    ) -> SqliteSaver:
+        """返回**浅克隆**并携带通用 duck-typed 登记表（裁定 20 · Q1=A · X-11）。
+
+        语义仿 ``with_allowlist``（空早退 / 浅克隆 · 上游 ``base:750`` 同款）：
+
+        * ``type_codecs`` 为空 ⇒ **返回 ``self``**（同款早退）；
+        * 非空 ⇒ ``copy.copy`` **浅克隆**（``conn`` / 锁 / 存储句柄**共享** ·
+          **原实例零变化**）+ 携带**独立登记表**（链式调用以当前表为基底并集
+          追加 · 不覆盖原实例）。
+
+        **登记面 = 校验面**（research D-29 · ``with_allowlist`` 的「未知条目忽略」
+        PD-2 口径**不适用**）：参数非 ``Collection`` / ``None`` / 字符串 / 含非
+        ``TypeCodec`` 元素 ⇒ ``TypeError``；重复登记（同 ``cls`` / 同 ``type_id``）
+        或登记保留类型（``Interrupt`` / ``_DeltaSnapshot`` 及其子类）⇒ ``ValueError``；
+        编 / 解码任一侧缺省鸭子协议不可用 ⇒ ``TypeError``（点名 ``cls``）。
+        **不静默覆盖**（需替换 ⇒ 在新 saver 上登记）。
+
+        与 ``with_allowlist`` **并行正交**（裁定 23）：登记即授权（不查询允许清单）；
+        两方法任意顺序链式调用互不覆盖。
+        """
+        # ① 登记面 = 校验面（种类错误 ⇒ TypeError · research D-29）
+        if (
+            type_codecs is None
+            or isinstance(type_codecs, (str, bytes))
+            or not isinstance(type_codecs, Collection)
+        ):
+            raise TypeError("type_codecs must be a Collection[TypeCodec]")
+        new_codecs = tuple(type_codecs)
+        for codec in new_codecs:
+            if not isinstance(codec, TypeCodec):
+                raise TypeError(
+                    f"type_codecs must contain only TypeCodec, "
+                    f"got {type(codec).__name__}"
+                )
+        # ② 空集合 ⇒ 返回 self（仿 with_allowlist 早退）
+        if not new_codecs:
+            return self
+        # ③ 合并 + 保留 / 重复校验（值错误 ⇒ ValueError · 原实例零变化）
+        merged = self._registered_types + new_codecs
+        seen_cls: set[type] = set()
+        seen_ids: set[str] = set()
+        for codec in merged:
+            if issubclass(codec.cls, (Interrupt, _DeltaSnapshot)):
+                raise ValueError(
+                    f"cannot register reserved type {codec.cls.__name__} via "
+                    "with_registered_types (dedicated channel: __interrupt__ / "
+                    "with_allowlist)"
+                )
+            resolved_id = codec.resolved_type_id
+            if codec.cls in seen_cls:
+                raise ValueError(f"duplicate registration for type {codec.cls.__name__}")
+            if resolved_id in seen_ids:
+                raise ValueError(f"duplicate type_id {resolved_id!r}")
+            seen_cls.add(codec.cls)
+            seen_ids.add(resolved_id)
+        # ④ 解析校验（编 / 解码任一侧缺鸭子协议 ⇒ TypeError · research D-30）
+        resolved = _json._resolve_codecs(merged)
+        # ⑤ 浅克隆 + 携带（原实例零变化 · conn / 锁共享）
+        clone = copy.copy(self)
+        clone._registered_types = merged
+        clone._registered_codecs = resolved
         return clone
 
     # ── B30F1 增量（2026-12-18 · async 十法 · asyncio.to_thread 薄包装 · IC-1）──

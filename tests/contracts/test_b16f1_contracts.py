@@ -90,6 +90,7 @@ def test_persistence_exports_and_facade_stay_unchanged() -> None:
     persistence = importlib.import_module("freegraph.persistence")
     # ⚠️ 2026-12-13 B31F1 增量基线更新：+InMemoryStore + SqliteStore（只增不删 ·
     # SqliteStore = 裁决 B 增量）
+    # ⚠️ 2026-12-20 B15F1 增量基线更新：8 → 9（+TypeCodec · X-11 · 只增不删）
     assert set(persistence.__all__) == {
         "MemorySaver",
         "InMemorySaver",
@@ -100,6 +101,8 @@ def test_persistence_exports_and_facade_stay_unchanged() -> None:
         # ── 2026-12-18 B30F1 增量：6 → 8 ──
         "AsyncSqliteSaver",
         "AsyncSqliteStore",
+        # ── 2026-12-20 B15F1 增量：8 → 9（+TypeCodec · X-11 · 只增不删）──
+        "TypeCodec",
     }
     facade = importlib.import_module("freegraph.graph")
     assert not hasattr(facade, "MemorySaver")

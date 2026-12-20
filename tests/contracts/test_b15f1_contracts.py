@@ -130,7 +130,9 @@ def test_no_third_party_imports_in_implementation_paths() -> None:
     import sys
 
     allowed_roots = set(sys.stdlib_module_names) | {"freegraph"}
-    for name in ("sqlite.py", "_json.py"):
+    # 2026-12-20 B15F1 增量：同批扫 `_types.py`（TypeCodec 新模块 · FR-126 ·
+    # 白名单隐含排除 pydantic / msgpack / pickle —— 非 stdlib 即违规）。
+    for name in ("sqlite.py", "_json.py", "_types.py"):
         tree = ast.parse((PERSISTENCE / name).read_text(encoding="utf-8"), filename=name)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -172,6 +174,8 @@ def test_persistence_all_unchanged() -> None:
 
     ⚠️ 2026-12-13 B31F1 增量基线更新：4 → 6（+InMemoryStore + SqliteStore ·
     只增不删 —— 基线四符号逐字保留纪律不变 · SqliteStore = 裁决 B 增量）。
+    ⚠️ 2026-12-20 B15F1 增量基线更新：8 → 9（+TypeCodec · X-11 · 发起者 2026-12-20
+    追认 · 只增不删 —— 原八符号逐字保留纪律不变）。
     """
     persistence = importlib.import_module("freegraph.persistence")
     assert persistence.__all__ == [
@@ -184,6 +188,8 @@ def test_persistence_all_unchanged() -> None:
         # ── 2026-12-18 B30F1 增量：6 → 8 ──
         "AsyncSqliteSaver",
         "AsyncSqliteStore",
+        # ── 2026-12-20 B15F1 增量：8 → 9（+TypeCodec · X-11 · 只增不删）──
+        "TypeCodec",
     ]
 
 
@@ -216,3 +222,55 @@ def test_upstream_sqlite_saver_not_installed() -> None:
     except PackageNotFoundError:
         installed = False
     assert not installed, "上游 sqlite saver MUST NOT 安装（只读源码参照）"
+
+
+# ══ 2026-12-20 B15F1 增量 · 通用 duck-typed 序列化门禁（T116 · SC-116 / SC-120 / SC-121）══
+
+
+def test_duck_serde_decode_path_no_arbitrary_import() -> None:
+    """⑥ 受控反序列化红线（K-20 · FR-122 · SC-116）：``persistence/**`` 解码路径
+    零 ``importlib`` / ``__import__`` / ``eval`` / ``exec``（AST 静态断言）。
+
+    通用 duck-typed serde 的受控边界：只按**执行读取实例的登记表** ``type_id`` 重建，
+    **MUST NOT** 按 JSON 中任意字符串导入模块 / 执行代码。
+    """
+    import ast
+
+    forbidden_calls = {"__import__", "eval", "exec"}
+    forbidden_roots = {"importlib"}
+    for path in sorted(PERSISTENCE.glob("*.py")):
+        name = path.name
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=name)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert alias.name.split(".")[0] not in forbidden_roots, (name, alias.name)
+            elif isinstance(node, ast.ImportFrom):
+                if node.module:
+                    assert node.module.split(".")[0] not in forbidden_roots, (name, node.module)
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                assert node.func.id not in forbidden_calls, (name, node.func.id)
+
+
+def test_duck_serde_dependencies_empty_and_only_otlp() -> None:
+    """⑦ 零依赖红线（FR-126 · SC-120）：``dependencies == []`` ·
+    ``[project.optional-dependencies]`` 键集 == ``{"otlp"}``（pydantic MUST NOT 进入）。
+    """
+    import tomllib
+
+    data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert data["dependencies"] == []
+    assert set(data.get("optional-dependencies", {})) == {"otlp"}
+
+
+def test_duck_serde_facade_zero_new_and_memory_untouched() -> None:
+    """⑧ 冻结面（FR-125 · SC-121 · G18 / H-8）：门面 ``freegraph.graph`` 恒 11 符号
+    （``TypeCodec`` / ``with_registered_types`` **MUST NOT** 转出）；``MemorySaver``
+    源文件零 ``with_registered_types``（deepcopy 行为不变）。
+    """
+    facade = importlib.import_module("freegraph.graph")
+    assert len(facade.__all__) == 11
+    assert "TypeCodec" not in facade.__all__
+    assert not hasattr(facade, "with_registered_types")
+    # MemorySaver 无登记入口（H-8 · 零改动）
+    assert not hasattr(importlib.import_module("freegraph.persistence").MemorySaver, "with_registered_types")

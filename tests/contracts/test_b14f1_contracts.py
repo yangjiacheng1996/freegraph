@@ -23,6 +23,7 @@ def test_public_exports_and_alias() -> None:
 
     # ⚠️ 2026-12-13 B31F1 增量基线更新：4 → 6（+InMemoryStore + SqliteStore ·
     # store 与 checkpointer 正交 · Q1 导入面 · 裁决 B 增量 · 只增不删）
+    # ⚠️ 2026-12-20 B15F1 增量基线更新：8 → 9（+TypeCodec · X-11 · 只增不删）
     assert persistence.__all__ == [
         "MemorySaver",
         "InMemorySaver",
@@ -33,6 +34,8 @@ def test_public_exports_and_alias() -> None:
         # ── 2026-12-18 B30F1 增量：6 → 8（+AsyncSqliteSaver +AsyncSqliteStore · Q4=A）──
         "AsyncSqliteSaver",
         "AsyncSqliteStore",
+        # ── 2026-12-20 B15F1 增量：8 → 9（+TypeCodec · X-11 · 只增不删）──
+        "TypeCodec",
     ]
     assert persistence.InMemorySaver is persistence.MemorySaver
     assert persistence.CheckpointTuple is not None

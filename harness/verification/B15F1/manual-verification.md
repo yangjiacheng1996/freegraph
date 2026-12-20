@@ -214,3 +214,91 @@ D-17 对齐上游 `if tid not in next_tasks: continue`：仅合并 `snapshot.nex
   （ubuntu-24.04 · 3.14）/（ubuntu-24.04-arm · 3.11）。
 - **Windows 并发写用例**（立项书 §3.5 既有义务）随 windows-2025 两档**真跑通过**。
 - 无失败 job ⇒ 无修理项；无 pytest Artifact 下载需求（如有需要须认证下载）。
+
+---
+
+## 2026-12-20 增量（通用 duck-typed 持久化序列化 · freechain Q38 承接）· 人工验证记录
+
+> 规范性来源：`specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20 ·
+> 裁定 20…25 · FR-118…FR-128 · SC-113…SC-121）+ `plan.md` 增量节（P17…P22）+
+> `tasks.md` 增量节（T102…T124）。**任务**：T120（R-13）。
+
+### 1. 环境
+
+- Python 3.11（`.venv`）· freegraph  editable 安装（`_editable_impl_freegraph.pth`）。
+- 上游 `langgraph-checkpoint-sqlite` **未安装**（uv 缓存只读参照 · MUST NOT pip）。
+- 真实 pydantic v2 **已装**（`.venv`）⇒ `importorskip("pydantic")` 用例真跑（非 skip）。
+
+### 2. 步骤（T102 沙箱 + T103–T117 实现 + 验证）
+
+1. **T102 沙箱红点实证**：`/tmp/opencode/b15f1-sandbox` 最小探针（`TypeCodec` + `__all__` 8→9 ·
+   `PYTHONPATH` 影子）⇒ 全量 **4038 passed / 7 failed / 21 skipped**；7 红 = RED-23/24/25/26 +
+   RED-27 显形（2 pytest）+ `test_g22_isolated_env_negative_case`（**伪阳性** · `run_gate` 子进程
+   继承 `PYTHONPATH` ⇒ gate 导入干净 src）⇒ **无新增真实红点**（与预登记吻合）。
+2. **T103–T107 冻结断言预修**（拆分而不删 · 8→9 / 6→9）⇒ 6 处专项 **6 passed**。
+3. **T108–T112 实现**：`_types.py` `TypeCodec` + `_json.py` registry 通道 + `sqlite.py`
+   `with_registered_types` + 接线 + `__init__.py` `__all__` 8→9。
+4. **T113–T117 测试 / 差分 / 门禁 / 验收**（见 §3 实测）。
+
+### 3. 实际输出（本机实测 · 非空 · 2026-12-20）
+
+```text
+$ .venv/bin/python -m pytest -q tests/persistence/test_sqlite_saver_duck_serde.py
+17 passed in 0.13s                      # SC-114…SC-118 + 真实 pydantic（未 skip）
+
+$ .venv/bin/python -m pytest -q tests/differential/test_b15f1_backend_parity.py
+18 passed, 1 skipped in 0.34s           # D-31…D-33 + 跨进程 · skip = D-33 上游缺席（MUST NOT pip）
+
+$ .venv/bin/python -m pytest -q tests/contracts/test_b15f1_contracts.py
+13 passed in 0.35s                      # 含新增 3 门禁（解码零 importlib / 依赖 / 门面冻结）
+
+$ .venv/bin/python harness/verification/B15F1/acceptance.py
+共 112 条断言 · 失败 0 条
+B15F1 acceptance: PASS               # V1 九符号 + V14 组 SC-113…SC-121 + V6 漂移修正后全过
+```
+
+**V6 漂移修正（2026-12-20 · 发起者授权 · 归 B27F1 口径）**：原 V6 断言「非空
+`checkpoint_ns` ⇒ `ValueError`」为 **B27F1 前旧口径** —— B27F1 子图 `ns` 载体落地后已退役
+该守卫（`tests/runtime/test_b27f1_ns.py` §④ · T008 退役 · 非空 ns 不再 ValueError · ns 为合法
+查询维度 · `get_state` 对不存在 ns 返回 `None` · X-01「查不到返回空值」）。**拆分而不删**：
+保留 V6 三个真实失败用例（`None` / `{}` ⇒ `ValueError` · 裸 `str` ⇒ `TypeError`）· 仅把 ns 用例
+更新为「⇒ `None`」⇒ acceptance **111/112 → 112/112 PASS**（退出码 0）。
+
+$ 零依赖门禁（AST · persistence/**）
+第三方 import 违规: 0 ✓
+dependencies: [] | optional-deps: {'otlp'}        # pydantic MUST NOT 进入 ✓
+```
+
+**端到端冒烟**（`Money` 零依赖替身 · 实测）：`with_registered_types(()) is saver` ✓ ·
+浅克隆 conn 共享 / 原实例不变 ✓ · values/metadata/pending writes 往返 `isinstance` + 相等 ✓ ·
+落盘含 `__type_codec__` ✓ · 未登记 `TypeError` + 零写入 ✓ · 读侧未登记 `ValueError` ✓ ·
+`AsyncSqliteSaver` 继承往返 ✓ · 默认纯 JSON 零回归（tuple→list）✓。
+
+### 4. 结论
+
+- **T108–T117 全部落地并验证**：通用 duck-typed 序列化（`TypeCodec` / `with_registered_types`）
+  在 `SqliteSaver` / `AsyncSqliteSaver` 生效；默认纯 JSON 行为**逐字节不变**（FR-119）；
+  受控反序列化（只查实例登记表 · 零任意 import · FR-122）；未登记对象 `TypeError` + 零写入（FR-123）。
+- **零依赖红线不破**：`dependencies == []` · persistence/** 零第三方 import · pydantic 仅鸭子探测
+  （零 import）· 真实 pydantic 用例函数体内 `importorskip`（SC-120）。
+- **acceptance V1 九符号 + V14 组 + V6（漂移修正后）全过 ⇒ 112/112 PASS**（退出码 0）。
+
+### 5. 遗留问题（增量）
+
+- **`test_d05_src_freegraph_zero_diff_vs_baseline`（B25F1 发布守卫）开发期变红**：该守卫断言
+  `src/freegraph` 与 `origin/main` **零差异**；本增量合法修改了 `src/freegraph/persistence/**`
+  （未提交 / 未合并）⇒ 守卫变红。**非回归**（功能测试 1638+ 全绿）· **合并到 `origin/main` 后自动转绿**。
+  处置：**不修改该守卫**（发布完整性判据）· 待本增量提交合并后复核。
+- **acceptance V6 `checkpoint_ns`**：**已修正（2026-12-20 · 发起者授权 · 归 B27F1 口径）** ——
+  原断言「非空 ns ⇒ ValueError」为 B27F1 前旧口径，已按 B27F1 现行行为（ns 合法维度 ·
+  `get_state` 对不存在 ns 返回 `None` · X-01）更新为「⇒ None」（拆分而不删 · 保留三个真实
+  失败用例）⇒ acceptance **112/112 PASS**。（详见 §3 V6 漂移修正段。）
+
+### 追加追认（2026-12-20 · B15F1 增量 · IR-7 破本 spec 冻结面）
+
+发起者 **2026-12-20 会话** 通过 `/speckit.clarify`（Q1 = A · Q2 = A）追认本增量破冻结面：
+`freegraph.persistence.__all__` **8 → 9**（+`TypeCodec`）· `SqliteSaver` 新增公开方法
+`with_registered_types`（`AsyncSqliteSaver` 继承）· 线形新增保留判别键 `__type_codec__`
+（F-1…F-4 · X-11）。L1 `Checkpointer` 协议**零改动**（`with_registered_types` 不进协议 · B2F1 知情）·
+门面 `freegraph.graph` **零新增**（G18 · 恒 11 符号）。追认文字已落 `spec.md` 增量节
+「破冻结面登记」③ + `Clarifications > Session 2026-12-20`。**本人确认上述追认属实 · 非代签。**

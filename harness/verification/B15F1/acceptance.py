@@ -10,7 +10,8 @@
 覆盖：协议 / 导出面 / CRUD / 列表 / 删除 / 版本 / 生命周期 / 跨实例与跨进程持久化 /
 ``get_state`` 8 字段 / pending 合并口径 / next-tasks / 动态与静态挂起 / 历史倒序与
 按 id 相等 / ``checkpoints`` 流式事件 / 并发 / 零 env 零出站 /
-**2026-12-08 增量：十三法真实现抽样（SC-101…SC-112 · V13 组）**。
+**2026-12-08 增量：十三法真实现抽样（SC-101…SC-112 · V13 组）** /
+**2026-12-20 增量：通用 duck-typed 序列化抽样（SC-113…SC-121 · V14 组）**。
 
 **只依赖标准库 + ``freegraph`` 本身**；退出码 ``0`` = PASS · ``1`` = FAIL ·
 ``2`` = 环境未就绪。
@@ -114,6 +115,11 @@ def v1_protocol_and_exports() -> None:
     # 判据保留为子集 —— B31F1 追加 InMemoryStore + SqliteStore（裁决 B 增量 ·
     # store 与 checkpointer 正交 · Q1 导入面）⇒ 判据升级为「原四符号逐字保持 +
     # 新增两符号」六符号精确集合（强度不弱于原断言）。
+    # ⚠️ 2026-12-20 B15F1 增量基线更新（RED-28 · 拆分而不删 · 加性）：六符号旧断言
+    # 已漂移（B30F1 追加 AsyncSqliteSaver / AsyncSqliteStore 后未同批刷新 · RED-22′
+    # 同款腐烂再发）⇒ 刷新为**九符号**精确集合（现状八符号逐字保留 + TypeCodec ·
+    # X-11 · 发起者 2026-12-20 追认 · 只增不删纪律不变）。V14 组（SC-113…SC-121）
+    # 见下方 ``v14_duck_typed_serde``（实现轮 T117 新增）。
     check(
         persistence.__all__
         == [
@@ -123,8 +129,11 @@ def v1_protocol_and_exports() -> None:
             "SqliteSaver",
             "InMemoryStore",
             "SqliteStore",
+            "AsyncSqliteSaver",
+            "AsyncSqliteStore",
+            "TypeCodec",
         ],
-        "V1 persistence.__all__（原四符号逐字保留 + B31F1 追加两符号 · 六符号精确集合）",
+        "V1 persistence.__all__（现状八符号逐字保留 + TypeCodec · 九符号精确集合 · X-11）",
     )
     check(not hasattr(facade, "SqliteSaver"), "V1 门面不转出 SqliteSaver（G18）")
 
@@ -204,11 +213,6 @@ def v6_config_failures() -> None:
         (lambda: compiled.get_state(None), ValueError, "V6 None ⇒ ValueError（缺 thread_id）"),
         (lambda: compiled.get_state({}), ValueError, "V6 缺 thread_id ⇒ ValueError"),
         (lambda: compiled.get_state("t"), TypeError, "V6 裸 str ⇒ TypeError"),
-        (
-            lambda: compiled.get_state({"thread_id": "v6", "configurable": {"checkpoint_ns": "sub"}}),
-            ValueError,
-            "V6 非空 checkpoint_ns ⇒ ValueError",
-        ),
     ):
         try:
             call()
@@ -218,6 +222,19 @@ def v6_config_failures() -> None:
             check(False, f"{label}（实际 {type(exc).__name__}）")
         else:
             check(False, f"{label}（未抛错）")
+    # 2026-12-20 漂移修正（归 B27F1 口径 · 拆分而不删）：非空 `checkpoint_ns` **不再是
+    # 失败用例** —— B27F1 子图 `ns` 载体落地后已退役「非空 ns ⇒ ValueError」守卫
+    # （见 `tests/runtime/test_b27f1_ns.py` §④ · T008 退役 · 非空 ns 不再 ValueError）；
+    # ns 现为合法查询维度，`get_state` 对不存在的 ns 返回 `None`（X-01「查不到返回空值 ·
+    # MUST NOT 抛异常」）。旧断言「非空 ns ⇒ ValueError」为 B27F1 前口径，此处更新为现行
+    # 行为（发起者 2026-12-20 授权处理该漂移）。
+    ns_state = compiled.get_state(
+        {"thread_id": "v6", "configurable": {"checkpoint_ns": "sub"}}
+    )
+    check(
+        ns_state is None,
+        "V6 非空 checkpoint_ns ⇒ None（B27F1 ns 合法维度 · 守卫已退役 · X-01 查不到返回空值）",
+    )
     no_saver = _linear().compile()
     try:
         no_saver.get_state({"thread_id": "v6"})
@@ -482,6 +499,133 @@ def _row_count(saver: SqliteSaver) -> int:
         cursor.close()
 
 
+def v14_duck_typed_serde() -> None:
+    """2026-12-20 增量（T117 · SC-113…SC-121 抽样断言 · 通用 duck-typed 序列化）。"""
+    import asyncio
+
+    from freegraph.persistence import TypeCodec
+
+    class Money:
+        def __init__(self, cents: int = 0) -> None:
+            self.cents = cents
+
+        def to_jsonable(self) -> dict:
+            return {"cents": self.cents}
+
+        @classmethod
+        def from_jsonable(cls, data: dict) -> "Money":
+            return cls(data["cents"])
+
+        def __eq__(self, other: object) -> bool:
+            return isinstance(other, Money) and other.cents == self.cents
+
+    def _mk() -> SqliteSaver:
+        return SqliteSaver(__import__("sqlite3").connect(":memory:", check_same_thread=False))
+
+    # SC-118：with_registered_types 语义（空 ⇒ self · 非空 ⇒ 浅克隆 · 原实例不变）
+    s = _mk()
+    check(s.with_registered_types(()) is s, "V14 with_registered_types(()) ⇒ self")
+    clone = s.with_registered_types([TypeCodec(Money)])
+    check(clone is not s and clone.conn is s.conn, "V14 非空 ⇒ 浅克隆（conn 共享）")
+    check(s._registered_types == (), "V14 原实例登记表不变")
+    # SC-121：__all__ 九符号 + 门面恒 11（G18）
+    import freegraph.graph as facade
+    import freegraph.persistence as persistence
+
+    check(len(persistence.__all__) == 9, "V14 persistence.__all__ == 9 符号")
+    check("TypeCodec" in persistence.__all__, "V14 persistence.__all__ 含 TypeCodec")
+    check(len(facade.__all__) == 11, "V14 门面 freegraph.graph 恒 11 符号（G18）")
+    check("TypeCodec" not in facade.__all__, "V14 门面不转出 TypeCodec（G18）")
+
+    # SC-114：已登记类型三通道往返（values / metadata / pending writes）
+    saver = clone
+    cfg = saver.put(
+        RunConfig(thread_id="v14"),
+        values={"price": Money(199), "n": 1, "t": (1, 2)},
+        metadata={"label": Money(5), "next": ()},
+    )
+    got = saver.get_tuple(cfg)
+    check(got is not None, "V14 get_tuple 非空")
+    v = got.snapshot.values if got else {}
+    check(isinstance(v.get("price"), Money) and v.get("price") == Money(199), "V14 values 往返 isinstance + 相等")
+    check(v.get("n") == 1 and v.get("t") == [1, 2], "V14 纯 JSON 不受影响（tuple ⇒ list · X-05）")
+    md = got.snapshot.metadata if got else {}
+    check(isinstance(md.get("label"), Money) and md.get("label") == Money(5), "V14 metadata 嵌套载荷往返")
+    cid = got.snapshot.config.configurable["checkpoint_id"] if got else None
+    saver.put_writes(RunConfig(thread_id="v14", configurable={"checkpoint_id": cid}),
+                     writes=[("ch", Money(7))], task_id="t1")
+    pend = saver.get_tuple(RunConfig(thread_id="v14")).pending_writes
+    check(any(val == Money(7) for _, _, val in pend), "V14 pending write 往返")
+    raw = saver.conn.execute("SELECT state_values FROM checkpoints WHERE thread_id='v14'").fetchone()[0]
+    check("__type_codec__" in raw, "V14 落盘含 __type_codec__ 判别键")
+
+    # SC-113：默认纯 JSON 零回归（未登记 saver 正常读写）
+    plain = _mk()
+    pcfg = plain.put(RunConfig(thread_id="v14p"), values={"n": 1, "t": (1, 2)}, metadata={"k": "v"})
+    pgot = plain.get_tuple(pcfg)
+    check(pgot.snapshot.values == {"n": 1, "t": [1, 2]} and pgot.snapshot.metadata["k"] == "v",
+          "V14 默认纯 JSON 零回归（SC-113）")
+
+    # SC-117：未登记非 JSON 对象 ⇒ TypeError + 零写入
+    class Unregistered:
+        pass
+
+    before = _row_count(plain)
+    try:
+        plain.put(RunConfig(thread_id="v14u"), values={"x": Unregistered()}, metadata={})
+        check(False, "V14 未登记应抛 TypeError")
+    except TypeError:
+        check(_row_count(plain) == before, "V14 未登记 ⇒ TypeError + 零写入（SC-117）")
+
+    # SC-116：读侧未登记 ⇒ ValueError · 畸形包装 ⇒ ValueError
+    from freegraph.persistence import _json
+
+    reader = _mk()  # 未登记
+    try:
+        _json.decode_values(raw)
+        check(False, "V14 读侧未登记应抛 ValueError")
+    except ValueError:
+        check(True, "V14 读侧未登记 ⇒ ValueError（SC-116 · L-5）")
+    for bad in ('{"__type_codec__": "x"}', '{"__type_codec__": {"type": 1}}'):
+        try:
+            _json.decode_values('{"k": ' + bad + "}")
+            check(False, f"V14 畸形包装应抛 ValueError：{bad}")
+        except ValueError:
+            check(True, "V14 畸形包装 ⇒ ValueError（SC-116）")
+
+    # SC-115：显式 encoder 优先（鸭子方法不被调用）
+    calls: list = []
+
+    class Both:
+        def to_jsonable(self):
+            calls.append("duck")
+            return {}
+
+        @classmethod
+        def from_jsonable(cls, data):
+            return cls()
+
+    explicit = TypeCodec(Both, encoder=lambda b: {"via": "explicit"}, decoder=lambda d: Both())
+    es = _mk().with_registered_types([explicit])
+    ecfg = es.put(RunConfig(thread_id="v14e"), values={"b": Both()}, metadata={})
+    es.get_tuple(ecfg)
+    check(calls == [], "V14 显式函数优先 · 鸭子不被调用（SC-115）")
+
+    # SC-119：async 一致（AsyncSqliteSaver 继承 · aput/aget_tuple 往返）
+    from freegraph.persistence import AsyncSqliteSaver
+
+    a = AsyncSqliteSaver(__import__("sqlite3").connect(":memory:", check_same_thread=False))
+    a = a.with_registered_types([TypeCodec(Money)])
+
+    async def _arun():
+        acfg = await a.aput(RunConfig(thread_id="v14a"), values={"m": Money(3)}, metadata={})
+        return await a.aget_tuple(acfg)
+
+    agot = asyncio.run(_arun())
+    check(agot.snapshot.values["m"] == Money(3) and isinstance(agot.snapshot.values["m"], Money),
+          "V14 AsyncSqliteSaver 继承往返一致（SC-119）")
+
+
 def main() -> int:
     print("══ B15F1 · SqliteSaver + get_state / get_state_history · 一键验收 ══")
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -497,6 +641,7 @@ def main() -> int:
             v11_concurrency,
             v12_zero_env_zero_egress,
             v13_increment_thirteen_methods,
+            v14_duck_typed_serde,
         ):
             try:
                 case()

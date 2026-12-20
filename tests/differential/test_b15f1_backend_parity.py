@@ -354,3 +354,198 @@ def test_d27_delta_snapshot_roundtrip_parity() -> None:
 
     assert "_DeltaSnapshot" not in freegraph.contracts.__all__
     assert "_DeltaSnapshot" not in freegraph.persistence.__all__
+
+# ══════════════════════════════════════════════════════════════════
+# 2026-12-20 B15F1 增量 · 通用 duck-typed 序列化差分（D-31…D-33 · SC-114…SC-119）
+# ══════════════════════════════════════════════════════════════════
+
+
+class _Money:
+    """零依赖鸭子替身（to_jsonable / from_jsonable · 不 import pydantic）。"""
+
+    def __init__(self, cents: int = 0) -> None:
+        self.cents = cents
+
+    def to_jsonable(self) -> dict[str, Any]:
+        return {"cents": self.cents}
+
+    @classmethod
+    def from_jsonable(cls, data: dict[str, Any]) -> "_Money":
+        return cls(data["cents"])
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _Money) and other.cents == self.cents
+
+
+def _reg_saver() -> SqliteSaver:
+    from freegraph.persistence import TypeCodec
+
+    return _sqlite().with_registered_types([TypeCodec(_Money)])
+
+
+# ── D-31 · 已登记类型往返（sync / async 一致 · Memory 已知跨后端差异）──────
+
+
+def test_d31_registered_roundtrip_parity() -> None:
+    """D-31 · 已登记类型经 Sqlite（sync）往返 ⇒ isinstance + 相等。"""
+    saver = _reg_saver()
+    cfg = saver.put(RunConfig(thread_id="d31"), values={"m": _Money(199)}, metadata={})
+    back = saver.get_tuple(cfg).snapshot.values["m"]
+    assert isinstance(back, _Money) and back == _Money(199)
+    _assert_parity(back.cents, _Money(199).cents, path="d31 cents")
+
+
+def test_d31_sync_async_parity() -> None:
+    """D-31 · AsyncSqliteSaver 与 SqliteSaver 同一登记表往返一致（SC-119）。"""
+    import asyncio
+
+    from freegraph.persistence import AsyncSqliteSaver, TypeCodec
+
+    sync = _reg_saver()
+    asaver = AsyncSqliteSaver(sqlite3.connect(":memory:", check_same_thread=False)).with_registered_types(
+        [TypeCodec(_Money)]
+    )
+
+    async def run() -> Any:
+        cfg = await asaver.aput(RunConfig(thread_id="d31a"), values={"m": _Money(7)}, metadata={})
+        return await asaver.aget_tuple(cfg)
+
+    got = asyncio.run(run())
+    assert got.snapshot.values["m"] == _Money(7)
+    assert isinstance(got.snapshot.values["m"], _Money)
+    # sync 侧同款
+    scfg = sync.put(RunConfig(thread_id="d31s"), values={"m": _Money(7)}, metadata={})
+    assert sync.get_tuple(scfg).snapshot.values["m"] == got.snapshot.values["m"]
+
+
+def test_d31_memory_backend_known_diff() -> None:
+    """D-31 · MemorySaver 仍 deepcopy（无需登记即可存）= 已知跨后端差异（沿 D-25 口径）。"""
+    mem = MemorySaver()
+    # Memory 侧无登记入口（H-8 零改动）⇒ 直接存 _Money（deepcopy 原样）
+    cfg = mem.put(RunConfig(thread_id="d31m"), values={"m": _Money(3)}, metadata={})
+    back = mem.get(cfg).values["m"]
+    assert isinstance(back, _Money) and back == _Money(3)
+    # Sqlite 侧**必须登记**才能存（受控序列化）⇒ 未登记 TypeError（已知跨后端差异）
+    plain = _sqlite()
+    with pytest.raises(TypeError):
+        plain.put(RunConfig(thread_id="d31x"), values={"m": _Money(3)}, metadata={})
+
+
+def test_d31_readside_unregistered_explicit_failure() -> None:
+    """D-31 · 读侧未登记 ⇒ 显式 ValueError（L-5 · 不静默返回 dict）。"""
+    import tempfile
+    from pathlib import Path
+
+    writer = _reg_saver()
+    cfg = writer.put(RunConfig(thread_id="d31r"), values={"m": _Money(9)}, metadata={})
+    raw = writer.conn.execute(
+        "SELECT state_values FROM checkpoints WHERE thread_id='d31r'"
+    ).fetchone()[0]
+    from freegraph.persistence import _json
+
+    reader = _sqlite()  # 未登记
+    with pytest.raises(ValueError):
+        _json.decode_values(raw)
+
+
+def test_d31_cross_process_registered_roundtrip() -> None:
+    """D-31 · 跨进程：子进程登记同 type_id 后读回（SC-119 · 沿 acceptance V4 手法）。
+
+    缺省 ``type_id`` = ``module.qualname`` ⇒ 跨进程需**显式 ``type_id``** 稳定标识
+    （L-6 · 受控反序列化：读侧登记表的 ``type_id`` 必须与写侧一致）。
+    """
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    from freegraph.persistence import TypeCodec
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db = str(Path(tmp) / "d31.db")
+        saver = SqliteSaver(
+            __import__("sqlite3").connect(db, check_same_thread=False)
+        ).with_registered_types([TypeCodec(_Money, type_id="parity.money.v1")])
+        saver.put(RunConfig(thread_id="d31cp"), values={"m": _Money(11)}, metadata={})
+        saver.conn.close()
+        script = (
+            "import sqlite3\n"
+            "from freegraph.persistence import SqliteSaver, TypeCodec\n"
+            "from freegraph.contracts import RunConfig\n"
+            "class _Money:\n"
+            "    def __init__(self, c=0): self.cents = c\n"
+            "    def to_jsonable(self): return {'cents': self.cents}\n"
+            "    @classmethod\n"
+            "    def from_jsonable(cls, d): return cls(d['cents'])\n"
+            f"s = SqliteSaver(sqlite3.connect({db!r}, check_same_thread=False))\n"
+            "s = s.with_registered_types([TypeCodec(_Money, type_id='parity.money.v1')])\n"
+            "v = s.get_tuple(RunConfig(thread_id='d31cp')).snapshot.values['m']\n"
+            "print(type(v).__name__, v.cents)\n"
+        )
+        completed = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, check=False
+        )
+        assert completed.returncode == 0, completed.stderr
+        assert completed.stdout.strip().endswith("_Money 11"), completed.stdout
+
+
+# ── D-32 · 嵌套载荷 + 既有编码不变 ──────────────────────────────────────
+
+
+def test_d32_nested_payloads_roundtrip() -> None:
+    """D-32 · Interrupt.value / PregelTask.result 嵌套已登记载荷往返（裁定 22）。"""
+    from freegraph.contracts.types import Interrupt, PregelTask
+
+    saver = _reg_saver()
+    interrupt = Interrupt(value=_Money(5), id="i1")
+    task = PregelTask(
+        id="t1", name="n", path=("n",), error=None, interrupts=(), state=None, result=_Money(7)
+    )
+    cfg = saver.put(
+        RunConfig(thread_id="d32"),
+        values={},
+        metadata={"next": (), "interrupts": (interrupt,), "tasks": (task,)},
+    )
+    got = saver.get_tuple(cfg)
+    # Interrupt.value 嵌套载荷重建
+    assert len(got.snapshot.interrupts) == 1
+    assert isinstance(got.snapshot.interrupts[0].value, _Money)
+    assert got.snapshot.interrupts[0].value == _Money(5)
+    assert got.snapshot.interrupts[0].id == "i1"
+    # PregelTask.result 嵌套载荷重建
+    assert len(got.snapshot.tasks) == 1
+    assert isinstance(got.snapshot.tasks[0].result, _Money)
+    assert got.snapshot.tasks[0].result == _Money(7)
+
+
+def test_d32_existing_encodings_unchanged() -> None:
+    """D-32 · 既有 _DeltaSnapshot / Interrupt / 纯 JSON 编码逐字不变（FR-119）。"""
+    # _DeltaSnapshot 判别键编码（allowlist 通道 · 裁定 17 不变）
+    payload = _DeltaSnapshot(value={"steps": [1, 2]})
+    saver = _sqlite().with_allowlist([("freegraph.contracts._delta._DeltaSnapshot",)])
+    cfg = saver.put(RunConfig(thread_id="d32d"), values={"d": payload}, metadata={})
+    back = saver.get_tuple(cfg).snapshot.values["d"]
+    assert isinstance(back, _DeltaSnapshot) and back == payload
+    # 纯 JSON 不受影响
+    plain = _sqlite()
+    pcfg = plain.put(RunConfig(thread_id="d32p"), values={"n": 1, "t": (1, 2)}, metadata={"k": "v"})
+    pgot = plain.get_tuple(pcfg)
+    assert pgot.snapshot.values == {"n": 1, "t": [1, 2]}
+    assert pgot.snapshot.metadata["k"] == "v"
+
+
+# ── D-33 · 层 ③ 上游 serde 参照（缺席即 skip · MUST NOT pip · 假 SAME == 0）──
+
+
+def test_d33_upstream_serde_reference() -> None:
+    """D-33 · 上游 JsonPlusSerializer / dumps_typed 行为面参照（P-31 / P-32）。
+
+    上游 ``langgraph-checkpoint-sqlite`` **未安装**（uv 缓存只读 · MUST NOT pip）⇒
+    ``importorskip`` 缺席即 skip（非失败）。锚点（``JsonPlusSerializer`` · msgpack 基 ·
+    sqlite ``__init__.py:387-445`` ``dumps_typed``）已在 spec §0 / P-11 / P-31 锁定；
+    freegraph 侧为**自研标准库 JSON 判别包装 + 显式登记**⇒ 判词 ``DIFF``（X-10）·
+    **MUST NOT** 记假 SAME。
+    """
+    pytest.importorskip("langgraph.checkpoint.sqlite")
+    # 若上游可用：核对 serde 锚点（JsonPlusSerializer · dumps_typed）与 spec P-11 一致。
+    # 本环境缺席 ⇒ 上行 skip；判词 DIFF（X-10）由 spec P-31 / P-32 承载（非本断言）。

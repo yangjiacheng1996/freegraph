@@ -2,7 +2,8 @@
 
 """L4 持久化层 · **公开包**。
 
-公开面（B31F1 本体五个符号 · ``SqliteStore`` 随 Phase 7.5 增量追加为第六个）：
+公开面（B31F1 本体五个符号 · ``SqliteStore`` 随 Phase 7.5 增量追加为第六个 ·
+**2026-12-20 B15F1 增量追加 ``TypeCodec`` 为第九个** · X-11 · 只增不删）：
 
 * :class:`MemorySaver` —— 进程内 checkpointer（开发 / 调试定位）；
 * ``InMemorySaver`` —— ``MemorySaver`` 的同一对象别名；
@@ -11,7 +12,10 @@
 * :class:`InMemoryStore` —— 零依赖内存 **store**（B31F1 · C20 六方法 ·
   上游 ``InMemoryStore`` 同构 · 跨 invocation 持久 · 进程内语义）；
 * （Phase 7.5 追加）:class:`SqliteStore` —— 磁盘持久化 **store**（B31F1 增量 ·
-  发起者 2026-12-13 裁决 B · 上游同步面**无依赖适配** · 跨进程持久 + TTL 真实面）。
+  发起者 2026-12-13 裁决 B · 上游同步面**无依赖适配** · 跨进程持久 + TTL 真实面）；
+* （2026-12-20 B15F1 增量追加）:class:`TypeCodec` —— **通用 duck-typed 持久化登记项**
+  （不可变 · 配合 :meth:`SqliteSaver.with_registered_types` · 裁定 20 · X-11 ·
+  门面 ``freegraph.graph`` **MUST NOT** 转出 · G18）。
 
 ⚠️ **B31F1 注记（2026-12-13 · 拆分而不删）**：store 与 checkpointer **正交**
 （不与 ``MemorySaver`` / ``SqliteSaver`` 合并职责 · spec 边界 §8）；两 store
@@ -27,7 +31,7 @@ L2 / L3 / L5；零第三方依赖、零环境变量、零出站。门面 ``freeg
 
 from __future__ import annotations
 
-from ._types import CheckpointTuple
+from ._types import CheckpointTuple, TypeCodec
 from .aio import AsyncSqliteSaver, AsyncSqliteStore
 from .memory import InMemorySaver, MemorySaver
 from .sqlite import SqliteSaver
@@ -43,4 +47,5 @@ __all__ = [
     "SqliteStore",
     "AsyncSqliteSaver",
     "AsyncSqliteStore",
+    "TypeCodec",
 ]

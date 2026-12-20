@@ -42,7 +42,8 @@ def test_d05_counts_frozen() -> None:
     assert len(contracts.__all__) == 52
     assert len(runtime.__all__) == 32
     assert len(observability.__all__) == 8
-    assert len(persistence.__all__) == 8
+    # 2026-12-20 B15F1 增量：8 → 9（+TypeCodec · X-11 · 只增不删）
+    assert len(persistence.__all__) == 9
 
 
 def test_d05_snapshot_matches_current_facade() -> None:
