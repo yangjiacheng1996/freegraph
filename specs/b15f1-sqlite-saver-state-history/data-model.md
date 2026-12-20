@@ -411,3 +411,62 @@ thread_id 非 str ⇒ TypeError
 | **I-17** | 门禁不收窄纯 JSON 可表达集：纯 JSON 载荷序列化成功率恒 100%；清单外不可表达形态 `put` 时 `TypeError` + 零写入。 |
 | **I-18** | `_DeltaSnapshot` 编码往返 == 原实例（`==`）；不出现在任何 `__all__`；schema 表数恒 2。 |
 | **I-19** | `MemorySaver` / L1 协议 / 读取面（`get_state` / 历史 / next-tasks）/ 连接参数 / 锁 / WAL / `persistence.__all__` 改动量 == 0。 |
+
+---
+
+## §10 · 2026-12-20 增量实体（通用 duck-typed 持久化序列化）
+
+> 规范性来源 = spec `## 2026-12-20 B15F1 增量` 节（裁定 20…25 · FR-118…FR-128）。
+> §9 的六法行级语义与 I-14…I-19 **保留**（I-19 的 `persistence.__all__` 改动量 == 0 已被
+> 本节取代为 8→9 · 见 spec「增量取代注记」）。
+
+### 10.1 `TypeCodec`（公开登记项 · `persistence/_types.py` · research D-28）
+
+| 字段 | 类型 | 校验 |
+|---|---|---|
+| `cls` | `type` | 构造时 MUST 为 `type`（否则 `TypeError`） |
+| `encoder` | `Callable[[Any], Any] \| None` | 非 `None` 时 MUST 可调用（否则 `TypeError`）；提供时**优先于**鸭子探测 |
+| `decoder` | `Callable[[Any], Any] \| None` | 同上 |
+| `type_id` | `str \| None` | 缺省 `f"{cls.__module__}.{cls.__qualname__}"`；显式给出时 MUST 非空 `str`（否则 `ValueError`） |
+
+- **形态**：frozen dataclass（只读 · 可 `repr`）· 关键字构造（research D-28）。
+- **解析条目**（内部 · `_ResolvedCodec`）：登记时以 `inspect.getattr_static` 探测鸭子协议
+  （research D-30）并缓存解析后的编 / 解码可调用；编 / 解码任一侧不可用 ⇒ 登记时 `TypeError`。
+- **保留类型**：`Interrupt` / `_DeltaSnapshot`（及其子类）**MUST NOT** 登记（登记 ⇒
+  `ValueError` · 裁定 20 · 专用通道保留）。
+
+### 10.2 登记表载体（`SqliteSaver` 私有 · 浅克隆携带）
+
+| 载体 | 形态 |
+|---|---|
+| `_registered_types` | `tuple[TypeCodec, ...]`（原样登记序列 · 链式并集追加） |
+| 预计算查找 | `type(obj)` → codec 与 `type_id` → codec 两个 dict（克隆时生成 · 对调用方不可变 · research D-28） |
+| 与 `_extra_allowlist` 的关系 | **并行正交**（裁定 23）：`copy.copy` 浅克隆同时携带两者；任意顺序链式组合结果相同 |
+
+### 10.3 线形包装（裁定 22 · 与 `__delta_snapshot__` / `__interrupt__` 互不复用）
+
+```json
+{"__type_codec__": {"type": "<type_id>", "value": <encoded>}}
+```
+
+- `<encoded>` = 递归投影后的纯 JSON 值（容器 dict / list · 嵌套注册对象各自再包装 ·
+  `_DeltaSnapshot` 走既有 allowlist 门禁通道）；tuple → list 归一语义不变（X-05 / FR-111）。
+- **覆盖通道**：`values` · `metadata`（含冻结字段嵌套载荷 `Interrupt.value` /
+  `PregelTask.result`；`next` / `interrupts` / `tasks` 自身投影不变）· 全部 pending writes
+  （含 `__interrupt__` 通道的 `Interrupt.value`）。
+- **解码受控**：只按执行读取实例的登记表 `type_id` 查找（零 `importlib` / `__import__` /
+  `eval` / `exec` · AST 断言）；未知 `type_id` / 畸形包装 ⇒ 显式失败（research D-29）；
+  解码器返回值 MUST `isinstance(cls)`；解码器自身异常原样传播。
+- **已知边界（K-17 同款）**：用户数据恰为单键 `{"__type_codec__": ...}` 的 dict 会被误重建
+  ⇒ 保留键约定（不新增第二套转义机制）。
+
+### 10.4 新不变量（续 §9.3 的 I-14…I-19）
+
+| # | 不变量 |
+|---|---|
+| **I-20** | `with_registered_types(()) is saver` 恒真；非空 ⇒ 返回**不同对象**且 `conn` / 锁共享；**原实例登记表不变**（原实例编码同类对象仍 `TypeError`）。 |
+| **I-21** | 未登记非 JSON 对象（含实现 `to_jsonable` / `model_dump` 但未登记者、已登记类型的未登记子类）在 `put` / `put_writes` ⇒ `TypeError` + 该次调用**零写入**；编码失败先于任何 SQL。 |
+| **I-22** | 受控反序列化：`src/freegraph/persistence/**` 解码路径零 `importlib` / `__import__` / `eval` / `exec`（AST）；未知 `type_id` 与畸形包装显式失败（不静默返回 dict）。 |
+| **I-23** | 已登记类型往返：重建对象 `isinstance` 登记 `cls` 且与原对象相等；嵌套容器与嵌套注册对象逐层保留（`content_blocks` / `tool_calls` / metadata）。 |
+| **I-24** | 保留判别键 `__interrupt__` / `__delta_snapshot__` / `__type_codec__` 互不复用；`Interrupt` / `_DeltaSnapshot` 不经 `TypeCodec` 登记；既有编码逐字不变。 |
+| **I-25** | `MemorySaver` / L1 `Checkpointer` 协议 / 门面 `freegraph.graph`（恒 11 符号）/ schema 两表 / 连接参数 / 锁 / WAL 改动量 == 0；`persistence.__all__` == 9 符号（原八符号逐字保留 + `TypeCodec`）。 |

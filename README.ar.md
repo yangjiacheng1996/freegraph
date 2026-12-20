@@ -81,7 +81,7 @@ freegraph.rendering     ← rendering kernel: local SVG / PNG rendering (zero de
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **الحالة والمخفضات**<br>مخططات TypedDict / dataclass / duck؛ مخفضات `Annotated` مقابل الكتابة فوق الحقل العادي؛ `MessagesState` + `add_messages` المدمجة للإضافة / الاستبدال / الحذف حسب معرّف الرسالة.<br>[الوثائق](docs/features/02_state_reducers.md) · [البرهان](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **التوجيه الشرطي**<br>اختر الخطوة التالية من حالة وقت التشغيل: يرى الموجّه كتابات عقدة المصدر الطازجة؛ `path_map` بثلاث أشكال، أعد `END` للتوقف، وأعد متتالية لأهداف متوازية في الجولة نفسها.<br>[الوثائق](docs/features/03_conditional_routing.md) · [البرهان](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **التدفق**<br>سبعة `stream_mode` (values / updates / checkpoints / tasks / debug / messages / custom)، وغلاف v2، و`get_stream_writer()` للأحداث المخصصة داخل العقد، وإسقاطات `stream_events()`.<br>[الوثائق](docs/features/04_streaming.md) · [البرهان](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **نقاط التحقق والجلسات**<br>`MemorySaver` / `SqliteSaver` تحفظ اللقطات وتعزلها لكل `thread_id`؛ `get_state` / `get_state_history`، نسخ / حذف الخيط؛ وSqlite يصمد أمام إعادة تشغيل العملية.<br>[الوثائق](docs/features/05_checkpointing.md) · [البرهان](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **نقاط التحقق والجلسات**<br>`MemorySaver` / `SqliteSaver` تحفظ اللقطات وتعزلها لكل `thread_id`؛ `get_state` / `get_state_history`، نسخ / حذف الخيط؛ وSqlite يصمد أمام إعادة تشغيل العملية؛ **تسلسل duck-typed عام** (`TypeCodec` + `with_registered_types`) يتيح للأنواع المسجلة (مثل كائنات رسائل Pydantic) الانتقال ذهابًا وإيابًا إلى القرص — **بدون أي اعتماد على pydantic · إلغاء تسلسل مُتحكم به (استعلام السجل فقط · لا يستورد أبدًا عبر المسار)**.<br>[الوثائق](docs/features/05_checkpointing.md) · [البرهان](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **السفر عبر الزمن**<br>أعد تشغيل أي لقطة تاريخية؛ `update_state` يعيد كتابة الحالة ويتشعب بخط زمني جديد دون تلويث الأصل؛ `bulk_update_state` لسلاسل الخطوات الفائقة المرتبة.<br>[الوثائق](docs/features/06_time_travel.md) · [البرهان](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **الإنسان في الحلقة**<br>`interrupt(payload)` يوقف عقدة مؤقتًا ويحفظها؛ استأنف من الخارج باستخدام `Command(resume=value)`؛ نقاط توقف ثابتة وخرائط استئناف لكل معرّف للمقاطعات المتوازية.<br>[الوثائق](docs/features/07_hitl.md) · [البرهان](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **البدائية Command**<br>تعيد العقدة `Command(update=..., goto=...)` لتحديث الحالة والتوجيه في خطوة واحدة؛ قوائم أوامر لأهداف متوازية؛ `Command(resume=...)` للاستئناف.<br>[الوثائق](docs/features/08_command.md) · [البرهان](harness/demo/features/08_command.py) |
@@ -209,6 +209,7 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
   القيم الفارغة نوعيًا لمفاتيح المخفضات (`[]` / `0`) كما هي.
 - **الاستمرارية**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` تحفظ / تعزل / تستعيد
   لكل `thread_id`؛ و`get_state` / `get_state_history` / `update_state` تشغّل السفر عبر الزمن والتشعبات.
+- **حد تسلسل `SqliteSaver`**: JSON نقي افتراضيًا (صفر تبعيات خارجية؛ الكائنات غير القابلة للتسلسل ⇒ `TypeError` + صفر كتابة)؛ **تسلسل duck-typed عام** (`TypeCodec` + `with_registered_types` · إضافة 2026-12-20) يتيح للأنواع **المسجلة صراحةً** (مثل كائنات رسائل Pydantic v2) الانتقال ذهابًا وإيابًا إلى القرص — تُرمز الأنواع المسجلة عبر غلاف تمييزي `{"__type_codec__": …}` وتُعاد بنيتها عند القراءة بواسطة `type_id` المسجل؛ **يجب على جانب القراءة تسجيل نفس `type_id`** (وإلا `ValueError` صريح)، **والكائنات غير المسجلة لا تزال ⇒ `TypeError` + صفر كتابة**، وإلغاء التسلسل **يستشير سجل النسخة فقط (لا يستورد / لا ينفذ أبدًا عبر مسار JSON)**؛ متوازٍ مع `with_allowlist` ومتعامد معه، و`MemorySaver` (deepcopy) غير متأثر. راجع صف `SqliteSaver` القابل للقراءة آليًا في `COMPAT.md` وقسم الإضافة `specs/b15f1-*`.
 - **الذاكرة طويلة الأمد**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`؛ تستخدمها العقد عبر `Runtime.store` أو `get_store()`.
 - **التدفق**: `stream()` يدعم 7 أوضاع؛ و`version="v2"` يستخدم الغلاف الموحد
@@ -225,19 +226,19 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 ## القدرة ← موقف freegraph
 
-> يعكس الجدول §3.2 من ميثاق المشروع (حتى **2026-11-01**؛ صفحات التسعير الرسمية هي المرجع)؛
-> ويُحدَّث عند كل تغيير في النطاق.
+> **freegraph هو مشروع مجاني ومفتوح المصدر إلى الأبد (MIT) · صفر تبعيات تشغيل من أطراف ثالثة · لا توجد أي مستويات مدفوعة، ولا توجد أي خطط لتجاري أو تحقيق دخل.**
+> في الجدول أدناه، يشير عمود 'LangGraph Platform' إلى قدرات **منتج تجاري من طرف ثالث** (تتطلب خدماته عادةً حسابًا/سحابة)، وأدرج فقط كمرجع للمقارنة من حيث القدرات و**لا علاقة له بـ freegraph**؛ العمود الأيمن هو التعامل المحلي من freegraph (كل شيء مجاني). يعكس الجدول ميثاق المشروع §3.2 (حتى **2026-11-01**) ويتم تحديثه مع كل تغيير في النطاق.
 
-| القدرة | المطور $0 | Plus $39/مقعد/شهر | المؤسسة | freegraph v1 |
-|---|---|---|---|---|
-| التتبع / المراقبة / التقييمات / مجموعات البيانات / قائمة التعليقات / مركز المطالبات / Studio | ✅ | ✅ | ✅ | ❌ خارج النطاق (مجال منصة التقييم) |
-| تصوّر بنية الرسم البياني محليًا (mermaid) | ✅ (OSS مضمّن) | ✅ | ✅ | ✅ مكتمل (صفر خروج؛ نواة SVG/PNG مدمجة، `draw_mermaid_png` محلي حقيقي) |
-| تسجيل التتبعات محليًا / الخيط / المسار | ✅ (يتطلب حسابًا) | ✅ | ✅ | ✅ مكتمل (تخزين محلي) |
-| لقطات الحالة + تاريخ نقاط التحقق + السفر عبر الزمن | ✅ (حساب + سحابة) | ✅ | ✅ | ✅ مكتمل |
-| بيئة IDE تفاعلية لوقت تشغيل الرسم البياني (عرض تفاعلي للعقد/الحواف + تيار أحداث حي) | ✅ (حساب + سحابة) | ✅ | ✅ | ❌ خارج النطاق: لا واجهة IDE تفاعلية (واجهات API قابلة للاستدعاء / تيارات أحداث / مخططات موثقة فقط) |
-| **طبقة قدرات** التشخيص المحلي لوقت تشغيل الرسم البياني (عروض mermaid + استعلام التتبع + API إعادة التشغيل، بلا كود واجهة أمامية) | ✅ (حساب + سحابة) | ✅ | ✅ | ✅ مكتمل (ثلاثية v1، طبقة القدرات أولًا) |
-| استضافة النشر والتوسع / المحرك / الرؤى / المُقيِّمات المضبوطة / التصدير المجمّع | ❌ | جزئي | ✅ | ❌ أبدًا |
-| الأسطول / بيئات العزل / بوابة LLM (مجانية لكنها تُخرج البيانات) | ✅ | ✅ | ✅ | ❌ أبدًا |
+| القدرة | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| التتبع / المراقبة / التقييمات / مجموعات البيانات / قائمة التعليقات / مركز المطالبات / Studio | ✅ | ❌ خارج النطاق (مجال منصة التقييم) |
+| تصوّر بنية الرسم البياني محليًا (mermaid) | ✅ | ✅ مكتمل (صفر خروج؛ نواة SVG/PNG مدمجة، `draw_mermaid_png` محلي حقيقي) |
+| تسجيل التتبعات محليًا / الخيط / المسار | ✅ | ✅ مكتمل (تخزين محلي) |
+| لقطات الحالة + تاريخ نقاط التحقق + السفر عبر الزمن | ✅ | ✅ مكتمل |
+| بيئة IDE تفاعلية لوقت تشغيل الرسم البياني (عرض تفاعلي للعقد/الحواف + تيار أحداث حي) | ✅ | ❌ خارج النطاق: لا واجهة IDE تفاعلية (واجهات API قابلة للاستدعاء / تيارات أحداث / مخططات موثقة فقط) |
+| **طبقة قدرات** التشخيص المحلي لوقت تشغيل الرسم البياني (عروض mermaid + استعلام التتبع + API إعادة التشغيل، بلا كود واجهة أمامية) | ✅ | ✅ مكتمل (ثلاثية v1، طبقة القدرات أولًا) |
+| استضافة النشر والتوسع / المحرك / الرؤى / المُقيِّمات المضبوطة / التصدير المجمّع | ✅ | ❌ أبدًا |
+| الأسطول / بيئات العزل / بوابة LLM (مجانية لكنها تُخرج البيانات) | ✅ | ❌ أبدًا |
 
 ## التبعيات
 

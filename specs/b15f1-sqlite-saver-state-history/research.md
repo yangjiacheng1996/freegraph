@@ -439,3 +439,110 @@
   削减判据）。
 - **理由**：与 B14F1 增量（≈840 行）同量级；对跑独立成文件 ⇒ 不污染既有
   `test_b15f1_state_parity.py` 的 D-01…D-21（其判词逐字不变）。
+
+---
+
+## §6 · 2026-12-20 增量研究（通用 duck-typed 持久化序列化 · PD-4…PD-7 闭合）
+
+> 规范性来源 = spec `## 2026-12-20 B15F1 增量` 节（裁定 20…25 · FR-118…FR-128 ·
+> PD-4…PD-7）。本节闭合 spec「增量 plan 决策点」的 4 个残留低影响项。
+
+### D-28 · `TypeCodec` 载体形态与落点（闭合 **PD-4**）
+
+- **决策**：`TypeCodec` = **frozen dataclass**（`@dataclass(frozen=True)` ·
+  `cls: type` / `encoder: Callable[[Any], Any] | None = None` /
+  `decoder: Callable[[Any], Any] | None = None` / `type_id: str | None = None` ·
+  关键字构造 `TypeCodec(cls, *, encoder=None, decoder=None, type_id=None)` · 字段只读），
+  落 **`src/freegraph/persistence/_types.py`**（与 `CheckpointTuple` 同模块 · 先例 =
+  公开符号住下划线模块、经 `persistence/__init__.py` 转出），`__all__` 末尾追加
+  `TypeCodec`（8→9 · X-11）。登记表内部载体 = `SqliteSaver._registered_types:
+  tuple[TypeCodec, ...]`（私有属性 · 浅克隆携带）+ 克隆时**预计算**两个查找 dict
+  （`type(obj)` → codec 与 `type_id` → codec · 对调用方不可变）。
+- **理由**：frozen dataclass 给不可变 + 可读 `repr`（错误消息点名 `cls` / `type_id`）+
+  字段默认值；`_types.py` 先例（`CheckpointTuple`）⇒ 无新模块、无新署名头、零依赖边；
+  tuple + 预计算 dict ⇒ O(1) 查找且无可变共享状态（浅克隆安全）。
+- **备选**：`NamedTuple` —— 否决：位置构造易错（`encoder` / `decoder` 相邻易错位）；
+  全局注册表 —— 否决：实例隔离（不同 saver 不同登记面）+ 跨实例污染 + 线程安全；
+  落 `_json.py` —— 否决：`_json.py` 是编解码单点（`__all__ = []` 私有面），公开符号落
+  `_types.py` 与 `CheckpointTuple` 先例一致。
+
+### D-29 · 错误类型细分（闭合 **PD-5**）
+
+- **决策**（种类错误 ⇒ `TypeError` · 值错误 ⇒ `ValueError` · 与 Python 内置语义及
+  FR-105 / FR-106 既有先例一致）：
+
+  | 场景 | 异常 |
+  |---|---|
+  | `TypeCodec` 构造：`cls` 非 `type`；显式 `encoder` / `decoder` 非 `None` 且非可调用 | `TypeError` |
+  | `TypeCodec` 构造：显式 `type_id` 非 `str` 或空串 | `ValueError` |
+  | `with_registered_types`：参数非 `Collection` / `None` / `str` / 含非 `TypeCodec` 元素 | `TypeError` |
+  | `with_registered_types`：重复登记（同 `cls` 或同 `type_id`） | `ValueError` |
+  | `with_registered_types`：登记保留类型（`Interrupt` / `_DeltaSnapshot` 及其子类） | `ValueError` |
+  | `with_registered_types`：编 / 解码任一侧鸭子协议不可用（D-30 探测失败） | `TypeError`（点名 `cls`） |
+  | 解码：包装畸形（非单键 / 内层非映射 / 缺 `type` 或 `value` / `type` 非 `str`） | `ValueError` |
+  | 解码：未知 `type_id`（含读侧实例未登记） | `ValueError`（点名 `type_id`） |
+  | 解码：解码器返回值非登记 `cls` 实例 | `TypeError` |
+  | 解码：解码器自身抛异常 | **原样传播**（不包装 · 不降级） |
+
+- **理由**：种类错误（参数类型不对）= `TypeError`；值错误（类型合法但值非法 / 冲突 /
+  未知标识 / 线形畸形）= `ValueError`；既有先例 = FR-105（非 `str` 参数 ⇒ `TypeError`）·
+  FR-106（非法 `strategy` ⇒ `ValueError`）。
+- **备选**：统一 `ValueError` —— 否决：非 `TypeCodec` 元素是种类错误；统一 `TypeError`
+  —— 否决：冲突 / 未知标识 / 畸形线形是值问题；包装异常 —— 否决：违背「解码器异常原样
+  传播」（FR-120）。
+
+### D-30 · 鸭子协议绑定 / 探测细则（闭合 **PD-6**）
+
+- **决策**：
+  - **探测时机 = 登记时**（`TypeCodec` 解析 / `with_registered_types` 校验），用
+    **`inspect.getattr_static`**（不触发描述符 / `__getattr__` 副作用 · 零 import）；
+    探测结果**缓存**进内部解析条目（`_ResolvedCodec(cls, encode_fn, decode_fn, type_id)`
+    私有形态 · 落 `sqlite.py` 或 `_json.py` 内部面），编码 / 解码时**不再** `getattr`。
+  - **`to_jsonable`**：类属性可调用即可（实例方法 / classmethod / staticmethod 均可 ·
+    `callable(getattr(cls, "to_jsonable", None))`）；调用语法 `obj.to_jsonable()`。
+  - **`from_jsonable` / `model_validate`**：MUST 为 **classmethod / staticmethod**
+    （`inspect.getattr_static` 取原始属性并 `isinstance(x, (classmethod, staticmethod))`
+    判定）—— 普通实例方法无法以 `cls.` 语法调用（无实例可用）⇒ **登记时 `TypeError`**
+    （点名 `cls` 与方法名），不做「实例化后调用」的宽容回退。
+  - **`model_dump`**：类属性可调用即可（实例方法即可 · pydantic v2 语义）；调用语法
+    `obj.model_dump(mode="json")`。
+  - **可调用对象实例**（`__call__`）：按 `callable()` 判定（允许）。
+  - 解析顺序不变（裁定 21）：显式函数 → `to_jsonable` / `from_jsonable` →
+    `model_dump(mode="json")` / `model_validate`；显式函数提供时**不探测**鸭子方法。
+- **理由**：`getattr_static` 避免描述符触发副作用；classmethod / staticmethod 限定与
+  调用语法一致（防「实例方法被当 `cls.from_jsonable(data)` 静默误用」）；缓存解析结果
+  ⇒ 编码热路径零反射开销。
+- **备选**：宽容探测（实例方法也接受、解码时构造实例再调用）—— 否决：解码侧无实例可
+  构造（类型未知构造签名）且引入静默误用面；每次编码动态 `getattr` —— 否决：热路径开销 +
+  运行期行为漂移（类属性被 monkeypatch 时编码形态不稳定）。
+
+### D-31 · `_json.py` 内部 registry 参数形态（闭合 **PD-7**）
+
+- **决策**：编解码函数一律加**关键字可选参** `registry: Sequence[TypeCodec] = ()`：
+  `encode_values(values, *, extra_allowlist=(), registry=())` ·
+  `encode_metadata(metadata, *, registry=())` ·
+  `encode_write_value(channel, value, *, extra_allowlist=(), registry=())` ·
+  `decode_values(raw, *, registry=())` · `decode_metadata(raw, *, registry=())` ·
+  `decode_write_value(channel, raw, *, registry=())`。内部先把 `registry` 解析为查找表
+  （D-28 的预计算形态）；**空 ⇒ 零开销纯 JSON 快路径**（与 2026-12-08 基线逐字节一致 ·
+  FR-119）。`SqliteSaver` 在 `put` / `put_writes` / 读侧路径传 `self._registered_types`；
+  `AsyncSqliteSaver` 继承同款（B30F1 `to_thread` 委托）。
+- **理由**：关键字可选参 ⇒ 既有调用点**零破坏**（全部省略 ⇒ 行为不变）；空快路径是
+  「默认纯 JSON 零回归」的机制保证；`_json.py` 保持编解码单点（codec 逻辑不外溢到
+  saver 类）。
+- **备选**：模块级全局注册表 —— 否决：实例隔离 + 跨 saver 污染 + 线程安全；传 saver 实例
+  —— 否决：`_json.py` 依赖 saver 类 = 层内反向依赖；位置参数 —— 否决：与既有
+  `extra_allowlist` 关键字风格不一致且易错位。
+
+### D-32 · 测试组织与行数预算（续 D-27）
+
+- **决策**：新增 `tests/persistence/test_sqlite_saver_duck_serde.py`（`TypeCodec` 校验 /
+  `with_registered_types` 语义 / 往返 / 受控解码 / 未登记零写入 / 链式隔离 / 真实 pydantic
+  **函数体内** `importorskip("pydantic")` 用例）+ 扩展 `tests/differential/
+  test_b15f1_backend_parity.py`（D-31…D-34 场景 · 复用 `_normalize_for_parity` 投影 D-23 ·
+  既有 D-22…D-30 判词逐字不变）+ 6 处冻结断言**拆分而不删**（RED-23…RED-28 · plan 增量节）
+  + 零依赖门禁扩展（AST / `sys.modules` / TOML · FR-126）。预算：**实现 ≈ 300 行**
+  （`_types.py` + `_json.py` + `sqlite.py` + `__init__.py`）/ **测试 ≈ 460 行** ⇒ 合计
+  ≈ **760 行**；实施期实测后如实登记（**MUST NOT** 削减判据）。
+- **理由**：与 2026-12-08 增量（≈940 行）同量级偏小（无六法 stub 移除）；对跑扩展既有
+  文件 ⇒ 不新增差分模块；冻结断言更新是「拆分而不删」（只改期望值 + 保留纪律注记）。

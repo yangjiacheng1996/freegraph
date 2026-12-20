@@ -83,7 +83,7 @@ underpaket när du behöver dataklasser / persistens / observerbarhet / renderin
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **Tillstånd och reducerare**<br>TypedDict- / dataclass- / duck-scheman; `Annotated`-reducerare kontra överskrivning av vanliga fält; inbyggda `MessagesState` + `add_messages` för att lägga till / ersätta / ta bort via meddelande-id.<br>[dok](docs/features/02_state_reducers.md) · [bevis](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Betingad routning**<br>Välj nästa steg utifrån körtidstillståndet: routern ser källnodens nya skrivningar; `path_map` i tre former, returnera `END` för att stoppa, returnera en sekvens för parallella mål i samma omgång.<br>[dok](docs/features/03_conditional_routing.md) · [bevis](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Strömning**<br>Sju `stream_mode`:er (values / updates / checkpoints / tasks / debug / messages / custom), v2-kuvertet, `get_stream_writer()` för anpassade händelser i noder och `stream_events()`-projektioner.<br>[dok](docs/features/04_streaming.md) · [bevis](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Kontrollpunkter och sessioner**<br>`MemorySaver` / `SqliteSaver` bevarar och isolerar ögonblicksbilder per `thread_id`; `get_state` / `get_state_history`, kopiera / ta bort tråd; Sqlite överlever omstarter av processen.<br>[dok](docs/features/05_checkpointing.md) · [bevis](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Kontrollpunkter och sessioner**<br>`MemorySaver` / `SqliteSaver` bevarar och isolerar ögonblicksbilder per `thread_id`; `get_state` / `get_state_history`, kopiera / ta bort tråd; Sqlite överlever omstarter av processen; **generisk duck-typed serialisering** (`TypeCodec` + `with_registered_types`) låter registrerade typer (t.ex. Pydantic-meddelandeobjekt) åka till och från disk — **ingen pydantic-beroende · kontrollerad avserialisering (endast register-lookup · importerar aldrig via sökvägar)**.<br>[dok](docs/features/05_checkpointing.md) · [bevis](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Tidsresor**<br>Spela upp valfri historisk ögonblicksbild; `update_state` skriver om tillståndet och skapar en ny tidslinje utan att förorena originalet; `bulk_update_state` för ordnade superstegskedjor.<br>[dok](docs/features/06_time_travel.md) · [bevis](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **Människa i loopen**<br>`interrupt(payload)` pausar en nod och bevarar den; återuppta utifrån med `Command(resume=value)`; statiska brytpunkter och återupptagningskartor per id för parallella avbrott.<br>[dok](docs/features/07_hitl.md) · [bevis](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Kommandoprimitiv**<br>En nod returnerar `Command(update=..., goto=...)` för att uppdatera tillståndet och routa i ett steg; kommandolistor för parallella mål; `Command(resume=...)` för att återuppta.<br>[dok](docs/features/08_command.md) · [bevis](harness/demo/features/08_command.py) |
@@ -210,6 +210,7 @@ beroendekedja inkluderar `certifi` (MPL-2.0), som inte ingår i freegraphs `[otl
   `invoke()`-indata; typ-tomma värden för reducerarnycklar (`[]` / `0`) bevaras som de är.
 - **Persistens**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` bevarar / isolerar / återställer
   per `thread_id`; `get_state` / `get_state_history` / `update_state` driver tidsresor och förgreningar.
+- **`SqliteSaver`-serialiseringsgräns**: ren JSON som standard (noll third-party-beroenden; icke-serialiserbara object ⇒ `TypeError` + noll writes); **generisk duck-typed serialisering** (`TypeCodec` + `with_registered_types` · increment 2026-12-20) låter **uttryckligen registrerade** typer (t.ex. Pydantic v2-meddelandeobjekt) åka till och från disk — registrerade typer kodas via en `{"__type_codec__": …}`-diskriminerande wrapper och återuppbyggs vid läsning via den registrerade `type_id`; **lässidan måste registrera samma `type_id`** (annars uttryckligt `ValueError`), **oregistrerade object förblir ⇒ `TypeError` + noll writes**, och avserialisering **konsulterar bara instansregistret (importerar / evaluerar aldrig via JSON-sökvägar)**; ortogonal mot `with_allowlist`, och `MemorySaver` (deepcopy) påverkas inte. Se `SqliteSaver`-maskinläsbara raden i `COMPAT.md` och increment-sektionen `specs/b15f1-*`.
 - **Långtidsminne**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`; noder använder dem via `Runtime.store` eller `get_store()`.
 - **Strömning**: `stream()` stöder 7 lägen; `version="v2"` använder det enhetliga kuvertet
@@ -226,19 +227,19 @@ beroendekedja inkluderar `certifi` (MPL-2.0), som inte ingår i freegraphs `[otl
 
 ## Förmåga → freegraphs hållning
 
-> Tabellen motsvarar projektstadgan §3.2 (per **2026-11-01**; officiella prissättningssidor har företräde);
-> den uppdateras vid varje omfångsändring.
+> **freegraph är och förblir ett gratis och öppet projekt (MIT) · noll third-party-beroenden vid körning · inga betalnivåer och inga kommersialiserings- eller monetiseringsplaner.**
+> I tabellen nedan hänvisar kolumnen «LangGraph Platform» till förmågorna hos en **kommersiell tredjepartsprodukt** (dess tjänster kräver vanligtvis konto/moln) och tas med endast som jämförelsereferens, **inte relaterad till freegraph**; den högra kolumnen är freegraphs lokala hantering (allt gratis). Tabellen återspeglar projektstadgan §3.2 (per **2026-11-01**) och uppdateras vid varje omfångsändring.
 
-| Förmåga | Developer 0 $ | Plus 39 $/plats/mån | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ utanför omfånget (utvärderingsplattformarnas område) |
-| Lokal visualisering av grafstruktur (mermaid) | ✅ (medföljande OSS) | ✅ | ✅ | ✅ klart (noll utgående trafik; inbyggd SVG-/PNG-kärna, riktig lokal `draw_mermaid_png`) |
-| Lokal spårinspelning / tråd / bana | ✅ (konto krävs) | ✅ | ✅ | ✅ klart (lokal lagring) |
-| Tillståndsögonblicksbilder + kontrollpunktshistorik + tidsresor | ✅ (konto + moln) | ✅ | ✅ | ✅ klart |
-| Interaktiv IDE för grafkörning (interaktiv nod-/kantvy + direkt händelseström) | ✅ (konto + moln) | ✅ | ✅ | ❌ utanför omfånget: ingen interaktiv IDE-front (endast anropbara API:er / händelseströmmar / dokumenterade scheman) |
-| **Kapabilitetslager** för lokal grafkörtidsdiagnostik (mermaid-vyer + spårfrågor + uppspelnings-API, ingen frontend-kod) | ✅ (konto + moln) | ✅ | ✅ | ✅ klart (v1-trippeln, kapabilitetslagret först) |
-| Distributionshosting och skalning / Engine / Insights / Tuned Evaluators / massiv export | ❌ | delvis | ✅ | ❌ aldrig |
-| Fleet / Sandboxes / LLM Gateway (gratis men genererar utgående trafik) | ✅ | ✅ | ✅ | ❌ aldrig |
+| Förmåga | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ utanför omfånget (utvärderingsplattformarnas område) |
+| Lokal visualisering av grafstruktur (mermaid) | ✅ | ✅ klart (noll utgående trafik; inbyggd SVG-/PNG-kärna, riktig lokal `draw_mermaid_png`) |
+| Lokal spårinspelning / tråd / bana | ✅ | ✅ klart (lokal lagring) |
+| Tillståndsögonblicksbilder + kontrollpunktshistorik + tidsresor | ✅ | ✅ klart |
+| Interaktiv IDE för grafkörning (interaktiv nod-/kantvy + direkt händelseström) | ✅ | ❌ utanför omfånget: ingen interaktiv IDE-front (endast anropbara API:er / händelseströmmar / dokumenterade scheman) |
+| **Kapabilitetslager** för lokal grafkörtidsdiagnostik (mermaid-vyer + spårfrågor + uppspelnings-API, ingen frontend-kod) | ✅ | ✅ klart (v1-trippeln, kapabilitetslagret först) |
+| Distributionshosting och skalning / Engine / Insights / Tuned Evaluators / massiv export | ✅ | ❌ aldrig |
+| Fleet / Sandboxes / LLM Gateway (gratis men genererar utgående trafik) | ✅ | ❌ aldrig |
 
 ## Beroenden
 

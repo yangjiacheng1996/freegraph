@@ -85,7 +85,7 @@ kalıcılık / gözlemlenebilirlik / işleme gerektiğinde ilgili alt paketten i
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **Durum ve indirgeyiciler**<br>TypedDict / dataclass / duck şemaları; `Annotated` indirgeyicileri ile düz alan üzerine yazma arasındaki fark; yerleşik `MessagesState` + `add_messages` ile mesaj kimliğine göre ekleme / değiştirme / silme.<br>[belgeler](docs/features/02_state_reducers.md) · [kanıt](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Koşullu yönlendirme**<br>Sonraki adımı çalışma zamanı durumundan seçin: yönlendirici kaynak düğümün yeni yazmalarını görür; `path_map` üç biçimde, durdurmak için `END` döndürün, aynı turdaki paralel hedefler için bir dizi döndürün.<br>[belgeler](docs/features/03_conditional_routing.md) · [kanıt](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Akış**<br>Yedi `stream_mode` (values / updates / checkpoints / tasks / debug / messages / custom), v2 zarfı, düğümler içinde özel olaylar için `get_stream_writer()` ve `stream_events()` projeksiyonları.<br>[belgeler](docs/features/04_streaming.md) · [kanıt](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Kontrol noktaları ve oturumlar**<br>`MemorySaver` / `SqliteSaver` anlık görüntüleri `thread_id` başına kalıcı hale getirir ve izole eder; `get_state` / `get_state_history`, iş parçacığı kopyalama / silme; Sqlite süreç yeniden başlatmalarından sağ çıkar.<br>[belgeler](docs/features/05_checkpointing.md) · [kanıt](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Kontrol noktaları ve oturumlar**<br>`MemorySaver` / `SqliteSaver` anlık görüntüleri `thread_id` başına kalıcı hale getirir ve izole eder; `get_state` / `get_state_history`, iş parçacığı kopyalama / silme; Sqlite süreç yeniden başlatmalarından sağ çıkar; **genel duck-typed serileştirme** (`TypeCodec` + `with_registered_types`) kayıtlı türlerin (ör. Pydantic mesaj nesneleri) diske gidiş-dönüş yapmasını sağlar — **pydantic bağımlılığı yok · kontrollü serileştirme çözme (yalnızca kayıt defteri sorgusu · asla yol üzerinden import etmez)**.<br>[belgeler](docs/features/05_checkpointing.md) · [kanıt](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Zamanda yolculuk**<br>Herhangi bir geçmiş anlık görüntüyü yeniden oynatın; `update_state` durumu yeniden yazar ve orijinali kirletmeden yeni bir zaman çizelgesi çatallar; sıralı süper adım zincirleri için `bulk_update_state`.<br>[belgeler](docs/features/06_time_travel.md) · [kanıt](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **İnsan döngüde**<br>`interrupt(payload)` bir düğümü askıya alır ve kalıcı hale getirir; dışarıdan `Command(resume=value)` ile devam edin; statik kesme noktaları ve paralel kesintiler için kimlik başına devam haritaları.<br>[belgeler](docs/features/07_hitl.md) · [kanıt](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Command temeli**<br>Bir düğüm durumu güncellemek ve tek adımda yönlendirmek için `Command(update=..., goto=...)` döndürür; paralel hedefler için komut listeleri; devam etmek için `Command(resume=...)`.<br>[belgeler](docs/features/08_command.md) · [kanıt](harness/demo/features/08_command.py) |
@@ -217,6 +217,15 @@ Elastic-2.0'lıdır ⇒ **yalnızca bağlanın, asla gömme yapmayın**.
 - **Kalıcılık**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` her `thread_id` için kalıcı hale
   getirir / izole eder / geri yükler; `get_state` / `get_state_history` / `update_state` zamanda
   yolculuğu ve çatallamayı destekler.
+- **`SqliteSaver` serileştirme sınırı**: varsayılan olarak saf JSON (üçüncü taraf bağımlılığı yok;
+  serileştirilemeyen nesneler ⇒ `TypeError` + sıfır yazma); **genel duck-typed serileştirme** (`TypeCodec` +
+  `with_registered_types` · 2026-12-20 eklemesi) **açıkça kayıtlı** türlerin (ör. Pydantic v2 mesaj nesneleri)
+  diske gidiş-dönüş yapmasını sağlar — kayıtlı türler `{"__type_codec__": …}` ayırt edici sarmalayıcı ile
+  kodlanır ve okumada kayıtlı `type_id` ile yeniden oluşturulur; **okuyan taraf da aynı `type_id`'yi
+  kaydetmelidir** (aksi halde açık `ValueError`), **kayıtsız nesneler yine ⇒ `TypeError` + sıfır yazma** ve
+  serileştirme çözme **yalnızca örnek kayıt defterini sorgular (JSON yolu üzerinden asla import / eval etmez)**;
+  `with_allowlist` ile paralel ve ortogonal, `MemorySaver` (deepcopy) etkilenmez. Ayrıntılar için `COMPAT.md`'deki
+  `SqliteSaver` makine-okunur satırına ve `specs/b15f1-*` ekleme bölümüne bakın.
 - **Uzun süreli bellek**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`; düğümler bunları `Runtime.store` veya `get_store()` aracılığıyla kullanır.
 - **Akış**: `stream()` 7 modu destekler; `version="v2"` birleşik zarfı kullanır
@@ -233,19 +242,19 @@ Elastic-2.0'lıdır ⇒ **yalnızca bağlanın, asla gömme yapmayın**.
 
 ## Yetenek → freegraph tutumu
 
-> Tablo proje tüzüğünün §3.2 bölümünü yansıtır (2026-11-01 itibarıyla; resmi fiyatlandırma
-> sayfaları üstündür); her kapsam değişikliğinde güncellenir.
+> **freegraph ücretsiz ve açık kaynak bir proje olarak kalacaktır (MIT) · sıfır üçüncü taraf çalışma zamanı bağımlılığı · hiçbir ücretli kademe ve hiçbir ticarileştirme veya para kazanma planı yok.**
+> Aşağıdaki tabloda 'LangGraph Platform' sütunu, **üçüncü taraf ticari bir ürünün** yeteneklerini belirtir (hizmetleri genellikle hesap/bulut gerektirir) ve yalnızca bir karşılaştırma referansı olarak yer alır, **freegraph ile ilgisi yoktur**; en sağ sütun freegraph'ın yerel ele alımıdır (hepsi ücretsiz). Tablo, proje tüzüğünün §3.2 bölümünü yansıtır (2026-11-01 itibarıyla) ve her kapsam değişikliğinde güncellenir.
 
-| Yetenek | Geliştirici $0 | Plus $39/koltuk/ay | Kurumsal | freegraph v1 |
-|---|---|---|---|---|
-| İzleme / İzleme (Monitoring) / Değerlendirmeler / Veri Kümeleri / Açıklama Kuyruğu / İstem Merkezi / Studio | ✅ | ✅ | ✅ | ❌ kapsam dışı (değerlendirme platformu alanı) |
-| Yerel graf yapısı görselleştirmesi (mermaid) | ✅ (paketlenmiş OSS) | ✅ | ✅ | ✅ tamamlandı (sıfır dışa çıkış; yerleşik SVG/PNG çekirdeği, gerçek yerel `draw_mermaid_png`) |
-| Yerel iz kaydı / iş parçacığı / yörünge | ✅ (hesap gerekli) | ✅ | ✅ | ✅ tamamlandı (yerel depolama) |
-| Durum anlık görüntüleri + kontrol noktası geçmişi + zamanda yolculuk | ✅ (hesap + bulut) | ✅ | ✅ | ✅ tamamlandı |
-| Etkileşimli graf-çalışma zamanı IDE'si (etkileşimli düğüm/kenar görünümü + canlı olay akışı) | ✅ (hesap + bulut) | ✅ | ✅ | ❌ kapsam dışı: etkileşimli IDE ön yüzü yok (yalnızca çağrılabilir API'ler / olay akışları / belgelenmiş şemalar) |
-| Yerel graf-çalışma zamanı tanılama **yetenek katmanı** (mermaid görünümleri + iz sorgusu + yeniden oynatma API'si, ön yüz UI kodu yok) | ✅ (hesap + bulut) | ✅ | ✅ | ✅ tamamlandı (v1 üçlü set, önce yetenek katmanı) |
-| Dağıtım barındırma ve ölçekleme / Motor / İçgörüler / Ayarlanmış Değerlendiriciler / Toplu dışa aktarma | ❌ | kısmi | ✅ | ❌ asla |
-| Filo / Korumalı Alanlar / LLM Ağ Geçidi (ücretsiz ama dışa çıkışlı) | ✅ | ✅ | ✅ | ❌ asla |
+| Yetenek | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| İzleme / İzleme (Monitoring) / Değerlendirmeler / Veri Kümeleri / Açıklama Kuyruğu / İstem Merkezi / Studio | ✅ | ❌ kapsam dışı (değerlendirme platformu alanı) |
+| Yerel graf yapısı görselleştirmesi (mermaid) | ✅ | ✅ tamamlandı (sıfır dışa çıkış; yerleşik SVG/PNG çekirdeği, gerçek yerel `draw_mermaid_png`) |
+| Yerel iz kaydı / iş parçacığı / yörünge | ✅ | ✅ tamamlandı (yerel depolama) |
+| Durum anlık görüntüleri + kontrol noktası geçmişi + zamanda yolculuk | ✅ | ✅ tamamlandı |
+| Etkileşimli graf-çalışma zamanı IDE'si (etkileşimli düğüm/kenar görünümü + canlı olay akışı) | ✅ | ❌ kapsam dışı: etkileşimli IDE ön yüzü yok (yalnızca çağrılabilir API'ler / olay akışları / belgelenmiş şemalar) |
+| Yerel graf-çalışma zamanı tanılama **yetenek katmanı** (mermaid görünümleri + iz sorgusu + yeniden oynatma API'si, ön yüz UI kodu yok) | ✅ | ✅ tamamlandı (v1 üçlü set, önce yetenek katmanı) |
+| Dağıtım barındırma ve ölçekleme / Motor / İçgörüler / Ayarlanmış Değerlendiriciler / Toplu dışa aktarma | ✅ | ❌ asla |
+| Filo / Korumalı Alanlar / LLM Ağ Geçidi (ücretsiz ama dışa çıkışlı) | ✅ | ❌ asla |
 
 ## Bağımlılıklar
 

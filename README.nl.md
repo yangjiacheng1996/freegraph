@@ -66,7 +66,7 @@ Ontwikkelaars importeren alleen facade-symbolen uit `freegraph.graph`; importeer
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **Status & reducers**<br>TypedDict- / dataclass- / duck-schema's; `Annotated`-reducers vs. overschrijven van gewone velden; ingebouwde `MessagesState` + `add_messages` toevoegen / vervangen / verwijderen op bericht-id.<br>[docs](docs/features/02_state_reducers.md) · [proof](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Voorwaardelijke routering**<br>Kies de volgende stap op basis van de runtimestatus: de router ziet de verse schrijfacties van het bronknooppunt; `path_map` in drie vormen, retourneer `END` om te stoppen, retourneer een reeks voor parallelle doelen in dezelfde ronde.<br>[docs](docs/features/03_conditional_routing.md) · [proof](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Streaming**<br>Zeven `stream_mode`-waarden (values / updates / checkpoints / tasks / debug / messages / custom), de v2-envelope, `get_stream_writer()` voor aangepaste events binnen knooppunten en `stream_events()`-projecties.<br>[docs](docs/features/04_streaming.md) · [proof](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints & sessies**<br>`MemorySaver` / `SqliteSaver` persisteren en isoleren snapshots per `thread_id`; `get_state` / `get_state_history`, thread kopiëren / verwijderen; Sqlite overleeft herstarts van processen.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints & sessies**<br>`MemorySaver` / `SqliteSaver` persisteren en isoleren snapshots per `thread_id`; `get_state` / `get_state_history`, thread kopiëren / verwijderen; Sqlite overleeft herstarts van processen; **generieke duck-typed serialisatie** (`TypeCodec` + `with_registered_types`) laat geregistreerde types (zoals Pydantic-berichtobjecten) naar schijf round-trippen — **geen pydantic-afhankelijkheid · gecontroleerde deserialisatie (alleen register-lookup · nooit importeert via paden)**.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Time travel**<br>Speel elke historische snapshot opnieuw af; `update_state` herschrijft de status en splitst een nieuwe tijdlijn af zonder het origineel te vervuilen; `bulk_update_state` voor geordende superstep-ketens.<br>[docs](docs/features/06_time_travel.md) · [proof](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **Human-in-the-loop**<br>`interrupt(payload)` schorst een knooppunt en persisteert het; hervat van buitenaf met `Command(resume=value)`; statische breekpunten en resume-maps per id voor parallelle interrupts.<br>[docs](docs/features/07_hitl.md) · [proof](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Command-primitief**<br>Een knooppunt retourneert `Command(update=..., goto=...)` om de status bij te werken en in één stap te routeren; commandolijsten voor parallelle doelen; `Command(resume=...)` om te hervatten.<br>[docs](docs/features/08_command.md) · [proof](harness/demo/features/08_command.py) |
@@ -171,6 +171,7 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 - **Retourwaarde van `invoke()`**: de sleutelset komt overeen met de set sleutels met waarden (waardeloze sleutels worden weggelaten, net als bij de upstream LangGraph) en is **veilig om terug te voeren** als invoer voor de volgende `invoke()`; type-lege waarden van reducer-sleutels (`[]` / `0`) blijven ongewijzigd behouden.
 - **Persistentie**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` persisteren / isoleren / herstellen per `thread_id`; `get_state` / `get_state_history` / `update_state` drijven time travel en forks aan.
+- **`SqliteSaver`-serialisatiegrens**: standaard puur JSON (nul third-party-afhankelijkheden; niet-serialiseerbare objecten ⇒ `TypeError` + nul writes); **generieke duck-typed serialisatie** (`TypeCodec` + `with_registered_types` · increment 2026-12-20) laat **expliciet geregistreerde** types (zoals Pydantic-v2-berichtobjecten) naar schijf round-trippen — geregistreerde types worden gecodeerd via een `{"__type_codec__": …}`-discriminerende wrapper en bij het lezen weer opgebouwd via de geregistreerde `type_id`; **de kant die leest moet dezelfde `type_id` registreren** (anders expliciete `ValueError`), **niet-geregistreerde objecten blijven ⇒ `TypeError` + nul writes**, en deserialisatie **consultert alleen het instantie-register (nooit import / eval via JSON-paden)**; orthogonaal ten opzichte van `with_allowlist`, en `MemorySaver` (deepcopy) blijft onaangetast. Zie de door-machines-leesbare regel van `SqliteSaver` in `COMPAT.md` en het increment-sectie `specs/b15f1-*`.
 - **Langetermijngeheugen**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` / `AsyncSqliteStore`; knooppunten gebruiken ze via `Runtime.store` of `get_store()`.
 - **Streaming**: `stream()` ondersteunt 7 modi; `version="v2"` gebruikt de uniforme envelope `{type, ns, data, ...}` (de values-modus draagt ook `interrupts`), elke modus draagt `run_id` / `thread_id`; `subgraphs=True` levert `(ns, event)` op; `stream_events()` retourneert een `GraphRunStream` (v3-projectie); **checkpoint-schrijfacties gebeuren alleen wanneer `stream_mode` `"checkpoints"` bevat** (gebruik `invoke` / `ainvoke` voor gezaghebbende persistentie).
 - **Async overal**: `ainvoke` / `astream` / `astream_events` / asynchrone statusmethoden / asynchrone savers & stores; afgedwongen time-out (`NodeTimeoutError`) en heartbeat gelden alleen voor het async-pad (sync-grafen falen expliciet).
@@ -178,18 +179,19 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 ## Capaciteit → freegraph-indeling
 
-> De tabel spiegelt het projecthandvest §3.2 (peildatum **2026-11-01**; officiële prijspagina's hebben voorrang); hij wordt bij elke scopewijziging bijgewerkt.
+> **freegraph is en blijft een gratis en open-source project (MIT) · nul third-party-runtime-afhankelijkheden · geen betaalniveaus en geen commercialisatie- of monetisatieplannen.**
+> In de onderstaande tabel verwijst de kolom «LangGraph Platform» naar de mogelijkheden van een **commercieel product van een derde** (de diensten vereisen meestal een account/cloud) en is alleen opgenomen als vergelijkingreferentie, **niet gerelateerd aan freegraph**; de rechterkolom is freegraphs lokale afhandeling (alles gratis). De tabel weerspiegelt het projecthandvest §3.2 (peildatum **2026-11-01**) en wordt bij elke scopewijziging bijgewerkt.
 
-| Capaciteit | Developer $0 | Plus $39/seat/mnd | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ buiten scope (territorium van evaluatieplatform) |
-| Lokale visualisatie van de graafstructuur (mermaid) | ✅ (gebundelde OSS) | ✅ | ✅ | ✅ klaar (nul egress; ingebouwde SVG/PNG-kern, echte lokale `draw_mermaid_png`) |
-| Lokale trace-opname / thread / traject | ✅ (account vereist) | ✅ | ✅ | ✅ klaar (lokale opslag) |
-| Statussnapshots + checkpointgeschiedenis + time-travel | ✅ (account + cloud) | ✅ | ✅ | ✅ klaar |
-| Interactieve graph-runtime-IDE (interactieve node-/randweergave + live eventstream) | ✅ (account + cloud) | ✅ | ✅ | ❌ buiten scope: geen interactieve IDE-frontend (alleen aanroepbare API's / eventstreams / gedocumenteerde schema's) |
-| Lokale diagnostiek-**capaciteitslaag** voor graph-runtime (mermaid-weergaven + trace-query + replay-API, geen frontend-UI-code) | ✅ (account + cloud) | ✅ | ✅ | ✅ klaar (v1-drieluik, capaciteitslaag eerst) |
-| Deploymenthosting & schaling / Engine / Insights / Tuned Evaluators / Bulk-export | ❌ | gedeeltelijk | ✅ | ❌ nooit |
-| Fleet / Sandboxes / LLM-Gateway (gratis maar met egress) | ✅ | ✅ | ✅ | ❌ nooit |
+| Capaciteit | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ buiten scope (territorium van evaluatieplatform) |
+| Lokale visualisatie van de graafstructuur (mermaid) | ✅ | ✅ klaar (nul egress; ingebouwde SVG/PNG-kern, echte lokale `draw_mermaid_png`) |
+| Lokale trace-opname / thread / traject | ✅ | ✅ klaar (lokale opslag) |
+| Statussnapshots + checkpointgeschiedenis + time-travel | ✅ | ✅ klaar |
+| Interactieve graph-runtime-IDE (interactieve node-/randweergave + live eventstream) | ✅ | ❌ buiten scope: geen interactieve IDE-frontend (alleen aanroepbare API's / eventstreams / gedocumenteerde schema's) |
+| Lokale diagnostiek-**capaciteitslaag** voor graph-runtime (mermaid-weergaven + trace-query + replay-API, geen frontend-UI-code) | ✅ | ✅ klaar (v1-drieluik, capaciteitslaag eerst) |
+| Deploymenthosting & schaling / Engine / Insights / Tuned Evaluators / Bulk-export | ✅ | ❌ nooit |
+| Fleet / Sandboxes / LLM-Gateway (gratis maar met egress) | ✅ | ❌ nooit |
 
 ## Afhankelijkheden
 

@@ -83,7 +83,7 @@ subpackage when you need data classes / persistence / observability / rendering.
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **State & reducers**<br>TypedDict / dataclass / duck schemas; `Annotated` reducers vs plain-field overwrite; built-in `MessagesState` + `add_messages` append / replace / delete by message id.<br>[docs](docs/features/02_state_reducers.md) · [proof](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Conditional routing**<br>Pick the next step from runtime state: the router sees the source node's fresh writes; `path_map` in three shapes, return `END` to stop, return a sequence for same-round parallel targets.<br>[docs](docs/features/03_conditional_routing.md) · [proof](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Streaming**<br>Seven `stream_mode`s (values / updates / checkpoints / tasks / debug / messages / custom), the v2 envelope, `get_stream_writer()` for custom events inside nodes, and `stream_events()` projections.<br>[docs](docs/features/04_streaming.md) · [proof](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints & sessions**<br>`MemorySaver` / `SqliteSaver` persist and isolate snapshots per `thread_id`; `get_state` / `get_state_history`, thread copy / delete; Sqlite survives process restarts.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints & sessions**<br>`MemorySaver` / `SqliteSaver` persist and isolate snapshots per `thread_id`; `get_state` / `get_state_history`, thread copy / delete; Sqlite survives process restarts; **generic duck-typed serialization** (`TypeCodec` + `with_registered_types`) lets registered types (e.g. Pydantic message objects) round-trip to disk — **zero pydantic dependency · controlled deserialization (registry lookup only · never imports by path)**.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Time travel**<br>Replay any historical snapshot; `update_state` rewrites state and forks a new timeline without polluting the original; `bulk_update_state` for ordered superstep chains.<br>[docs](docs/features/06_time_travel.md) · [proof](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **Human-in-the-loop**<br>`interrupt(payload)` suspends a node and persists it; resume from outside with `Command(resume=value)`; static breakpoints and per-id resume maps for parallel interrupts.<br>[docs](docs/features/07_hitl.md) · [proof](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Command primitive**<br>A node returns `Command(update=..., goto=...)` to update state and route in one step; command lists for parallel targets; `Command(resume=...)` to resume.<br>[docs](docs/features/08_command.md) · [proof](harness/demo/features/08_command.py) |
@@ -212,6 +212,15 @@ may invalidate examples; the HTTP exporter is a **user-side dependency** (its cl
   type-empty values of reducer keys (`[]` / `0`) are preserved as-is.
 - **Persistence**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` persist / isolate / restore
   per `thread_id`; `get_state` / `get_state_history` / `update_state` power time travel and forks.
+- **`SqliteSaver` serialization boundary**: pure JSON by default (zero third-party deps; non-serializable
+  objects ⇒ `TypeError` + zero writes); **generic duck-typed serialization** (`TypeCodec` +
+  `with_registered_types` · 2026-12-20 increment) lets **explicitly registered** types (e.g. Pydantic v2
+  message objects) round-trip to disk — registered types are encoded via a `{"__type_codec__": …}`
+  discriminated wrapper and rebuilt on read by the registered `type_id`; **the reading side must register
+  the same `type_id`** (else an explicit `ValueError`), **unregistered objects still ⇒ `TypeError` + zero
+  writes**, and deserialization **only consults the instance registry (never imports / evals by JSON
+  path)**; orthogonal to `with_allowlist`, and `MemorySaver` (deepcopy) is unaffected. See the `COMPAT.md`
+  `SqliteSaver` machine-readable row and the `specs/b15f1-*` increment section.
 - **Long-term memory**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`; nodes use them via `Runtime.store` or `get_store()`.
 - **Streaming**: `stream()` supports 7 modes; `version="v2"` uses the unified envelope
@@ -228,19 +237,19 @@ may invalidate examples; the HTTP exporter is a **user-side dependency** (its cl
 
 ## Capability → freegraph disposition
 
-> The table mirrors the project charter §3.2 (as-of **2026-11-01**; official pricing pages win);
-> it is updated on every scope change.
+> **freegraph is and will remain a free, open-source project (MIT) · zero third-party runtime dependencies · no paid tiers and no commercialization or monetization plans of any kind.**
+> In the table below, the "LangGraph Platform" column refers to the capabilities of a **third-party commercial product** (its services usually require an account/cloud) and is included only as a comparison reference, **unrelated to freegraph**; the rightmost column is freegraph's own local disposition (all free). The table mirrors charter §3.2 (as-of **2026-11-01**) and is updated on every scope change.
 
-| Capability | Developer $0 | Plus $39/seat/mo | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ out of scope (evaluation-platform territory) |
-| Local graph-structure visualization (mermaid) | ✅ (bundled OSS) | ✅ | ✅ | ✅ done (zero egress; built-in SVG/PNG kernel, real local `draw_mermaid_png`) |
-| Local trace recording / thread / trajectory | ✅ (account required) | ✅ | ✅ | ✅ done (local storage) |
-| State snapshots + checkpoint history + time-travel | ✅ (account + cloud) | ✅ | ✅ | ✅ done |
-| Interactive graph-runtime IDE (interactive node/edge view + live event stream) | ✅ (account + cloud) | ✅ | ✅ | ❌ out of scope: no interactive IDE front end (callable APIs / event streams / documented schemas only) |
-| Local graph-runtime diagnostics **capability layer** (mermaid views + trace query + replay API, no front-end UI code) | ✅ (account + cloud) | ✅ | ✅ | ✅ done (v1 three-piece set, capability layer first) |
-| Deployment hosting & scaling / Engine / Insights / Tuned Evaluators / Bulk export | ❌ | partial | ✅ | ❌ never |
-| Fleet / Sandboxes / LLM Gateway (free but egressing) | ✅ | ✅ | ✅ | ❌ never |
+| Capability | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ out of scope (evaluation-platform territory) |
+| Local graph-structure visualization (mermaid) | ✅ | ✅ done (zero egress; built-in SVG/PNG kernel, real local `draw_mermaid_png`) |
+| Local trace recording / thread / trajectory | ✅ | ✅ done (local storage) |
+| State snapshots + checkpoint history + time-travel | ✅ | ✅ done |
+| Interactive graph-runtime IDE (interactive node/edge view + live event stream) | ✅ | ❌ out of scope: no interactive IDE front end (callable APIs / event streams / documented schemas only) |
+| Local graph-runtime diagnostics **capability layer** (mermaid views + trace query + replay API, no front-end UI code) | ✅ | ✅ done (v1 three-piece set, capability layer first) |
+| Deployment hosting & scaling / Engine / Insights / Tuned Evaluators / Bulk export | ✅ | ❌ never |
+| Fleet / Sandboxes / LLM Gateway (free but egressing) | ✅ | ❌ never |
 
 ## Dependencies
 

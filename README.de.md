@@ -66,7 +66,7 @@ Entwickler importieren nur Fassadensymbole aus `freegraph.graph`; importieren Si
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **Zustand & Reducer**<br>TypedDict- / dataclass- / Duck-Schemas; `Annotated`-Reducer vs. Überschreiben einfacher Felder; eingebautes `MessagesState` + `add_messages` Anhängen / Ersetzen / Löschen nach Nachrichten-ID.<br>[docs](docs/features/02_state_reducers.md) · [proof](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Bedingtes Routing**<br>Den nächsten Schritt anhand des Laufzeitzustands wählen: Der Router sieht die frischen Schreibzugriffe des Quellknotens; `path_map` in drei Formen, `END` zurückgeben zum Stoppen, eine Sequenz für parallele Ziele in derselben Runde zurückgeben.<br>[docs](docs/features/03_conditional_routing.md) · [proof](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Streaming**<br>Sieben `stream_mode`s (values / updates / checkpoints / tasks / debug / messages / custom), der v2-Umschlag, `get_stream_writer()` für benutzerdefinierte Ereignisse innerhalb von Knoten und `stream_events()`-Projektionen.<br>[docs](docs/features/04_streaming.md) · [proof](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints & Sitzungen**<br>`MemorySaver` / `SqliteSaver` persistieren und isolieren Snapshots pro `thread_id`; `get_state` / `get_state_history`, Kopieren / Löschen von Threads; Sqlite übersteht Prozessneustarts.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints & Sitzungen**<br>`MemorySaver` / `SqliteSaver` persistieren und isolieren Snapshots pro `thread_id`; `get_state` / `get_state_history`, Kopieren / Löschen von Threads; Sqlite übersteht Prozessneustarts; **generische duck-typisierte Serialisierung** (`TypeCodec` + `with_registered_types`) lässt registrierte Typen (z. B. Pydantic-Nachrichtenobjekte) auf die Platte round-trippen — **keine pydantic-Abhängigkeit · kontrollierte Deserialisierung (nur Registry-Lookup · importiert niemals über Pfade)**.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Time Travel**<br>Jeden historischen Snapshot erneut abspielen; `update_state` schreibt den Zustand um und gabelt eine neue Zeitachse ab, ohne das Original zu verunreinigen; `bulk_update_state` für geordnete Superstep-Ketten.<br>[docs](docs/features/06_time_travel.md) · [proof](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **Human-in-the-loop**<br>`interrupt(payload)` setzt einen Knoten aus und persistiert ihn; von außen mit `Command(resume=value)` fortsetzen; statische Haltepunkte und Resume-Maps pro ID für parallele Interrupts.<br>[docs](docs/features/07_hitl.md) · [proof](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Command-Primitiv**<br>Ein Knoten gibt `Command(update=..., goto=...)` zurück, um Zustand zu aktualisieren und in einem Schritt zu routen; Befehlslisten für parallele Ziele; `Command(resume=...)` zum Fortsetzen.<br>[docs](docs/features/08_command.md) · [proof](harness/demo/features/08_command.py) |
@@ -171,6 +171,7 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 - **Rückgabewert von `invoke()`**: Die Schlüsselmenge entspricht der Menge der Schlüssel mit Werten (wertlose Schlüssel werden weggelassen, genau wie beim Upstream LangGraph) und ist **sicher als Eingabe** für das nächste `invoke()` wiederverwendbar; typenleere Werte von Reducer-Schlüsseln (`[]` / `0`) bleiben unverändert erhalten.
 - **Persistenz**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` persistieren / isolieren / stellen pro `thread_id` wieder her; `get_state` / `get_state_history` / `update_state` betreiben Time Travel und Abzweigungen.
+- **`SqliteSaver`-Serialisierungsgrenze**: standardmäßig reines JSON (keine Third-Party-Abhängigkeiten; nicht serialisierbare Objekte ⇒ `TypeError` + Null Writes); **generische duck-typisierte Serialisierung** (`TypeCodec` + `with_registered_types` · Increment 2026-12-20) lässt **explizit registrierte** Typen (z. B. Pydantic-v2-Nachrichtenobjekte) auf die Platte round-trippen — registrierte Typen werden über einen `{"__type_codec__": …}`-Diskriminanten-Wrapper kodiert und beim Lesen anhand der registrierten `type_id` wiederhergestellt; **die lesende Seite muss dieselbe `type_id` registrieren** (sonst explizites `ValueError`), **nicht registrierte Objekte weiterhin ⇒ `TypeError` + Null Writes**, und die Deserialisierung **befragt nur die Instanz-Registry (niemals Import / Eval über JSON-Pfade)**; orthogonal zu `with_allowlist`, und `MemorySaver` (deepcopy) bleibt unberührt. Siehe die `SqliteSaver`-maschinenlesbare Zeile in `COMPAT.md` und den Increment-Abschnitt `specs/b15f1-*`.
 - **Langfristiger Speicher**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` / `AsyncSqliteStore`; Knoten verwenden sie über `Runtime.store` oder `get_store()`.
 - **Streaming**: `stream()` unterstützt 7 Modi; `version="v2"` verwendet den einheitlichen Umschlag `{type, ns, data, ...}` (der values-Modus trägt auch `interrupts`), jeder Modus trägt `run_id` / `thread_id`; `subgraphs=True` liefert `(ns, event)`; `stream_events()` gibt einen `GraphRunStream` zurück (v3-Projektion); **Checkpoint-Schreibvorgänge erfolgen nur, wenn `stream_mode` `"checkpoints"` enthält** (für verbindliche Persistenz `invoke` / `ainvoke` verwenden).
 - **Async überall**: `ainvoke` / `astream` / `astream_events` / asynchrone Zustandsmethoden / asynchrone Saver & Stores; erzwungener Timeout (`NodeTimeoutError`) und Heartbeat gelten nur für den asynchronen Pfad (synchrone Graphen schlagen explizit fehl).
@@ -178,18 +179,19 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 ## Fähigkeit → freegraph-Einordnung
 
-> Die Tabelle spiegelt die Projektcharta §3.2 wider (Stand **2026-11-01**; offizielle Preisseiten haben Vorrang); sie wird bei jeder Umfangsänderung aktualisiert.
+> **freegraph ist und bleibt ein freies Open-Source-Projekt (MIT) · keine Third-Party-Laufzeitabhängigkeiten · keine Preisklassen, keine Kommerzialisierungs- oder Monetarisierungspläne.**
+> Die Spalte „LangGraph Platform" in der Tabelle unten bezeichnet die Fähigkeiten eines **Drittanbieter-Produkts** (seine Dienste erfordern üblicherweise Konto/Cloud) und dient nur als Vergleichsreferenz – **unabhängig von freegraph**; die rechte Spalte ist freegraphs lokale Handhabung (alles kostenlos). Die Tabelle spiegelt die Projektcharta §3.2 (Stand **2026-11-01**) und wird bei jeder Umfangsänderung aktualisiert.
 
-| Fähigkeit | Developer $0 | Plus $39/Sitzplatz/Monat | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ außerhalb des Geltungsbereichs (Territorium der Evaluierungsplattform) |
-| Lokale Visualisierung der Graphstruktur (mermaid) | ✅ (Bündel-OSS) | ✅ | ✅ | ✅ erledigt (null Egress; eingebauter SVG/PNG-Kern, echtes lokales `draw_mermaid_png`) |
-| Lokale Trace-Aufzeichnung / Thread / Trajektorie | ✅ (Konto erforderlich) | ✅ | ✅ | ✅ erledigt (lokaler Speicher) |
-| Zustandssnapshots + Checkpoint-Verlauf + Time-Travel | ✅ (Konto + Cloud) | ✅ | ✅ | ✅ erledigt |
-| Interaktives Graph-Runtime-IDE (interaktive Knoten-/Kantenansicht + Live-Ereignisstrom) | ✅ (Konto + Cloud) | ✅ | ✅ | ❌ außerhalb des Geltungsbereichs: kein interaktives IDE-Frontend (nur aufrufbare APIs / Ereignisströme / dokumentierte Schemas) |
-| Lokale Graph-Runtime-Diagnose-**Funktionsschicht** (mermaid-Ansichten + Trace-Abfrage + Replay-API, kein Frontend-UI-Code) | ✅ (Konto + Cloud) | ✅ | ✅ | ✅ erledigt (v1-Dreierpäckchen, Funktionsschicht zuerst) |
-| Bereitstellungs-Hosting & Skalierung / Engine / Insights / Tuned Evaluators / Bulk-Export | ❌ | teilweise | ✅ | ❌ niemals |
-| Fleet / Sandboxes / LLM-Gateway (kostenlos, aber mit Egress) | ✅ | ✅ | ✅ | ❌ niemals |
+| Fähigkeit | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ außerhalb des Geltungsbereichs (Territorium der Evaluierungsplattform) |
+| Lokale Visualisierung der Graphstruktur (mermaid) | ✅ | ✅ erledigt (null Egress; eingebauter SVG/PNG-Kern, echtes lokales `draw_mermaid_png`) |
+| Lokale Trace-Aufzeichnung / Thread / Trajektorie | ✅ | ✅ erledigt (lokaler Speicher) |
+| Zustandssnapshots + Checkpoint-Verlauf + Time-Travel | ✅ | ✅ erledigt |
+| Interaktives Graph-Runtime-IDE (interaktive Knoten-/Kantenansicht + Live-Ereignisstrom) | ✅ | ❌ außerhalb des Geltungsbereichs: kein interaktives IDE-Frontend (nur aufrufbare APIs / Ereignisströme / dokumentierte Schemas) |
+| Lokale Graph-Runtime-Diagnose-**Funktionsschicht** (mermaid-Ansichten + Trace-Abfrage + Replay-API, kein Frontend-UI-Code) | ✅ | ✅ erledigt (v1-Dreierpäckchen, Funktionsschicht zuerst) |
+| Bereitstellungs-Hosting & Skalierung / Engine / Insights / Tuned Evaluators / Bulk-Export | ✅ | ❌ niemals |
+| Fleet / Sandboxes / LLM-Gateway (kostenlos, aber mit Egress) | ✅ | ❌ niemals |
 
 ## Abhängigkeiten
 

@@ -82,7 +82,7 @@ freegraph.rendering     ← rendering kernel: local SVG / PNG rendering (zero de
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **狀態與歸約器**<br>TypedDict / dataclass / 鴨子型別結構描述；`Annotated` 歸約器與純欄位覆寫的對比；內建 `MessagesState` + `add_messages`，可依訊息 id 附加／取代／刪除。<br>[文件](docs/features/02_state_reducers.md) · [驗證](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **條件路由**<br>依執行期狀態挑選下一步：路由器會看到來源節點最新寫入的內容；`path_map` 支援三種形式，傳回 `END` 即可停止，傳回序列則可指定同回合的平行目標。<br>[文件](docs/features/03_conditional_routing.md) · [驗證](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **串流**<br>七種 `stream_mode`（values / updates / checkpoints / tasks / debug / messages / custom）、v2 封套、供節點內自訂事件使用的 `get_stream_writer()`，以及 `stream_events()` 投影。<br>[文件](docs/features/04_streaming.md) · [驗證](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **檢查點與工作階段**<br>`MemorySaver` / `SqliteSaver` 依 `thread_id` 持久化並隔離快照；支援 `get_state` / `get_state_history`、thread 複製／刪除；Sqlite 可在程序重新啟動後保留資料。<br>[文件](docs/features/05_checkpointing.md) · [驗證](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **檢查點與工作階段**<br>`MemorySaver` / `SqliteSaver` 依 `thread_id` 持久化並隔離快照；支援 `get_state` / `get_state_history`、thread 複製／刪除；Sqlite 可在程序重新啟動後保留資料；**通用 duck-typed 序列化**（`TypeCodec` + `with_registered_types`）讓已登記類型（如 Pydantic 訊息物件）落盤往返——**零 pydantic 依賴 · 受控反序列化（只查登記表 · 絕不按路徑 import）**。<br>[文件](docs/features/05_checkpointing.md) · [驗證](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **時間旅行**<br>重播任何歷史快照；`update_state` 會改寫狀態並分岔出新的時間線，而不汙染原始時間線；`bulk_update_state` 用於有序的超步鏈。<br>[文件](docs/features/06_time_travel.md) · [驗證](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **人工介入（Human-in-the-loop）**<br>`interrupt(payload)` 會暫停節點並將其持久化；可從外部以 `Command(resume=value)` 恢復；支援靜態中斷點，以及針對平行中斷的依 id 恢復對應表。<br>[文件](docs/features/07_hitl.md) · [驗證](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Command 原語**<br>節點可傳回 `Command(update=..., goto=...)`，一步完成狀態更新與路由；傳回命令清單可指定平行目標；以 `Command(resume=...)` 恢復執行。<br>[文件](docs/features/08_command.md) · [驗證](harness/demo/features/08_command.py) |
@@ -210,6 +210,12 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
   歸約器鍵的型別空值（`[]` / `0`）會原樣保留。
 - **持久化**：`MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` 依 `thread_id` 持久化／隔離／還原；
   `get_state` / `get_state_history` / `update_state` 提供時間旅行與分岔能力。
+- **`SqliteSaver` 序列化邊界**：預設純 JSON（零第三方依賴 · 不可序列化物件 `TypeError` + 零寫入）；
+  **通用 duck-typed 序列化**（`TypeCodec` + `with_registered_types` · 2026-12-20 增量）讓**顯式登記**的
+  類型（如 Pydantic v2 訊息物件）落盤往返——已登記類型經 `{"__type_codec__": …}` 判別包裝編碼、讀回按
+  登記 `type_id` 重建；**讀側需登記同一 `type_id`**（否則顯式 `ValueError`）、**未登記物件仍 `TypeError`
+  + 零寫入**、反序列化**只查實例登記表（絕不按 JSON 路徑 import / eval）**；與 `with_allowlist` 並行正交、
+  `MemorySaver`（deepcopy）不受影響。詳見 `COMPAT.md` `SqliteSaver` 機讀行與 `specs/b15f1-*` 增量節。
 - **長期記憶**：`compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`；節點透過 `Runtime.store` 或 `get_store()` 使用。
 - **串流**：`stream()` 支援 7 種模式；`version="v2"` 採用統一封套
@@ -226,19 +232,19 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 ## 能力 → freegraph 的處理定位
 
-> 本表對應專案章程 §3.2（截至 **2026-11-01**；以官方定價頁面為準）；
-> 每次範圍變更時都會更新。
+> **freegraph 是且永遠是免費開源專案（MIT）· 零第三方執行期依賴 · 沒有任何付費檔、沒有商業化或收費計劃。**
+> 下表「LangGraph Platform」列指**第三方商業產品**的能力（其服務通常須綁定雲端／帳號），僅作能力對照參考、**與 freegraph 無關**；最右列才是 freegraph 的本地處置（全部免費）。表體復刻專案章程 §3.2 定稿（as-of **2026-11-01**），隨範圍變更更新。
 
-| 能力 | Developer $0 | Plus $39/seat/mo | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| 追蹤／監控／評估／資料集／標註佇列／提示詞中樞／Studio | ✅ | ✅ | ✅ | ❌ 不在範圍內（評估平台領域） |
-| 本機圖形結構視覺化（mermaid） | ✅（內附 OSS） | ✅ | ✅ | ✅ 已完成（零外傳；內建 SVG/PNG 核心、真正的本機 `draw_mermaid_png`） |
-| 本機追蹤記錄／thread／軌跡 | ✅（需要帳號） | ✅ | ✅ | ✅ 已完成（本機儲存） |
-| 狀態快照 + 檢查點歷史 + 時間旅行 | ✅（帳號 + 雲端） | ✅ | ✅ | ✅ 已完成 |
-| 互動式圖形執行環境 IDE（互動式節點／邊檢視 + 即時事件串流） | ✅（帳號 + 雲端） | ✅ | ✅ | ❌ 不在範圍內：沒有互動式 IDE 前端（僅提供可呼叫 API／事件串流／文件化結構描述） |
-| 本機圖形執行環境診斷**能力層**（mermaid 檢視 + 追蹤查詢 + 重播 API，不含前端 UI 程式碼） | ✅（帳號 + 雲端） | ✅ | ✅ | ✅ 已完成（v1 三項組合，能力層優先） |
-| 部署託管與擴展／Engine／Insights／Tuned Evaluators／批次匯出 | ❌ | 部分 | ✅ | ❌ 永不 |
-| Fleet／Sandboxes／LLM Gateway（免費但會連外） | ✅ | ✅ | ✅ | ❌ 永不 |
+| 能力 | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| 追蹤／監控／評估／資料集／標註佇列／提示詞中樞／Studio | ✅ | ❌ 不在範圍內（評估平台領域） |
+| 本機圖形結構視覺化（mermaid） | ✅ | ✅ 已完成（零外傳；內建 SVG/PNG 核心、真正的本機 `draw_mermaid_png`） |
+| 本機追蹤記錄／thread／軌跡 | ✅ | ✅ 已完成（本機儲存） |
+| 狀態快照 + 檢查點歷史 + 時間旅行 | ✅ | ✅ 已完成 |
+| 互動式圖形執行環境 IDE（互動式節點／邊檢視 + 即時事件串流） | ✅ | ❌ 不在範圍內：沒有互動式 IDE 前端（僅提供可呼叫 API／事件串流／文件化結構描述） |
+| 本機圖形執行環境診斷**能力層**（mermaid 檢視 + 追蹤查詢 + 重播 API，不含前端 UI 程式碼） | ✅ | ✅ 已完成（v1 三項組合，能力層優先） |
+| 部署託管與擴展／Engine／Insights／Tuned Evaluators／批次匯出 | ✅ | ❌ 永不 |
+| Fleet／Sandboxes／LLM Gateway（免費但會連外） | ✅ | ❌ 永不 |
 
 ## 相依性
 

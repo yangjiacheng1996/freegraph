@@ -82,7 +82,7 @@ freegraph.rendering     ← rendering kernel: local SVG / PNG rendering (zero de
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **حالت و کاهش‌دهنده‌ها**<br>طرح‌واره‌های TypedDict / dataclass / duck؛ کاهش‌دهنده‌های `Annotated` در برابر بازنویسی فیلد ساده؛ `MessagesState` + `add_messages` داخلی برای افزودن / جایگزینی / حذف بر اساس شناسهٔ پیام.<br>[مستندات](docs/features/02_state_reducers.md) · [اثبات](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **مسیریابی شرطی**<br>گام بعدی را از حالت زمان اجرا انتخاب کنید: مسیریاب نوشته‌های تازهٔ گرهٔ مبدأ را می‌بیند؛ `path_map` در سه شکل، بازگرداندن `END` برای توقف، بازگرداندن یک دنباله برای هدف‌های موازی در همان دور.<br>[مستندات](docs/features/03_conditional_routing.md) · [اثبات](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **جریانی‌سازی**<br>هفت `stream_mode` (values / updates / checkpoints / tasks / debug / messages / custom)، پوشش v2، `get_stream_writer()` برای رویدادهای سفارشی درون گره‌ها، و برون‌نمایی‌های `stream_events()`.<br>[مستندات](docs/features/04_streaming.md) · [اثبات](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **ایست‌نقطه‌ها و نشست‌ها**<br>`MemorySaver` / `SqliteSaver` نمای فوری‌ها را برای هر `thread_id` ذخیره و جدا نگه می‌دارند؛ `get_state` / `get_state_history`، کپی / حذف رشته؛ Sqlite پس از راه‌اندازی مجدد فرآیند باقی می‌ماند.<br>[مستندات](docs/features/05_checkpointing.md) · [اثبات](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **ایست‌نقطه‌ها و نشست‌ها**<br>`MemorySaver` / `SqliteSaver` نمای فوری‌ها را برای هر `thread_id` ذخیره و جدا نگه می‌دارند؛ `get_state` / `get_state_history`، کپی / حذف رشته؛ Sqlite پس از راه‌اندازی مجدد فرآیند باقی می‌ماند؛ **تسلسل duck-typed عمومی** (`TypeCodec` + `with_registered_types`) به انواع ثبت‌شده (مانند اشیاء پیام Pydantic) اجازه رفت‌وبرگشت به دیسک می‌دهد — **بدون وابستگی pydantic · غیرسازی‌شناسی کنترل‌شده (فقط جستجوی رجیستری · هرگز واردات از طریق مسیر)**.<br>[مستندات](docs/features/05_checkpointing.md) · [اثبات](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **سفر در زمان**<br>هر نمای فوری تاریخی را دوباره پخش کنید؛ `update_state` حالت را بازنویسی و یک خط زمانی جدید منشعب می‌کند بدون آلوده کردن خط اصلی؛ `bulk_update_state` برای زنجیره‌های مرتب گام‌های فوق‌سنگین.<br>[مستندات](docs/features/06_time_travel.md) · [اثبات](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **انسان در حلقه**<br>`interrupt(payload)` یک گره را معلق و ماندگار می‌کند؛ از بیرون با `Command(resume=value)` ازسر بگیرید؛ نقاط توقف ایستا و نقشه‌های ازسرگیری به‌ازای شناسه برای توقف‌های موازی.<br>[مستندات](docs/features/07_hitl.md) · [اثبات](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **مبتدای Command**<br>یک گره `Command(update=..., goto=...)` را برمی‌گرداند تا حالت را به‌روزرسانی و در یک گام مسیریابی کند؛ فهرست‌های دستور برای هدف‌های موازی؛ `Command(resume=...)` برای ازسرگیری.<br>[مستندات](docs/features/08_command.md) · [اثبات](harness/demo/features/08_command.py) |
@@ -211,6 +211,7 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
   مقادیر خالی نوعی برای کلیدهای کاهش‌دهنده (`[]` / `0`) همان‌گونه حفظ می‌شوند.
 - **ماندگاری**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` برای هر `thread_id` ذخیره / جدا /
   بازیابی می‌کنند؛ `get_state` / `get_state_history` / `update_state` سفر در زمان و انشعاب‌ها را پشتیبانی می‌کنند.
+- **مرز تسلسل `SqliteSaver`**: به‌طور پیش‌فرض JSON خالص (بدون وابستگی به شخص ثالث؛ اشیاء غیرقابل تسلسل ⇒ `TypeError` + نوشتن صفر)؛ **تسلسل duck-typed عمومی** (`TypeCodec` + `with_registered_types` · افزودهٔ 2026-12-20) به انواع **به‌صراحت ثبت‌شده** (مانند اشیاء پیام Pydantic v2) اجازه رفت‌وبرگشت به دیسک می‌دهد — انواع ثبت‌شده از طریق یک بستهٔ ممیز `{"__type_codec__": …}` کدگذاری می‌شوند و هنگام خواندن با `type_id` ثبت‌شده بازسازی می‌شوند؛ **طرف خواننده باید همان `type_id` را ثبت کند** (در غیر این صورت `ValueError` صریح)، **اشیاء ثبت‌نشده همچنان ⇒ `TypeError` + نوشتن صفر**، و غیرسازی‌شناسی **فقط به رجیستری نمونه مراجعه می‌کند (هرگز از طریق مسیر JSON واردات / eval نمی‌کند)**؛ موازی و متعامد با `with_allowlist`، و `MemorySaver` (deepcopy) بی‌تأثیر می‌ماند. برای جزئیات به سطر ماشین‌خوان `SqliteSaver` در `COMPAT.md` و بخش افزودهٔ `specs/b15f1-*` مراجعه کنید.
 - **حافظهٔ بلندمدت**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`؛ گره‌ها از طریق `Runtime.store` یا `get_store()` از آن استفاده می‌کنند.
 - **جریانی‌سازی**: `stream()` از ۷ حالت پشتیبانی می‌کند؛ `version="v2"` از پوشش یکپارچهٔ
@@ -227,19 +228,19 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 ## قابلیت ← جایگاه در freegraph
 
-> این جدول بازتاب‌دهندهٔ بند §3.2 منشور پروژه است (به‌روز تا **2026-11-01**؛ صفحات قیمت‌گذاری رسمی حاکم هستند)؛
-> با هر تغییر دامنه به‌روزرسانی می‌شود.
+> **freegraph یک پروژه رایگان و متن‌باز (MIT) است و خواهد ماند · صفر وابستگی زمان اجرا از شخص ثالث · هیچ رده پولی و هیچ برنامه تجاری‌سازی یا درآمدزایی.**
+> در جدول زیر، ستون 'LangGraph Platform' به قابلیت‌های **یک محصول تجاری شخص ثالث** اشاره دارد (خدمات آن معمولاً به حساب/ابر نیاز دارد) و فقط به عنوان مرجع مقایسه قابلیت‌ها گنجانده شده و **هیچ ارتباطی با freegraph ندارد**؛ ستون راست، رسیدگی محلی freegraph است (همه رایگان). جدول بازتاب‌دهنده مندرجات §3.2 طرح پروژه (تا **2026-11-01**) است و با هر تغییر دامنه به‌روزرسانی می‌شود.
 
-| قابلیت | Developer $0 | Plus $39/seat/mo | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ خارج از دامنه (قلمرو پلتفرم ارزیابی) |
-| تصویرسازی محلی ساختار گراف (mermaid) | ✅ (OSS همراه) | ✅ | ✅ | ✅ انجام‌شده (صفر خروج داده؛ هستهٔ SVG/PNG داخلی، `draw_mermaid_png` واقعی و محلی) |
-| ضبط محلی رد / رشته / مسیر | ✅ (نیازمند حساب) | ✅ | ✅ | ✅ انجام‌شده (ذخیره‌سازی محلی) |
-| نمای فوری حالت + تاریخچهٔ ایست‌نقطه + سفر در زمان | ✅ (حساب + ابر) | ✅ | ✅ | ✅ انجام‌شده |
-| IDE تعاملی زمان اجرای گراف (نمای تعاملی گره/یال + جریان رویداد زنده) | ✅ (حساب + ابر) | ✅ | ✅ | ❌ خارج از دامنه: بدون رابط IDE تعاملی (فقط APIهای قابل‌فراخوانی / جریان‌های رویداد / طرح‌واره‌های مستند) |
-| **لایهٔ قابلیت** تشخیص محلی زمان اجرای گراف (نمای mermaid + پرس‌وجوی رد + API بازپخش، بدون کد رابط کاربری) | ✅ (حساب + ابر) | ✅ | ✅ | ✅ انجام‌شده (مجموعهٔ سه‌تکهٔ v1، ابتدا لایهٔ قابلیت) |
-| میزبانی استقرار و مقیاس‌پذیری / Engine / Insights / Tuned Evaluators / صادرات انبوه | ❌ | جزئی | ✅ | ❌ هرگز |
-| Fleet / Sandboxes / LLM Gateway (رایگان اما با خروج داده) | ✅ | ✅ | ✅ | ❌ هرگز |
+| قابلیت | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ خارج از دامنه (قلمرو پلتفرم ارزیابی) |
+| تصویرسازی محلی ساختار گراف (mermaid) | ✅ | ✅ انجام‌شده (صفر خروج داده؛ هستهٔ SVG/PNG داخلی، `draw_mermaid_png` واقعی و محلی) |
+| ضبط محلی رد / رشته / مسیر | ✅ | ✅ انجام‌شده (ذخیره‌سازی محلی) |
+| نمای فوری حالت + تاریخچهٔ ایست‌نقطه + سفر در زمان | ✅ | ✅ انجام‌شده |
+| IDE تعاملی زمان اجرای گراف (نمای تعاملی گره/یال + جریان رویداد زنده) | ✅ | ❌ خارج از دامنه: بدون رابط IDE تعاملی (فقط APIهای قابل‌فراخوانی / جریان‌های رویداد / طرح‌واره‌های مستند) |
+| **لایهٔ قابلیت** تشخیص محلی زمان اجرای گراف (نمای mermaid + پرس‌وجوی رد + API بازپخش، بدون کد رابط کاربری) | ✅ | ✅ انجام‌شده (مجموعهٔ سه‌تکهٔ v1، ابتدا لایهٔ قابلیت) |
+| میزبانی استقرار و مقیاس‌پذیری / Engine / Insights / Tuned Evaluators / صادرات انبوه | ✅ | ❌ هرگز |
+| Fleet / Sandboxes / LLM Gateway (رایگان اما با خروج داده) | ✅ | ❌ هرگز |
 
 ## وابستگی‌ها
 

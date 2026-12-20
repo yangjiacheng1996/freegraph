@@ -499,3 +499,12 @@ B15F1 / B31F1 既有取证记录 + clarify 轮可用源码重核，不得沿用�
   （`astream_events` 签名补 `**kwargs: Any` + 显式 `TypeError` 拒绝 + beta 警告 · 与同步
   `stream_events` 同口径）· AM-1（`AsyncGraphRunStream` 投影类型镜像同步 `GraphRunStream`）——
   以上均已回填三件套（spec / plan / tasks）与 contracts / data-model / research。
+
+---
+
+> **承接注记（2026-12-20 · B15F1 通用 duck-typed 序列化增量 · 承接-9）**：
+> B15F1 增量新增 `SqliteSaver.with_registered_types` / `TypeCodec`（通用 duck-typed 持久化序列化）
+> —— `AsyncSqliteSaver(SqliteSaver)` **继承即得**（`asyncio.to_thread` 委托同步实现 · **零第二套
+> 序列化实现** · 本 feature 的 async 十法判据不变）。**回归义务**：async 侧已登记类型往返与同步侧
+> 逐项一致（B15F1 SC-119 · 差分 D-31 已覆盖 `aput` / `aget_tuple` 往返）。详见
+> `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-9。

@@ -86,7 +86,7 @@ podpakietu, gdy potrzebujesz klas danych / utrwalania / obserwowalności / rende
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **Stan i reduktory**<br>Schematy TypedDict / dataclass / duck typing; reduktory `Annotated` kontra nadpisywanie zwykłego pola; wbudowane `MessagesState` + `add_messages` z dodawaniem / zastępowaniem / usuwaniem według identyfikatora wiadomości.<br>[dokumentacja](docs/features/02_state_reducers.md) · [weryfikacja](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Routing warunkowy**<br>Wybieraj następny krok na podstawie stanu w czasie działania: router widzi świeże zapisy węzła źródłowego; `path_map` w trzech wariantach, zwróć `END`, aby zatrzymać, zwróć sekwencję dla równoległych celów w tej samej rundzie.<br>[dokumentacja](docs/features/03_conditional_routing.md) · [weryfikacja](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Strumieniowanie**<br>Siedem trybów `stream_mode` (values / updates / checkpoints / tasks / debug / messages / custom), koperta v2, `get_stream_writer()` do zdarzeń niestandardowych wewnątrz węzłów oraz projekcje `stream_events()`.<br>[dokumentacja](docs/features/04_streaming.md) · [weryfikacja](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Punkty kontrolne i sesje**<br>`MemorySaver` / `SqliteSaver` zapisują i izolują migawki według `thread_id`; `get_state` / `get_state_history`, kopiowanie / usuwanie wątków; Sqlite przetrwa ponowne uruchomienie procesu.<br>[dokumentacja](docs/features/05_checkpointing.md) · [weryfikacja](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Punkty kontrolne i sesje**<br>`MemorySaver` / `SqliteSaver` zapisują i izolują migawki według `thread_id`; `get_state` / `get_state_history`, kopiowanie / usuwanie wątków; Sqlite przetrwa ponowne uruchomienie procesu; **generyczna serializacja duck-typed** (`TypeCodec` + `with_registered_types`) pozwala zarejestrowanym typom (np. obiektom wiadomości Pydantic) na transport powrotny na dysk — **zero zależności od pydantic · kontrolowana deserializacja (tylko wyszukiwanie w rejestrze · nigdy nie importuje przez ścieżkę)**.<br>[dokumentacja](docs/features/05_checkpointing.md) · [weryfikacja](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Podróż w czasie**<br>Odtwarzaj dowolną migawkę historyczną; `update_state` przepisuje stan i tworzy nową oś czasu bez zanieczyszczania oryginalnej; `bulk_update_state` dla uporządkowanych łańcuchów superkroków.<br>[dokumentacja](docs/features/06_time_travel.md) · [weryfikacja](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **Udział człowieka w pętli (human-in-the-loop)**<br>`interrupt(payload)` wstrzymuje węzeł i utrwala go; wznawiaj z zewnątrz za pomocą `Command(resume=value)`; statyczne punkty przerwania i mapy wznowienia według identyfikatora dla równoległych przerwań.<br>[dokumentacja](docs/features/07_hitl.md) · [weryfikacja](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Prymityw Command**<br>Węzeł zwraca `Command(update=..., goto=...)`, aby w jednym kroku zaktualizować stan i wyznaczyć trasę; listy poleceń dla równoległych celów; `Command(resume=...)` do wznowienia.<br>[dokumentacja](docs/features/08_command.md) · [weryfikacja](harness/demo/features/08_command.py) |
@@ -219,6 +219,7 @@ Phoenix jest na Elastic-2.0 ⇒ **tylko połączenie, nigdy osadzanie**.
   są zachowywane bez zmian.
 - **Utrwalanie**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` utrwalają / izolują / przywracają
   według `thread_id`; `get_state` / `get_state_history` / `update_state` napędzają podróż w czasie i rozgałęzienia.
+- **Granica serializacji `SqliteSaver`**: domyślnie czysty JSON (zero zależności od osób trzecich; obiekty nieserializowalne ⇒ `TypeError` + zerowy zapis); **generyczna serializacja duck-typed** (`TypeCodec` + `with_registered_types` · inkrement 2026-12-20) pozwala **jawnie zarejestrowanym** typom (np. obiektom wiadomości Pydantic v2) na transport powrotny na dysk — zarejestrowane typy są kodowane przez dyskryminujący wrapper `{"__type_codec__": …}` i odtwarzane przy odczycie przez zarejestrowany `type_id`; **strona czytająca musi zarejestrować ten sam `type_id`** (inaczej jawny `ValueError`), **niezarejestrowane obiekty nadal ⇒ `TypeError` + zerowy zapis**, a deserializacja **odwołuje się tylko do rejestru instancji (nigdy nie importuje / nie ewaluuje przez ścieżkę JSON)**; ortogonalna do `with_allowlist`, a `MemorySaver` (deepcopy) nie jest dotknięty. Zobacz maszynowo czytelny wiersz `SqliteSaver` w `COMPAT.md` i sekcję inkrementu `specs/b15f1-*`.
 - **Pamięć długotrwała**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`; węzły korzystają z nich przez `Runtime.store` lub `get_store()`.
 - **Strumieniowanie**: `stream()` obsługuje 7 trybów; `version="v2"` używa ujednoliconej koperty
@@ -235,19 +236,19 @@ Phoenix jest na Elastic-2.0 ⇒ **tylko połączenie, nigdy osadzanie**.
 
 ## Możliwości → podejście freegraph
 
-> Tabela odzwierciedla kartę projektu §3.2 (stan na **2026-11-01**; oficjalne strony cen mają
-> pierwszeństwo); jest aktualizowana przy każdej zmianie zakresu.
+> **freegraph jest i pozostanie darmowym projektem open source (MIT) · zero zależności od osób trzecich w czasie wykonania · żadne płatne poziomy i żadne plany komercjalizacji lub monetyzacji.**
+> W poniższej tabeli kolumna «LangGraph Platform» odnosi się do możliwości **komercyjnego produktu strony trzeciej** (jego usługi zwykle wymagają konta/chmury) i została ujęta tylko jako odniesienie do porównania, **niesiąca związku z freegraph**; kolumna po prawej to lokalna obsługa freegraph (wszystko za darmo). Tabela odzwierciedla kartę projektu §3.2 (stan na **2026-11-01**) i jest aktualizowana przy każdej zmianie zakresu.
 
-| Możliwość | Developer $0 | Plus $39/seat/mo | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ poza zakresem (terytorium platform oceny) |
-| Lokalna wizualizacja struktury grafu (mermaid) | ✅ (wbudowane OSS) | ✅ | ✅ | ✅ gotowe (zero ruchu wychodzącego; wbudowane jądro SVG/PNG, prawdziwy lokalny `draw_mermaid_png`) |
-| Lokalne rejestrowanie śladów / wątków / trajektorii | ✅ (wymagane konto) | ✅ | ✅ | ✅ gotowe (lokalny magazyn) |
-| Migawki stanów + historia punktów kontrolnych + podróż w czasie | ✅ (konto + chmura) | ✅ | ✅ | ✅ gotowe |
-| Interaktywne IDE środowiska uruchomieniowego grafów (interaktywny widok węzłów/krawędzi + strumień zdarzeń na żywo) | ✅ (konto + chmura) | ✅ | ✅ | ❌ poza zakresem: brak interaktywnego interfejsu IDE (tylko wywoływalne API / strumienie zdarzeń / udokumentowane schematy) |
-| **Warstwa możliwości** lokalnej diagnostyki środowiska uruchomieniowego grafów (widoki mermaid + zapytania o ślady + API odtwarzania, bez kodu interfejsu) | ✅ (konto + chmura) | ✅ | ✅ | ✅ gotowe (zestaw trzech elementów v1, najpierw warstwa możliwości) |
-| Hosting wdrożeń i skalowanie / Engine / Insights / Tuned Evaluators / eksport masowy | ❌ | częściowo | ✅ | ❌ nigdy |
-| Fleet / Sandboxes / LLM Gateway (darmowe, ale z ruchem wychodzącym) | ✅ | ✅ | ✅ | ❌ nigdy |
+| Możliwość | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ poza zakresem (terytorium platform oceny) |
+| Lokalna wizualizacja struktury grafu (mermaid) | ✅ | ✅ gotowe (zero ruchu wychodzącego; wbudowane jądro SVG/PNG, prawdziwy lokalny `draw_mermaid_png`) |
+| Lokalne rejestrowanie śladów / wątków / trajektorii | ✅ | ✅ gotowe (lokalny magazyn) |
+| Migawki stanów + historia punktów kontrolnych + podróż w czasie | ✅ | ✅ gotowe |
+| Interaktywne IDE środowiska uruchomieniowego grafów (interaktywny widok węzłów/krawędzi + strumień zdarzeń na żywo) | ✅ | ❌ poza zakresem: brak interaktywnego interfejsu IDE (tylko wywoływalne API / strumienie zdarzeń / udokumentowane schematy) |
+| **Warstwa możliwości** lokalnej diagnostyki środowiska uruchomieniowego grafów (widoki mermaid + zapytania o ślady + API odtwarzania, bez kodu interfejsu) | ✅ | ✅ gotowe (zestaw trzech elementów v1, najpierw warstwa możliwości) |
+| Hosting wdrożeń i skalowanie / Engine / Insights / Tuned Evaluators / eksport masowy | ✅ | ❌ nigdy |
+| Fleet / Sandboxes / LLM Gateway (darmowe, ale z ruchem wychodzącym) | ✅ | ❌ nigdy |
 
 ## Zależności
 

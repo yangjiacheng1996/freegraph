@@ -50,6 +50,29 @@ app.invoke({"count": 0}, RunConfig(thread_id="carol"))
 # 进程重启后：重新 sqlite3.connect 同一文件 + SqliteSaver ⇒ get_state 仍可读、可续跑
 ```
 
+### 通用 duck-typed 序列化（已登记类型落盘往返 · 2026-12-20 增量）
+
+`SqliteSaver` 默认纯 JSON（零第三方依赖）。对**非 JSON 原生对象**（如 Pydantic v2 消息对象），
+用 `TypeCodec` + `with_registered_types` **显式登记**后即可落盘往返：
+
+```python
+from freegraph.persistence import SqliteSaver, TypeCodec
+
+saver = SqliteSaver(conn).with_registered_types([TypeCodec(Message)])
+# 编/解码缺省解析顺序：显式 encoder/decoder → to_jsonable()/from_jsonable()
+#   → pydantic v2 model_dump(mode="json")/model_validate（全程零 pydantic import）
+app = b.compile(checkpointer=saver)
+app.invoke({"messages": [Message(...)]}, RunConfig(thread_id="d1"))
+# 读回重建（读侧须登记同类型）：
+saver.get_tuple(...).snapshot.values["messages"]   # ⇒ list[Message]（isinstance + 相等）
+```
+
+- **受控反序列化**：只查执行读取实例的登记表（**绝不按 JSON 路径 import / eval**）；
+  未登记对象仍 `TypeError` + **零写入**；
+- **读侧需登记同一 `type_id`**（含新进程 / `AsyncSqliteSaver`）：未登记 ⇒ 显式 `ValueError`；
+- 与 `with_allowlist` **并行正交**；`MemorySaver`（deepcopy）**不受影响**；
+- 详见 `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（裁定 20…25）。
+
 ### 线程管理（Checkpointer 方法）
 
 ```python
@@ -66,6 +89,7 @@ saver.prune([...])                    # 清理指定线程
 | `MemorySaver` / `InMemorySaver` | 内存 saver（`InMemorySaver` 是同一对象别名） |
 | `SqliteSaver(conn, *, on_checkpoint=None)` / `SqliteSaver.from_conn_string(path)` | 磁盘 saver |
 | `AsyncSqliteSaver` | 异步 saver（async 十法真实现） |
+| `TypeCodec` / `SqliteSaver.with_registered_types(...)` | 通用 duck-typed 序列化登记（已登记类型落盘往返 · 零 pydantic · 受控反序列化 · 2026-12-20 增量） |
 | `CheckpointTuple` | 历史条目载体（恰三公开字段：config / checkpoint / metadata） |
 | `app.get_state(config)` | 最新 `StateSnapshot`；无快照返回 `None` |
 | `app.get_state_history(config, *, filter=None, before=None, limit=None)` | 倒序历史 |
@@ -79,7 +103,8 @@ saver.prune([...])                    # 清理指定线程
 - `context` **不持久化**（与上游同款）：后续 invoke 不传 context ⇒ 节点看到 `None`；
 - 恢复 `interrupt` **必须**挂 checkpointer（`MemorySaver` 等）；未挂 ⇒ `InterruptError`；
 - 节点内用 `Runtime.execution_info.checkpoint_id` / `checkpoint_ns` 可观测当前检查点；
-- `SqliteSaver` 的 JSON 序列化边界见 `COMPAT.md` 下游承接行。
+- `SqliteSaver` 的 JSON 序列化边界见 `COMPAT.md` `SqliteSaver` 机读行；**已登记 duck-typed 类型**
+  经 `with_registered_types` 可往返（读侧需同登记 · 未登记显式失败 · 见上文「通用 duck-typed 序列化」）。
 
 ## 相关
 

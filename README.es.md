@@ -84,7 +84,7 @@ subpaquete correspondiente cuando necesites clases de datos / persistencia / obs
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **Estado y reductores**<br>Esquemas TypedDict / dataclass / duck; reductores `Annotated` frente a sobrescritura de campos simples; `MessagesState` + `add_messages` integrados para añadir / reemplazar / eliminar por id de mensaje.<br>[docs](docs/features/02_state_reducers.md) · [proof](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **Enrutamiento condicional**<br>Elige el siguiente paso a partir del estado en tiempo de ejecución: el enrutador ve las escrituras recientes del nodo origen; `path_map` en tres formas, devuelve `END` para detener, devuelve una secuencia para destinos paralelos en la misma ronda.<br>[docs](docs/features/03_conditional_routing.md) · [proof](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **Streaming**<br>Siete `stream_mode`s (values / updates / checkpoints / tasks / debug / messages / custom), el sobre v2, `get_stream_writer()` para eventos personalizados dentro de los nodos y proyecciones `stream_events()`.<br>[docs](docs/features/04_streaming.md) · [proof](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints y sesiones**<br>`MemorySaver` / `SqliteSaver` persisten y aíslan instantáneas por `thread_id`; `get_state` / `get_state_history`, copia / eliminación de hilos; Sqlite sobrevive a reinicios de proceso.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **Checkpoints y sesiones**<br>`MemorySaver` / `SqliteSaver` persisten y aíslan instantáneas por `thread_id`; `get_state` / `get_state_history`, copia / eliminación de hilos; Sqlite sobrevive a reinicios de proceso; **serialización duck-typed genérica** (`TypeCodec` + `with_registered_types`) permite que los tipos registrados (p. ej. objetos de mensajes de Pydantic) viajen de ida y vuelta al disco — **sin dependencia de pydantic · deserialización controlada (solo búsqueda en el registro · nunca importa por ruta)**.<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **Viaje en el tiempo**<br>Reproduce cualquier instantánea histórica; `update_state` reescribe el estado y bifurca una nueva línea temporal sin contaminar la original; `bulk_update_state` para cadenas ordenadas de supersteps.<br>[docs](docs/features/06_time_travel.md) · [proof](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **Intervención humana (human-in-the-loop)**<br>`interrupt(payload)` suspende un nodo y lo persiste; reanuda desde fuera con `Command(resume=value)`; breakpoints estáticos y mapas de reanudación por id para interrupciones paralelas.<br>[docs](docs/features/07_hitl.md) · [proof](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Primitiva Command**<br>Un nodo devuelve `Command(update=..., goto=...)` para actualizar el estado y enrutar en un solo paso; listas de comandos para destinos paralelos; `Command(resume=...)` para reanudar.<br>[docs](docs/features/08_command.md) · [proof](harness/demo/features/08_command.py) |
@@ -211,6 +211,7 @@ pueden invalidar los ejemplos; el exportador HTTP es una **dependencia del lado 
   los valores vacíos por tipo de las claves con reductor (`[]` / `0`) se conservan tal cual.
 - **Persistencia**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` persisten / aíslan / restauran
   por `thread_id`; `get_state` / `get_state_history` / `update_state` impulsan el viaje en el tiempo y las bifurcaciones.
+- **Límite de serialización de `SqliteSaver`**: JSON puro de forma predeterminada (cero dependencias de terceros; objetos no serializables ⇒ `TypeError` + escritura cero); **serialización duck-typed genérica** (`TypeCodec` + `with_registered_types` · incremento 2026-12-20) permite que los tipos **explícitamente registrados** (p. ej. objetos de mensajes de Pydantic v2) viajen de ida y vuelta al disco — los tipos registrados se codifican mediante un wrapper discriminado `{"__type_codec__": …}` y se reconstruyen al leer mediante la `type_id` registrada; **el lado que lee debe registrar la misma `type_id`** (si no, `ValueError` explícito), **los objetos no registrados siguen ⇒ `TypeError` + escritura cero**, y la deserialización **solo consulta el registro de la instancia (nunca importa / evalúa por ruta JSON)**; ortogonal a `with_allowlist`, y `MemorySaver` (deepcopy) no se ve afectado. Ver la fila legible por máquina de `SqliteSaver` en `COMPAT.md` y la sección de incremento `specs/b15f1-*`.
 - **Memoria a largo plazo**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`; los nodos las usan mediante `Runtime.store` o `get_store()`.
 - **Streaming**: `stream()` admite 7 modos; `version="v2"` usa el sobre unificado
@@ -227,19 +228,19 @@ pueden invalidar los ejemplos; el exportador HTTP es una **dependencia del lado 
 
 ## Capacidad → disposición de freegraph
 
-> La tabla refleja la carta del proyecto §3.2 (a fecha de **2026-11-01**; prevalecen las páginas oficiales de precios);
-> se actualiza en cada cambio de alcance.
+> **freegraph es y seguirá siendo un proyecto libre y de código abierto (MIT) · cero dependencias de terceros en tiempo de ejecución · sin niveles de pago y sin comercialización ni planes de monetización de ningún tipo.**
+> En la tabla siguiente, la columna «LangGraph Platform» se refiere a las capacidades de un **producto comercial de terceros** (sus servicios normalmente requieren cuenta/nube) y se incluye solo como referencia de comparación, **ajena a freegraph**; la columna derecha es la disposición local de freegraph (todo gratis). La tabla refleja la carta del proyecto §3.2 (a fecha de **2026-11-01**) y se actualiza en cada cambio de alcance.
 
-| Capacidad | Developer $0 | Plus $39/seat/mo | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Trazado / Monitorización / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ fuera de alcance (territorio de plataforma de evaluación) |
-| Visualización local de la estructura del grafo (mermaid) | ✅ (OSS incluido) | ✅ | ✅ | ✅ hecho (cero salida de red; núcleo SVG/PNG integrado, `draw_mermaid_png` local real) |
-| Registro local de trazas / hilo / trayectoria | ✅ (requiere cuenta) | ✅ | ✅ | ✅ hecho (almacenamiento local) |
-| Instantáneas de estado + historial de checkpoints + viaje en el tiempo | ✅ (cuenta + nube) | ✅ | ✅ | ✅ hecho |
-| IDE interactivo del runtime de grafos (vista interactiva de nodos/aristas + flujo de eventos en vivo) | ✅ (cuenta + nube) | ✅ | ✅ | ❌ fuera de alcance: sin frontend de IDE interactivo (solo API invocables / flujos de eventos / esquemas documentados) |
-| **Capa de capacidades** de diagnóstico local del runtime de grafos (vistas mermaid + consulta de trazas + API de reproducción, sin código de UI de frontend) | ✅ (cuenta + nube) | ✅ | ✅ | ✅ hecho (trío de la v1, primero la capa de capacidades) |
-| Alojamiento e escalado de despliegues / Engine / Insights / Tuned Evaluators / Exportación masiva | ❌ | parcial | ✅ | ❌ nunca |
-| Fleet / Sandboxes / LLM Gateway (gratis pero con salida de red) | ✅ | ✅ | ✅ | ❌ nunca |
+| Capacidad | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Trazado / Monitorización / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ fuera de alcance (territorio de plataforma de evaluación) |
+| Visualización local de la estructura del grafo (mermaid) | ✅ | ✅ hecho (cero salida de red; núcleo SVG/PNG integrado, `draw_mermaid_png` local real) |
+| Registro local de trazas / hilo / trayectoria | ✅ | ✅ hecho (almacenamiento local) |
+| Instantáneas de estado + historial de checkpoints + viaje en el tiempo | ✅ | ✅ hecho |
+| IDE interactivo del runtime de grafos (vista interactiva de nodos/aristas + flujo de eventos en vivo) | ✅ | ❌ fuera de alcance: sin frontend de IDE interactivo (solo API invocables / flujos de eventos / esquemas documentados) |
+| **Capa de capacidades** de diagnóstico local del runtime de grafos (vistas mermaid + consulta de trazas + API de reproducción, sin código de UI de frontend) | ✅ | ✅ hecho (trío de la v1, primero la capa de capacidades) |
+| Alojamiento e escalado de despliegues / Engine / Insights / Tuned Evaluators / Exportación masiva | ✅ | ❌ nunca |
+| Fleet / Sandboxes / LLM Gateway (gratis pero con salida de red) | ✅ | ❌ nunca |
 
 ## Dependencias
 

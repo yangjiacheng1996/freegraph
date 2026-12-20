@@ -69,6 +69,12 @@
 - Q: 差分与一致性测试的深度——只做单测、三层对拍，还是把上游 sqlite saver 装进 dev 依赖组？ → A: **选 A · 三层**。① **Sqlite vs Memory 同契约对跑**（同一操作序列两后端各跑一遍 ⇒ 十三法可观察行为逐项同构 · 纯本地无外部依赖 · 两后端一致性的**主判据** · 服务 H-8 / D-10）；② **图级回归**（挂 Sqlite 的既有夹具 · 快照/历史/恢复不破坏）；③ **上游语义参照**（uv 缓存源码逐条对照 `delete_for_runs` / `copy_thread` / `prune` / `with_allowlist` 的是否覆写事实 · **缺席即 skip · MUST NOT pip** · 判词三态 · 假 SAME == 0 · 乙档三法对上游 = `DIFF · 上游无实现`，clarify 轮实证）。
 - Q: 六法写操作的事务原子性与并发口径——每方法一个事务，还是逐语句自动提交？ → A: **选 A · 每方法一个事务**。`BEGIN`…`COMMIT` · 失败 `ROLLBACK` · 无半成品（B14F1 FR-031「一次 put 原子提交」同款口径落到行存）；既有**单连接 + `check_same_thread=False` + `threading.Lock` + WAL 冻结面零改动**；**不新承诺跨进程串行**（既有裁定原样）；Windows 并发写用例为既有义务（立项书 §3.5）——增量为六法补**同进程并发**用例（两线程同时 `copy_thread` / `prune` 不串扰）。
 
+### Session 2026-12-20
+
+- Q: 通用 duck-typed serde 的注册入口 / 公开 API 采用哪种形态？（`freegraph.persistence.__all__` 与 L1 `Checkpointer.with_allowlist` 均为冻结面；新增公开面必须走破冻结面登记 + B2F1/B2F2/B24F1 追认。） → A: **选 A · 新登记方法 + 公开 codec 描述符**。`SqliteSaver`（`AsyncSqliteSaver` 继承）新增 `with_registered_types(type_codecs)`（空集合 ⇒ `self` 早退 · 非空 ⇒ `copy.copy` 浅克隆并携带独立登记表），`freegraph.persistence` 追加公开不可变登记项 `TypeCodec`（`cls` + 可选 `encoder`/`decoder` 可调用 + 可选 `type_id`）；默认无登记 = 纯 JSON 行为不变；与 `with_allowlist` 并行正交（登记即授权 · allowlist 语义逐字不变）。按破冻结面程序登记（X-11 · F-1…F-4）并追认 `persistence.__all__` 8→9。
+- Q: 登记项的编解码契约与线上形态采用哪种？（现状：`_json.py` 只有 `__interrupt__` channel-aware 投影与 `__delta_snapshot__` 判别键，无通用类型包装；未注册对象 `TypeError` + 零写入已是固定判据。） → A: **选 A · 显式函数 + 鸭子回退，无版本号**。登记项 = 类型对象 + 可选 encoder/decoder 可调用；缺省解析顺序 = 显式函数 → duck `to_jsonable`/`from_jsonable` → pydantic v2 鸭子 `model_dump(mode="json")`/`model_validate`；线上形态 = 单保留判别键包装 `{"__type_codec__": {"type": <type_id>, "value": <encoded>}}`（避开 `__delta_snapshot__` / `__interrupt__`）；按登记 `type_id` 精确重建（缺省 `module.qualname`，可显式覆盖）；嵌套递归；v1 不设版本号；未知标识 / 解码失败显式报错，绝不按路径 import；类型标识或保留键冲突 ⇒ 登记时显式失败。
+- 未提问项（既有规范 / 发起方需求已确定 · 收窄纪律 · 宪法原则 XI）：① `with_allowlist` / `_DeltaSnapshot` / `Interrupt` 兼容边界（既有裁定 16/17 · FR-109/FR-110/FR-115/FR-117 已写死 · 开放项「并行 vs 扩展」随 Q1=A 落定为并行）；② 后端与影响面（`SqliteSaver` + `AsyncSqliteSaver` 共享 · `MemorySaver` 零改动 · 发起方需求与 B14F1 P-20/X-05 已写死）；③ 测试与零依赖门禁（零依赖替身主判据 + 真实 pydantic 函数体内 `pytest.importorskip("pydantic")` 先例 `tests/runtime/test_schema_parse.py:453` + AST/`sys.modules`/TOML 门禁 + 嵌套 `content_blocks`/`tool_calls`/metadata 往返 · 发起方需求第 3 条 3 款已写死）。
+
 ---
 
 ## 形态锁定裁定（`/speckit.plan` 不得再翻）
@@ -1833,3 +1839,463 @@ MUST NOT 为凑判据越界实现写侧（层边界 = B14F1 裁定 16）；③ M
    runtime 项**；async / `ns` / `task_id` / `run_id` 填充 / 写侧时机的归属全部写死
    （裁定 14 余量表）；
 9. 回溯义务 R-1…R-10 全部登记（§0.4 冻结断言扫描清单沙箱实测 · 承接义务三条齐）。
+
+---
+
+## 2026-12-20 B15F1 增量：通用 duck-typed 持久化序列化（freechain Q38 承接）
+
+> **增量目标**：在**零 pydantic 依赖、默认纯 JSON 兼容、受控反序列化、零第三方 serde** 的前提下，
+> 为 B15F1 的 SQLite 持久化边界（`src/freegraph/persistence/_json.py`）增加**通用 duck-typed
+> 序列化 / 反序列化能力** —— 已显式登记的类型（如 freechain 的 Pydantic v2 消息对象）可经
+> `SqliteSaver` / `AsyncSqliteSaver` 完成 checkpoint / time-travel / HITL 往返；未登记对象仍
+> `TypeError` + 零写入。承接 freechain **Q38**（来源参照 `../freechain/AGENTS.md` 只读 ·
+> 本仓库不执行修改）。**不是新 feature**：序列化职责 owner = B15F1。
+>
+> **规范性来源**：本节（**裁定 20…25** · **FR-118…FR-128** · **SC-113…SC-121** ·
+> **X-10 / X-11**（本 spec 序列 · 接 X-09）· **P-31…P-32** · **D-31…D-34** ·
+> **承接-8…承接-13** · **回溯义务 R-11…R-19** · **当前限制 L-5…L-6**）。
+>
+> **编号拍板（clarify 轮定一种 · 写死）**：裁定紧接 19；FR 紧接 FR-117；SC 紧接 SC-112；
+> P 紧接 P-30；D 紧接 D-30；L 紧接 L-4；承接紧接承接-7；R 紧接 R-10；本 spec 独立 X 编号
+> 紧接 X-09（**X-10 / X-11** · 不复用旧编号）。
+>
+> **旧内容全部保留**：`## Clarifications`（Session 2026-11-22 / 2026-11-23 / 2026-12-08 /
+> **2026-12-20**）/ 承接条款 H-1…H-12 / 裁定 1…19 / FR-001…FR-117 / SC-001…SC-112 /
+> P-01…P-30 / D-01…D-30 / X-01…X-09 / 承接-1…承接-7 / R-1…R-10 / L-1…L-4 **原样保留**；
+> 被本增量取代或澄清的条目见下方「**增量取代注记（拆分而不删）**」——
+> **不留两套互相矛盾的 MUST**。
+>
+> ⚠️ **文档状态（2026-12-20 · clarify 轮后）**：本轮**只改本 spec**；`COMPAT.md` / `contracts/` /
+> `plan.md` / `tasks.md` / `src/` / `tests/` / `harness/verification/B15F1/acceptance.py`
+> **一律未动** ⇒ 全部落点登记在 **R-11…R-19**，由后续 `/speckit.plan`（或先更新 plan/tasks）+
+> 实现轮同批落地。**尚未实现 —— 未进入 `/speckit.implement`。**
+>
+> ✅ **plan / tasks 已更新（2026-12-20 · 同日 · R-18 落地）**：`plan.md` 增量节
+> （IR-7…IR-11 · RED-23…RED-28 · K-18…K-21 · P17…P22）与 `tasks.md` 增量节
+> （**T102…T124** · Phase 17…22）已落；`research.md` §6（D-28…D-32 · PD-4…PD-7 闭合）·
+> `data-model.md` §10 · `contracts/` §11 / §7 · `quickstart.md` §14 已随 plan 轮落草稿
+> （实现轮复核 = R-17）。**实现尚未开始 —— 未进入 `/speckit.implement`。**
+>
+> ⚠️ **基线观察（2026-12-20 实测 · 仅登记不扩大范围）**：
+> `harness/verification/B15F1/acceptance.py` 当前执行为 **90/92 PASS · 2 FAIL**，两条均为
+> 本增量之前已存在的漂移 —— ① V1 断言 `freegraph.persistence.__all__` 为旧**六符号**精确集合，
+> 而现状 = **八符号**（`AsyncSqliteSaver` / `AsyncSqliteStore` / `InMemoryStore` / `SqliteStore`
+> 均已导出）；② V6 断言「非空 `checkpoint_ns` ⇒ `ValueError`」，现状（B27F1 `ns` 载体落地后）
+> 不再抛出。本增量按 **R-13** 同批把 V1 刷新为「**九符号**精确集合（原八符号逐字保留 + 追加
+> `TypeCodec`）」；② 归 **B27F1** 口径，**本增量只登记不处置**。
+> ✅ **后续处置（2026-12-20 · 发起者授权）**：① V1 已随 R-13 刷新为九符号；② **V6 漂移已修正**
+> —— 原断言「非空 `checkpoint_ns` ⇒ `ValueError`」为 B27F1 前旧口径，按 B27F1 现行行为
+> （ns 合法维度 · `get_state` 对不存在 ns 返回 `None` · X-01 · 见 `tests/runtime/test_b27f1_ns.py`
+> §④）更新为「⇒ `None`」（拆分而不删 · 保留三个真实失败用例）⇒ acceptance **112/112 PASS**
+> （详见 `harness/verification/B15F1/manual-verification.md` §3 V6 漂移修正段）。
+
+### 增量取代注记（2026-12-20 · 拆分而不删）
+
+| 旧位置（历史口径） | 现权威（2026-12-20 增量） | 处置 |
+|---|---|---|
+| **裁定 3**（存储载荷纯数据 + 标准库 `json` + MUST NOT `pickle` / msgpack / 第三方 serde · :133-172） | **仍有效**：已登记类型的线形包装仍是纯 JSON（`encoded` 值递归为纯 JSON 可表达值）· 禁令逐字保留；本节裁定 21 / 22 为其**扩展**（标准库内的自研扩展 · X-10） | 旧条文保留 · 不矛盾 |
+| **裁定 2**「不提供 `serde` 参数」（:125） | **仍有效**：新入口是登记方法 `with_registered_types`（**非构造参数**）· `SqliteSaver(conn)` 构造面零改动 | 旧条文保留 |
+| **FR-116**「`freegraph.persistence.__all__` 零变更」（:1661） | **已被本节取代**（仅限该句）：经破冻结面登记 + 追认，`__all__` **8 → 9**（末尾追加 `TypeCodec` · X-11）；FR-116 其余冻结面（`MemorySaver` 零改动 / 读侧权威 / schema 两表 / L1 协议面）**仍有效** | 拆分而不删 |
+| **FR-109** 末句「MUST NOT 新增公开符号」（:1630） | **已被本节取代**（仅限该句 · 限定 2026-12-08 增量范围）：`with_allowlist` 本身零改动、仍不新增符号；新增公开面来自 Q1=A 的 `with_registered_types` + `TypeCodec`（X-11） | 拆分而不删 |
+| **增量 serde 差异边界表**（:1541-1563） | **仍有效**为基线；行「清单外任意 Python 对象…显式失败」的「唯一可登记形态 = `_DeltaSnapshot`」由本节扩展为「`_DeltaSnapshot`（allowlist 通道）+ 显式登记 duck-typed 类型（`with_registered_types` 通道）」；其余行（纯 JSON / `Interrupt` / `_DeltaSnapshot`）逐字不变 | 旧表保留 · 新表见下 |
+| 原「**当前有效偏离 = 5 条**（X-01 / X-03 / X-04 / X-05 / X-08）」（:749） | 被本节取代为 **7 条**（+ **X-10 / X-11**）；旧行历史保留不复改 | 计数更新 |
+| **裁定 16**「唯一可登记形态 = `_DeltaSnapshot`」（:1480-1505） | **在 `with_allowlist` 通道内仍有效**（allowlist 条目语义不变）；通用类型登记走**并行**通道 `with_registered_types`（Q1=A） | 拆分而不删 |
+
+### 澄清与决策汇总（Q1–Q5 的最终选择与理由）
+
+| 决策点 | 最终选择 | 来源 | 理由 |
+|---|---|---|---|
+| **Q1 公开 API 形态** | **A**：新登记方法 `SqliteSaver.with_registered_types(type_codecs)` + 公开不可变登记项 `TypeCodec`（`persistence.__all__` 8→9）；与 `with_allowlist` 并行 | **clarify 提问并确认（2026-12-20）** | 不动 L1 `Checkpointer` 冻结协议；不改 `with_allowlist` 语义；登记即授权；新公开面按程序登记（X-11 · F-1…F-4） |
+| **Q2 编解码契约与线上形态** | **A**：显式 encoder/decoder 可调用 + 鸭子回退（`to_jsonable`/`from_jsonable` → pydantic v2 鸭子 `model_dump(mode="json")`/`model_validate`）；单保留判别键包装 `{"__type_codec__": {"type": <type_id>, "value": <encoded>}}`；v1 无版本号；未知标识 / 解码失败显式报错；绝不按路径 import | **clarify 提问并确认（2026-12-20）** | freechain 的 BaseModel 零改类即可登记；显式登记兼作授权与受控重建表；线形避开 `__delta_snapshot__` / `__interrupt__` |
+| **Q3 allowlist / `_DeltaSnapshot` / `Interrupt` 兼容边界** | 既有编码与 `with_allowlist` 语义**逐字保留**；新登记与 allowlist **并行正交**（不制造假效果） | **未提问 · 收窄纪律**：既有裁定 16/17 · FR-109/FR-110/FR-115/FR-117 已写死兼容边界；开放项「扩展 vs 并行」随 Q1=A 落定为并行 | 既有已交付行为零回归 |
+| **Q4 后端与影响面** | `SqliteSaver` 主 owner；`AsyncSqliteSaver` 继承共享（零第二套实现）；`MemorySaver` 零改动（deepcopy）；B30F1 / B16F1 追加回归 | **未提问 · 收窄纪律**：发起方需求第 5 / 6 条与 B14F1 P-20 / X-05（MemorySaver 不拥有序列化）已写死 | 不引入第二套 codec；不把 pydantic 带进内存 saver |
+| **Q5 测试与零依赖门禁** | 零依赖替身主判据 + 真实 pydantic 函数体内 `importorskip`；AST / `sys.modules` / TOML 门禁；嵌套 `content_blocks` / `tool_calls` / metadata 往返 | **未提问 · 收窄纪律**：发起方需求第 3 条 3 款已写死 + 既有先例 `tests/runtime/test_schema_parse.py:453` | 保持 `dependencies = []` 且真实 pydantic 可验 |
+
+### 增量裁定 20 · 公开 API 形态（Q1 = A · 破冻结面 · X-11）
+
+**锁定**：
+
+- **`TypeCodec`**（`freegraph.persistence` 公开导出 · 不可变登记项）：
+  - 字段：`cls: type`（被登记类型）· `encoder: Callable[[Any], Any] | None = None` ·
+    `decoder: Callable[[Any], Any] | None = None` · `type_id: str | None = None`
+    （缺省 `f"{cls.__module__}.{cls.__qualname__}"`）。
+  - 构造：`TypeCodec(cls, *, encoder=None, decoder=None, type_id=None)`；`cls` MUST 为 `type`
+    （否则 `TypeError`）；显式 `encoder` / `decoder` 非 `None` 时 MUST 可调用（否则 `TypeError`）；
+    显式 `type_id` MUST 为非空 `str`（否则 `ValueError`）；字段**只读**（不可变）。
+  - 具体载体（`NamedTuple` 或 frozen dataclass）归 plan；字段名 / 默认值 / 只读性锁定。
+- **`SqliteSaver.with_registered_types(type_codecs)`**（`AsyncSqliteSaver` 继承）：
+  - 参数 MUST 为 `Collection[TypeCodec]`（`None` / 非可迭代 / 字符串 / 含非 `TypeCodec` 元素 ⇒
+    `TypeError` —— **登记面 = 校验面**；`with_allowlist` 的「未知条目忽略」PD-2 口径
+    **不适用**于本方法）；
+  - **空集合 ⇒ 返回 `self`**（`is` 同一对象 · 仿 `with_allowlist` 早退）；
+  - 非空 ⇒ `copy.copy` 浅克隆（`conn` / 锁共享 · 原实例零变化）并携带**独立登记表**
+    （不可变映射：`type_id → TypeCodec` 与 `cls → TypeCodec`）；
+  - 链式调用以当前实例登记表为基底并集追加（不覆盖原实例）；
+  - 任何冲突 / 非法 ⇒ **登记时显式失败**（`ValueError` / `TypeError`）且**原实例零变化**：
+    同 `cls` 重复登记 · 同 `type_id` 指向不同登记 · 登记保留类型（`Interrupt` / `_DeltaSnapshot`
+    及其子类）· 缺省鸭子协议不可用（编 / 解码任一侧）· 显式 `type_id` 非法；
+  - **不静默覆盖**（重复登记一律拒绝；需替换 ⇒ 在新 saver 上登记）。
+- 默认（未调用 `with_registered_types`）登记表为空 ⇒ 行为与 2026-12-08 基线**逐字节一致**。
+- MUST NOT 给 `SqliteSaver` / `AsyncSqliteSaver` 构造签名加 `serde` 参数（裁定 2 逐字保留）；
+  MUST NOT 修改 L1 `Checkpointer` 协议（B2F1 知情）；MUST NOT 往门面 `freegraph.graph`
+  转出 `TypeCodec` 或 `with_registered_types`（G18 · B2F2 知情）。
+- 登记项构造 / 登记校验 MUST NOT import 任何第三方模块（鸭子可用性用类属性可调用探测）。
+
+### 增量裁定 21 · 编解码契约（Q2 = A）
+
+**类型匹配**：编码只对 `type(obj)` **精确匹配**本实例登记表的对象生效；子类 MUST 单独登记
+（不做 `isinstance` 宽容匹配 —— 防「父类线形标识 + 子类载荷」有损重建）；未登记子类按
+未登记对象处理（FR-123）。
+
+**编码解析顺序**（对精确命中的 `TypeCodec`）：
+
+1. 显式 `encoder` 提供 ⇒ `encoder(obj)`；
+2. 否则 `callable(getattr(cls, "to_jsonable", None))` ⇒ `obj.to_jsonable()`；
+3. 否则 `callable(getattr(cls, "model_dump", None))` ⇒ `obj.model_dump(mode="json")`；
+4. 登记时校验：显式 `encoder` 或 ② / ③ 至少一条可用（类属性探测 · 零 import）；
+   否则登记时 `TypeError`（点名 `cls`）。
+
+**解码解析顺序**（按包装内 `type_id` 查执行读取的 saver 实例登记表）：
+
+1. 显式 `decoder` 提供 ⇒ `decoder(decoded_value)`；
+2. 否则 `callable(getattr(cls, "from_jsonable", None))` ⇒ `cls.from_jsonable(decoded_value)`；
+3. 否则 `callable(getattr(cls, "model_validate", None))` ⇒ `cls.model_validate(decoded_value)`；
+4. 登记时同样校验解码侧至少一条可用（否则 `TypeError`）。
+
+- **`decoded_value`** = 包装内 `"value"` **递归解码后**的值（嵌套包装先于外层解码器重建）。
+- **解码器返回值** MUST 为登记 `cls` 的实例（`isinstance(result, cls)`），否则 `TypeError`。
+- **解码器自身异常** MUST 原样传播（MUST NOT 吞掉或降级为 dict）。
+- **编码器输出** MUST 被**再次递归投影**（容器 + 嵌套 `_DeltaSnapshot`（allowlist 门禁不变）+
+  嵌套已登记类型）；输出仍含不可序列化且未登记的非 JSON 对象 ⇒ `TypeError` + 零写入。
+
+**`type_id` / 版本 / 保留键**：
+
+- `type_id` 缺省 = `f"{cls.__module__}.{cls.__qualname__}"`；允许显式覆盖（重构改名稳定用）；
+- **v1 不设版本号字段**（Q2=A）；类型布局变更由维护方以 `type_id` 区分或把版本写进编码值内部；
+- 保留判别键：`__interrupt__`（通道名）· `__delta_snapshot__` · 新增 **`__type_codec__`**
+  （三键互不复用；包装内固定两键 `type` / `value`）。
+
+### 增量裁定 22 · 线上形态与受控反序列化（X-10）
+
+- **线形**：注册对象 ⇒ 单键包装 `{"__type_codec__": {"type": <type_id>, "value": <encoded>}}`；
+  `<encoded>` 是递归投影后的纯 JSON 值（内部不得残留非 JSON 值；`encoded` 中嵌套的注册对象
+  各自再包装）。
+- **覆盖通道**：`values` · `metadata`（含冻结字段嵌套载荷：`Interrupt.value`、
+  `PregelTask.result`；`next` / `interrupts` / `tasks` 自身投影不变）· 全部 pending writes
+  （含 `__interrupt__` 通道的 `Interrupt.value`；`Interrupt → {"value","id"}` 投影不变，
+  仅其 `value` 的嵌套载荷走通用投影）；tuple/list 既有 JSON 归一语义不变（X-05 / FR-111）。
+- **解码受控**：只按**执行读取的 saver 实例**登记表 `type_id` 查找重建；**MUST NOT** 按
+  JSON 中任意字符串执行 `import` / `importlib` / `__import__` / `eval` / `exec` / 模块路径反射
+  （AST 断言）；包装畸形（非单键 / 内层非映射 / 缺 `type` 或 `value` / `type` 非 `str`）⇒
+  显式 `ValueError` / `TypeError`；未知 `type_id`（含读侧实例未登记）⇒ 显式 `ValueError`
+  （点名 `type_id`）；**不静默返回 dict**。
+- **读侧登记一致性（操作约定）**：写入含注册类型包装的数据后，读回实例（含新进程 /
+  `AsyncSqliteSaver`）MUST 登记同一组 `type_id` 才能重建；否则显式失败（**L-5**）。
+- **已知边界（K-17 同款）**：用户数据若恰为单键 `{"__type_codec__": ...}` 的 dict 会被误重建
+  —— 与 `__delta_snapshot__` 既有边界同款（`_json.py:122-124` 注释）；写死为**保留键约定**，
+  不新增第二套转义机制。
+- **原子性不变**：全部编码在 SQL 写入前完成；编码 / 登记失败 ⇒ 零写入；写事务每方法一事务 +
+  失败 `ROLLBACK`（FR-113 / 裁定 18 不变）。
+- **上游对位**：上游 = msgpack serde（`JsonPlusSerializer` · msgpack allowlist 派生）+
+  sqlite saver `dumps_typed`（`__init__.py:387-445`）；freegraph = 自研标准库 JSON 判别包装 +
+  显式登记表重建 ⇒ **DIFF · X-10**（P-31 / P-32）。
+
+### 增量裁定 23 · 兼容边界（Q3 · 未提问 · 既有规范已定 + Q1=A 落定）
+
+- `with_allowlist` 语义**逐字不变**（`self` 早退 / 浅克隆 / `_DeltaSnapshot` 门禁 / 纯 JSON
+  恒可序列化 / 未知条目忽略）；`with_registered_types` 与它**并行正交**：登记即授权
+  （不查询 allowlist）；`with_allowlist` MUST NOT 放行未登记的非 JSON 对象；两方法任意顺序
+  链式调用互不覆盖（组合结果相同）。
+- `_DeltaSnapshot` 判别键编码 `{"__delta_snapshot__": ...}` 与 `Interrupt` channel-aware 编码
+  `{"value","id"}` **逐字不变**；`_DeltaSnapshot` 仍只能经 allowlist 放行（不经
+  `with_registered_types` 登记 —— 登记即 `ValueError`）。
+- 纯 JSON 载荷（含旧快照）读写零变化；未登记非 JSON 对象（含实现 `to_jsonable` /
+  `model_dump` 但未登记的类型）仍 `TypeError` + 零写入；`_DeltaSnapshot` / `Interrupt` 与
+  注册类型嵌套组合按递归投影处理（保留键互不相同 · 无歧义）。
+- `with_allowlist([]) is saver`、`with_registered_types(()) is saver` 均为 `self` 早退。
+
+### 增量裁定 24 · 后端与影响面（Q4 · 未提问 · 发起方需求已定）
+
+- `SqliteSaver` 主 owner；`AsyncSqliteSaver(SqliteSaver)` 直接继承 `with_registered_types` 与
+  同一 `_json.py` codec（`asyncio.to_thread` 委托同步实现）⇒ **同步 / 异步行为逐项一致**；
+  MUST NOT 第二套序列化实现。
+- `MemorySaver` **零改动**（`copy.deepcopy` 既有行为 · H-8 后半句）；pydantic / 登记表 MUST NOT
+  进入 `MemorySaver`；B14F1 P-20 / X-05（内存 saver 不承担序列化）与 X-12（`with_allowlist`
+  只携带不消费）在 MemorySaver 侧仍有效。
+- `B4F1` schema 鸭子接受零改动（不把持久化序列化问题归到 B4F1）；`B30F1`（`AsyncSqliteSaver`
+  继承回归）与 `B16F1`（time-travel / `update_state` / 历史 / 分叉回归）列追加回归义务；
+  `B2F1` L1 协议零改动；`B2F2` 门面零新增（G18）；`B24F1 / COMPAT.md` 更新回溯义务。
+- 两表 schema（`checkpoints` / `writes`）零改动（不加表 / 不加列 · FR-004 不变）。
+
+### 增量裁定 25 · 验收与零依赖门禁（Q5 · 未提问 · 发起方需求已定）
+
+- **主判据 = 零依赖替身**：鸭子类（`to_jsonable` / `from_jsonable` 型；仅实现
+  `model_dump(mode="json")` / `model_validate` 的 pydantic 形态替身；显式 encoder / decoder 型）；
+  **真实 pydantic v2** 测试在测试函数体内 `pytest.importorskip("pydantic")`（沿
+  `tests/runtime/test_schema_parse.py:453` 先例），MUST NOT 写入 `pyproject.toml` 任何依赖组 /
+  extra；未装环境 skip（非失败）。
+- **零依赖门禁**：`dependencies == []`；`[project.optional-dependencies]` 仅 `{"otlp"}`
+  （`pydantic` MUST NOT 进入；`extras-v2.toml` 的 v2.0 清单为未来合同 · 不随本增量改动）；
+  AST / `sys.modules` / TOML 门禁断言 `src/freegraph/**` 对 `pydantic` / `langchain*` /
+  `langgraph*` / `langsmith` / `msgpack` / `pickle` 的 import 数 == 0；反序列化路径零
+  `importlib` / `__import__` / `eval` / `exec`；上游 `langgraph-checkpoint-sqlite` 维持未安装。
+- **往返覆盖**：`values` / `metadata` / pending writes 三通道；嵌套容器与嵌套注册对象；
+  字段语义 `content_blocks` / `tool_calls` / metadata 逐层相等；`Interrupt` / `_DeltaSnapshot`
+  既有编码与读写兼容；旧纯 JSON 快照可读。
+- **差分**：新增 D-31…D-34；层 ③ 上游参照缺席即 skip、不 pip、假 SAME == 0。
+
+### 增量 serde 差异边界表（2026-12-20 扩展 · X-05 新边界 · 旧表保留为基线）
+
+| 载荷形态 | freegraph 编码 | 上游编码 | 两侧互读 | freegraph 侧等价物 / 失败信号 |
+|---|---|---|---|---|
+| JSON 原生类型（dict / list / str / int / float / bool / None · tuple → list） | 标准 `json` | msgpack / 兼容 | ✅ 可互读 | 不变（X-05 基线） |
+| `Interrupt`（`__interrupt__` 通道） | `{"value","id"}` channel-aware | msgpack 自定义类型 | ❌ 不可互读 | 读回重建 `Interrupt`（2026-11-23 口径不变） |
+| `_DeltaSnapshot` | `{"__delta_snapshot__": <value>}` | msgpack 自定义类型 | ❌ 不可互读 | allowlist 内往返重建（裁定 17 / FR-110 不变） |
+| **已登记 duck-typed 类型**（新） | `{"__type_codec__": {"type": <type_id>, "value": <encoded>}}` | msgpack 自定义类型（allowlist） | ❌ 不可互读 | `with_registered_types` 登记后往返重建；**读侧需同登记**；嵌套注册对象递归投影 |
+| 未登记非 JSON 对象（含实现了鸭子方法但未登记者 / 已登记类型的未登记子类） | **显式失败**（`TypeError` + 零写入） | 受 msgpack allowlist 约束（可序列化） | ❌（freegraph 侧拒绝落盘） | 登记通道 `with_registered_types` 或 allowlist（仅 `_DeltaSnapshot`） |
+
+> **可互读集不变**（纯 JSON 原生类型）；`Interrupt` / `_DeltaSnapshot` / 已登记类型 =
+> **不可互读集**，各有 freegraph 等价物或显式失败信号（FR-117 基线口径不变：MUST NOT 为互读
+> 引入第三方 serde）。
+
+**偏离登记 X-10 / X-11（本 spec 序列 · 接 X-09）**：
+
+| # | 类别 | 被偏离的判据 | 理由 | 承接方 |
+|---|---|---|---|---|
+| **X-10** | 自研区（零依赖约束 · 沿 X-05 / X-09 先例） | P-11 / 裁定 3：存储载荷用标准库 `json`（上游 serde / msgpack `JsonPlusSerializer` + allowlist · `base:232` · sqlite `__init__.py:387-445`） | 零第三方红线；**通用 duck-typed serde = 标准库内的自研扩展**（显式登记 + 鸭子协议 + `{"__type_codec__": …}` 判别包装 + 受控解码 · 裁定 21 / 22）；「对象可往返」方向与上游同构 · 载体与安全模型不同（零任意 import） | 本 feature · 判词 P-31 / P-32 = `DIFF` · SC-114…SC-116 · COMPAT 更新（R-11） |
+| **X-11** | 破已冻结契约面（公开面加性扩展） | FR-116「`persistence.__all__` 零变更」+ FR-109 末句「MUST NOT 新增公开符号」（均限 2026-12-08 增量范围） | Q1 = A（发起者 **2026-12-20** 追认 · F-1…F-4）：`__all__` **8→9**（+`TypeCodec`）+ `SqliteSaver.with_registered_types`（`AsyncSqliteSaver` 继承）+ 保留判别键 `__type_codec__`；`with_allowlist` 本身零改动 | 本 feature · 破冻结面登记表（①②③）· RED-23…RED-28 · 承接-12 / 承接-13 · T103…T107 |
+
+> ⚠️ X 编号纪律：B14F1 的 X 编号引用一律带前缀「B14F1 X-nn」；本 spec 新偏离从 X-10 起顺延
+> （X-02 / X-06 / X-07 已撤销编号**保留不复用** · 同先例）。evidence 索引见
+> [contracts/upstream-parity.md](./contracts/upstream-parity.md) §7.3。
+
+### 增量 FR-118…FR-128
+
+- **FR-118**：公开 API 形态 MUST 按裁定 20（Q1 = A）落地：`freegraph.persistence` 公开导出
+  不可变登记项 `TypeCodec`（字段 `cls` / `encoder` / `decoder` / `type_id`）；`SqliteSaver`
+  新增公开方法 `with_registered_types(type_codecs)`（`AsyncSqliteSaver` 继承同款）：
+  空集合 ⇒ 返回 `self`；非空 ⇒ `copy.copy` 浅克隆（`conn` / 锁共享 · 原实例不变）携带独立
+  登记表；链式调用以当前登记表为基底并集追加；登记面 = 校验面（非 `TypeCodec` / 字段非法 /
+  重复 `cls` 或 `type_id` / 登记保留类型 `Interrupt` / `_DeltaSnapshot` / 缺省鸭子协议不可用 ⇒
+  登记时显式失败，原实例零变化，**不静默覆盖**）；MUST NOT 暴露 `serde` 构造参数（裁定 2
+  保留）；MUST NOT 改 L1 `Checkpointer` 协议；MUST NOT 进门面 `freegraph.graph`（G18）。
+- **FR-119**：默认纯 JSON 兼容 MUST 零回归：未调用 `with_registered_types` 时编码 / 解码行为与
+  2026-12-08 基线逐字节一致；旧纯 JSON 快照可读；`Interrupt` channel-aware 投影与
+  `_DeltaSnapshot` 判别键编码**逐字不变**（FR-110 保留）；既有 B15F1 测试与差分 D-01…D-30 恒绿。
+- **FR-120**：编解码解析顺序 MUST 按裁定 21（Q2 = A）：只对 `type(obj)` **精确匹配**登记表的
+  对象生效（子类须单独登记）；编码 = 显式 `encoder` → `to_jsonable()` →
+  `model_dump(mode="json")`；解码 = 显式 `decoder` → `cls.from_jsonable(data)` →
+  `cls.model_validate(data)`（按包装 `type_id` 查执行读取的实例登记表）；鸭子可用性在登记时
+  以类属性可调用探测校验（零 import），编 / 解码任一侧不可用 ⇒ 登记时显式失败；解码器返回值
+  MUST 为登记 `cls` 实例（否则 `TypeError`）；解码器自身异常 MUST 原样传播。
+- **FR-121**：线上形态与嵌套 MUST 按裁定 22：单保留判别键包装
+  `{"__type_codec__": {"type": <type_id>, "value": <encoded>}}`（`type_id` 缺省
+  `module.qualname` · 可显式覆盖 · 非空 `str`）；编码器输出 MUST 再递归投影一次（容器 /
+  嵌套 `_DeltaSnapshot`（allowlist 门禁不变）/ 嵌套已登记类型）；覆盖 `values` / `metadata`
+  （含 `Interrupt.value`、`PregelTask.result` 嵌套载荷；冻结字段自身投影不变）/ 全部 pending
+  writes（含 `__interrupt__` 通道的 `Interrupt.value`）；tuple/list 归一语义不变（X-05 / FR-111）。
+- **FR-122**：受控反序列化 MUST 按裁定 22：只按执行读取的 saver 实例登记表 `type_id` 精确查找
+  重建；**MUST NOT** 按 JSON 中任意字符串执行 `import` / `importlib` / `__import__` / `eval` /
+  `exec`（AST 断言）；包装畸形 ⇒ 显式 `ValueError` / `TypeError`；未知 `type_id`（含读侧实例
+  未登记）⇒ 显式 `ValueError`（点名 `type_id`），**不静默返回 dict**；单键 `{"__type_codec__":
+  ...}` 用户数据误重建属**保留键约定**已知边界（K-17 同款 · 不新增第二套转义机制）。
+- **FR-123**：未注册对象与原子性 MUST 按既有口径（FR-005 / 裁定 12 / FR-113）：未登记且非
+  JSON 可原生表达的对象（含实现 `to_jsonable` / `model_dump` 但未登记的类型；含已登记类型的
+  未登记子类）在 `put` / `put_writes` ⇒ `TypeError` + 该次调用**零写入**；编码失败先于任何
+  SQL 写入；事务失败 `ROLLBACK` 零残留不变。
+- **FR-124**：与 `with_allowlist` 并行正交 MUST 按裁定 23：`with_allowlist` 的 `self` 早退 /
+  浅克隆 / `_DeltaSnapshot` 门禁 / 纯 JSON 恒可序列化 / 未知条目忽略语义**逐字不变**
+  （FR-109 / FR-110 保留）；登记即授权（不查询 allowlist）；`with_allowlist` MUST NOT 放行
+  未登记非 JSON 对象；两方法任意顺序链式调用互不覆盖（组合结果相同）；MUST NOT 制造假效果
+  （SC-106 判据不变）。
+- **FR-125**：后端一致性与冻结面 MUST 按裁定 24：`SqliteSaver` 与 `AsyncSqliteSaver` 共享同一
+  codec（继承 + `to_thread` 委托 ⇒ 同步 / 异步行为逐项一致 · MUST NOT 第二套实现）；
+  `MemorySaver` 零改动（deepcopy 不变 · H-8）；`B4F1` schema 鸭子接受零改动；两表 schema 零改动
+  （FR-004 不变）；L1 `Checkpointer` 协议零改动（B2F1 知情）；`freegraph.graph` 门面零新增
+  （G18）；`freegraph.persistence.__all__` **8 → 9**（原八符号逐字保留 + 末尾追加 `TypeCodec`）
+  走破冻结面登记（X-11 · F-1…F-4）+ 发起者追认。
+- **FR-126**：零依赖红线 MUST 不破（裁定 25）：`src/freegraph/**` 零 pydantic / 零第三方 import
+  （AST / `sys.modules` 门禁）；`dependencies = []` 不变；`[project.optional-dependencies]` 仅
+  `{"otlp"}`（pydantic MUST NOT 进入 · `extras-v2.toml` 不随本增量改动）；MUST NOT
+  `pickle` / msgpack / 第三方 serde；真实 pydantic 测试在**函数体内**
+  `pytest.importorskip("pydantic")`（沿既有先例 · 不写进 `pyproject`），零依赖替身为**主判据**；
+  上游 `langgraph-checkpoint-sqlite` 维持未安装。
+- **FR-127**：差分与回归义务 MUST 落地：新增 D-31…D-34（已登记类型往返 / 嵌套载荷 /
+  受控失败 / 门禁 + 上游 serde 参照 · 缺席 skip · 不 pip · 假 SAME == 0）；`B30F1` 同步 / 异步
+  对跑回归；`B16F1` time-travel / `update_state` / 历史 / 分叉含已登记类型状态对象回归；
+  `MemorySaver` 零改动守卫；旧纯 JSON 与 `Interrupt` / `_DeltaSnapshot` 兼容回归。
+- **FR-128**：验收基线与回溯义务 MUST 同批：`harness/verification/B15F1/acceptance.py` 新增
+  **V14 组**（SC-113…SC-121）+ V1 `__all__` 精确集合刷新为**九符号**（原八符号 + `TypeCodec`）；
+  `COMPAT.md` `SqliteSaver` 机读行与 X-05 差异边界表更新；`contracts/` / `data-model.md` /
+  `plan.md` / `tasks.md` 与受影响 feature 注记按 R-11…R-19 同批落地（本轮一律未动）。
+
+### 增量 SC-113…SC-121
+
+- **SC-113**：默认纯 JSON 零回归：既有 B15F1 测试 + 差分 D-01…D-30 恒绿；旧纯 JSON 快照读取
+  成功率 == **100%**；`Interrupt` / `_DeltaSnapshot` 既有编码往返相等率 == **100%**；未登记
+  （缺省）时编码输出与 2026-12-08 基线逐字节一致率 == **100%**（**操作化口径** = 既有测试
+  套件恒绿 + T109 空快路径（research D-31）；MUST NOT 新增字节级快照夹具）。
+- **SC-114**：已登记类型往返：零依赖鸭子替身（`to_jsonable` / `from_jsonable` 型、pydantic
+  形态 `model_dump(mode="json")` / `model_validate` 型、显式函数型）与（环境可用时
+  `importorskip("pydantic")`）真实 pydantic v2 BaseModel 经 `put` / `put_writes` →
+  `get_tuple` / `get` 往返后：重建对象 `isinstance` 登记类且与原对象相等率 == **100%**；
+  `values` / `metadata` / pending writes 三通道覆盖；嵌套 `content_blocks` / `tool_calls` /
+  metadata 字段逐层相等率 == **100%**。
+- **SC-115**：解析顺序与登记校验：显式 `encoder` / `decoder` 提供时被调用（鸭子方法不被调用）
+  比率 == **100%**；缺省时 `to_jsonable` → `model_dump(mode="json")` 与 `from_jsonable` →
+  `model_validate` 命中顺序正确率 == **100%**；编 / 解码鸭子协议均不可用 ⇒ 登记阶段显式
+  失败率 == **100%** 且零写入。
+- **SC-116**：受控反序列化：未知 `type_id`（含读侧未登记）与畸形包装 ⇒ 显式失败率 ==
+  **100%**（不静默返回 dict）；解码器自身异常原样传播率 == **100%**；解码器返回非 `cls`
+  实例 ⇒ `TypeError` 率 == **100%**；`src/freegraph/persistence/**` 反序列化路径零
+  `importlib` / `__import__` / `eval` / `exec` 调用（AST 断言）；单键保留键误重建边界已知且
+  文档化。
+- **SC-117**：未注册零写入：未登记非 JSON 对象（含实现 `to_jsonable` / `model_dump` 但未登记
+  者、已登记类型的未登记子类）在 `put` / `put_writes` ⇒ `TypeError` 率 == **100%** 且该次
+  调用全部表行数变化 == **0**；编码先于 SQL 事务（无部分写入）。
+- **SC-118**：登记表隔离与链式：`with_registered_types(()) is saver` 为真；非空 ⇒ 返回不同
+  对象且 `conn` 共享；原实例登记表不变（原实例编码同类对象仍 `TypeError`）；与 `with_allowlist`
+  任意顺序链式组合结果逐项相等率 == **100%**；冲突 / 重复登记 / 保留类型 / 非法条目 ⇒ 登记时
+  显式失败率 == **100%** 且原实例不受影响。
+- **SC-119**：同步 / 异步与跨进程：`AsyncSqliteSaver` 与 `SqliteSaver` 同一登记表读写往返
+  一致率 == **100%**（`with_registered_types` 在 async 实例返回同类型克隆）；跨实例 / 新
+  Python 子进程（登记同类型后）读回往返相等率 == **100%**；time-travel / `update_state` 含
+  已登记类型状态对象回归通过率 == **100%**；`MemorySaver` 改动行数 == **0**。
+- **SC-120**：零依赖门禁：`dependencies == []` 恒真；`[project.optional-dependencies]` 键集
+  == `{"otlp"}`；`[dependency-groups]` 未新增 pydantic；AST / `sys.modules` / TOML 门禁对
+  `src/freegraph/**` 的 pydantic / langchain* / langgraph* / langsmith / msgpack / pickle
+  import 数 == **0**；依赖树新增第三方包数 == **0**；真实 pydantic 用例的 `importorskip` 位于
+  测试函数体内（收集期零 pydantic import）；上游 `langgraph-checkpoint-sqlite` 未安装。
+- **SC-121**：冻结面与验收同批：`freegraph.persistence.__all__` == **9 符号**精确集合
+  （原八符号逐字保留 + 追加 `TypeCodec`）；`freegraph.graph` 门面新增符号数 == **0**；
+  L1 `Checkpointer` 协议文件改动行数 == **0**；schema 表数 == 2 且列集合不变；
+  `harness/verification/B15F1/acceptance.py` 新增 V14 组全绿且 V1 精确集合已刷新为九符号；
+  `COMPAT.md` `SqliteSaver` 行 + serde 差异边界表已登记新边界（实现轮同批）。
+
+### 增量 Upstream Parity 补充（P-31…P-32 · 接 P-30）
+
+| # | 语义点 | 上游实现（版本 + `路径:行号`） | freegraph 口径 | 关系 |
+|---|---|---|---|---|
+| P-31 | 通用对象 serde | `langgraph-checkpoint 4.3.2` `JsonPlusSerializer`（msgpack 基 · serde 缺省 · `langgraph.checkpoint.serde.jsonplus`）+ `langgraph-checkpoint-sqlite 3.1.1` `__init__.py:387-445`（`put` / `put_writes` 走 `dumps_typed` · 见 P-11 / :679、:1343） | 自研标准库 JSON 判别包装 + 显式登记 + 鸭子协议 + 实例登记表重建（零 import · 裁定 21 / 22） | **DIFF**（X-10 · 自研区 ③ · 「对象可往返」方向同构 · 载体与安全模型不同） |
+| P-32 | pydantic 模型持久化 | 上游随 msgpack serde 序列化 pydantic 模型（受 msgpack allowlist 约束） | 显式 `with_registered_types` 登记 + 鸭子 `model_dump(mode="json")` / `model_validate`（零 import · 零依赖） | **DIFF**（X-10 同源 · 登记面显式；上游无 `with_registered_types` 对位方法 ⇒ 自研 API · X-11） |
+
+> 既有 **P-28**（`with_allowlist` 作用面）判词不变：`with_allowlist` 语义零改动（FR-124）。
+
+### 增量差分场景（D-31…D-34 · 接 D-30 · 落 `tests/differential/`）
+
+| # | 层 | 场景 | 断言 | 判词 |
+|---|---|---|---|---|
+| D-31 | ① 对跑 / ② 图级 | 已登记类型（零依赖替身 + 可选真实 pydantic）经 `put` / `put_writes` → 读回；覆盖 `values` / `metadata` / pending writes；未登记与读侧未登记 | Sqlite sync / async 往返相等率 100%；未登记 `TypeError` + 零写入；读侧未登记显式失败；`MemorySaver` 仍 deepcopy（不登记也能存 · 已知跨后端差异沿用 D-25 口径） | 自证 SAME（sync / async）；跨后端 DIFF（既有 · 已知） |
+| D-32 | ① 对跑 | 嵌套载荷（`content_blocks` / `tool_calls` / metadata / `Interrupt.value` / `PregelTask.result`）+ 既有 `_DeltaSnapshot` / `Interrupt` 编码 | 逐层相等率 100%；既有判别键编码逐字不变；纯 JSON 旧数据可读 | SAME（既有边界不回归） |
+| D-33 | ③ 参照 | 上游 `JsonPlusSerializer` / sqlite `dumps_typed` 行为面（uv 缓存只读 · 不安装） | 锚点核对与 §0 / P-11 一致；缺席即 skip；假 SAME == 0 | 参照实证（DIFF · X-10） |
+| D-34 | 门禁 | 零依赖 + 冻结面 | `src/freegraph/persistence/**` 第三方 import == 0；`__all__` == 9 符号；`MemorySaver` 零改动；门面零新增；`dependencies == []` | SAME（门禁） |
+
+### 增量当前限制与判据生效条件（L-5…L-6 · 每条有 v1 owner · 不留 v2）
+
+| # | 当前限制（本增量的可验边界） | 生效条件（v1 owner） | 接线 / 使用后生效的判据 |
+|---|---|---|---|
+| **L-5** | 含注册类型包装的数据**读侧需登记同一组 `type_id`**（含新进程 / `AsyncSqliteSaver` 实例）；未登记 ⇒ 显式 `ValueError`（受控反序列化红线 · 不按路径 import） | **调用方应用（freechain）**：读写两侧共用同一登记表（v1 能力已提供：`with_registered_types` 可链式/继承） | SC-116 / SC-119：登记后跨实例/子进程往返 100%；未登记显式失败 100% |
+| **L-6** | v1 登记项**无版本号字段**（Q2 = A）⇒ 类型布局变更须由维护方以 `type_id` 显式覆盖或把版本写入编码值内部 | **调用方类型维护者**（v1 能力已提供：`type_id` 可显式覆盖；冲突/未知显式失败） | SC-116 / SC-118：`type_id` 冲突登记显式失败 · 未知 `type_id` 读取显式失败 |
+
+**纪律**：① 上表每行都有 v1 owner ⇒ **没有「留给 v2」的 runtime 项**；② MUST NOT 为凑判据
+引入 pydantic / 第三方 serde / 按路径 import；③ MUST NOT 制造假效果（`with_allowlist` 语义不变 ·
+未登记仍显式失败）；④ 保留键 `__type_codec__` 的单键 dict 误重建边界与 `__delta_snapshot__`
+同款（K-17），写死为保留键约定、不新增转义机制。
+
+### 增量承接条款（承接-8…承接-13 · 接承接-7 · 只接线 · 不新增门禁编号 · 不放宽判据）
+
+| # | 方向 | 对方 | 动作 | 落点 |
+|---|---|---|---|---|
+| **承接-8** | 本 feature → **B14F1** | `MemorySaver` 零改动确认 + `with_allowlist` 语义不变注记（I-7 / L-2 已兑现口径不回退） | 实现轮同批（R-14） | 裁定 23 / 24 · FR-124 / FR-125 |
+| **承接-9** | 本 feature → **B30F1** | `AsyncSqliteSaver` 继承同款 codec 的回归义务（不实现第二套序列化） | 实现轮同批（R-14） | 裁定 24 · FR-125 / FR-127 |
+| **承接-10** | 本 feature → **B16F1** | time-travel / `update_state` / 历史 / 分叉含已登记类型状态对象的回归 | 同上（R-14） | FR-127 |
+| **承接-11** | 本 feature → **B4F1** | schema 鸭子接受零改动确认（持久化序列化不归 B4F1） | 同上（R-14） | 裁定 24 · FR-125 |
+| **承接-12** | 本 feature → **B2F1 / B2F2** | L1 `Checkpointer` 协议零改动（知情）；门面 `freegraph.graph` 零新增（G18）；B2F2 若有 persistence 导出快照 / 门禁断言 ⇒ 同批核对追认 | 实现轮同批（R-12） | 裁定 20 · X-11 · F-1…F-2 |
+| **承接-13** | 本 feature → **B24F1 / COMPAT.md** | `SqliteSaver` 机读行 + serde 差异边界表更新（已登记类型可往返 · X-05 新边界） | 实现轮同批（R-11） | 增量 serde 差异边界表 · X-10 / X-11 |
+
+### 破冻结面登记（Q1 = A · 宪法原则 XII 三条）
+
+**① 变更内容与理由**
+
+| # | 变更 | 理由 |
+|---|---|---|
+| **F-1** | `freegraph.persistence.__all__` **8 → 9**（末尾追加 `TypeCodec`） | 公开不可变登记项需被调用方构造 / 导入；加性符号 |
+| **F-2** | `SqliteSaver` 新增公开方法 `with_registered_types(type_codecs)`（`AsyncSqliteSaver` 继承可见） | 显式登记入口；不暴露 `serde` 构造参数（裁定 2 保留） |
+| **F-3** | 线形新增保留判别键 `"__type_codec__"` + 包装形态 `{"__type_codec__": {"type", "value"}}` | 与 `__delta_snapshot__` / `__interrupt__` 互不冲突；纯 JSON 旧数据零影响 |
+| **F-4** | `persistence/_json.py` 内部编解码函数新增可选 registry 参数（`__all__ = []` 不变 · 内部面） | 承载 codec；不改公开签名 |
+
+**② 受影响 feature / 文件**
+
+| 对象 | 影响 | 处置 |
+|---|---|---|
+| **B2F1**（Checkpointer 协议） | L1 零改动（`with_registered_types` **不进** `Checkpointer` 协议） | 知情；实现轮核对 `isinstance(saver, Checkpointer)` 仍真 |
+| **B2F2**（门面 / 快照） | `freegraph.graph` 零新增（G18）；若 facade 门禁 / 快照断言持久化导出集合 ⇒ 同批更新 | 追认（R-12） |
+| **B30F1**（AsyncSqliteSaver） | 继承自动获得新方法；同步 / 异步共享 codec | 回归义务（承接-9 · FR-127） |
+| **B16F1**（time-travel） | 状态对象含已登记类型 | 回归义务（承接-10 · FR-127） |
+| **B24F1 / COMPAT.md** | `SqliteSaver` 机读行 + serde 差异边界表更新 | 回溯（承接-13 · R-11） |
+| **B14F1** | `MemorySaver` 零改动；`with_allowlist` 语义不变 | 确认（承接-8） |
+| **B4F1** | schema 鸭子接受零改动 | 确认（承接-11） |
+| `harness/verification/B15F1/acceptance.py` | V1 `__all__` 断言刷新为九符号 + 新增 V14 组 | 同批（R-13） |
+| `plan.md` / `tasks.md` | 增量任务化 | 后续（R-18） |
+
+**③ 发起者追认**：**2026-12-20 clarify Q1 = A** 追认（见 `## Clarifications` · Session 2026-12-20
+与本节「澄清与决策汇总」）。
+
+### 增量回溯修订义务表（R-11…R-19 · ⚠️ 本轮一律未动）
+
+> **承接义务三条**（沿用）：① 破冻结面的 feature MUST **同批扫描既有冻结断言**
+> （F-1…F-4 同批处置）；② MUST **同批同步** `harness/verification/B15F1/acceptance.py`；
+> ③ 引用公开面按**现行口径**重读。
+
+| # | 文件 | 义务 | 时点 |
+|---|---|---|---|
+| **R-11** | `COMPAT.md` | `SqliteSaver` 机读行 + 功能域 **B15F1 行** + serde 差异边界表（已登记 duck-typed 类型可往返 · X-05 新边界 · X-10 / X-11） | 实现轮同批 |
+| **R-12** | `tests/facade/`（**B2F2** 门面门禁 / 快照） | 若存在持久化导出集合或公开符号快照断言 ⇒ 同批更新；`freegraph.graph` 门面维持零新增（G18） | 实现轮同批 |
+| **R-13** | `harness/verification/B15F1/acceptance.py` + `manual-verification.md` | 新增 **V14 组**（SC-113…SC-121）+ V1 刷新为**九符号**精确集合（旧断言为六符号历史口径 · 现状八符号）；V6 既有失败归 B27F1（仅登记，不处置） | 实现轮同批 |
+| **R-14** | 上游 feature specs 注记 | **B14F1**（承接-8）· **B30F1**（承接-9）· **B16F1**（承接-10）· **B4F1**（承接-11）· **B2F1**（知情） | 实现轮同批 |
+| **R-15** | `src/freegraph/persistence/{_json,sqlite,_types}.py` + `__init__.py` | `TypeCodec` 定义 + `with_registered_types`（浅克隆 / 校验 / 登记表）+ `encode_*` / `decode_*` registry 通道（含 `metadata` / `Interrupt.value` / `PregelTask.result`）+ `__all__` 追加 `TypeCodec`（9 符号） | 实现轮 |
+| **R-16** | `tests/` | 单测（codec / 鸭子 / 受控解码 / 零写入 / 链式隔离 / 登记校验）+ 差分 **D-31…D-34** + AST / `sys.modules` / TOML 门禁 + 函数体内 `importorskip("pydantic")` 真实 pydantic 用例 + 冻结断言清单（F-1…F-4）同批扫描 | 实现轮同批 |
+| **R-17** | `specs/b15f1-sqlite-saver-state-history/contracts/` + `data-model.md` | 契约修订（`TypeCodec` / `with_registered_types` / 线形包装 / 受控解码 / 差异边界表） | 实现轮同批 |
+| **R-18** | `specs/b15f1-sqlite-saver-state-history/plan.md` + `tasks.md` | 增量任务化（裁定 20…25 / FR-118…FR-128 / SC-113…SC-121 / D-31…D-34 / PD-4…PD-7 / R-11…R-19） | `/speckit.plan` 或先更新 plan / tasks |
+| **R-19** | `harness/features/README.md` 状态块 + 下游提示词初稿 | 「立项 / 补做时核对承接 + 核对 L 表」注记（承接-8…承接-13） | 实现轮同批 |
+
+### 增量 plan 决策点（clarify 轮残留 · 低影响 · 不阻塞 · 登记给 R-18）
+
+> 以下 4 点为 clarify 轮复核后的**残留低影响项**（均属实现载体 / 异常细分 · 不改变对外行为方向
+> 与验收判据朝向 · 行为语义已由裁定 20…25 与 FR-118…FR-128 兜底）⇒ **无需再跑 clarify**；
+> 由 `/speckit.plan` 在任务化时拍板并回写本节（编号接 PD-1…PD-3）：
+
+- **PD-4**：`TypeCodec` 的**载体形态与模块落点**（`NamedTuple` vs frozen dataclass；
+  `persistence/_types.py` 还是新增内部模块）及 `with_registered_types` 登记表的内部不可变载体
+  （`tuple` / `dict` / `MappingProxyType`）—— 字段名 / 默认值 / 只读性 / `self` 早退 / 浅克隆 /
+  冲突拒绝语义已锁定（裁定 20），不影响 FR-118 / SC-118 判据。
+- **PD-5**：**错误类型细分** —— 已写死：非 `TypeCodec` 元素 / `cls` 非 `type` / `encoder` /
+  `decoder` 非可调用 ⇒ `TypeError`；显式 `type_id` 非法 ⇒ `ValueError`；未知 `type_id` ⇒
+  `ValueError`。未细分：重复登记（同 `cls` / 同 `type_id`）与登记保留类型（`Interrupt` /
+  `_DeltaSnapshot`）的精确异常类（建议统一 `ValueError`）；包装畸形各子分支的
+  `ValueError` / `TypeError` 映射。判据按「显式失败（`ValueError` / `TypeError`）且零写入」断言。
+- **PD-6**：**鸭子协议的绑定 / 探测细则** —— `to_jsonable` 调用语法已写死 `obj.to_jsonable()`、
+  `from_jsonable` 调用语法已写死 `cls.from_jsonable(decoded_value)`；`from_jsonable` 需
+  classmethod / staticmethod 才能被 `cls.` 调用（普通实例方法的行为）、登记时探测结果是否缓存
+  （避免每次编码重复 `getattr`）、可调用对象实例（`__call__`）按 `callable()` 判定 —— 由 plan
+  在 `contracts/` 写死探测细则（零 import · 类属性探测红线不变）。
+- **PD-7**：**内部 `_json.py` 编解码函数的 registry 参数形态**（关键字参数名 / 传 `TypeCodec`
+  映射还是不可变元组 / 空登记时是否走零开销路径）—— F-4 已锁定「新增可选参数 · `__all__ = []`
+  不变 · 内部面」；不影响公开签名与判据。
+
+### 增量完成判据（本增量的 Done）
+
+1. 公开 API 锁定（裁定 20 · Q1 = A）：`TypeCodec` + `with_registered_types`；
+   `freegraph.persistence.__all__` 九符号精确集合；破冻结面登记 F-1…F-4 齐（X-11）；
+2. 默认纯 JSON 零回归（SC-113）；`Interrupt` / `_DeltaSnapshot` / `with_allowlist` 既有语义
+   逐字保留（FR-119 / FR-124）；
+3. 已登记类型（零依赖替身 + 可选真实 pydantic）`values` / `metadata` / pending writes 往返
+   100%，嵌套 `content_blocks` / `tool_calls` / metadata 保留（SC-114 / SC-115）；
+4. 受控反序列化：只查实例登记表、零任意 import、未知 / 畸形显式失败（SC-116）；未登记对象
+   `TypeError` + 零写入（SC-117）；登记校验 / 隔离 / 链式组合（SC-118）；
+5. 同步 / 异步一致 + 跨实例 / 子进程回归 + time-travel 回归 + `MemorySaver` 零改动（SC-119）；
+6. 零依赖红线：`dependencies == []`、零 pydantic / 第三方 import 门禁、函数体内
+   `importorskip("pydantic")`（SC-120）；
+7. 差异边界表收口（X-05 新边界 + X-10 / X-11 · P-31 / P-32 · D-31…D-34）；
+8. L-5 / L-6 各有 v1 owner（无「留给 v2」项）；R-11…R-19 全登记；`acceptance.py` 基线两条
+   既有漂移已登记（V1 随本增量修正 · V6 归 B27F1）。

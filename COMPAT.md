@@ -64,7 +64,7 @@
 | 7 | B5F1 通道 | ✅ 通道面扩至 10 类 + `Overwrite` + AfterFinish 族 | `b5f1-channels/` |
 | 8 | B7F1 superstep | ✅ `finish()` 收官阶段全局接线 + 版本推进 | `b7f1-superstep-loop/` |
 | 9 | B14F1 MemorySaver | ✅ 十三法真实现（含 `delete_for_runs` / `copy_thread` / `prune`） | `b14f1-checkpointer-memory-saver/` |
-| 10 | B15F1 SqliteSaver | ✅ 十三法真实现 + 状态历史 + `stream(checkpoints)` 消费端 | `b15f1-sqlite-saver-state-history/` |
+| 10 | B15F1 SqliteSaver | ✅ 十三法真实现 + 状态历史 + `stream(checkpoints)` 消费端 + **通用 duck-typed 序列化（2026-12-20 增量 · `TypeCodec` / `with_registered_types` · 零 pydantic · 受控反序列化）** | `b15f1-sqlite-saver-state-history/` |
 | 11 | B7F3 invoke | ✅ 节点注入 `Runtime` / `ExecutionInfo`；返回值省略无值 key（可安全回喂） | `b7f3-invoke-full-state/` |
 | 12 | B8F3 context | ✅ `context=` 关键字 + `context_schema` coerce + 优先级 | `b8f3-node-alias-context/` |
 | 13 | B8F2 stream | ✅ `version="v2"` 信封 + `subgraphs=True` + `stream_events`（v3-only） | `b8f2-stream-modes/` |
@@ -208,7 +208,7 @@
 | `MemorySaver` | 行为等价 | B14F1 D-07 |
 | `InMemorySaver` | 行为等价（与 `MemorySaver` 同一对象 / 别名） | B14F1 D-07 |
 | `CheckpointTuple` | 行为等价（恰三公开字段） | B14F1 D-07 |
-| `SqliteSaver` | 部分等价（MIT 改编；`json` 序列化差异 · B15F1 X-05 差异边界表：纯 JSON 集两侧可互读 / `Interrupt` · `_DeltaSnapshot` 不可互读 / 清单外显式失败）· `context` 不持久化 = 上游同款 | B15F1 D-04 |
+| `SqliteSaver` | 部分等价（MIT 改编；`json` 序列化差异 · B15F1 X-05 差异边界表：纯 JSON 集两侧可互读 / `Interrupt` · `_DeltaSnapshot` 不可互读 / **已登记 duck-typed 类型经 `with_registered_types` 显式登记后可往返（读侧需同登记 · 2026-12-20 增量 · X-10 / X-11）** / 清单外显式失败）· `context` 不持久化 = 上游同款 | B15F1 D-04 |
 | `CompiledGraph.get_state` | 部分等价（**Y-02**：无快照返回 `None` vs 上游空 `StateSnapshot`） | B15F1 D-04 |
 | `CompiledGraph.get_state_history` | 行为等价（排序 / `filter` / `before` / `limit` 对齐上游 · P-04 / P-05） | B15F1 D-04 |
 | `CompiledGraph.update_state` | 部分等价（返回 `RunConfig` · `as_node` · `task_id` 已交付 · 分叉不污染原历史） | B16F1 D-01 |

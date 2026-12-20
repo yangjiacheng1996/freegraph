@@ -75,7 +75,7 @@ freegraph.rendering     ← レンダリングカーネル：ローカル SVG / 
 | ![状態とリデューサー](docs/assets/feature-02-state-reducers.svg) | **状態とリデューサー**<br>TypedDict / dataclass / ダック型 schema；`Annotated` リデューサーと通常フィールドの上書き；内蔵 `MessagesState` + `add_messages` でメッセージ id 単位の追加／置換／削除。<br>[docs](docs/features/02_state_reducers.md) · [proof](harness/demo/features/02_state_reducers.py) |
 | ![条件ルーティング](docs/assets/feature-03-conditional-routing.svg) | **条件ルーティング**<br>実行時状態から次ステップを選択：ルーターはソースノードの fresh 書き込みを参照。`path_map` は三形态、`END` 返却で終端、序列返却で同轮多ターゲット並列。<br>[docs](docs/features/03_conditional_routing.md) · [proof](harness/demo/features/03_conditional_routing.py) |
 | ![ストリーミング](docs/assets/feature-04-streaming.svg) | **ストリーミング**<br>7 種の `stream_mode`（values / updates / checkpoints / tasks / debug / messages / custom）、v2 統一エンベロープ、ノード内 `get_stream_writer()` によるカスタムイベント、`stream_events()` 投影。<br>[docs](docs/features/04_streaming.md) · [proof](harness/demo/features/04_streaming.py) |
-| ![チェックポイントとセッション](docs/assets/feature-05-checkpointing.svg) | **チェックポイントとマルチセッション**<br>`MemorySaver` / `SqliteSaver` が `thread_id` 単位でスナップショットを永続化・隔離。`get_state` / `get_state_history`、スレッドのコピー／削除；Sqlite はプロセスをまたいで復元可能。<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
+| ![チェックポイントとセッション](docs/assets/feature-05-checkpointing.svg) | **チェックポイントとマルチセッション**<br>`MemorySaver` / `SqliteSaver` が `thread_id` 単位でスナップショットを永続化・隔離。`get_state` / `get_state_history`、スレッドのコピー／削除；Sqlite はプロセスをまたいで復元可能；**汎用 duck-typed シリアライズ**（`TypeCodec` + `with_registered_types`）で登録済み型（例：Pydantic メッセージオブジェクト）をディスクへラウンドトリップ——**pydantic 依存ゼロ · 制御されたデシリアライズ（レジストリ参照のみ · パス経由の import はしない）**。<br>[docs](docs/features/05_checkpointing.md) · [proof](harness/demo/features/05_checkpointing.py) |
 | ![タイムトラベル](docs/assets/feature-06-time-travel.svg) | **タイムトラベル**<br>任意の履歴スナップショットを再生；`update_state` で状態を書き換えて新タイムラインを分岐し、元の履歴を汚しません。`bulk_update_state` は superstep 順Chain の一括更新。<br>[docs](docs/features/06_time_travel.md) · [proof](harness/demo/features/06_time_travel.py) |
 | ![人間参加](docs/assets/feature-07-hitl.svg) | **人間参加（interrupt / resume）**<br>ノード内 `interrupt(payload)` で一時停止し永続化；外部から `Command(resume=value)` で再開。静的ブレークポイントと、並列多重中断を id 単位で指す resume map に対応。<br>[docs](docs/features/07_hitl.md) · [proof](harness/demo/features/07_hitl.py) |
 | ![Command 原級](docs/assets/feature-08-command.svg) | **Command 原級**<br>ノードが `Command(update=..., goto=...)` を返し、状態更新と動的ルーティングを一回で完了。コマンドリスト（多ターゲット並列）と `Command(resume=...)` 再開に対応。<br>[docs](docs/features/08_command.md) · [proof](harness/demo/features/08_command.py) |
@@ -198,6 +198,15 @@ freegraph の `[otlp]` には入れない）；Phoenix は Elastic-2.0 ⇒ **接
   次回の `invoke()` 入力に**安全に再投入**できます。リデューサーキーの型空値（`[]` / `0`）はそのまま保持。
 - **永続化**：`MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` が `thread_id` 単位で永続化／隔離／復元；
   `get_state` / `get_state_history` / `update_state` でタイムトラベルと分岐が可能。
+- **`SqliteSaver` シリアライズ境界**：デフォルトは純 JSON（サードパーティ依存ゼロ · シリアライズ不能な
+  オブジェクトは `TypeError` + ゼロ書き込み）；**汎用 duck-typed シリアライズ**（`TypeCodec` +
+  `with_registered_types` · 2026-12-20 増分）で、**明示的に登録した**型（例：Pydantic v2 メッセージ
+  オブジェクト）をディスクへラウンドトリップ——登録済み型は `{"__type_codec__": …}` 判別ラッパーで
+  エンコードし、読み戻しは登録 `type_id` で復元；**読み取り側も同一の `type_id` を登録する必要があります**
+  （さもないと明示的な `ValueError`）、**未登録のオブジェクトは引き続き `TypeError` + ゼロ書き込み**、
+  デシリアライズは**インスタンスのレジストリのみを参照（JSON パス経由の import / eval はしない）**；
+  `with_allowlist` と並行して直交し、`MemorySaver`（deepcopy）は影響を受けません。詳細は `COMPAT.md` の
+  `SqliteSaver` 機械可読行と `specs/b15f1-*` 増分節を参照してください。
 - **長期記憶**：`compile(store=...)` + `InMemoryStore` / `SqliteStore` / `AsyncSqliteStore`；
   ノードは `Runtime.store` または `get_store()` から使用。
 - **ストリーミング**：`stream()` は 7 mode 対応；`version="v2"` は統一エンベロープ
@@ -212,18 +221,19 @@ freegraph の `[otlp]` には入れない）；Phoenix は Elastic-2.0 ⇒ **接
 
 ## 能力 → freegraph の处置
 
-> 下表は起案書 §3.2 の確定表を**逐語複製**（as-of **2026-11-01**、公式価格ページを優先）；スコープ変更ごとに更新。
+> **freegraph は永久に無料のオープンソース・プロジェクトです（MIT）· サードパーティのランタイム依存ゼロ · 有料プランは一切なく、商業化や収益化の計画もありません。**
+> 以下の表の「LangGraph Platform」列は**サードパーティの商業製品**の能力を指し（そのサービスは通常アカウント／クラウド必須）、能力比較の参考としてのみの掲載で、**freegraph とは無関係**です；最右列が freegraph のローカル処理です（すべて無料）。表は起案書 §3.2 の確定版を再現しており（as-of **2026-11-01**）、スコープ変更ごとに更新されます。
 
-| 能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ 実施しない（評価プラットフォーム領域） |
-| ローカル グラフ構造可視化（mermaid） | ✅（OSS 同梱） | ✅ | ✅ | ✅ 実施（egress ゼロ；内蔵 SVG/PNG カーネル、`draw_mermaid_png` ローカル実レンダリング） |
-| ローカル trace 記録 / thread / trajectory | ✅（アカウント必須） | ✅ | ✅ | ✅ 実施（ローカル保存） |
-| 状態スナップショット + checkpoint 履歴 + time-travel | ✅（アカウント + クラウド） | ✅ | ✅ | ✅ 実施 |
-| 対話型グラフ・ランタイム IDE（ノード／辺の対話ビュー + ライフイベントストリーム連動） | ✅（アカウント + クラウド） | ✅ | ✅ | ❌ 実施しない：対話型 IDE フロント本体は作らない（呼び出し可能 API／イベントストリーム／ドキュメント化 schema のみ） |
-| ローカル グラフ・ランタイム診断**能力層**（mermaid ビュー + トレスクエリ + 再生 API、フロント UI コードなし） | ✅（アカウント + クラウド） | ✅ | ✅ | ✅ 実施（v1 の三件套、能力層優先） |
-| Deployment ホスティングとスケール / Engine / Insights / Tuned Evaluators / Bulk export | ❌ | 一部 | ✅ | ❌ 永久に実施しない |
-| Fleet / Sandboxes / LLM Gateway（無料だが egress 必須） | ✅ | ✅ | ✅ | ❌ 永久に実施しない |
+| 能力 | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ 実施しない（評価プラットフォーム領域） |
+| ローカル グラフ構造可視化（mermaid） | ✅ | ✅ 実施（egress ゼロ；内蔵 SVG/PNG カーネル、`draw_mermaid_png` ローカル実レンダリング） |
+| ローカル trace 記録 / thread / trajectory | ✅ | ✅ 実施（ローカル保存） |
+| 状態スナップショット + checkpoint 履歴 + time-travel | ✅ | ✅ 実施 |
+| 対話型グラフ・ランタイム IDE（ノード／辺の対話ビュー + ライフイベントストリーム連動） | ✅ | ❌ 実施しない：対話型 IDE フロント本体は作らない（呼び出し可能 API／イベントストリーム／ドキュメント化 schema のみ） |
+| ローカル グラフ・ランタイム診断**能力層**（mermaid ビュー + トレスクエリ + 再生 API、フロント UI コードなし） | ✅ | ✅ 実施（v1 の三件套、能力層優先） |
+| Deployment ホスティングとスケール / Engine / Insights / Tuned Evaluators / Bulk export | ✅ | ❌ 永久に実施しない |
+| Fleet / Sandboxes / LLM Gateway（無料だが egress 必須） | ✅ | ❌ 永久に実施しない |
 
 ## 依存関係
 

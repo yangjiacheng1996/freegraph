@@ -253,3 +253,59 @@ class CheckpointTuple:
   `except BaseException: rollback(); raise`（`delete_thread`:540-554 母版 · research D-24）。
 - 连接参数 / 锁 / WAL / 单连接形态**零改动**；**不新承诺跨进程串行**；
   同进程并发用例（两线程 `copy_thread` / `prune`）为交付判据（SC-109）。
+
+---
+
+## §11 · 2026-12-20 增量契约：通用 duck-typed 序列化
+
+> 规范性来源 = spec `## 2026-12-20 B15F1 增量` 节（裁定 20…25 · FR-118…FR-128）。
+> §10 的门禁契约（`with_allowlist` 作用面 · `_DeltaSnapshot` 判别键 · 事务）**逐字不变**。
+
+### 11.1 `TypeCodec`（`freegraph.persistence` 公开 · `persistence/_types.py`）
+
+- **构造**：`TypeCodec(cls, *, encoder=None, decoder=None, type_id=None)`；frozen dataclass
+  （字段只读 · research D-28）。校验：`cls` 非 `type` ⇒ `TypeError`；显式 `encoder` /
+  `decoder` 非可调用 ⇒ `TypeError`；显式 `type_id` 非空 `str` 之外 ⇒ `ValueError`。
+- **解析顺序**（编码 · 对 `type(obj)` **精确匹配**命中条目）：显式 `encoder` →
+  `obj.to_jsonable()` → `obj.model_dump(mode="json")`；**解码**（按包装 `type_id`）：
+  显式 `decoder` → `cls.from_jsonable(decoded_value)` → `cls.model_validate(decoded_value)`。
+  鸭子方法须为类属性可调用（`from_jsonable` / `model_validate` 须 classmethod /
+  staticmethod · research D-30）；编 / 解码任一侧不可用 ⇒ **登记时 `TypeError`**。
+- **保留类型**：`Interrupt` / `_DeltaSnapshot`（及子类）MUST NOT 登记（⇒ `ValueError`）。
+
+### 11.2 `SqliteSaver.with_registered_types(type_codecs)`（`AsyncSqliteSaver` 继承）
+
+- **前置**：参数 MUST 为 `Collection[TypeCodec]`（`None` / 非可迭代 / `str` / 含非
+  `TypeCodec` 元素 ⇒ `TypeError` —— **登记面 = 校验面**，PD-2「未知条目忽略」不适用）。
+- **后置**：空集合 ⇒ 返回 `self`（`is` 同一）；非空 ⇒ `copy.copy` 浅克隆（`conn` / 锁共享）
+  携带独立登记表；链式调用以当前登记表为基底**并集追加**（不覆盖原实例）。
+- **失败信号**：重复登记（同 `cls` / 同 `type_id`）⇒ `ValueError`；登记保留类型 ⇒
+  `ValueError`；鸭子协议缺侧 ⇒ `TypeError`；**原实例零变化**（不静默覆盖 · SC-118）。
+- **幂等性**：非幂等（重复登记拒绝）；**事务**：登记面无 SQL（校验 / 克隆纯内存）。
+
+### 11.3 线形与通道（裁定 22）
+
+- **线形**：`{"__type_codec__": {"type": <type_id>, "value": <encoded>}}`（单保留判别键 ·
+  与 `__delta_snapshot__` / `__interrupt__` 互不复用）；`<encoded>` 递归投影为纯 JSON；
+  编码器输出再递归投影一次（嵌套注册对象不遗漏）；tuple → list 归一不变（X-05）。
+- **覆盖通道**：`values` / `metadata`（含 `Interrupt.value` / `PregelTask.result` 嵌套载荷）/
+  全部 pending writes（含 `__interrupt__` 通道的 `Interrupt.value`；`Interrupt → {"value",
+  "id"}` 投影不变）。
+- **已知边界**：单键 `{"__type_codec__": ...}` 用户 dict 误重建（K-17 同款 · 保留键约定）。
+
+### 11.4 受控反序列化（FR-122 · SC-116）
+
+- 只按**执行读取的 saver 实例**登记表 `type_id` 查找重建；**MUST NOT** 按 JSON 字符串执行
+  `import` / `importlib` / `__import__` / `eval` / `exec`（AST 断言）。
+- 未知 `type_id`（含读侧未登记 · L-5）⇒ `ValueError`（点名）；包装畸形 ⇒ `ValueError`；
+  解码器返回非 `cls` 实例 ⇒ `TypeError`；解码器自身异常**原样传播**。
+- **读侧登记一致性**（操作约定）：读回含包装数据 MUST 登记同一组 `type_id`（含新进程 /
+  async 实例）。
+
+### 11.5 与 `with_allowlist` 的兼容（裁定 23 · FR-124）
+
+- `with_allowlist` 的 `self` 早退 / 浅克隆 / `_DeltaSnapshot` 门禁 / 纯 JSON 恒可序列化 /
+  未知条目忽略语义**逐字不变**；两方法**并行正交**：登记即授权（不查询 allowlist）；
+  `with_allowlist` MUST NOT 放行未登记非 JSON 对象；任意顺序链式组合结果相同（SC-118）。
+- 未登记非 JSON 对象（含实现鸭子方法但未登记者 / 未登记子类）⇒ `TypeError` + 零写入
+  （FR-123 · SC-117 · 既有口径不变）。

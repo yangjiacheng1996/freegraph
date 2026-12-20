@@ -162,3 +162,36 @@ spec 增量节「增量差分场景」表；比较投影 = `_normalize_for_parit
 
 ⚠️ **X 编号按 spec 独立**：B14F1 spec 的 X-09…X-13 登记在该 spec；本 spec 引用时
 一律带前缀「B14F1 X-nn」。
+
+---
+
+## §7 · 2026-12-20 增量 evidence 索引（P-31…P-32 / D-31…D-34 / X-10 / X-11）
+
+> 规范性来源 = spec `## 2026-12-20 B15F1 增量` 节。锚点沿用 §5 / §6 的 2026-12-08 重测
+> （`langgraph-checkpoint 4.3.2` · `.venv` 实装；`langgraph-checkpoint-sqlite 3.1.1` ·
+> uv 缓存只读 · **未安装** · MUST NOT pip）；换版本 MUST 重新核实全部行号。
+
+### 7.1 语义点增量（P-31…P-32 · 接 P-30）
+
+| # | 语义点 | 上游锚点 | freegraph 口径 | 关系 |
+|---|---|---|---|---|
+| P-31 | 通用对象 serde | `langgraph-checkpoint 4.3.2` `JsonPlusSerializer`（msgpack 基 · serde 缺省 `base:232`）+ sqlite `__init__.py:387-445`（`put` / `put_writes` 走 `dumps_typed` · 沿 P-11 锚点） | 自研标准库 JSON 判别包装 + 显式登记 + 鸭子协议 + 实例登记表重建（零 import · 裁定 21 / 22） | **DIFF**（X-10 · 自研区 ③） |
+| P-32 | pydantic 模型持久化 | 上游随 msgpack serde 序列化 pydantic 模型（受 msgpack allowlist 约束） | 显式 `with_registered_types` + 鸭子 `model_dump(mode="json")` / `model_validate`（零 import · 零依赖） | **DIFF**（X-10 同源 · 自研 API · X-11） |
+
+既有 **P-28**（`with_allowlist` 作用面）判词**不变**（`with_allowlist` 语义零改动 · FR-124）。
+
+### 7.2 差分场景增量（D-31…D-34 · 落 `tests/differential/test_b15f1_backend_parity.py`）
+
+层 ① / ② 两后端与 sync / async 对跑（主判据）· 层 ③ 上游 serde 参照（缺席即 skip ·
+判词三态 · **假 SAME == 0**）· 门禁（零依赖 + 冻结面）。逐场景断言见 spec 增量节
+「增量差分场景」表；比较投影 = `_normalize_for_parity`（D-23 · 既有 D-22…D-30 判词逐字
+不变）。
+
+### 7.3 偏离登记增量（X-10 / X-11 · 本 spec 序列 · 接 X-09）
+
+| # | 类别 | 内容 | 承接 |
+|---|---|---|---|
+| **X-10** | 自研区（零依赖约束 · 沿 X-05 / X-09 先例） | 通用 duck-typed serde = 标准库 JSON 判别包装 + 显式登记 + 鸭子协议 + 受控解码（非上游 msgpack serde / allowlist） | spec 裁定 21 / 22 · SC-114…SC-116 · P-31 / P-32 |
+| **X-11** | 破已冻结契约面（公开面加性扩展） | `persistence.__all__` 8→9（+`TypeCodec`）+ `SqliteSaver.with_registered_types` + 保留判别键 `__type_codec__`（F-1…F-4） | spec 破冻结面登记表（Q1 = A 追认）· RED-23…RED-28 · 承接-12 / 承接-13 |
+
+⚠️ X 编号纪律同 §6.3：B14F1 的 X 编号带前缀引用；本 spec 新偏离从 X-10 起顺延。

@@ -1311,3 +1311,12 @@ runtime **32**（不变 · `ExecutionInfo.run_id` 为字段值语义变化非新
 | B30F1 / B34F1 / B35F1 spec | 承接注记（D-06 / D-07 / D-08） | 各立项 / 增量轮 |
 | B15F1 / B14F1 / B7F3 spec | L-2 登记行销账注记（`run_id` 填充已交付 ⇒ B15F1 L-4 / B7F3 §6 L-2 / COMPAT :47「不销」项） | 实现轮同批 |
 | COMPAT §4.1 | 「B16F1 后续增量（stream 回放 · D-09）」登记 | 下一棒 |
+
+---
+
+> **承接注记（2026-12-20 · B15F1 通用 duck-typed 序列化增量 · 承接-10）**：
+> B15F1 增量（`TypeCodec` / `with_registered_types`）为持久化边界增加通用 duck-typed 序列化 ——
+> 本 feature 的 **time-travel / `update_state` / 历史 / 分叉** 在状态对象含**已登记类型**时继续适用
+> （JSON 边界口径不变 · 已登记类型经显式登记可往返）。**回归义务**：time-travel 场景含已登记类型
+> 状态对象的往返（B15F1 SC-119 / 差分 D-31·D-32 已覆盖）。本 feature 既有判据**零改动**。详见
+> `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-10。

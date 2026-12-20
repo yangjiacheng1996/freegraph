@@ -83,7 +83,7 @@ freegraph.rendering     ← rendering kernel: local SVG / PNG rendering (zero de
 | ![State & reducers](docs/assets/feature-02-state-reducers.svg) | **상태 및 리듀서**<br>TypedDict / dataclass / 덕 타이핑 스키마; `Annotated` 리듀서 대 일반 필드 덮어쓰기; 내장 `MessagesState` + `add_messages`의 메시지 id 기준 추가 / 교체 / 삭제.<br>[문서](docs/features/02_state_reducers.md) · [검증](harness/demo/features/02_state_reducers.py) |
 | ![Conditional routing](docs/assets/feature-03-conditional-routing.svg) | **조건부 라우팅**<br>런타임 상태에서 다음 단계를 선택합니다. 라우터는 소스 노드의 최신 쓰기를 확인하며, `path_map`은 세 가지 형태를 지원합니다. `END`를 반환하면 중지하고, 시퀀스를 반환하면 같은 라운드의 병렬 대상으로 지정됩니다.<br>[문서](docs/features/03_conditional_routing.md) · [검증](harness/demo/features/03_conditional_routing.py) |
 | ![Streaming](docs/assets/feature-04-streaming.svg) | **스트리밍**<br>일곱 가지 `stream_mode`(values / updates / checkpoints / tasks / debug / messages / custom), v2 엔벨로프, 노드 내부의 사용자 지정 이벤트용 `get_stream_writer()`, 그리고 `stream_events()` 프로젝션.<br>[문서](docs/features/04_streaming.md) · [검증](harness/demo/features/04_streaming.py) |
-| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **체크포인트 및 세션**<br>`MemorySaver` / `SqliteSaver`는 `thread_id`별로 스냅샷을 영속화하고 격리합니다. `get_state` / `get_state_history`, 스레드 복사 / 삭제를 지원하며, Sqlite는 프로세스 재시작 후에도 유지됩니다.<br>[문서](docs/features/05_checkpointing.md) · [검증](harness/demo/features/05_checkpointing.py) |
+| ![Checkpoints & sessions](docs/assets/feature-05-checkpointing.svg) | **체크포인트 및 세션**<br>`MemorySaver` / `SqliteSaver`는 `thread_id`별로 스냅샷을 영속화하고 격리합니다. `get_state` / `get_state_history`, 스레드 복사 / 삭제를 지원하며, Sqlite는 프로세스 재시작 후에도 유지됩니다; **범용 duck-typed 직렬화**(`TypeCodec` + `with_registered_types`)로 등록된 타입(예: Pydantic 메시지 객체)을 디스크에 왕복——**pydantic 의존성 없음 · 제어된 역직렬화(레지스트리 조회만 · 경로 기반 import 하지 않음)**.<br>[문서](docs/features/05_checkpointing.md) · [검증](harness/demo/features/05_checkpointing.py) |
 | ![Time travel](docs/assets/feature-06-time-travel.svg) | **시간 여행**<br>임의의 과거 스냅샷을 재생합니다. `update_state`는 상태를 다시 쓰고 원본을 오염시키지 않으면서 새 타임라인을 분기합니다. `bulk_update_state`는 순서가 있는 슈퍼스텝 체인을 처리합니다.<br>[문서](docs/features/06_time_travel.md) · [검증](harness/demo/features/06_time_travel.py) |
 | ![Human-in-the-loop](docs/assets/feature-07-hitl.svg) | **휴먼 인 더 루프(Human-in-the-loop)**<br>`interrupt(payload)`는 노드를 일시 중단하고 영속화합니다. 외부에서 `Command(resume=value)`로 재개할 수 있으며, 정적 중단점과 병렬 인터럽트용 id별 재개 맵을 지원합니다.<br>[문서](docs/features/07_hitl.md) · [검증](harness/demo/features/07_hitl.py) |
 | ![Command primitive](docs/assets/feature-08-command.svg) | **Command 프리미티브**<br>노드가 `Command(update=..., goto=...)`를 반환하면 한 단계로 상태를 갱신하고 라우팅합니다. 명령 목록으로 병렬 대상을 지정할 수 있으며, `Command(resume=...)`로 재개합니다.<br>[문서](docs/features/08_command.md) · [검증](harness/demo/features/08_command.py) |
@@ -213,6 +213,13 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
   리듀서 키의 타입상 빈 값(`[]` / `0`)은 그대로 보존됩니다.
 - **영속화**: `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver`는 `thread_id`별로 영속화 / 격리 / 복원합니다.
   `get_state` / `get_state_history` / `update_state`가 시간 여행과 분기를 뒷받침합니다.
+- **`SqliteSaver` 직렬화 경계**: 기본은 순수 JSON(서드파티 의존성 없음 · 직렬화 불가 객체는 `TypeError` + 쓰기 없음);
+  **범용 duck-typed 직렬화**(`TypeCodec` + `with_registered_types` · 2026-12-20 인크리먼트)로 **명시적으로 등록된**
+  타입(예: Pydantic v2 메시지 객체)을 디스크에 왕복——등록된 타입은 `{"__type_codec__": …}` 판별자 래퍼로 인코딩되고
+  읽을 때 등록된 `type_id`로 복원됩니다; **읽는 쪽도 동일한 `type_id`를 등록해야 합니다**(그렇지 않으면 명시적
+  `ValueError`), **등록되지 않은 객체는 여전히 `TypeError` + 쓰기 없음**, 역직렬화는 **인스턴스 레지스트리만
+  참조합니다(JSON 경로 기반 import / eval 하지 않음)**; `with_allowlist`와 병렬로 직교하며 `MemorySaver`(deepcopy)는
+  영향이 없습니다. 상세는 `COMPAT.md`의 `SqliteSaver` 기계 판독 행과 `specs/b15f1-*` 인크리먼트 절을 참조하세요.
 - **장기 메모리**: `compile(store=...)` + `InMemoryStore` / `SqliteStore` /
   `AsyncSqliteStore`; 노드는 `Runtime.store` 또는 `get_store()`를 통해 이를 사용합니다.
 - **스트리밍**: `stream()`은 7가지 모드를 지원합니다. `version="v2"`는 통합 엔벨로프
@@ -229,19 +236,19 @@ exporter = OtlpExporter(exporter=OTLPSpanExporter(endpoint="http://127.0.0.1:431
 
 ## 기능 → freegraph 대응
 
-> 이 표는 프로젝트 헌장 §3.2를 반영합니다(**2026-11-01** 기준; 공식 가격 페이지가 우선).
-> 범위가 변경될 때마다 갱신됩니다.
+> **freegraph는 영원히 무료이며 오픈 소스 프로젝트입니다(MIT) · 서드파티 런타임 의존성 없음 · 유료 등급 일체 없음, 상업화나 수익화 계획 없음.**
+> 아래 표에서 'LangGraph Platform' 열은 **서드파티 상업 제품**의 능력을 가리키며(해당 서비스는 보통 계정/클라우드 필요), 능력 비교 참고용으로만 포함된 것이고 **freegraph와 무관**합니다; 가장 오른쪽 열이 freegraph의 로컬 처리입니다(모두 무료). 표는 프로젝트 헌장 §3.2 확정판을 재현하며(기준 **2026-11-01**), 범위가 변경될 때마다 갱신됩니다.
 
-| 기능 | Developer $0 | Plus $39/seat/mo | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| 트레이싱 / 모니터링 / 평가 / 데이터셋 / 주석 큐 / 프롬프트 허브 / Studio | ✅ | ✅ | ✅ | ❌ 범위 밖(평가 플랫폼 영역) |
-| 로컬 그래프 구조 시각화(mermaid) | ✅(번들 OSS) | ✅ | ✅ | ✅ 완료(외부 연결 제로; 내장 SVG/PNG 커널, 실제 로컬 `draw_mermaid_png`) |
-| 로컬 트레이스 기록 / 스레드 / 트래젝토리 | ✅(계정 필요) | ✅ | ✅ | ✅ 완료(로컬 저장) |
-| 상태 스냅샷 + 체크포인트 기록 + 시간 여행 | ✅(계정 + 클라우드) | ✅ | ✅ | ✅ 완료 |
-| 대화형 그래프 런타임 IDE(대화형 노드/엣지 뷰 + 실시간 이벤트 스트림) | ✅(계정 + 클라우드) | ✅ | ✅ | ❌ 범위 밖: 대화형 IDE 프런트엔드 없음(호출 가능한 API / 이벤트 스트림 / 문서화된 스키마만 제공) |
-| 로컬 그래프 런타임 진단 **기능 계층**(mermaid 뷰 + 트레이스 쿼리 + 재생 API, 프런트엔드 UI 코드 없음) | ✅(계정 + 클라우드) | ✅ | ✅ | ✅ 완료(v1 3종 세트, 기능 계층 우선) |
-| 배포 호스팅 및 확장 / Engine / Insights / Tuned Evaluators / 대량 내보내기 | ❌ | 일부 | ✅ | ❌ 절대 없음 |
-| Fleet / Sandboxes / LLM Gateway(무료지만 외부 연결 발생) | ✅ | ✅ | ✅ | ❌ 절대 없음 |
+| 기능 | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| 트레이싱 / 모니터링 / 평가 / 데이터셋 / 주석 큐 / 프롬프트 허브 / Studio | ✅ | ❌ 범위 밖(평가 플랫폼 영역) |
+| 로컬 그래프 구조 시각화(mermaid) | ✅ | ✅ 완료(외부 연결 제로; 내장 SVG/PNG 커널, 실제 로컬 `draw_mermaid_png`) |
+| 로컬 트레이스 기록 / 스레드 / 트래젝토리 | ✅ | ✅ 완료(로컬 저장) |
+| 상태 스냅샷 + 체크포인트 기록 + 시간 여행 | ✅ | ✅ 완료 |
+| 대화형 그래프 런타임 IDE(대화형 노드/엣지 뷰 + 실시간 이벤트 스트림) | ✅ | ❌ 범위 밖: 대화형 IDE 프런트엔드 없음(호출 가능한 API / 이벤트 스트림 / 문서화된 스키마만 제공) |
+| 로컬 그래프 런타임 진단 **기능 계층**(mermaid 뷰 + 트레이스 쿼리 + 재생 API, 프런트엔드 UI 코드 없음) | ✅ | ✅ 완료(v1 3종 세트, 기능 계층 우선) |
+| 배포 호스팅 및 확장 / Engine / Insights / Tuned Evaluators / 대량 내보내기 | ✅ | ❌ 절대 없음 |
+| Fleet / Sandboxes / LLM Gateway(무료지만 외부 연결 발생) | ✅ | ❌ 절대 없음 |
 
 ## 의존성
 

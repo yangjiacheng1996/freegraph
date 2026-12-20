@@ -71,7 +71,7 @@ freegraph.rendering     ← 渲染内核：本地 SVG / PNG 渲染（零依赖 �
 | ![图：状态与归约器](docs/assets/feature-02-state-reducers.svg) | **状态与归约器**<br>TypedDict / dataclass / 鸭子类三种 schema；`Annotated` reducer 归约与普通字段覆盖；内置 `MessagesState` + `add_messages` 按消息 id 追加 / 替换 / 删除。<br>[文档](docs/features/02_state_reducers.md) · [证明脚本](harness/demo/features/02_state_reducers.py) |
 | ![图：条件路由](docs/assets/feature-03-conditional-routing.svg) | **条件路由**<br>按运行时状态动态选下一步：路由函数看到源节点本次写入（fresh 读），支持 `path_map` 三形态、返回 `END` 终止、返回序列同轮多目标并行。<br>[文档](docs/features/03_conditional_routing.md) · [证明脚本](harness/demo/features/03_conditional_routing.py) |
 | ![图：流式输出](docs/assets/feature-04-streaming.svg) | **流式输出**<br>`stream()` 七种 mode（values / updates / checkpoints / tasks / debug / messages / custom）、v2 统一信封、节点内 `get_stream_writer()` 推送自定义事件、`stream_events()` 流式投影。<br>[文档](docs/features/04_streaming.md) · [证明脚本](harness/demo/features/04_streaming.py) |
-| ![图：检查点与多会话](docs/assets/feature-05-checkpointing.svg) | **检查点与多会话**<br>`MemorySaver` / `SqliteSaver` 按 `thread_id` 持久化与隔离快照，支持 `get_state` / `get_state_history`、线程复制 / 删除；`SqliteSaver` 落盘可跨进程恢复。<br>[文档](docs/features/05_checkpointing.md) · [证明脚本](harness/demo/features/05_checkpointing.py) |
+| ![图：检查点与多会话](docs/assets/feature-05-checkpointing.svg) | **检查点与多会话**<br>`MemorySaver` / `SqliteSaver` 按 `thread_id` 持久化与隔离快照，支持 `get_state` / `get_state_history`、线程复制 / 删除；`SqliteSaver` 落盘可跨进程恢复；**通用 duck-typed 序列化**（`TypeCodec` + `with_registered_types`）让已登记类型（如 Pydantic 消息对象）落盘往返——**零 pydantic 依赖 · 受控反序列化（只查登记表 · 绝不按路径 import）**。<br>[文档](docs/features/05_checkpointing.md) · [证明脚本](harness/demo/features/05_checkpointing.py) |
 | ![图：时间旅行](docs/assets/feature-06-time-travel.svg) | **时间旅行**<br>任意历史快照可重放；`update_state` 改写状态并分叉新时间线而不污染原历史；`bulk_update_state` 支持按 superstep 顺序链批量改写。<br>[文档](docs/features/06_time_travel.md) · [证明脚本](harness/demo/features/06_time_travel.py) |
 | ![图：人机协同（中断 / 恢复）](docs/assets/feature-07-hitl.svg) | **人机协同（中断 / 恢复）**<br>节点内 `interrupt(payload)` 挂起并落盘，外部用 `Command(resume=value)` 恢复；支持 `interrupt_before` / `interrupt_after` 静态断点与并行多中断按 id 定向恢复（resume map）。<br>[文档](docs/features/07_hitl.md) · [证明脚本](harness/demo/features/07_hitl.py) |
 | ![图：Command 原语](docs/assets/feature-08-command.svg) | **Command 原语**<br>节点返回 `Command(update=..., goto=...)` 一次完成状态更新与动态路由；支持返回命令列表（多目标并行）与 `Command(resume=...)` 恢复。<br>[文档](docs/features/08_command.md) · [证明脚本](harness/demo/features/08_command.py) |
@@ -193,6 +193,12 @@ freegraph 的 `[otlp]`）；Phoenix 为 Elastic-2.0 ⇒ **只连不嵌**。
 - **checkpointer 的行为已由 `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` 落地**：按 `thread_id`
   持久化 / 隔离 / 恢复；配合 `get_state` / `get_state_history` / `update_state` 支持回放、改写与分叉
   ——时间旅行已交付。
+- **`SqliteSaver` 序列化边界**：默认纯 JSON（零第三方依赖 · 不可序列化对象 `TypeError` + 零写入）；
+  **通用 duck-typed 序列化**（`TypeCodec` + `with_registered_types` · 2026-12-20 增量）让**显式登记**的
+  类型（如 Pydantic v2 消息对象）落盘往返——已登记类型经 `{"__type_codec__": …}` 判别包装编码、读回
+  按登记 `type_id` 重建；**读侧需登记同一 `type_id`**（否则显式 `ValueError`）、**未登记对象仍 `TypeError`
+  + 零写入**、反序列化**只查实例登记表（绝不按 JSON 路径 import / eval）**；与 `with_allowlist` 并行正交、
+  `MemorySaver`（deepcopy）不受影响。详见 `COMPAT.md` `SqliteSaver` 机读行与 `specs/b15f1-*` 增量节。
 - **Store 已交付**：`compile(store=...)` + `InMemoryStore` / `SqliteStore` / `AsyncSqliteStore`，
   节点内经 `Runtime.store` 或 `get_store()` 使用。
 - **流式**：`stream()` 支持 7 种 mode；`version="v2"` 统一信封
@@ -207,19 +213,19 @@ freegraph 的 `[otlp]`）；Phoenix 为 Elastic-2.0 ⇒ **只连不嵌**。
 
 ## 能力 → freegraph 处置
 
-> 下表**逐字复刻**立项书 §3.2 的定稿表体（as-of **2026-11-01**，以官方定价页为准）；
-> 随每次范围变更更新。
+> **freegraph 是且永远是免费开源项目（MIT）· 零第三方运行时依赖 · 没有任何付费档、没有商业化或收费计划。**
+> 下表「LangGraph Platform」列指**第三方商业产品**的能力（其服务通常须绑定云端／账号），仅作能力对照参考、**与 freegraph 无关**；最右列才是 freegraph 的本地处置（全部免费）。表体复刻立项书 §3.2 定稿（as-of **2026-11-01**），随范围变更更新。
 
-| 能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1 |
-|---|---|---|---|---|
-| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ✅ | ✅ | ❌ 不做（评测平台范畴） |
-| 本地图结构可视化（mermaid） | ✅（OSS 自带） | ✅ | ✅ | ✅ 做（零出站；内置 SVG/PNG 渲染内核，`draw_mermaid_png` 本地真实渲染） |
-| 本地 trace 记录 / thread / trajectory | ✅（须账号） | ✅ | ✅ | ✅ 做（本地存储） |
-| 状态快照 + checkpoint 历史 + time-travel | ✅（须账号 + 云） | ✅ | ✅ | ✅ 做 |
-| 交互式图运行时 IDE（node/edge 可交互图视图 + 运行时事件流联动） | ✅（须账号 + 云） | ✅ | ✅ | ❌ 不做：交互式 IDE 前端本体不做（只留可调用接口 / 事件流 / 文档化 schema） |
-| 本地图运行时诊断**能力层**（mermaid 图视图 + trace 查询 + 回放 API，不含任何前端 UI 代码） | ✅（须账号 + 云） | ✅ | ✅ | ✅ 做（v1 三件套，能力层优先） |
-| Deployment 托管与扩缩 / Engine / Insights / Tuned Evaluators / Bulk export | ❌ | 部分 | ✅ | ❌ 永不做 |
-| Fleet / Sandboxes / LLM Gateway（免费但必出站） | ✅ | ✅ | ✅ | ❌ 永不做 |
+| 能力 | LangGraph Platform | freegraph v1 |
+|---|---|---|
+| Tracing / Monitoring / Evals / Datasets / Annotation Queue / Prompt Hub / Studio | ✅ | ❌ 不做（评测平台范畴） |
+| 本地图结构可视化（mermaid） | ✅ | ✅ 做（零出站；内置 SVG/PNG 渲染内核，`draw_mermaid_png` 本地真实渲染） |
+| 本地 trace 记录 / thread / trajectory | ✅ | ✅ 做（本地存储） |
+| 状态快照 + checkpoint 历史 + time-travel | ✅ | ✅ 做 |
+| 交互式图运行时 IDE（node/edge 可交互图视图 + 运行时事件流联动） | ✅ | ❌ 不做：交互式 IDE 前端本体不做（只留可调用接口 / 事件流 / 文档化 schema） |
+| 本地图运行时诊断**能力层**（mermaid 图视图 + trace 查询 + 回放 API，不含任何前端 UI 代码） | ✅ | ✅ 做（v1 三件套，能力层优先） |
+| Deployment 托管与扩缩 / Engine / Insights / Tuned Evaluators / Bulk export | ✅ | ❌ 永不做 |
+| Fleet / Sandboxes / LLM Gateway（免费但必出站） | ✅ | ❌ 永不做 |
 
 ## 依赖面
 

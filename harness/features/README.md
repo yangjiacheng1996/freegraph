@@ -57,7 +57,7 @@
 | 25 | **B20F1** | [B20F1_本地Trace存储JSONL.md](B20F1_本地Trace存储JSONL.md) | L5 | M3 | B19F1 | 820 | trace 落盘，零出站 | ✅ **已交付（2026-11-21）** |
 | 26 | **B20F2** | [B20F2_Trace查询API与SQLite后端.md](B20F2_Trace查询API与SQLite后端.md) | L5 | M3 | B20F1 | 1,020 | 可按 thread / 时间 / 节点名检索 | ✅ **已交付（2026-11-22）** |
 | 27 | **B14F1** | [B14F1_Checkpointer协议与MemorySaver.md](B14F1_Checkpointer协议与MemorySaver.md) | L4 | M3 | B7F3 | 1,200 | 快照 + pending writes 双层持久化 | ✅ **已交付（2026-11-22 基线 · 2026-12-07 十三法真实现增量 · acceptance 67/67 PASS）** |
-| 28 | **B15F1** | [B15F1_SqliteSaver与状态历史.md](B15F1_SqliteSaver与状态历史.md) | L4 | M3 | B14F1 | 1,240 | 历史快照可枚举 | ✅ **已交付（2026-11-22 基线 · 2026-12-08 十三法真实现 + 序列化面增量 · acceptance 92/92 PASS）** |
+| 28 | **B15F1** | [B15F1_SqliteSaver与状态历史.md](B15F1_SqliteSaver与状态历史.md) | L4 | M3 | B14F1 | 1,240 | 历史快照可枚举 | ✅ **已交付（2026-11-22 基线 · 2026-12-08 十三法真实现 + 序列化面增量 · 2026-12-20 通用 duck-typed 序列化增量（`TypeCodec` / `with_registered_types` · freechain Q38 承接）· acceptance 111/112（V6 既有漂移归 B27F1））** |
 | 29 | **B16F1** | [B16F1_update_state与时间旅行.md](B16F1_update_state与时间旅行.md) | L4 | M3 | B15F1 | 1,040 | 可从历史 checkpoint 重放 | ✅ **已交付（2026-11-24 核心 · 2026-12-11 增量：task_id / bulk_update_state / StateUpdate / None+END / fresh-thread / L-2 run_id · T-1…T-6 已签署 · 余量 stream 回放 → B16F1 后续增量 D-09）** |
 | 30 | **B21F1** | [B21F1_OTLP导出插件与后端对接.md](B21F1_OTLP导出插件与后端对接.md) | L5 | M4 | B20F2 | 700 | OTLP exporter（可选 extra）+ 三个后端最小对接示例 + 失效风险说明；默认关闭 | |
 | 31 | **B24F1** | [B24F1_打包分发与兼容矩阵.md](B24F1_打包分发与兼容矩阵.md) | — | M4 | B23F1,B16F1 | 900 | 发行包就绪；兼容矩阵与归属清单齐备；**发行产物纯度门禁通过** | ✅ **已交付（2026-11-24）** |
@@ -445,3 +445,26 @@
 > **增量终验闭合（发起者人工验收通过并签署 2026-12-18 · manual §9）**。⇒ **下一步 = 步 30
 > B34F1 文档 / 示例**（以 B25F1 最终 API 面与终验结论为准 · GAP-4 文档级 owner · 提示词已就绪
 > ⇒ 可执行 `/speckit.specify` 立项）。
+
+> **状态更新（2026-12-20 · B15F1 通用 duck-typed 序列化增量已交付）**：B15F1 增量 ——
+> **通用 duck-typed 持久化序列化**（freechain **Q38** 承接 · 零 pydantic · 默认纯 JSON 兼容 ·
+> 受控反序列化）：`SqliteSaver.with_registered_types` + 公开 `TypeCodec`（`persistence.__all__`
+> **8→9** · X-11 破冻结面已追认）+ `_json.py` registry 通道（`{"__type_codec__": …}` 判别包装 ·
+> 与 `__interrupt__` / `__delta_snapshot__` 互不复用）+ `AsyncSqliteSaver` 继承即得。裁定 20…25 ·
+> FR-118…FR-128 · SC-113…SC-121 · X-10 / X-11 · D-31…D-34。一键验收
+> `harness/verification/B15F1/acceptance.py` **111/112**（V14 组 SC-113…SC-121 全过 · V1 九符号 ·
+> 唯一失败 V6 `checkpoint_ns` 为既有漂移归 **B27F1** · 仅登记）· 定向回归 **1638+ passed**（零回退 ·
+> 唯一红 `test_d05_src_freegraph_zero_diff_vs_baseline` = B25F1 发布守卫 · src 合法偏离 origin/main ·
+> **合并后自动转绿 · 非回归**）· 真实 pydantic 用例函数体内 `importorskip`（未写进 `pyproject`）·
+> `dependencies == []` 恒真。
+> **承接登记（承接-8…承接-13 · 各上游 spec 已加承接注记 · 只加注记不改判据）**：**B14F1**（承接-8 ·
+> `MemorySaver` 零改动 + `with_allowlist` 语义不变）· **B30F1**（承接-9 · `AsyncSqliteSaver` 继承回归）·
+> **B16F1**（承接-10 · time-travel / `update_state` 含已登记类型状态对象回归）· **B4F1**（承接-11 ·
+> schema 鸭子接受零改动 · 序列化不归 B4F1）· **B2F1**（承接-12 · L1 `Checkpointer` 协议零改动 ·
+> `with_registered_types` 不进协议 · 知情）· **B2F2**（门面 `freegraph.graph` 零新增 · G18 · 恒 11 符号）·
+> **B24F1 / COMPAT**（承接-13 · `SqliteSaver` 机读行 + serde 差异边界表已更新）。
+> **当前限制（本 spec 2026-12-20 L 表 · 各有 v1 owner · 不留 v2）**：**L-5**（读侧需登记同 `type_id`
+> 才能重建包装数据 · 未登记 ⇒ 显式 `ValueError` · owner = 调用方应用 / freechain）· **L-6**（v1 登记项
+> 无版本号字段 · 类型布局演进靠 `type_id` 显式覆盖 · owner = 调用方类型维护者）。⇒ **立项 / 补做时
+> 核对承接 + 核对 L 表**（本 spec L 表 + B14F1 L 表）。freechain **Q38** 阻塞项已解除（消息类可经
+> `with_registered_types` 登记后 checkpoint / time-travel / HITL 往返）。

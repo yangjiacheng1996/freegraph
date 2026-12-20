@@ -1374,3 +1374,13 @@ C1–C27 全部条目且无遗漏——即算独立交付。
   **8**（+`AsyncSqliteSaver` / `AsyncSqliteStore`）；`Runtime` 字段 5 → **6**（+`heartbeat`）；
   COMPAT 机读段 57 → **59** 行。详见 `specs/b30f1-async/` 与
   `harness/verification/B30F1/manual-verification.md`。
+
+---
+
+> **承接注记（2026-12-20 · B15F1 通用 duck-typed 序列化增量 · 承接-12 · 知情）**：
+> B15F1 增量新增 `SqliteSaver.with_registered_types` 公开方法 + `TypeCodec` 公开符号（通用
+> duck-typed 持久化序列化 · X-11 破冻结面已追认）—— **L1 `Checkpointer` 协议零改动**：
+> `with_registered_types` / `TypeCodec` **不进** `Checkpointer` 协议（`SqliteSaver` 仍**结构化满足**
+> 既有协议 · `isinstance` 判据不变）；门面 `freegraph.graph` **零新增**（G18 · `TypeCodec` 住
+> `freegraph.persistence` · 不进门面）。本 feature 协议判据**零改动**（知情即可）。详见
+> `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-12 + 破冻结面登记。

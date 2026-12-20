@@ -362,3 +362,87 @@ except PackageNotFoundError:
 | `_DeltaSnapshot` 无写入源 | 写侧时机归 B7F1 余量 / B27F1（L-4）⇒ 编码能力构造级验收 |
 | 判别键撞名 | 用户 dict 恰含 `__delta_snapshot__` 键 ⇒ 误重建（`__interrupt__` 先例同款已知边界 · K-17 · 不新增机制） |
 | `get_state(subgraphs=True)` | 守卫维持现状（显式 `NotImplementedError` · owner = B27F1 · 本增量不落地） |
+
+---
+
+## §14 · 2026-12-20 增量：通用 duck-typed 序列化 · 可执行验证场景
+
+> 规范性来源 = spec `## 2026-12-20 B15F1 增量` 节（SC-113…SC-121 · 裁定 20…25）。
+> 契约细节见 [contracts/sqlite-saver-contract.md](./contracts/sqlite-saver-contract.md) §11 ·
+> 实体与不变量见 [data-model.md](./data-model.md) §10。全部场景为**验证指南**（实现代码
+> 不在本文档）。
+
+### 14.1 零依赖替身往返（主判据 · SC-114）
+
+```python
+# 鸭子替身（to_jsonable / from_jsonable 形态 · 零 pydantic）
+class Money:
+    def __init__(self, cents: int) -> None: ...
+    def to_jsonable(self) -> dict: ...          # {"cents": self.cents}
+    @classmethod
+    def from_jsonable(cls, data: dict) -> "Money": ...
+
+saver = SqliteSaver(conn).with_registered_types([TypeCodec(Money)])
+cfg = saver.put(RunConfig(thread_id="t"), values={"price": Money(199)}, metadata={})
+back = saver.get_tuple(cfg).snapshot.values["price"]
+# 判据：isinstance(back, Money) 且 back == 原对象；落盘文本含 "__type_codec__" 与 "Money"
+```
+
+- 覆盖 `values` / `metadata` / pending writes 三通道；嵌套容器与嵌套注册对象逐层保留
+  （`content_blocks` / `tool_calls` / metadata 字段级相等 · SC-114）。
+- pydantic 形态替身：仅实现 `model_dump(mode="json")` / `model_validate` 的类（零 import
+  pydantic）同款判据。
+
+### 14.2 真实 pydantic v2（`importorskip` · 不写进依赖）
+
+```python
+def test_real_pydantic_roundtrip() -> None:
+    pydantic = pytest.importorskip("pydantic")   # 函数体内（tests/runtime 先例）
+    class Msg(pydantic.BaseModel): ...
+    # TypeCodec(Msg) 登记（零显式函数 · 鸭子回退）→ put → get_tuple 往返相等
+```
+
+- 环境未装 pydantic ⇒ **skip（非失败）**；`dependencies == []` 与
+  `[project.optional-dependencies] == {"otlp"}` 不变（SC-120）。
+
+### 14.3 未登记 / 读侧未登记（受控红线 · SC-116 / SC-117）
+
+- 未登记非 JSON 对象（含实现 `to_jsonable` / `model_dump` 但未登记者、已登记类型的**未登记
+  子类**）⇒ `put` / `put_writes` 抛 `TypeError` 且**零写入**（各表行数不变）。
+- 读侧实例未登记同 `type_id` 读取含包装数据 ⇒ 显式 `ValueError`（点名 `type_id` ·
+  **不静默返回 dict**）；子进程读回 MUST 先登记（L-5 操作约定）。
+- AST 门禁：`src/freegraph/persistence/**` 解码路径零 `importlib` / `__import__` /
+  `eval` / `exec`。
+
+### 14.4 登记语义 / 隔离 / 链式（SC-118）
+
+- `with_registered_types(()) is saver`；非空 ⇒ 不同对象且 `conn` 共享；**原实例登记表不变**
+  （原实例编码同类对象仍 `TypeError`）。
+- 重复登记（同 `cls` / 同 `type_id`）/ 登记 `Interrupt` / `_DeltaSnapshot` ⇒ 登记时显式失败
+  且原实例零变化。
+- 与 `with_allowlist` 任意顺序链式组合结果相同（登记表与 `_extra_allowlist` 互不覆盖）。
+
+### 14.5 sync / async 一致 + 跨进程（SC-119）
+
+- `AsyncSqliteSaver` 与 `SqliteSaver` 同一登记表读写往返一致（继承即得 · 零第二套实现）。
+- 跨实例 / 新 Python 子进程：子进程登记同类型后读回往返相等率 100%（既有 `v4` 跨进程场景
+  同款手法 + 登记步骤）。
+
+### 14.6 零依赖 + 冻结面门禁（SC-120 / SC-121）
+
+```bash
+.venv/bin/python -m pytest -q tests/persistence/test_sqlite_saver_duck_serde.py   # 新单测
+.venv/bin/python harness/verification/B15F1/acceptance.py                          # V14 组全过
+# AST / sys.modules / TOML：pydantic / langchain* / langgraph* / msgpack / pickle import == 0
+# persistence.__all__ == 9 符号；freegraph.graph.__all__ == 11（不变）；MemorySaver 零改动
+```
+
+### 14.7 增量已知边界（续 §13.8 · 拆分而不删）
+
+| 边界 | 说明 |
+|---|---|
+| 读侧需同登记 | 含 `__type_codec__` 包装的数据读回 MUST 登记同 `type_id`（L-5 · 未登记显式失败） |
+| 无版本号 | v1 登记项无版本字段（L-6）；类型布局演进靠 `type_id` 显式覆盖或编码值内部自管 |
+| 判别键撞名 | 用户 dict 恰含单键 `__type_codec__` ⇒ 误重建（`__delta_snapshot__` / K-17 同款已知边界 · 保留键约定） |
+| 子类须单独登记 | `type(obj)` 精确匹配（未登记子类 ⇒ `TypeError` + 零写入 · K-18） |
+| 解码器异常原样传播 | 不包装 / 不降级（FR-120 · 调用方自行处理） |

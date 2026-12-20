@@ -1683,3 +1683,12 @@ MUST NOT** 自行决定 blob 写入时机。
 > （**T119** · 发起者 2026-12-07 会话授权 · 覆盖四处：**IR-2** L1 返回类型收紧
 > （含 `CheckpointTupleShape` 实现订正 · 沙箱实测 + 会话拍板方案 A）·
 > **IR-3 / X-09** 三法自研 · **IR-4 / X-13** 自创语义）。
+
+---
+
+> **承接注记（2026-12-20 · B15F1 通用 duck-typed 序列化增量 · 承接-8）**：
+> B15F1 增量（`TypeCodec` / `with_registered_types` · 通用 duck-typed 持久化序列化）**未触碰
+> 本 feature 任何判据** —— ① `MemorySaver` **零改动**（H-8 · 仍 `copy.deepcopy` · 不承担序列化 ·
+> 已登记类型在内存后端本就可 deepcopy 流转）；② `with_allowlist` 方法面与语义**逐字不变**
+> （B15F1 裁定 23 · 新登记机制与 allowlist **并行正交** · 不制造假效果 · SC-106 判据不变）。
+> 详见 `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-8。

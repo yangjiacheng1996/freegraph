@@ -1419,3 +1419,11 @@ runtime 项（v2 范围本身已取消 · COMPAT 2026-11-26）。
   `src/freegraph/runtime/errors.py:71`（`REASON_NOT_A_STATE_SCHEMA` 权威名）；
   `harness/reports/图框架的行业定位.md`（§2.1 可视化三层 / §2.3 / §6 —— 仅取分析框架；
   其旧定位已被 COMPAT v1 清单取代）。
+
+---
+
+> **承接注记（2026-12-20 · B15F1 通用 duck-typed 序列化增量 · 承接-11）**：
+> B15F1 增量（持久化边界的通用 duck-typed 序列化 · `TypeCodec` / `with_registered_types`）**不属于
+> 本 feature 职责** —— 本 feature 只负责状态 schema 的 pydantic **鸭子接受**（`model_fields` 探测 ·
+> 零 import · FR-106），**不处理持久化序列化**（序列化归 B15F1）。本 feature 判据**零改动**；
+> 持久化侧的 duck-typed 能力见 `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）。
