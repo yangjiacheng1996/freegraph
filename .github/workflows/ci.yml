@@ -14,6 +14,12 @@ on:
   pull_request: { branches: [main] }
   workflow_dispatch: {}
 
+# 同一 ref 的新推送会取消仍在跑的旧 run（以最新提交为准 · 省 runner 分钟）。
+# 只影响并发调度；7 个作业形状 / required check 名 / 步骤表零改动（不进冻结面）。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
