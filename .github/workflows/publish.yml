@@ -13,9 +13,9 @@ name: publish
 # 首次运行成功后，pending publisher 会自动转成正式 publisher，项目随之创建。
 #
 # 触发方式：
-#   · release: published —— 发布 GitHub Release 时触发（tag 必须与版本号一致，如 v0.0.5）；
+#   · release: published —— 发布 GitHub Release 时触发（tag 必须与版本号一致，如 v0.0.6）；
 #   · workflow_dispatch  —— 在 Actions 页手动触发；可选填 expected_version 做防呆校验
-#                           （须与 pyproject.toml 的 version 一致，例如 0.0.5）。
+#                           （须与 pyproject.toml 的 version 一致，例如 0.0.6）。
 #
 # 发布前自检链：版本一致性 → uv build → 发行产物纯度门禁 → wheel 冒烟安装 → 发布到 PyPI。
 # 当前版本号来源 = pyproject.toml 的 version（须与 src/freegraph/__init__.py 的
@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
     inputs:
       expected_version:
-        description: "预期发布版本（可选；须与 pyproject.toml 一致，例如 0.0.5）"
+        description: "预期发布版本（可选；须与 pyproject.toml 一致，例如 0.0.6）"
         required: false
         default: ""
 
