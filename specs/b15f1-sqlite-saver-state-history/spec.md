@@ -2299,3 +2299,11 @@ MUST NOT 为凑判据越界实现写侧（层边界 = B14F1 裁定 16）；③ M
 7. 差异边界表收口（X-05 新边界 + X-10 / X-11 · P-31 / P-32 · D-31…D-34）；
 8. L-5 / L-6 各有 v1 owner（无「留给 v2」项）；R-11…R-19 全登记；`acceptance.py` 基线两条
    既有漂移已登记（V1 随本增量修正 · V6 归 B27F1）。
+
+> **知情注记（2026-12-21 · B14F1 `CheckpointTupleShape` 只读属性类型兼容修正 · spec R-20）**：
+> B14F1 增量（2026-12-21）把形状镜像 `CheckpointTupleShape` 的三成员由可变变量声明改为
+> **只读 `@property`** 声明（typing-only · **运行期行为零变化**）—— 本 feature 的
+> `SqliteSaver` 十三法签名 / 序列化边界**不变**；修正后 `SqliteSaver` / `AsyncSqliteSaver`
+> **静态**满足 `Checkpointer` 协议（mypy 判据 0 错 · B14F1 SC-113 · 判据命令见 B14F1 FR-123）。
+> 本注记即本 spec :1415 镜像引用处（承接义务 ③ 节）的知情登记。详见
+> `specs/b14f1-checkpointer-memory-saver/spec.md` 增量节（裁定 19 / 20）。

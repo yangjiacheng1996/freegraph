@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "freegraph"
-version = "0.0.6"
+version = "0.0.7"
 description = "Zero-dependency, zero-account, zero-egress graph runtime kernel — a drop-in replacement for the LangGraph Graph API."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -76,7 +76,11 @@ Issues = "https://github.com/yangjiacheng1996/freegraph/issues"
 # 开发期依赖组（PEP 735 · dependency-groups）—— **不进发行包**。
 #
 # 用途：跑测试套件 + 门禁脚本。`pytest` 是测试运行时；`packaging>=24.2` 供 G23 的
-# SPDX 表达式解析（`packaging.licenses` 模块自 24.2 才存在 · research D-05 实测）。
+# SPDX 表达式解析（`packaging.licenses` 模块自 24.2 才存在 · research D-05 实测）；
+# `mypy>=1.20` 供**静态类型检查门禁**（B14F1 2026-12-21 增量 · spec R-15 / 裁定 20：
+# `TestStaticTypeCheck` 的夹具判据命令 + CI 可用性断言）。版本下界依据 = research
+# **D-32**（1.20.2 / 2.5.0 双版本判定行为一致实证 · **mypy 大版本变化 MUST 重核实
+# 判据** · FR-035 同款纪律）。
 #
 # 三条纪律：
 #   1. **不是 extra** ⇒ 不进 `Requires-Dist` ⇒ 基础安装闭包仍为空集（宪法 v1.2.0 · G3）
@@ -88,6 +92,7 @@ Issues = "https://github.com/yangjiacheng1996/freegraph/issues"
 dev = [
     "pytest>=7.4",
     "packaging>=24.2",
+    "mypy>=1.20",
 ]
 
 # **差分测试夹具**的依赖组（PEP 735 · **不进发行包**）—— 属 **B5F2**。

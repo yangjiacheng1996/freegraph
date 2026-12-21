@@ -310,6 +310,63 @@ def v8_on_checkpoint_and_isolation() -> None:
     check(len(list(saver.list(cfg2))) == 3, "V8 delete_thread 不影响其它线程")
 
 
+def v10_static_type_gate() -> None:
+    """**2026-12-21 增量** · 静态类型门禁（SC-113 / SC-115 · spec R-21 · RED-21 扩检）。
+
+    判据命令（FR-123 · research **D-34** —— 独立 ``--cache-dir`` 是判据的一部分：
+    mypy 缓存串扰已实证「负对照假报 Success」）::
+
+        MYPYPATH=src mypy --strict --follow-imports=silent --cache-dir=<独立临时目录> <夹具>
+
+    对象 = ① 外部实现夹具（RED-20 · 7 类 22 错修复验证 · research D-37）
+    ② 真实载体 / 真实 saver 夹具（SC-113 · 三 saver → ``Checkpointer`` ·
+    ``CheckpointTuple`` → ``CheckpointTupleShape`` · allowlist 链 · 消费点）。
+
+    **mypy 未装且非 CI** ⇒ 本组断言不执行（非 CI skip 纪律 · SC-115 只约束 CI；
+    CI 环境的「缺失 ⇒ 失败」由 pytest 用例 ``_require_mypy`` 承担 · D-36）。
+    """
+    import importlib.util
+    import os
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[3]
+    if importlib.util.find_spec("mypy") is None:
+        print(
+            "  [V10] mypy 未安装 ⇒ 静态门禁断言组不执行"
+            "（非 CI skip 纪律 · SC-115 只约束 CI 环境）"
+        )
+        return
+    env = {**os.environ, "MYPYPATH": str(repo_root / "src")}
+    for target in (
+        "tests/contracts/fixtures/external_impl.py",
+        "tests/persistence/fixtures/type_conformance.py",
+    ):
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "mypy",
+                "--strict",
+                "--follow-imports=silent",
+                "--cache-dir",
+                tempfile.mkdtemp(prefix="freegraph-mypy-"),
+                str(repo_root / target),
+            ],
+            env=env,
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        check(
+            proc.returncode == 0,
+            f"V10 mypy --strict 0 错：{target}",
+        )
+
+
 def main() -> int:
     print("══ B14F1 · Checkpointer + MemorySaver · 一键验收 ══")
     for case in (
@@ -322,6 +379,7 @@ def main() -> int:
         v7_span_checkpoint_id,
         v8_on_checkpoint_and_isolation,
         v9_increment_thirteen_methods,
+        v10_static_type_gate,
     ):
         try:
             case()

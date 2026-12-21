@@ -166,3 +166,120 @@
   本增量（T090b…T128）据此**收尾签署**。
 - **CI 结果**：提交 `e5b9c14` 触发 **Actions ci #79** ⇒ **completed successfully**
   （4m 37s · 2026-12-07）——**门禁全绿 · 证据链闭合**。
+
+---
+
+# 2026-12-21 增量段（CheckpointTupleShape 只读属性类型兼容修正 · T129…T141）
+
+## 环境（增量）
+
+- 仓库：freegraph @ `main` · HEAD `d9a96f1`（工作树含本增量**未提交**改动 · RED-22 归因前提）
+- Python（.venv）· pytest · **mypy 2.5.0**（经 `[dependency-groups] dev` 安装 · `mypy>=1.20`
+  首次引入本仓库 dev 组 · spec R-15 · research D-32）
+- langgraph 1.2.11（差分侧 · 本增量**零新增上游行为断言**）
+- 执行日期：2026-12-21 · 执行者：implement 轮（`/speckit.implement`）
+
+## 步骤（增量）
+
+1. **T129 沙箱红点预核**：rsync 沙箱副本 → 镜像改只读 `@property` → 子集 pytest（逻辑前置）。
+2. **T130 镜像只读化**：`src/freegraph/contracts/_checkpoint_tuple.py` 三成员 → 只读
+   `@property` + 模块 docstring 订正（撤回「结构化地满足」断言 + 根因 + 新形态 · spec R-14）。
+3. **T131 `external_impl.py` 修复**：research D-37 的 7 类 22 错 + 修复过程中**新发现 4 错**
+   （`no-any-return` ×3：Store async `aput`/`adelete`/`alist_namespaces` 委托 Any 返回；
+   `alist` **协程 vs async-generator 形态不兼容** ×1）⇒ 全部归零；修复纪律：无
+   `# type: ignore`（实测行首注释形态 == 0）· 无 `Any` 放宽 · 无 `noqa`。
+4. **T132 新夹具**：`tests/persistence/fixtures/type_conformance.py`（+`__init__.py` ·
+   署名头 · D-33 落点 · 仅 mypy 判定对象 · pytest 不收集）。
+5. **T133 `test_protocols.py` 三点合并**：① `shape_mirror` 改 `vars()` property 识别
+   （RED-19 · 断言逐字保留）② mypy 用例 `--follow-imports=silent` + 独立 `--cache-dir`
+   + `_require_mypy` CI 可用性断言（RED-20 · SC-115）③ 新增
+   `test_mypy_strict_accepts_real_carrier_conformance`（SC-113）。
+6. **T134 dev 组**：`pyproject.toml` 加 `mypy>=1.20` + 纪律注释；`uv pip install --group dev` 实跑。
+7. **T135/T136 文档**：`COMPAT.md` Checkpointer 行注记 + 下游三 spec 知情注记
+   （B15F1 :1415 处 / B30F1 async 面 / B2F1 协议面 owner）。
+8. **T138 回归**：子集 + 全量 vs 基线（见「实际输出」）。
+9. **T139 quickstart §22 + 负对照**：沙箱镜像还原可变版 ⇒ 夹具报 6 错（判别力证明）。
+10. **T137 acceptance v10**：`v10_static_type_gate()`（两条判据命令 · 独立 cache-dir ·
+    非 CI 无 mypy ⇒ 不执行提示）+ main 注册。
+11. **T140 审计四件套**：见「增量审计证据」。
+12. **T141 发布承接**：**移交发起者**（见「遗留问题」1）。
+
+## 实际输出（增量 · 2026-12-21 真实转录）
+
+```text
+# T129 沙箱红点预核（镜像 property 化 · 实施前）
+pytest -q tests/contracts/ tests/persistence/   （沙箱）
+⇒ 1 failed, 946 passed, 2 skipped in 24.48s
+#   唯一红点 = RED-19（shape_mirror · __annotations__ 变空）· 无计划外变红 ✓
+
+# T130+ 判据命令（修复后 · 独立 --cache-dir · research D-34）
+MYPYPATH=src mypy --strict --follow-imports=silent --cache-dir=<tmp> tests/contracts/fixtures/external_impl.py
+⇒ Success: no issues found in 1 source file
+MYPYPATH=src mypy --strict --follow-imports=silent --cache-dir=<tmp> tests/persistence/fixtures/type_conformance.py
+⇒ Success: no issues found in 1 source file
+
+# T138 子集回归（修复后）
+pytest -q tests/contracts/ tests/persistence/
+⇒ 949 passed, 1 skipped in 28.23s
+#   vs 基线 947 passed / 2 skipped：+2 passed（mypy 用例 skip→真跑通过 +1 · 新用例 +1）
+#   · -1 skipped ✓ 预期变化；唯一 skip = 既有占位用例（test_contract_regressions:99）
+
+# T138 全量回归
+pytest -q
+⇒ 1 failed, 4073 passed, 21 skipped in 366.91s
+#   vs 基线 4072 passed / 22 skipped：passed ≥ 4072 ✓ · skip 21 ≤ 22 ✓
+#   · 1 failed = RED-22（test_d05 · 过程态红 · 见下节 · commit 后自动消解）
+
+# T139 负对照（沙箱 · 镜像还原可变版 · 同一夹具 · 仅沙箱不入库）
+⇒ Found 6 errors（:40/:45/:50 三 saver · :55 allowlist 链 · :61/:68 载体+消费点）
+#   与 research D-31 证据完全一致 ⇒ 夹具具判别力（非空洞判据）✓
+
+# T137 acceptance（v10 加入后）
+python harness/verification/B14F1/acceptance.py
+⇒ 共 69 条断言 · 失败 0 条 · B14F1 acceptance: PASS（67 既有 + 2 条 V10 新增 · mypy 真跑）
+```
+
+## RED-22 登记（T138④ · 计划外红点 · 过程态红 · 宪法 v1.11.0）
+
+| # | 测试 / 工件 | 变红原因 | 处置 |
+|---|---|---|---|
+| RED-22 | `tests/differential/test_b25f1_final_surface.py::test_d05_src_freegraph_zero_diff_vs_baseline` | 断言 `git diff --exit-code origin/main -- src/freegraph` == 0（B25F1 冻结的发布基线守卫）；T130 正当修改 `_checkpoint_tuple.py`（未提交工作树态）⇒ 必红。**归因核实**：实施前基线（2026-12-21 干净树）该用例为绿（4072 passed / 0 failed）⇒ 红点归因唯一 | **MUST NOT 改断言**（B25F1 冻结面 · 弱化需追认且不在本增量 R 义务范围）；**消解条件 = 本增量 commit 合入 main + origin/main 更新 ⇒ diff 归零 ⇒ 自动转绿**；定性「过程态红」（与上游缺席 / 平台档 skip 同类 · 非设计缺陷 · MUST NOT 读作永久红 CI 设计） |
+
+## 增量审计证据（T140 · 2026-12-21 实跑）
+
+- **① 追溯审计**：tasks 增量节 **13** 条任务行（T129…T141 · 连续无跳号）行尾 `⇒ FR/SC`
+  机械核对 ⇒ FR-121…FR-124 / SC-113…SC-115 **全覆盖 · 双向一致**（未覆盖 == 0 ·
+  表外增量 FR/SC == 0）。
+- **② 零扩张审计**：`contracts.__all__` / `persistence.__all__` **零改动**（两个
+  `__init__.py` 的 `git diff` == 0 行 · 实测现值 **52 / 9** —— 旧文档「27 / 10」为
+  历史数值 / 笔误 · 订正登记见 spec **SC-114** 与 plan 设计后复核）·
+  `dependencies = []` ✓（pyproject:43）· 零新增门禁编号 ✓ · G2 / G3 / G21 / G25 判绿
+  （pytest 全量含门禁测试）· `Checkpointer` 十三法签名差异 == **0**（`protocols.py`
+  `git diff` == 0 行）· `src/freegraph/persistence/**` 改动行数 == **0**（`git diff` == 0）·
+  `Requires-Dist` 仍空（`dependencies = []` 未动 · 发行纯度门禁测试恒绿）。
+- **③ 行数登记**：见 tasks.md「增量行数预算（2026-12-21）」表实测列（**超支如实登记**）。
+- **④ 替换不弱于原断言（K-19）**：`shape_mirror` 断言**逐字保留**（仅获取方式改
+  `vars()` property 识别）· `external_impl.py` 真实 `# type: ignore` 注释 == **0** ·
+  新增注解无 `Any` 放宽（`aget`/`asearch` 的 `-> Any` 为**协议原形**非放宽）· `noqa` == 0。
+
+## 遗留问题（增量）
+
+1. **T141 发布承接 · 状态更新（2026-12-21 · 发起者授权执行者代跑）**：
+   ① 版本号 `0.0.6` → `0.0.7`（`pyproject.toml` + `src/freegraph/__init__.py`
+   **两处一致**）✅ 随本增量同一 commit；② git tag `v0.0.7` + push ✅；
+   ③ 发布流水线 = **发起者执行**（GitHub 创建 Release · 选 tag `v0.0.7` 触发
+   `publish.yml` · 其「Verify release version」步骤断言两处版本一致 · 手动触发可填
+   `expected_version=0.0.7` 防呆）；④ 通知 freechain = **待承接**（R-23：提升依赖
+   下限 + 移除 `cast("Checkpointer", ...)` 2 处 · 外部仓库）。**RED-22 消解** =
+   本 commit 合入 main + origin/main 更新 ⇒ push 后 `test_d05` 自动转绿（发布后复验）。
+2. **立项书 §6.2.1 D13 事实订正 · 待另行治理轮**：D13（「v1 只发两版 · 中间不发」）
+   与 0.0.5 / 0.0.6 实发事实脱节（登记于 spec R-24 / N-1 · 发起者决策 A · 本轮不改
+   立项书）。
+3. **发起者验收确认 · 待签署**：本段输出为执行者**如实转录**；「人工验收结论 + 签署」
+   MUST 由发起者本人确认（**禁止代签** · 宪法原则 V）。
+
+## 一键验收与签署（增量 · 待发起者确认）
+
+- acceptance：**69 条断言 · 失败 0 条 · PASS**（2026-12-21 实跑 · 含 V10 静态门禁 2 条）
+- 全量：4073 passed / 21 skipped / **1 failed（RED-22 · 过程态红 · commit 后自动消解）**
+- **人工验收结论：（待发起者 2026-12-21 会话确认 · MUST NOT 代签）**

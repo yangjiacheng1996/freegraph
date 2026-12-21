@@ -500,3 +500,59 @@ import json; json.dumps(dataclasses.asdict(_DeltaSnapshot(value={"n": 1})))   # 
 | `SqliteSaver` 改动行数 | **0**（B15F1） |
 | `async` 实现数 | **0**（B30F1） |
 | `MemorySaver` 构造签名 / `__all__` 差异 | **0** |
+
+---
+
+## 22. 静态类型兼容门禁（SC-113 / SC-115 · 2026-12-21 增量）
+
+> 规范性来源：spec 增量节裁定 20 · contracts/memory-saver-contract.md §14。
+> 前置：`uv pip install --group dev`（含 `mypy>=1.20` · research D-32）。
+
+### 22.1 判据命令（验收口径）
+
+```bash
+# 真实载体 / 真实 saver 静态可赋值性（夹具落点见 research D-33 · tests/persistence/fixtures/）
+MYPYPATH=src .venv/bin/python -m mypy --strict --follow-imports=silent \
+  --cache-dir="$(mktemp -d)" tests/persistence/fixtures/type_conformance.py
+# 期望：Success: no issues found in 1 source file
+
+# 既有外部实现夹具（同批修复后 · FR-124）
+MYPYPATH=src .venv/bin/python -m mypy --strict --follow-imports=silent \
+  --cache-dir="$(mktemp -d)" tests/contracts/fixtures/external_impl.py
+# 期望：Success（修复前实测为 22 errors / 7 类 · research D-37）
+```
+
+⚠️ **独立 `--cache-dir` 是判据的一部分**（research D-34：缓存串扰实证 —— 不清缓存时
+负对照曾假报 Success）；CI fresh checkout 天然无缓存，本机 / 脚本 MUST 隔离。
+
+### 22.2 pytest 封装用例
+
+```bash
+.venv/bin/python -m pytest -q tests/contracts/test_protocols.py::TestStaticTypeCheck
+```
+
+| 环境 | mypy 在场 | 期望 |
+|---|---|---|
+| CI（`CI` / `GITHUB_ACTIONS` 置位） | 是 | 用例**真跑**且通过（SC-115） |
+| CI | 否（dev 组误删） | 用例**失败**（可用性断言 · 非 skip） |
+| 本机 / 非 CI | 否 | skip（既有纪律保留） |
+
+### 22.3 负对照（可选 · 仅人工验证 · MUST NOT 入库）
+
+把沙箱副本的镜像改回可变成员声明 ⇒ 同一夹具命令 MUST 报 **6 errors**
+（3 saver + allowlist 链 + 载体 + 消费点 · research D-31 证据）⇒ 证明夹具具判别力。
+**MUST NOT** 在主工作树做此实验（沙箱进行 · 用后即弃）。
+
+### 22.4 回归期望表
+
+| 项 | 期望 |
+|---|---|
+| 三真实 saver → `Checkpointer` mypy 报错数 | **0**（含 `with_allowlist` 链） |
+| `CheckpointTuple` → `CheckpointTupleShape` mypy 报错数 | **0** |
+| `test_shape_mirror_matches_l4_carrier_fields` | 绿（`vars()` property 识别 · 断言逐字保留 · D-35） |
+| pytest 子集（`tests/contracts/ tests/persistence/`） | ≥ **947 passed**（2026-12-21 干净基线 · skip 不增） |
+| pytest 全量 | ≥ **4072 passed / 22 skipped**（同上基线） |
+| `harness/verification/B14F1/acceptance.py` | PASS（67 条既有断言 + 本增量新增静态门禁断言 · R-21） |
+| 运行期行为（isinstance / 持久化 / 图执行） | **零变化**（类型契约 patch · N-1） |
+| `dependencies = []` / `Requires-Dist` / 发行包 | **零变化**（mypy 仅 dev 组 · IR-10） |
+| `contracts.__all__` | **27 不变** |

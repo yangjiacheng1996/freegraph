@@ -508,3 +508,10 @@ B15F1 / B31F1 既有取证记录 + clarify 轮可用源码重核，不得沿用�
 > 序列化实现** · 本 feature 的 async 十法判据不变）。**回归义务**：async 侧已登记类型往返与同步侧
 > 逐项一致（B15F1 SC-119 · 差分 D-31 已覆盖 `aput` / `aget_tuple` 往返）。详见
 > `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-9。
+> **知情注记（2026-12-21 · B14F1 `CheckpointTupleShape` 只读属性类型兼容修正 · spec R-20）**：
+> B14F1 增量（2026-12-21）把形状镜像 `CheckpointTupleShape` 三成员改为**只读 `@property`**
+> 声明（typing-only · **运行期行为零变化**）—— 本 feature 的 `aget_tuple` / `alist` 等 async
+> 方法使用同一镜像，**返回类型引用不变 · 预期签名零改动**；修正后 `AsyncSqliteSaver`
+> **静态**满足 `Checkpointer` 协议（mypy 判据 0 错 · B14F1 SC-113 · async 面静态回归由
+> B14F1 2026-12-21 增量 T133③ 用例覆盖）。详见
+> `specs/b14f1-checkpointer-memory-saver/spec.md` 增量节（裁定 19 / 20）。

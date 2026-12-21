@@ -93,6 +93,14 @@
 - Q: `copy_thread(source, target)` 在 `source` 和 `target` 是同一个线程时该怎么做 —— 上游因为整个方法就是 `raise NotImplementedError`，从来走不到这个分支，所以这个行为完全没有上游依据，是 freegraph 自创的，需要定个性?（第二轮 Q3） → A: **选项 A** —— **无操作 + 登记自创语义**：`source == target` ⇒ 直接返回 `None`、不做任何事（幂等 · 与「`source` 不存在 ⇒ 无操作」**对称**）；**登记为新偏离 X-13**「freegraph 自创语义 · 上游无对位（上游该方法恒抛异常、走不到此分支）」；差分判词记 **`DIFF · 上游无对位`**。**理由**：字面自复制 ⇒ 父链成环 / 快照翻倍 / 顺位 id 冲突（需去环与重编号 · 复杂度爆炸）；报错 ⇒ 把无害误用变硬失败（与 FR-105 已锁定的幂等纪律冲突）。
 - Q: `get_delta_channel_history` 现在**永远取不到 `seed`**（DeltaChannel 的值恒 `_MISSING`、不在 `snapshot.values` 里，而写侧 blob 归 B7F1/B27F1），`with_allowlist` 在 freegraph 也**没有可观察的语义效果**（允许清单不影响 `MemorySaver` 的可观察面）—— 这两个「当前只能验形状、验不到值」的限制，要不要在 spec 里显式写死?（第二轮 Q4） → A: **选项 A** —— **显式登记「当前限制 + 判据生效条件」**：① `get_delta_channel_history` 标注「**写侧未接线前 `seed` 恒缺省**」⇒ D-19 判词注明「**形状对拍**、非值对拍」；② `with_allowlist` 标注「**本增量只交付方法面**（浅克隆 + `self` 早退）· 语义效果由 **B15F1** 兑现」⇒ SC-106 明确只测这三项；③ 两者的**判据在写侧接线后自动生效**（登记生效条件 · 不留 v2）。**根因同一** = 写侧数据载体尚未接线（I-1 / I-10）。
 
+### Session 2026-12-21
+
+> **增量范围**：`CheckpointTupleShape` 只读属性类型兼容修正（**静态类型契约 patch · 运行期零行为变化**）。
+> 规范性正文见文末 `## 2026-12-21 B14F1 增量：CheckpointTupleShape 只读属性类型兼容修正`。
+
+- Q: `CheckpointTupleShape`（三成员按可变变量声明）与 L4 `CheckpointTuple`（frozen dataclass 只读属性）静态类型不兼容 —— mypy 判 `CheckpointTuple` 不满足镜像、`SqliteSaver` / `AsyncSqliteSaver` 静态不满足 `Checkpointer`、下游 freechain 只能以 `cast("Checkpointer", ...)` 绕行 —— 该如何修复?（增量 Q1） → A: **选项 A** —— 镜像三成员改为**只读 `@property`** 声明（typing-only Protocol 调整 · 运行期零变化 · L4 载体 / `Checkpointer` 十三法签名 / G25 / `__all__` / 分层零改动 · mypy 夹具实测 frozen dataclass 可满足只读 property Protocol）。备选 B（改 `Checkpointer` 返回类型引用）**否决** —— 触及 L1/L4 分层与 G25、与增量裁定 17 收紧结论相悖。**已知连带影响**：冻结测试 `test_shape_mirror_matches_l4_carrier_fields` 读镜像 `__annotations__`（改 property 后变空 ⇒ 会变红）⇒ 实现轮同批改字段获取方式且判据强度 MUST NOT 弱于原断言（宪法 v1.14.0）。规范性正文见文末增量节。
+- Q: 修复落地后，「三个 saver 静态满足 `Checkpointer`、`CheckpointTuple` 静态满足 `CheckpointTupleShape`」应以什么载体成为可自动判定、且不悄悄回归的验收判据?（增量 Q2） → A: **选项 A + 4 点验收范围补充（发起者 2026-12-21）** —— 复用既有 `TestStaticTypeCheck` mypy 夹具机制做最小闭环：① `[dependency-groups] dev` 增加 `mypy`（仅开发期 · 不进 `Requires-Dist`/发行包 · CI 已装 dev 组（`ci.yml:88`）⇒ 自动生效、零 workflow 改动）；② 新增**真实载体静态夹具**（`MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` → `Checkpointer` · `CheckpointTuple` → `CheckpointTupleShape`），判据命令 = `MYPYPATH=src mypy --strict --follow-imports=silent <夹具>`（已验证 `--follow-imports=silent` 能隔离无关存量源码报错）；③ **既有 `external_impl.py` 夹具同批修复**（实测其注解不满足 `--strict`：async 十六法缺注解 / `get_next_version` 与 `put` 返回类型-实现不一致 / 未定义属性引用 ⇒ 只启用不修必转红）并给 `test_mypy_strict_accepts_the_fixture` 加 `--follow-imports=silent` —— 修复与启用**同一任务同批**（MUST NOT 写永久红 CI）；④ **加固采纳**：CI 环境断言 mypy 可导入（缺失 ⇒ 失败而非 skip），防 dev 组将来误删 mypy 时判据悄悄退化为恒 skip。规范性正文见文末增量节裁定 20。
+
 ---
 
 > ⚠️ **增量取代注记（2026-12-07 · 拆分而不删）**：本 spec 的 `Session 2026-11-22` 澄清、
@@ -1692,3 +1700,232 @@ MUST NOT** 自行决定 blob 写入时机。
 > 已登记类型在内存后端本就可 deepcopy 流转）；② `with_allowlist` 方法面与语义**逐字不变**
 > （B15F1 裁定 23 · 新登记机制与 allowlist **并行正交** · 不制造假效果 · SC-106 判据不变）。
 > 详见 `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-8。
+
+---
+
+## 2026-12-21 B14F1 增量：CheckpointTupleShape 只读属性类型兼容修正
+
+> **增量目标**：修复 L1 私有形状镜像 `CheckpointTupleShape` 与 L4 frozen dataclass
+> `CheckpointTuple` 的**静态类型不兼容**，使 `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver`
+> 在**静态类型层面**真正满足公开协议 `Checkpointer`（下游 freechain 可移除
+> `cast("Checkpointer", ...)` 绕行 · 合其 AGENTS.md Q27「不允许临时适配层/绕行」纪律）。
+>
+> **性质**：**类型契约 patch —— 运行期零行为变化**（`isinstance` 结构判定 / 图执行 / 持久化
+> 全部已正常；缺陷仅在公开类型契约层）。本轮**只修 spec**；`src/` / `tests/` / `COMPAT.md` /
+> `plan.md` / `tasks.md` / 下游 spec 的同步属实现轮义务（见本节「增量回溯修订义务表」）。
+>
+> **规范性来源**：本节（增量裁定 19… · 增量 FR-121… · 增量 SC-113… · **R-14…** 回溯义务）。
+> 既有全部条文（裁定 1…18 · FR-001…FR-035 / FR-101…FR-120 · SC-001…SC-025 / SC-101…SC-112 ·
+> P-01…P-30 · X-01…X-13 · I-1…I-10 · R-1…R-13 · L-1…L-4）**全部保留**（拆分而不删）。
+
+### 增量 §0 · 缺陷证据与根因（2026-12-21 实测 · freegraph 本仓库）
+
+**根因**：`CheckpointTupleShape` 的三成员（`snapshot` / `pending_writes` / `scheduler`）当前按
+**可变变量**声明（`src/freegraph/contracts/_checkpoint_tuple.py:60-67` · 缺省即可变成员语义）；
+而 L4 `CheckpointTuple` 是 `@dataclass(frozen=True, slots=True)`
+（`src/freegraph/persistence/_types.py:26-44`）—— frozen dataclass 的字段是**只读属性**。
+mypy 结构性检查要求 Protocol 的可变成员必须可写 ⇒ `CheckpointTuple` **不满足**
+`CheckpointTupleShape`。
+
+**故障传导链**（全部实测锚点）：
+
+| # | 症状 | 锚点 |
+|---|---|---|
+| 1 | `SqliteSaver.get_tuple` / `aget_tuple` 返回 `CheckpointTuple \| None`、`list` 返回 `Iterator[CheckpointTuple]` ⇒ 与协议返回 `CheckpointTupleShape` 冲突 | `src/freegraph/persistence/sqlite.py:339,1053` · `src/freegraph/contracts/protocols.py:173,175,212,221` |
+| 2 | `SqliteSaver.with_allowlist` 返回 `SqliteSaver`，而 `SqliteSaver` 因症状 1 静态不满足 `Checkpointer` ⇒ 连带与协议 `with_allowlist -> Checkpointer` 冲突 | `src/freegraph/contracts/protocols.py:204-206` |
+| 3 | ⇒ `SqliteSaver` / `AsyncSqliteSaver` **静态**不满足 `Checkpointer`；下游 freechain `create_agent(checkpointer=SqliteSaver(...))` 触发 mypy 报错，现有测试只能 `cast("Checkpointer", ...)` 绕行 | `../freechain/tests/test_persistence.py:38,127` · freechain AGENTS.md Q27 / Q28 / Q38（依赖下限 `freegraph>=0.0.6,<0.1`） |
+
+**运行期影响：零** —— `isinstance(saver, Checkpointer)` / 图执行 / 持久化全部正常
+（协议为 `runtime_checkable` 且只判方法名存在性 · Python 注解不参与运行期结构判定）。
+缺陷**仅存在于公开类型契约层**。
+
+**既有文档矛盾（实现轮订正对象）**：`_checkpoint_tuple.py` 模块 docstring 称 L4 载体
+「**结构化地满足**本镜像」（`src/freegraph/contracts/_checkpoint_tuple.py:24-25`）——
+在 mypy 口径下该表述**不成立**（只读 vs 可变）⇒ 实现轮 MUST 订正该表述并记录根因
+（回溯义务 · 见义务表）。
+
+**已验证修法（mypy 夹具 · 2026-12-21）**：把镜像三成员改为**只读 `@property`** 声明后，
+`@dataclass(frozen=True, slots=True)` 的 `CheckpointTuple` 可满足该 Protocol：
+
+```python
+class CheckpointTupleShape(Protocol):
+    @property
+    def snapshot(self) -> StateSnapshot: ...
+    @property
+    def pending_writes(self) -> tuple[tuple[str, str, Any], ...]: ...
+    @property
+    def scheduler(self) -> dict[str, Any]: ...
+```
+
+### 增量裁定 19 · 镜像三成员改只读 `@property`（增量 Q1 = A · 类型契约 patch）
+
+**锁定**：`CheckpointTupleShape` 的三成员 MUST 由可变变量声明改为**只读 `@property`**
+声明（typing-only Protocol 调整）。备选 B（修改 `Checkpointer` 返回类型引用，如退回
+`Any` 或直接引用 L4 具名载体）**否决** —— 触及 L1/L4 分层与 G25 门禁、且与增量裁定 17
+「返回类型收紧」结论相悖。
+
+**零改动面逐条锁定**（方案 A 全部既有约束保留 · 本轮只改成员声明形态）：
+
+| 项 | 判据 |
+|---|---|
+| `CheckpointTupleShape` 定位 | 仍为 L1 **typing-only** Protocol · **非** `runtime_checkable` · **不进任何 `__all__`**（契约层 27 符号不变 · 裁定 17 冻结面纪律） |
+| L4 载体 `CheckpointTuple` | **零改动** —— `frozen=True, slots=True` 语义不变 · 仍是唯一运行期载体（裁定 3 / 17） |
+| `Checkpointer` 十三法签名 | **零改动** —— `get_tuple` / `list` / `aget_tuple` / `alist` 的返回类型仍引用 `CheckpointTupleShape`（**不**放宽 / **不**删除既有静态返回类型收紧 · 增量裁定 17 / FR-117 结论保留） |
+| 分层 | **零** L1 → L4 import（G25 门禁不变 · `protocols.py` 仍 L1 → L1 运行期导入镜像） |
+| 运行期注解解析冻结面 | 只读 `@property` 仍是可运行期解析的注解 ⇒ `get_type_hints` 路径与协议结构断言（`test_architecture.py::TestPublicSymbolAnnotations` · `test_protocols.py::TestAnnotationStructureFallback`）**MUST NOT** 被破坏 |
+| 运行期行为 | **零变化** —— 不新增运行期载体 · `isinstance` 结构判定 / 持久化 / 图执行全部不变（SC-112 口径延续） |
+
+**已知连带影响（实现轮 MUST 同批处置 · 判据强度 MUST NOT 弱于原断言 · 宪法 v1.14.0）**：
+既有测试 `tests/contracts/test_protocols.py::TestIncrement20261207::test_shape_mirror_matches_l4_carrier_fields`
+（`:701-720`）经 `CheckpointTupleShape.__annotations__` 读镜像字段集并断言
+「镜像字段集 == L4 dataclass 字段集 == `{snapshot, pending_writes, scheduler}`」；
+改为 `@property` 声明后该类的 `__annotations__` 变**空** ⇒ 该测试**会变红** ⇒ 实现轮
+MUST 同批把镜像字段获取方式改为从类字典识别 `property` 成员（或等价方式），
+**断言语义与强度逐字保留**（恰 3 字段 · 同名 · 与 L4 载体一致）。
+
+### 增量裁定 20 · 静态回归门禁载体（增量 Q2 = A · 4 点验收范围补充）
+
+**锁定**：复用既有 `TestStaticTypeCheck` 的 mypy 夹具机制做**最小闭环**；**不**新增门禁编号、
+**不**放宽任何既有判据；零第三方**运行时**依赖（mypy 仅 dev）。否决项：选项 B（只加夹具不动
+依赖 ⇒ CI 中恒 skip = 纸面判据）；选项 C（仅人工记录 ⇒ 与宪法 v1.11.0「判据级追溯」相悖）。
+
+**四层锁定（发起者 2026-12-21 验收范围补充 · 逐条锁定）**：
+
+1. **依赖组**：`[dependency-groups] dev` 增加 `mypy` —— 纪律三条与既有 dev 组同款：
+   不是 extra ⇒ 不进 `Requires-Dist` ⇒ 基础安装闭包仍为空集（宪法 G3 / v1.7.0）；
+   不进发行包 ⇒ 发行纯度门禁（`harness/scripts/check_dist_purity.py`）不受影响；
+   CI 已执行 `uv pip install --python .venv --group dev`（`.github/workflows/ci.yml:88`）
+   ⇒ **自动生效** · workflow 零改动。
+2. **新增真实载体静态夹具**：覆盖面 = ① `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver`
+   静态可赋给 `Checkpointer`；② `CheckpointTuple` 静态可赋给 `CheckpointTupleShape`
+   （含 `get_tuple` / `list` / `aget_tuple` / `alist` 返回值的消费点与 `with_allowlist` 链）。
+   **判据命令** = `MYPYPATH=src mypy --strict --follow-imports=silent --cache-dir=<独立临时目录> <夹具>`
+   （2026-12-21 验证：`--follow-imports=silent` 能隔离无关存量源码报错 ⇒ 判定域 = 夹具本体；
+   **独立 `--cache-dir` 是判据的一部分** —— mypy 增量缓存串扰已实证（负对照假报 Success ·
+   research **D-34** / plan **K-17**）；CI fresh checkout 天然免疫，本机 / 用例 MUST 隔离）。
+   夹具落点 MUST NOT 违反 G2（`tests/contracts/**` 内部 import 档）：置于其扫描目录之外、
+   或沿用 `importlib` 动态导入先例（`test_shape_mirror_matches_l4_carrier_fields`）——
+   落点由 plan 轮定。
+3. **既有夹具同批修复（启用前置 · MUST NOT 写永久红 CI）**：实测确认
+   `tests/contracts/fixtures/external_impl.py` 现行注解**不满足** `mypy --strict`（下表清单 ·
+   2026-12-21 逐条核实）⇒ dev 组加入 mypy 使 `test_mypy_strict_accepts_the_fixture`
+   **由恒 skip 转真跑**时必红 ⇒ 夹具修复与门禁启用 MUST **同一任务同批**；该用例同批加
+   `--follow-imports=silent`（与第 2 条同 purpose：隔离存量源码报错）。修复纪律：注解修复
+   MUST NOT 弱于原意（以协议签名为准 · 宪法 v1.14.0「替换不弱于原断言」同款精神）。
+
+   | 实测缺陷（2026-12-21 · `external_impl.py`） | 位置 |
+   |---|---|
+   | B30F1 async 十法全部缺参数/返回注解（`disallow_untyped_defs` 必错） | `:133-144` |
+   | Store async 六法全部缺注解 | `:219-230` |
+   | `get_next_version` 注解 `-> int` 而实现 `return str(next_version)` | `:85-92` |
+   | `put` 注解 `-> RunConfig` 而实现 `return None` | `:53-58` |
+   | `delete_for_runs` / `copy_thread` 引用未定义属性 `self._runs` / `self._threads` | `:79,84` |
+
+   > ⚠️ **清单增补注记（2026-12-21 · analyze 轮）**：上表 5 类为裁定时点的初始清单；其后实测
+   > **增补 2 类**（`external_impl.py:46` / `:51` 实现-注解不符 —— `get_tuple` 实现返回
+   > `dict | None` · `list` 实现返回 `list[str]`，均与已冻结注解冲突）⇒ 实现轮的**全量执行清单
+   > MUST 以 research **D-37** 为准（**7 类 · 22 错**）；本表保留为历史记录（拆分而不删）。
+
+4. **CI 可用性加固（采纳）**：用例在 CI 环境（`CI` / `GITHUB_ACTIONS` 环境变量置位）下
+   MUST 断言 **mypy 可导入** ⇒ 缺失即**失败**（非 skip）⇒ dev 组将来误删 `mypy` 时 CI
+   立刻变红可见，判据不悄然退化为恒 skip（与 acceptance 腐烂教训同源 · 承接义务 ②）；
+   非 CI 环境维持「mypy 未装 ⇒ skip」既有纪律。
+
+### 增量 FR-121…FR-124
+
+> 编号紧接 FR-120；裁定编号紧接裁定 19。
+
+- **FR-121**：`CheckpointTupleShape` 三成员 MUST 为**只读 `@property`** 声明（typing-only）；
+  MUST 保持非 `runtime_checkable`、MUST NOT 进任何 `__all__`（契约层 27 不变）；L4
+  `CheckpointTuple` MUST 零改动（`frozen=True, slots=True` 语义不变 · 仍是唯一运行期载体）；
+  MUST NOT 引入 L1 → L4 import（G25）；`CheckpointTuple` MUST 静态可赋给
+  `CheckpointTupleShape`（结构兼容成立）。
+- **FR-122**：`Checkpointer` 十三法签名 MUST 零改动；`get_tuple` / `list` / `aget_tuple` /
+  `alist` 的返回类型 MUST 继续引用 `CheckpointTupleShape`（MUST NOT 放宽 / 删除既有静态返回
+  类型收紧 · 增量裁定 17 / FR-117 结论保留）；`MemorySaver` / `SqliteSaver` /
+  `AsyncSqliteSaver` MUST 在 FR-123 门禁下静态通过 `Checkpointer` 可赋值（含
+  `with_allowlist -> Checkpointer` 的链式冲突消除）。
+- **FR-123**：静态回归门禁 MUST 按裁定 20 四层落地：dev 组加 `mypy`（仅 dev · 不进
+  `Requires-Dist` · 不进发行包）；新增夹具覆盖三真实 saver → `Checkpointer` 与
+  `CheckpointTuple` → `CheckpointTupleShape`；判据命令 MUST 为
+  `MYPYPATH=src mypy --strict --follow-imports=silent --cache-dir=<独立临时目录> <夹具>`
+  （缓存隔离依据 = research **D-34** · 缓存串扰已实证）；CI 环境 MUST 断言 mypy
+  可导入（缺失 ⇒ 失败）；非 CI 无 mypy ⇒ skip（既有纪律保留）；夹具落点 MUST NOT 违反 G2。
+- **FR-124**：门禁启用 MUST 与两处既有修复**同批**（MUST NOT 写永久红 CI）：①
+  `external_impl.py` 注解修复（裁定 20 第 3 条缺陷清单 · 语义不弱于原意）；②
+  `test_mypy_strict_accepts_the_fixture` 加 `--follow-imports=silent`；③
+  `test_shape_mirror_matches_l4_carrier_fields` 的镜像字段获取改为 property 识别
+  （裁定 19 已知连带影响 · 断言强度 MUST NOT 弱于原断言 · 宪法 v1.14.0）。
+
+### 增量 SC-113…SC-115
+
+- **SC-113**：门禁（dev 组安装环境 / CI）下，`MemorySaver` / `SqliteSaver` /
+  `AsyncSqliteSaver` → `Checkpointer` 与 `CheckpointTuple` → `CheckpointTupleShape` 的
+  mypy 报错数 == **0**；本 patch 发布后下游 freechain 的 `cast("Checkpointer", ...)`
+  （2 处 · `../freechain/tests/test_persistence.py:38,127`）**可移除**（承接义务 · R-23）。
+- **SC-114**：运行期零回归：pytest 全量通过数不低于既有基线、skip 数不增加；
+  `isinstance(saver, Checkpointer)` 判定不变；G2 / G3 / G25 门禁判绿不变；
+  `contracts.__all__` == 27 不变；`dependencies = []` 不变；发行元数据 `Requires-Dist`
+  仍为空；2 处运行期注解解析冻结测试（`TestPublicSymbolAnnotations` ·
+  `TestAnnotationStructureFallback`）恒绿。
+  ⚠️ **事实订正（2026-12-21 · implement 轮 T140 审计 · 拆分而不删）**：`contracts.__all__ == 27`
+  为 B2F1 时代的**历史数值** —— 现行实测 **52**（含 B31F1 / B27F1 等后续新增）；
+  `persistence.__all__` 实测 **9**（plan / tasks 曾写「10 符号」系笔误）。**判据原意 =
+  本增量对公开面零改动** —— 证据：`src/freegraph/contracts/__init__.py` 与
+  `src/freegraph/persistence/__init__.py` 的 `git diff` == **0 行**（判据原意不变 · 零放宽）。
+- **SC-115**：静态门禁 MUST NOT 退化为恒 skip：CI 环境下 mypy 用例**真实执行**（非 skip）；
+  CI 环境 mypy 缺失 ⇒ 该用例**失败**（可用性断言显性暴露）。
+
+#### 增量追溯表（2026-12-21 · FR-121…FR-124 ⇄ SC-113…SC-115）
+
+| FR | SC | 判据 |
+|---|---|---|
+| FR-121 | SC-113 / SC-114 | 镜像只读声明 + `CheckpointTuple` 可赋性 0 错；冻结面零改动 |
+| FR-122 | SC-113 | 协议签名零改动；三 saver `Checkpointer` 可赋值 0 错 |
+| FR-123 | SC-113 / SC-115 | 门禁四层落地；CI 真跑 + 可用性断言 |
+| FR-124 | SC-114 | 既有修复同批；无永久红 CI；冻结断言不弱于原 |
+
+### 增量回溯修订义务表（2026-12-21 · 下一棒要更新的文件 · ⚠️ 本轮一律未动）
+
+> 承接义务三条与 2026-12-07 增量同款：① 同批扫描既有冻结断言；② 同批同步
+> `harness/verification/B14F1/acceptance.py`；③ 引用公开面按现行口径重读。
+
+| # | 文件 | 义务 | 时点 |
+|---|---|---|---|
+| **R-14** | `src/freegraph/contracts/_checkpoint_tuple.py` | 三成员改只读 `@property`（裁定 19）+ 模块 docstring 订正：撤回「结构化地满足本镜像」断言、记录根因（可变 vs 只读 · mypy 实证 2026-12-21）与新声明形态 | 实现轮同批 |
+| **R-15** | `pyproject.toml` | `[dependency-groups] dev` 增加 `mypy>=1.20` + 纪律注释（仅 dev · 不进 `Requires-Dist` · 不进发行包 · G3 · **版本下界依据 = research D-32**（1.20.2 / 2.5.0 双版本判定行为一致实证 · **mypy 大版本变化 MUST 重核实判据**）） | 实现轮同批 |
+| **R-16** | `tests/contracts/test_protocols.py` | ① `test_shape_mirror_matches_l4_carrier_fields` 改 property 识别取镜像字段（强度不弱于原断言）；② `test_mypy_strict_accepts_the_fixture` 加 `--follow-imports=silent` + CI 环境 mypy 可用性断言（缺失 ⇒ 失败）；③ 新增真实载体静态可赋值用例（驱动 R-18 夹具） | 实现轮同批 |
+| **R-17** | `tests/contracts/fixtures/external_impl.py` | 同批修复 `mypy --strict` 缺陷（裁定 20 第 3 条 · 5 类实测缺陷清单 · ⚠️ **全量执行清单以 research D-37 为准：7 类 · 22 错 · 含增补的 `:46` / `:51` 实现-注解不符 2 类**） | 实现轮同批 |
+| **R-18** | 新增静态夹具文件（落点 plan 轮定 · MUST NOT 违反 G2） | 真实载体 / 真实 saver 静态可赋值断言（FR-123 ②） | 实现轮 |
+| **R-19** | `COMPAT.md` | Checkpointer 协议行（:129）补注记：形状镜像成员为只读 `@property` 声明（类型契约 patch · 运行期语义不变 · 三 saver 静态满足 `Checkpointer`）；该行机读段无逐字 baseline 断言 ⇒ 可改（R-1 同口径） | 实现轮同批 |
+| **R-20** | 下游 spec 知情登记（**不新开 spec** · 循 R-12 模式） | `specs/b15f1-sqlite-saver-state-history/spec.md` :1415 镜像引用处知情（`SqliteSaver` 十三法签名 / 序列化边界不变 · 静态兼容结论转绿）· `specs/b30f1-async/spec.md` async 面静态回归知情（`aget_tuple` / `alist` 同镜像 · 预期签名零改动）· B2F1（协议面原始 owner）知情（`Checkpointer` 签名零改动 · 仅镜像成员声明形态变化） | 实现轮同批 |
+| **R-21** | `harness/verification/B14F1/acceptance.py` + `manual-verification.md` | 同批同步（承接义务 ②）：新增静态门禁断言（夹具 mypy 真跑 + CI 可用性）+ 人工验证记录五段（含 mypy 夹具实测输出 · 宪法 v1.13.0 守卫断言安排在记录写就之后） | 实现轮同批 |
+| **R-22** | `plan.md` + `tasks.md` | 增量任务化（裁定 19 / 20 · FR-121…FR-124 · SC-113…SC-115 · R-14…R-21 · 判据级追溯：每条 SC 挂判定任务）—— ✅ **已兑现（2026-12-21 · plan / tasks 增量节已交付 · FR/SC 追溯双向机械核对通过）** | tasks 轮（已提前兑现） |
+| **R-23** | 下游 freechain（承接 · **本仓库不改**） | 本 patch 发布后（**发布动作承接 = R-24 · 本行生效触发点 = R-24 完成**）freechain 提升依赖下限（现 `freegraph>=0.0.6,<0.1` · Q28 / Q38）并移除 `cast("Checkpointer", ...)` 2 处（`tests/test_persistence.py:38,127` · Q27 禁临时绕行纪律） | patch 发布后（R-24） |
+| **R-24** | freegraph 侧 **patch 发布承接**（2026-12-21 analyze 轮补登 · **发起者决策 A**） | 发布动作链：① 版本号 `0.0.6` → **`0.0.7`**（`pyproject.toml` 的 `version` 与 `src/freegraph/__init__.py` 的 `__version__` **两处必须一致** · 立项书 §6.2.1 发版动作清单同款纪律）② git tag `v0.0.7` ③ 发布流水线（`.github/workflows/publish.yml` · `release: published` 触发 · 发行产物纯度门禁强制执行）④ **通知 freechain**（R-23 的生效触发点）。**前置**：本增量实现完成 + SC-113 / SC-114 / SC-115 + 全量回归（≥ 4072 passed · skip 不增）全绿。⚠️ **立项书 §6.2.1 D13**（「v1 期间只发两版 · 中间不发任何预发布版」）与 **0.0.5 / 0.0.6 实发事实脱节**（`pyproject` 现值 `0.0.6` · freechain 已要求 `>=0.0.6`）⇒ **登记待另行治理轮事实订正**（本轮不改立项书 · 发起者决策 A 2026-12-21） | 实现验收全绿后 |
+
+### 增量验收与门禁（最小回归载体声明）
+
+**载体** = 新增静态夹具（R-18）+ pytest 用例封装（R-16③）+ 判据命令
+`MYPYPATH=src mypy --strict --follow-imports=silent <夹具>`；依赖路径 =
+`[dependency-groups] dev` + CI 既有安装步骤（`ci.yml:88` · 零 workflow 改动）。
+**不引入第三方运行时依赖**；**不新增门禁编号**；**不放宽**任何既有判据
+（SC-110 / SC-112 / G25 / G2 / G3 全部照常生效）。
+
+### 增量当前限制与发布（类型契约 patch · 本轮不改版本号）
+
+| # | 当前限制 / 发布事实 | 说明 |
+|---|---|---|
+| **N-1** | **性质 = 类型契约 patch** | 运行期零行为变化（`isinstance` / 图执行 / 持久化不变）；版本号与发布动作**本轮不改** —— **freegraph 侧发布动作承接 = R-24**（0.0.7 + tag + 流水线 + 通知 freechain · 前置 = 本增量验收全绿）· **下游删 cast 承接 = R-23**（R-24 完成后触发）；立项书 §6.2.1 D13 的发布节奏声明与 0.0.5 / 0.0.6 发布事实脱节 ⇒ 待另行治理轮事实订正（发起者决策 A） |
+| **N-2** | **门禁判定域 = 夹具本体** | `--follow-imports=silent` 隔离无关存量源码报错 ⇒ 本门禁 **MUST NOT** 被宣传为「全仓库 mypy 绿」；它只保证本增量的可赋值性判据 |
+| **N-3** | **真跑条件** | 门禁仅在安装 dev 组的环境真跑（CI 满足）；非 CI 本机无 mypy ⇒ skip（既有纪律 · SC-115 只约束 CI 环境） |
+| **N-4** | **启用前置** | R-14…R-18 MUST 同批落地（否则永久红 CI 或恒 skip · 裁定 20 第 3 条 / SC-115） |
+
+### 增量完成判据（本增量的 Done）
+
+1. 镜像三成员 == 只读 `@property`；`CheckpointTuple` → `CheckpointTupleShape` 的 mypy 报错数 == 0（SC-113）；
+2. 三真实 saver → `Checkpointer` 的 mypy 报错数 == 0（含 `with_allowlist` 链 · SC-113）；
+3. 门禁 CI 真跑 + mypy 可用性断言（缺失 ⇒ 失败）（SC-115 · FR-123 ④）；
+4. 运行期零回归 + 冻结面全不变（`__all__` 27 / G25 / G2 / G3 / 2 处注解解析冻结测试）（SC-114）；
+5. `external_impl.py` 修复完成且 `test_mypy_strict_accepts_the_fixture` 恒绿（FR-124 · 无永久红 CI）；
+6. 回溯义务 R-14…R-24 全部登记（R-22 ✅ 已兑现 · R-24 = freegraph 侧发布承接 · 发起者决策 A 补登）；下游删 cast 为承接义务（R-23 · R-24 完成后触发 · 本轮不改版本号）。

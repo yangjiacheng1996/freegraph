@@ -1384,3 +1384,11 @@ C1–C27 全部条目且无遗漏——即算独立交付。
 > 既有协议 · `isinstance` 判据不变）；门面 `freegraph.graph` **零新增**（G18 · `TypeCodec` 住
 > `freegraph.persistence` · 不进门面）。本 feature 协议判据**零改动**（知情即可）。详见
 > `specs/b15f1-sqlite-saver-state-history/spec.md` 增量节（2026-12-20）承接-12 + 破冻结面登记。
+
+> **知情注记（2026-12-21 · B14F1 `CheckpointTupleShape` 只读属性类型兼容修正 · spec R-20）**：
+> B14F1 增量（2026-12-21）把形状镜像 `CheckpointTupleShape` 三成员由可变变量声明改为
+> **只读 `@property`** 声明（typing-only · **运行期行为零变化**）—— 本 feature 作为协议面
+> 原始 owner 的冻结面：`Checkpointer` **十三法签名零改动**（返回类型仍引用镜像 ·
+> 收紧不放宽 · 增量裁定 17 结论保留），变化仅在**私有镜像的成员声明形态**；
+> `isinstance` 结构判定与运行期注解解析冻结面均不变。详见
+> `specs/b14f1-checkpointer-memory-saver/spec.md` 增量节（裁定 19 / 20）。

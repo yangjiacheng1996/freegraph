@@ -17,6 +17,7 @@ import inspect
 import os
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any, get_args, get_origin, get_type_hints
@@ -448,31 +449,62 @@ def _signature_of(cls: type, name: str) -> tuple[list[tuple[str, Any]], dict[str
 
 
 class TestStaticTypeCheck:
-    """US5 · SC-004 · 静态类型检查（mypy）——**可选**开发期工具。"""
+    """US5 · SC-004 · 静态类型检查（mypy）——**可选**开发期工具。
 
-    def test_mypy_strict_accepts_the_fixture(self, repo_root: Path) -> None:
-        """``mypy --strict`` MUST 对夹具**无错**。
+    **2026-12-21 增量（B14F1 · 裁定 20 · spec FR-123 / R-16②③）**：
+    ① dev 组加 ``mypy>=1.20``（pyproject · spec R-15）⇒ 装 dev 组的环境（含 CI ·
+    ``ci.yml`` 既有 ``--group dev`` 安装）本类用例**真跑**；
+    ② **CI 可用性断言**（``CI`` / ``GITHUB_ACTIONS`` 置位且 mypy 缺失 ⇒ **失败**
+    而非 skip · SC-115 · research **D-36**）；
+    ③ ``--follow-imports=silent``（隔离无关存量源码报错 · 判定域 = 夹具本体 ·
+    spec **N-2**）+ **独立 ``--cache-dir``**（mypy 缓存串扰已实证「负对照假报
+    Success」· research **D-34** / plan **K-17**）；
+    ④ 新增**真实载体 / 真实 saver** 静态可赋值用例（SC-113 · 驱动
+    ``tests/persistence/fixtures/type_conformance.py`` · spec R-18）。
+    """
 
-        **前提**：夹具方法已按协议签名**写全类型注解**（``--strict`` 的
-        ``disallow_untyped_defs`` 会把漏注解直接判错）。
+    @staticmethod
+    def _require_mypy() -> None:
+        """mypy 可用性门（2026-12-21 增量 · 裁定 20 第 4 条 · research D-36）。
 
-        **mypy 缺失时该用例 ``skip``**（MUST NOT 失败）——mypy 是**开发期工具**
-        且 ``freegraph`` 未安装 ⇒ 该判据不可执行。
+        CI 环境（``CI`` / ``GITHUB_ACTIONS`` 置位）：mypy 缺失 ⇒ **失败**（非
+        skip）—— 防 dev 组将来误删 mypy 时判据悄然退化为恒 skip（SC-115）。
+        非 CI 且未装 mypy：维持「skip 而非失败」的既有纪律。
         """
-        if importlib.util.find_spec("mypy") is None:
-            pytest.skip(
-                "mypy 是**开发期工具**且 `freegraph` 未安装 ⇒ 该判据不可执行"
-                "（本机未装 mypy；SC-004 的静态类型检查用例据此 skip，"
-                "兜底的注解结构断言仍会跑）"
+        if importlib.util.find_spec("mypy") is not None:
+            return
+        if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+            pytest.fail(
+                "CI 环境缺失 mypy ⇒ 静态类型门禁判据不可执行"
+                "（SC-115：判据 MUST NOT 退化为恒 skip；"
+                "检查 `[dependency-groups] dev` 是否仍含 `mypy>=1.20`）"
             )
+        pytest.skip(
+            "mypy 是**开发期工具**且 `freegraph` 未安装 ⇒ 该判据不可执行"
+            "（本机未装 mypy；SC-004 的静态类型检查用例据此 skip，"
+            "兜底的注解结构断言仍会跑）"
+        )
+
+    @staticmethod
+    def _run_strict_mypy(
+        repo_root: Path, target: Path
+    ) -> subprocess.CompletedProcess[str]:
+        """对 ``target`` 跑 ``mypy --strict``（silent + 独立缓存 · research D-34）。
+
+        判据命令口径（spec FR-123）= ``MYPYPATH=src mypy --strict
+        --follow-imports=silent --cache-dir=<独立临时目录> <target>``。
+        """
         env = {**os.environ, "MYPYPATH": str(repo_root / "src")}
-        proc = subprocess.run(
+        return subprocess.run(
             [
                 sys.executable,
                 "-m",
                 "mypy",
                 "--strict",
-                str(repo_root / "tests" / "contracts" / "fixtures" / "external_impl.py"),
+                "--follow-imports=silent",
+                "--cache-dir",
+                tempfile.mkdtemp(prefix="freegraph-mypy-"),
+                str(target),
             ],
             env=env,
             cwd=str(repo_root),
@@ -480,8 +512,44 @@ class TestStaticTypeCheck:
             text=True,
             timeout=300,
         )
+
+    def test_mypy_strict_accepts_the_fixture(self, repo_root: Path) -> None:
+        """``mypy --strict`` MUST 对**外部实现夹具**无错。
+
+        **前提**：夹具方法已按协议签名**写全类型注解**（``--strict`` 的
+        ``disallow_untyped_defs`` 会把漏注解直接判错）。
+
+        **mypy 缺失时该用例 ``skip``**（非 CI 环境 MUST NOT 失败 · CI 环境缺失
+        ⇒ **失败** —— 见 ``_require_mypy`` · SC-115 · 2026-12-21 增量）。
+        """
+        self._require_mypy()
+        proc = self._run_strict_mypy(
+            repo_root,
+            repo_root / "tests" / "contracts" / "fixtures" / "external_impl.py",
+        )
         assert proc.returncode == 0, (
             f"mypy --strict 对夹具报错：\n{proc.stdout}\n{proc.stderr}"
+        )
+
+    def test_mypy_strict_accepts_real_carrier_conformance(
+        self, repo_root: Path
+    ) -> None:
+        """SC-113 · **真实载体 / 真实 saver** 静态可赋值（2026-12-21 增量 · R-16③）。
+
+        覆盖面（FR-123②）：``MemorySaver`` / ``SqliteSaver`` / ``AsyncSqliteSaver``
+        → ``Checkpointer``（含 ``with_allowlist`` 链）· ``CheckpointTuple`` →
+        ``CheckpointTupleShape``（含 ``get_tuple`` 返回的三只读成员消费点）。
+
+        **mypy 缺失时 skip / CI 缺失失败**的纪律与上一用例同款（``_require_mypy``）。
+        """
+        self._require_mypy()
+        proc = self._run_strict_mypy(
+            repo_root,
+            repo_root / "tests" / "persistence" / "fixtures" / "type_conformance.py",
+        )
+        assert proc.returncode == 0, (
+            "mypy --strict 对真实载体夹具报错（SC-113 判据 · FR-121 / FR-122）：\n"
+            f"{proc.stdout}\n{proc.stderr}"
         )
 
 
@@ -708,7 +776,16 @@ print("OK")
         CheckpointTuple = importlib.import_module(
             "freegraph.persistence"
         ).CheckpointTuple
-        mirror_fields = set(getattr(CheckpointTupleShape, "__annotations__", {}))
+        # 2026-12-21 增量（B14F1 · 裁定 19 · RED-19 修复）：镜像成员改**只读
+        # ``@property``** 后 ``__annotations__`` 变空 ⇒ 字段获取改经 ``vars()``
+        # 识别 property 成员（与 ``_protocol_methods`` 的 ``vars()`` 兜底路径
+        # 同构 · research **D-35**）；下方断言**逐字保留**（强度不弱于原断言 ·
+        # 宪法 v1.14.0 · K-19）。
+        mirror_fields = {
+            name
+            for name, val in vars(CheckpointTupleShape).items()
+            if isinstance(val, property)
+        }
         carrier_fields = {
             f.name for f in dataclasses.fields(CheckpointTuple)
         }

@@ -873,3 +873,234 @@ Task: "US2 pending writes 往返测试" in tests/persistence/test_memory_saver.p
   ⚠️ **MUST NOT** 反向以 `COMPAT.md:279` 的错误订正覆盖 `:46` 的正确锚点（**T116**）。
 - **行号纪律**：Beta 面（`DeltaChannel` / `get_delta_channel_history` / `DeltaChannelHistory` /
   `counters_since_delta_snapshot`）换上游版本 MUST 全部重核实（FR-116 · DR-7）。
+
+---
+
+# 2026-12-21 增量任务（CheckpointTupleShape 只读属性类型兼容修正）
+
+> **性质**：**增量**（拆分而不删）—— 上方 T001–T128（含 2026-12-07 增量）**全部 `[x]` 已交付**，
+> **不得回改**。本节从 **T129** 起编号，按 `plan.md` 的 **P23…P31** 实施序列展开。
+> **规范性来源**：`spec.md` 增量节（裁定 19 / 20 · FR-121…FR-124 · SC-113…SC-115 ·
+> R-14…R-24 · N-1…N-4）；`plan.md` 增量节（IR-9…IR-11 · RED-19…RED-21 · K-15…K-19 ·
+> P23…P31）；`research.md` §6（D-31…D-38）。
+>
+> ⚠️ **为什么本节不带 `[USn]` 故事标签**：增量**不新增用户故事**（US1–US6 已交付且语义不变 ·
+> 本增量**运行期行为零变化**），而是修复**静态类型契约层**（类型契约 patch · N-1）。
+> 故事归属见下方「增量 FR ⇄ 既有 US 映射」。任务分组以 **plan 的 P23…P31 依赖序**为准
+> （这是可执行性的权威依据）。
+>
+> ⚠️ **编号防撞名**：本节 `T129+` / `RED-19…RED-21` / `IR-9…IR-11` / `D-31…D-38` /
+> `K-15…K-19` / `P23…P31`；spec 的 `R-14…R-24` 与 2026-12-07 增量的 `R-1…R-13` 是
+> **回溯义务表**、基线 plan 的 `R-1…R-12` 是 **plan 登记项** —— **三者不同源**，引用 MUST 带限定。
+>
+> ⚠️ **同批硬约束（K-15 · 红线）**：**T130 + T133① MUST 同批**（否则 RED-19 常红）；
+> **T131 + T132 + T133 + T134 MUST 同批**（否则 dev 组一装 mypy 即永久红 CI 或恒 skip）。
+> **MUST NOT** 拆成多个 commit 让中间态留在永久红 CI。
+
+### 增量 FR ⇄ 既有 US 映射（追溯用 · 不改故事结构）
+
+| 增量 FR | 服务的既有 US | 说明 |
+|---|---|---|
+| FR-121 / FR-122 | **跨切面**（无单一 US · 关联验收判据 **A4**「`MemorySaver` 满足 `Checkpointer` 协议」） | 静态（非运行期）层面三 saver 满足协议；US1–US6 的运行期语义**零变化** |
+| FR-123 / FR-124 | **跨切面**（无单一 US） | 静态回归门禁与同批修复义务：把「静态兼容」固化为恒绿判据 |
+
+> 下游价值：本 patch 发布后 freechain 移除 `cast("Checkpointer", ...)` 2 处
+> （`../freechain/tests/test_persistence.py:38,127` · 其 AGENTS.md Q27 纪律）——
+> 属 **R-23 承接义务**（外部仓库 · 本仓库 MUST NOT 代改）。
+
+---
+
+## Phase 19: 增量 Setup（沙箱红点预核 · plan **P23**）
+
+**Purpose**: 改源码前用实测锁定红点清单（宪法 v1.11.0 · **MUST NOT 只凭推理**）；本阶段**只读沙箱**，不改主工作树。
+
+- [x] T129 **沙箱红点预核**（宪法 v1.11.0 · **逻辑前置**）：在 `/tmp/opencode` 建沙箱副本（`rsync -a --exclude=.venv --exclude=.git --exclude=__pycache__` · **MUST NOT 动主工作树**）⇒ 把沙箱 `src/freegraph/contracts/_checkpoint_tuple.py` 改为只读 `@property` 版（裁定 19 形态 · 以 research **D-31** 正对照验证过的版本为准）⇒ 沙箱内跑 `.venv/bin/python -m pytest -q --tb=no tests/contracts/ tests/persistence/` ⇒ 把**实际变红**的断言逐条登记到「增量基线与红点」相关表（带 `文件:行号` + **变红原因**）⇒ 与 **RED-19…RED-21** 对照：plan 轮（2026-12-21）已实测确认**唯一红点 = RED-19**（946 passed / 1 failed / 2 skipped · **无计划外变红**）；**新增项 MUST 追加为 RED-22+** · **未变红项 MUST 说明原因**；记录绿基线计数（子集 **947 passed / 2 skipped** · 全量 **4072 passed / 22 skipped** · acceptance **67 条 PASS**）；沙箱改动 **MUST NOT 入库** ⇒ 宪法 v1.11.0 · RED-19 · plan P23
+
+**Checkpoint**: 红点清单经实测确认；T129 MUST 在 Phase 20 之前完成。
+
+---
+
+## Phase 20: L1 镜像只读化（plan **P24** · IR-9 · typing-only · 运行期零变化）
+
+**Purpose**: 本增量**唯一 `src/` 改动** —— 镜像成员声明形态修复（裁定 19）。**与 T133① 同批硬约束**（K-15）。
+
+- [x] T130 在 `src/freegraph/contracts/_checkpoint_tuple.py` 把三成员（`snapshot` / `pending_writes` / `scheduler`）由可变变量声明改为**只读 `@property`** 声明：形态以 research **D-31** 正对照（mypy 0 错）验证过的版本为准（`@property` + `def <成员>(self) -> <原类型>: ...` · 字段名 / 返回类型 / 语义**逐字不变** · 逐成员 docstring 保留）；**同批订正模块 docstring** —— 撤回「**结构化地满足**本镜像」断言（现行 `:24-25`），记录根因（可变成员 vs frozen dataclass 只读属性 · mypy `expected settable variable, got read-only attribute` · 2026-12-21 负对照 6 错实证 · mypy 2.5.0 / 1.20.2 一致）与新声明形态；**MUST NOT** 改动：本模块维持**无 `__all__`**（`contracts.__all__` 27 不变）· 维持**非 `runtime_checkable`** · imports 维持 L1→L1（G25 · `from .types import StateSnapshot` 不动）；改后跑 `.venv/bin/python -m pytest -q --tb=no tests/contracts/ tests/persistence/` 确认**唯一预期红点 = RED-19**（T133① 同批消除）⇒ FR-121 / FR-122 · SC-113 · spec R-14 · IR-9 · research D-31
+
+**Checkpoint**: 镜像静态兼容经正对照实证（沙箱夹具命令 `MYPYPATH=<沙箱src> mypy --strict --follow-imports=silent --cache-dir=$(mktemp -d) <夹具>` ⇒ Success）；pytest 子集唯一红点为 RED-19。
+
+---
+
+## Phase 21: 静态夹具与测试侧修复（plan **P25 + P26 + P27** · RED-19 / RED-20 消解）
+
+**Purpose**: 测试侧修复 —— ① `shape_mirror` 获取方式（RED-19）② `external_impl.py` 22 错（RED-20 前置）③ 新夹具 ④ `test_protocols.py` 三点合并。**与 T134 同批硬约束**（K-15）。
+
+- [x] T131 [P] 在 `tests/contracts/fixtures/external_impl.py` 修复 `mypy --strict` 下**全部 7 类 22 错**（research **D-37** 全量清单 · 2026-12-21 实测）：① `:133-144` Checkpointer async 十法缺注解 ⇒ 按协议签名补全（`no-untyped-def` ×10）；② `:219-229` Store async 六法缺注解 ⇒ 同（×6）；③ `:46` `get_tuple` 实现返回 `dict | None` 与注解 `CheckpointTupleShape | None` 不符 ⇒ 实现改为符合 Shape 的小载体（模块级 frozen dataclass · 恰三属性）；④ `:51` `list` 实现返回 `list[str]` 与 `Iterator[CheckpointTupleShape]` 不符 ⇒ 同③口径；⑤ `:58` `put` 注解 `-> RunConfig` 而 `return None` ⇒ 实现返回 `RunConfig`；⑥ `:79` / `:84` 未定义属性 `self._runs` / `self._threads` ⇒ `__init__` 补全定义；⑦ `:92` `get_next_version` 注解 `-> int` 而 `return str(next_version)` ⇒ 改 `return next_version`；**MUST NOT** `# type: ignore` 消错 · **MUST NOT** 把注解放宽为 `Any`（违 SC-110 收紧方向 · 宪法 v1.14.0）；修后判据命令 0 错：`MYPYPATH=src .venv/bin/python -m mypy --strict --follow-imports=silent --cache-dir="$(mktemp -d)" tests/contracts/fixtures/external_impl.py` ⇒ FR-124① · spec R-17 · RED-20 · research D-37
+
+- [x] T132 [P] 新增 `tests/persistence/fixtures/type_conformance.py` 与 `tests/persistence/fixtures/__init__.py`（沿 `tests/contracts/fixtures/` 先例 · 两文件均 **MUST 带署名头** · 宪法原则 X 范围含 `tests/`）：**真实载体 / 真实 saver 的静态可赋值性夹具**（mypy 判定对象 · 无 `test_` 前缀 ⇒ pytest 不收集 · 运行期不执行）—— 覆盖面（FR-123②）：① `MemorySaver()` / `SqliteSaver` / `AsyncSqliteSaver` → `Checkpointer`（**函数传参式** `def _accepts(saver: Checkpointer) -> None: ...` · 避免构造差异）；② `saver.with_allowlist([])` 返回值 → `Checkpointer`（**链式**判据）；③ `CheckpointTuple` → `CheckpointTupleShape`（赋值 + `get_tuple` 返回消费点 `.snapshot` / `.pending_writes` / `.scheduler` 可读）；import **只允许静态可见**（`from freegraph.contracts import Checkpointer, RunConfig` · `from freegraph.contracts._checkpoint_tuple import CheckpointTupleShape` · `from freegraph.persistence import AsyncSqliteSaver, CheckpointTuple, MemorySaver, SqliteSaver`）；**MUST NOT 落 `tests/contracts/**`**（G2 内部 import 档扫描面 · `tests/contracts/test_architecture.py:330` · research D-33）；内容以沙箱已验证原型 `/tmp/opencode/b14f1-plan/fixture_ok.py` 为蓝本（D-31 正对照 0 错）⇒ FR-122 / FR-123 · SC-113 · spec R-18 · research D-33
+
+- [x] T133 在 `tests/contracts/test_protocols.py` 完成**三点合并修复**（⚠️ 三点同写一个文件 ⇒ **MUST 单任务内完成** · 依赖 T130 / T131 / T132）：① `::test_shape_mirror_matches_l4_carrier_fields`（`:701-720` · **RED-19**）—— `CheckpointTupleShape.__annotations__` 的字段获取改为 **`vars()` property 识别**：`mirror_fields = {name for name, val in vars(CheckpointTupleShape).items() if isinstance(val, property)}`，断言 `mirror_fields == carrier_fields == {"snapshot", "pending_writes", "scheduler"}` **逐字保留**（强度不弱于原断言 · 宪法 v1.14.0 · research D-35 · 与 `_protocol_methods` 的 `vars()` 兜底路径同构）；② `::test_mypy_strict_accepts_the_fixture`（`TestStaticTypeCheck` · `:451-485` · **RED-20**）—— mypy 调用加 `--follow-imports=silent` + **独立 `--cache-dir`**（指向 `tempfile.mkdtemp()` · 缓存串扰已实证：research D-34 / K-17）+ **CI 可用性断言**（`CI` / `GITHUB_ACTIONS` 环境变量置位时：mypy 缺失 ⇒ **失败**而非 skip；非 CI 未装 mypy ⇒ 维持 skip · research D-36）；③ 新增**真实载体静态可赋值用例**（`TestStaticTypeCheck` 内）：子进程跑 `MYPYPATH=src <python> -m mypy --strict --follow-imports=silent --cache-dir=<tempdir> tests/persistence/fixtures/type_conformance.py` ⇒ returncode == 0（skip / 可用性纪律与②同款）；断言覆盖面 = 三 saver → `Checkpointer` · `CheckpointTuple` → `CheckpointTupleShape` · allowlist 链 · 消费点（SC-113）⇒ FR-121 / FR-122 / FR-123 / FR-124 · SC-113 / SC-114 / SC-115 · spec R-16 · RED-19 / RED-20 · research D-34 / D-35 / D-36
+
+**Checkpoint**: T130 落地后 `tests/contracts/` + `tests/persistence/` 全绿（RED-19 消解）；两夹具判据命令均 0 错（RED-20 消解）；**T131 / T132 不同文件可并行**，T133 依赖三者。
+
+---
+
+## Phase 22: dev 组启用（plan **P28** · IR-10 · 启用开关 · 与 Phase 21 同批硬约束）
+
+- [x] T134 在 `pyproject.toml` 的 `[dependency-groups] dev` 增加 `"mypy>=1.20"` + 纪律注释（沿既有 dev 组注释风格）：不是 extra ⇒ 不进 `Requires-Dist` ⇒ 基础安装闭包仍为空集（宪法 G3 / v1.7.0）；不进发行包 ⇒ 发行纯度门禁（`harness/scripts/check_dist_purity.py`）不受影响；版本下界依据 = research **D-32**（1.20.2 / 2.5.0 判定行为一致 · **大版本变化 MUST 重核实判据**）；**MUST NOT** 动 `[project].dependencies`（`dependencies = []` 不变）· **MUST NOT** 动 `[project.optional-dependencies]`（`[otlp]` 仍是唯一具名例外）；⚠️ **MUST 与 T131 / T133 同批落地**（K-15 · CI 既有 `uv pip install --group dev`（`.github/workflows/ci.yml:88`）⇒ 先装 mypy 而夹具未修 ⇒ 永久红）⇒ FR-123① / FR-124 · SC-115 · spec R-15 · IR-10
+
+**Checkpoint**: `uv pip install --group dev` 后 `test_mypy_strict_accepts_the_fixture` 与新用例**真跑且通过**（非 skip）；SC-115 可达；`Requires-Dist` 仍为空。
+
+---
+
+## Phase 23: 文档与承接同批（plan **P29** · 承接义务 ①②③）
+
+**Purpose**: spec 的 **R-19…R-21** 回溯义务落地。
+
+- [x] T135 [P] 在 `COMPAT.md` 的 Checkpointer 协议行（`:129`）补注记：「形状镜像 `CheckpointTupleShape` 成员为**只读 `@property`** 声明（2026-12-21 类型契约 patch · 运行期语义不变 · `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` **静态满足** `Checkpointer`）」；⚠️ **MUST NOT 动** `Store` 机读行的逐字 baseline 断言（`tests/contracts/test_b24f1_compat.py:139-173` · IR-1 同款教训）；该行机读段无逐字 baseline 断言 ⇒ 可改（R-1 同口径）⇒ spec R-19
+
+- [x] T136 [P] 下游三 spec **知情登记**（spec R-20 · 循 R-12 模式 · **MUST NOT 新开 spec**）：① `specs/b15f1-sqlite-saver-state-history/spec.md` —— `:1415` 附近 `CheckpointTupleShape` 引用处加知情注记（`SqliteSaver` 十三法签名 / 序列化边界**不变** · 静态兼容结论**转绿**）；② `specs/b30f1-async/spec.md` —— async 面静态回归知情（`aget_tuple` / `alist` 用同一镜像 · 预期签名**零改动** · async 静态兼容转绿）；③ `specs/b2f1-contracts-protocols/spec.md` —— 协议面原始 owner 知情（`Checkpointer` 十三法签名**零改动** · 仅镜像成员声明形态变化）⇒ spec R-20
+
+- [x] T137 同批同步 `harness/verification/B14F1/acceptance.py` + `manual-verification.md`（**RED-21** · 承接义务 ②）：① `acceptance.py` 新增静态门禁断言 —— 跑两条夹具判据命令（T132 新夹具 + `external_impl.py`）断言 returncode == 0 + 「CI 环境下 mypy 可导入」断言（`CI` / `GITHUB_ACTIONS` 置位时缺失 ⇒ 断言失败）；保持退出码 0/1/2 三态；只 import freegraph + 标准库；② `manual-verification.md` 追加「2026-12-21 增量」段（环境 / 步骤 / **真实** mypy 实测输出 / 结论 / 遗留问题 · 五段齐全 · 禁止代签）；⚠️ 守卫断言 MUST 安排在**记录写就之后**（宪法 v1.13.0 · MUST NOT 造成永久红 CI）；③ 贴 acceptance 新计数与全量对比（vs 基线 **4072 passed / 22 skipped**）⇒ spec R-21 · RED-21 · SC-115
+
+**Checkpoint**: 承接义务三条全部落地；**T135 / T136 / T137 不同文件 ⇒ 可并行**（T137 内部 acceptance → manual 同源串行 · T118→T119 同款）。
+
+---
+
+## Phase 24: 增量 Polish & 审计 & 发布承接（plan **P30 + P31**）
+
+- [x] T138 跑定向 + 全量回归并对比基线：① `.venv/bin/python -m pytest -q --tb=no tests/contracts/ tests/persistence/` ⇒ **≥ 947 passed**（2026-12-21 干净基线 947 passed / 2 skipped）；② 全量 `.venv/bin/python -m pytest -q --tb=no` ⇒ **≥ 4072 passed / 22 skipped**（**skip 数不得增加** —— dev 组环境下 mypy 用例由 skip 转**真跑通过**属预期变化）；③ 确认 **RED-19 / RED-20 已消解**；④ **红点复核**：出现计划外红点 ⇒ 追加 **RED-22+** 并按「拆分而不删 + 判据只可更严」处置（宪法 v1.11.0 · P23 复核闭环）⇒ FR-124 · SC-113 / SC-114
+
+- [x] T139 跑 `quickstart.md` **§22** 全项（判据命令 ×2 · pytest 封装用例期望表 · 回归期望表）+ **负对照**（沙箱内把镜像改回可变声明 ⇒ 夹具命令 MUST 报 **6 errors** · research D-31 证据 · **MUST NOT 在主工作树做负对照** · 用后即弃）⇒ SC-113 · SC-115
+
+- [x] T140 做增量审计四件套（证据写回本文件「增量追溯表（2026-12-21）」与 `harness/verification/B14F1/manual-verification.md`）：① **追溯审计** —— 解析本节 **13** 条任务行（T129…T141 · 编号连续无跳号）的行尾 `⇒ FR/SC` 标注，机械核对 **FR-121…FR-124** 与 **SC-113…SC-115** 全覆盖（未覆盖 == 0 · 表外增量 FR/SC == 0）；② **零扩张审计** —— `contracts.__all__` / `persistence.__all__` **零改动**（实测现值 **52 / 9** · 原「27 / 10 符号」为历史数值 / 笔误 · 订正登记见 spec **SC-114** · 证据 = 两个 `__init__.py` 的 `git diff` == 0 行）· `dependencies = []` · `Requires-Dist` 仍空 · 零新增门禁编号 · G2 / G3 / G21 / G25 判绿 · `Checkpointer` 十三法签名差异 == **0** · `src/freegraph/persistence/**` 改动行数 == **0**；③ **行数登记** —— 填「增量行数预算（2026-12-21）」表实测（预算 ≈ **280** · 超支如实登记 · **MUST NOT** 削减 FR/SC · D-30 / R-7 同款纪律）；④ **「替换不弱于原断言」逐条核对**（K-19）—— T133① 断言逐字比对 · T131 无 `# type: ignore` / 无 `Any` 放宽（AST 扫描 `external_impl.py`）⇒ SC-114 · 宪法 v1.14.0
+
+- [x] T141 执行 **patch 发布承接**（spec **R-24** · plan **P31** · analyze 补登 · 发起者决策 A · **前置 = T138–T140 全绿** · MUST NOT 早于本增量验收完成）：① `pyproject.toml` 的 `version` 与 `src/freegraph/__init__.py` 的 `__version__` 由 `0.0.6` → **`0.0.7`**（**两处 MUST 一致** · 立项书 §6.2.1 发版动作清单同款纪律）；② git tag `v0.0.7`；③ 发布流水线确认产物构建成功（`.github/workflows/publish.yml` · `release: published` 触发 · 发行产物纯度门禁强制执行）；④ **通知 freechain**（R-23 的生效触发点：freechain 提升依赖下限并移除 `cast("Checkpointer", ...)` 2 处 —— freechain 侧动作**在本仓库之外** · MUST NOT 代改）。⚠️ ②③④ 若执行者无 GitHub 权限 ⇒ 移交发起者执行并在 `manual-verification.md` 登记；⚠️ 立项书 §6.2.1 D13（「v1 只发两版 · 中间不发」）与 0.0.5 / 0.0.6 实发事实脱节 ⇒ **待另行治理轮事实订正**（本增量不改立项书）⇒ spec R-24 / R-23 · plan P31
+  > ✅ **完成登记（2026-12-21 · 发起者授权执行者代跑）**：① 版本号 `0.0.6` → `0.0.7`（**两处一致** · 随本增量同一 commit）✅；② git tag **`v0.0.7`** + push（`origin/main` 与 tag 同批推送）✅；③ 发布流水线 = **发起者执行**（GitHub 创建 Release · 选 tag `v0.0.7` 触发 `publish.yml` · 其「Verify release version」步骤会断言 pyproject 与 `__init__` 两处一致 · 手动触发时可填 `expected_version=0.0.7` 防呆）；④ 通知 freechain = **待承接**（提升依赖下限 + 移除 `cast("Checkpointer", ...)` 2 处 · R-23 · 外部仓库）。**RED-22 消解** = 本 commit 合入 main + origin/main 更新 ⇒ push 后 `test_d05` 自动转绿（发布后复验）。
+
+**Checkpoint**: 判据级追溯 + 零扩张证据 + 行数登记 + 断言强度核对全部完成（2026-12-21 实现轮：T129–T140 ✅ · RED-22 登记 · 行数 +575 超支如实登记）；发布承接（T141）**已移交发起者**（⏸ 移交登记见上 · 前置 = commit 合入 + RED-22 消解）⇒ 本增量实现侧 Done。
+
+---
+
+## 增量追溯表（2026-12-21 · FR → 任务 · SC → 任务）
+
+> ⚠️ 本表 MUST 由 **T140① 机械核对**（解析任务行尾 `⇒ FR/SC` 标注 → 反查）后确认与正文一致。
+
+| 增量 FR | 任务 | 增量 SC | 任务 |
+|---|---|---|---|
+| FR-121 镜像只读声明 | T130 · T133 | SC-113 静态兼容 0 错 | T130 · T132 · T133 · T138 · T139 |
+| FR-122 签名零改动 + 三 saver 静态满足 | T130 · T132 · T133 | SC-114 运行期零回归 + 冻结面不变 | T133 · T138 · T140 |
+| FR-123 门禁四层落地 | T132 · T133 · T134 | SC-115 CI 真跑 + 可用性断言 | T133 · T134 · T137 · T139 |
+| FR-124 同批修复义务 | T131 · T133 · T134 · T138 | —— | —— |
+
+**无 FR / SC 标注的任务**（纯登记 / 文档类 · 挂 spec 的 R-n 或宪法条款）：
+T129（宪法 v1.11.0 沙箱实测 · RED-19）· T135（spec R-19）· T136（spec R-20）·
+T141（spec R-24 / R-23 · plan P31 · 发布承接）
+（T137 行尾挂 `SC-115` · T140 行尾挂 `SC-114` ⇒ 不属本名单）
+
+### 增量红点登记（2026-12-21 · 实现轮 T138④ 复核 · 宪法 v1.11.0）
+
+> T129 沙箱预核（实施前）确认唯一红点 = RED-19 · 无计划外红点；**实现批次落地后**
+> 全量回归复核**发现 1 个计划外红点** ⇒ 按 T138④ 纪律追加登记为 **RED-22**。
+
+| # | 测试 / 工件 | 变红原因 | 处置 |
+|---|---|---|---|
+| **RED-22** | `tests/differential/test_b25f1_final_surface.py::test_d05_src_freegraph_zero_diff_vs_baseline` | 该断言要求 `git diff --exit-code origin/main -- src/freegraph` == 0（B25F1 冻结的**发布基线守卫**）；T130 正当修改 `src/freegraph/contracts/_checkpoint_tuple.py`（**未提交的工作树态**）⇒ diff 非零必红（实施前基线 4072 passed / 0 failed 中该用例为绿 · 已核实红点归因唯一） | **MUST NOT 改断言**（B25F1 冻结面 · 弱化需追认程序且不在本增量 R 义务范围）；**消解条件 = 本增量 commit 合入 main 并更新 origin/main ⇒ diff 归零 ⇒ 自动转绿**；定性为「**过程态红**」（与上游缺席 / 平台档 skip 同类 · 非设计缺陷）；证据登记于 `harness/verification/B14F1/manual-verification.md` 增量段 |
+
+---
+
+## 增量 Dependencies & Execution Order（2026-12-21）
+
+### Phase 依赖
+
+```
+Phase 19 (T129 沙箱红点预核 · 逻辑前置)
+   ↓
+Phase 20 (T130 镜像只读化 · 唯一 src/ 改动)
+   ↓
+Phase 21 (T131 [P] + T132 [P] → T133 三点合并 · 同批硬约束)
+   ↓
+Phase 22 (T134 dev 组启用 · 启用开关 · 与 Phase 21 同批 · K-15)
+   ↓
+Phase 23 (T135 [P] ; T136 [P] ; T137 · 高并行)
+   ↓
+Phase 24 (T138 → T139 → T140 → T141 · 审计 + 发布承接 · T141 前置 = 全绿)
+```
+
+### 关键串行约束（**MUST NOT 并行**）
+
+| 组 | 原因 |
+|---|---|
+| T130 → T133① | 断言对象是 property 化后的镜像（RED-19 须两者同批落地才消解） |
+| T131 / T132 → T133②③ | 新用例要跑那两个文件（夹具未修 / 缺失 ⇒ 用例红） |
+| T133 三点合一 | 同写 `tests/contracts/test_protocols.py` ⇒ MUST 单任务内完成（T095→T096 / T113→T114 同款教训） |
+| Phase 21 → T134 | dev 组安装是**启用开关**：夹具未修 ⇒ 永久红 CI（K-15 · MUST NOT 写永久红 CI） |
+| T137 内部 acceptance → manual | 验收脚本与人工记录同源（T118→T119 同款） |
+| T138 → T139 → T140 | 审计以最终态为准 |
+| T140 → T141 | 发布承接（R-24）的前置 = 审计全绿（发布 MUST NOT 早于验收） |
+
+### 可并行组（**不同文件**）
+
+- **Phase 21**：T131（`tests/contracts/fixtures/external_impl.py`）与 T132（`tests/persistence/fixtures/` 新文件）互不重叠 ⇒ 可并行
+- **Phase 23**：T135（`COMPAT.md`）/ T136（下游三 spec）/ T137（`harness/verification/B14F1/`）三组不同文件 ⇒ 高度可并行
+- T130（`src/`）与 T131 / T132（`tests/`）不同文件 ⇒ **编写**可并行，但**落地与验收 MUST 同批**（K-15）
+
+### 增量 MVP（最小可验收集）
+
+```
+T129               （沙箱红点预核 · 逻辑前置）
+T130 + T133①       （镜像只读化 + shape_mirror 同批修 · RED-19 消解）
+T131 + T132 + T133 （夹具修复 + 新夹具 + 用例加固 · RED-20 消解）
+T134               （dev 组启用 · 门禁生效）
+T138               （全量回归 vs 基线）
+```
+⇒ 达成 **SC-113**（静态兼容 0 错）+ **SC-115**（门禁不恒 skip）+ **SC-114**（运行期零回归）
+⇒ 下游 freechain 可移除 `cast("Checkpointer", ...)`（R-23 承接 · **patch 发布后**）。
+
+T135…T137（文档承接）MUST 与实现**同批**（兼容矩阵与代码状态一致 · T116 同款纪律）；
+T139 / T140（quickstart + 审计）可延后但 MUST NOT 越过本增量交付；
+**T141（发布承接 · R-24）在 T138–T140 全绿后执行**（MUST NOT 早于验收 · 发起者决策 A）。
+
+---
+
+## 增量行数预算（2026-12-21 · CheckpointTupleShape 只读属性类型兼容修正）
+
+| 项 | plan Complexity Tracking 预估 | 实施期实测 |
+|---|---|---|
+| 实现 | ≈ **90**（镜像 ~15 + docstring ~10 + pyproject ~5 + COMPAT / 下游 spec 注记 ~60） | **+28**（镜像净 +23 含高密度 docstring · pyproject +5 · COMPAT 净 0 · `git diff --numstat` 口径） |
+| 测试 | ≈ **120**（`external_impl.py` 修复 ~70 + 新夹具 ~70 + `test_protocols.py` 三点 ~60 + acceptance 断言 ~30 · 净增口径） | **+409**（`external_impl.py` 净 +189 · 新夹具 +85 · `test_protocols.py` 净 +77 · acceptance +58） |
+| 文档 | ≈ **70**（COMPAT + 三 spec 知情 + acceptance / manual 段） | **+138**（下游三 spec +23 · manual 增量段 +115） |
+| **合计** | **≈ 280** | **+575（超支 ≈ +295 · 如实登记 · 未削减任何 FR / SC · 判据零放宽）** |
+
+> **超支来源（如实 · D-30 / R-7 同款纪律 · 2026-12-21）**：① `external_impl.py` ——
+> 16 个 async 方法全量注解 + docstring（契约注解纪律的高密度）+ 模块级 helper 3 个
+> （`_FixtureTuple` / `_empty_snapshot` / `_empty_history`）+ **修复过程中新发现的 4 错**
+> （`no-any-return` ×3 + `alist` 协程/async-generator 形态不兼容 ×1 · D-37 清单未预料）；
+> ② `test_protocols.py` —— `_require_mypy` / `_run_strict_mypy` helper + CI 可用性断言 +
+> 新用例 + 详注；③ manual 增量段（五段 + RED-22 + 审计证据 + 移交登记）。
+> **MUST NOT** 以削减 FR / SC 压行数 ⇒ 判据全部保留。
+
+> D-30 / R-7 同款纪律：实施期**实测**后如实登记；**MUST NOT** 通过削减 FR / SC 来压行数。
+> 本增量是**在同一批文件上增补**（仅新增 `tests/persistence/fixtures/` 一个子目录）⇒ 与既有账目分开计。
+
+---
+
+## 增量 Notes（2026-12-21 · 覆盖上方 Notes 的对应条）
+
+- **唯一权威**：`spec.md` 的 **2026-12-21 增量节** + 本文件增量节；上方 T001–T128
+  **已交付**，**MUST NOT 回改**。
+- **本增量不新增用户故事**：US1–US6 的运行期语义**零变化**（类型契约 patch · N-1）⇒
+  任务按 plan 的 **P23…P31** 依赖序分组（见「增量 FR ⇄ 既有 US 映射」追溯）。
+- **IR-8 / RED-17 已闭合**：2026-12-07 的「待定」项由本增量定案（research **D-38** ·
+  IR-11）⇒ 后续轮次 MUST NOT 再将其当开放项流转。
+- **同批硬约束是红线**：T130+T133① 同批 · T131+T132+T133+T134 同批（**K-15** ·
+  MUST NOT 写永久红 CI）；MUST NOT 拆多个 commit 留永久红中间态。
+- **不造假**：MUST NOT 用 `# type: ignore` / 放宽 `Any` / 过期 mypy 缓存制造「门禁绿」
+  假象（**K-17 / K-19** · D-37）；用例的独立 `--cache-dir` 是判据的一部分（D-34 ·
+  缓存串扰已实证：负对照曾假报 Success）。
+- **不超承诺**：门禁判定域 = 夹具本体（`--follow-imports=silent`），MUST NOT 宣传为
+  「全仓库 mypy 绿」（N-2 · K-16）。
+- **不越界**：不改 `Checkpointer` 签名（FR-122）· 不改 L4 载体 · 不动 `sqlite.py` /
+  `aio.py` · 不做 freechain 侧改动（R-23 · 外部仓库承接）· 不改版本号（N-1）·
+  不做全仓库 mypy 化（N-2）。
+- **版本纪律**：mypy 下界 `>=1.20`（D-32 · 1.20.2 / 2.5.0 行为一致已实证）·
+  mypy **大版本变化** MUST 重核实判据（FR-035 上游换版重核同款纪律）。

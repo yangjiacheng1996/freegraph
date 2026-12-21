@@ -15,16 +15,83 @@
 IR-2）起**已冻结** ⇒ 夹具注解**跟随协议**收紧（``CheckpointTupleShape`` 为 L1
 私有形状镜像 · typing-only）；其余**未冻结部分**（载荷 / 命名空间载体）
 仍用 ``Any`` 占位，与协议侧保持一致。
+
+**2026-12-21 修复记录（B14F1 增量 · spec R-17 · research D-37 · RED-20）**：
+dev 组加入 ``mypy>=1.20`` 后本夹具由「恒 skip」转 ``--strict`` **真跑** ⇒
+同批修复全部 **7 类 22 错**：① Checkpointer async 十法缺注解 ⇒ 按协议签名
+逐字补全；② Store async 六法缺注解 ⇒ 同①；③ ``get_tuple`` 实现返回 ``dict``
+与注解 ``CheckpointTupleShape | None`` 不符 ⇒ 改返回 ``_FixtureTuple``（符合
+镜像的最小载体）；④ ``list`` 实现返回 ``list[str]`` 与
+``Iterator[CheckpointTupleShape]`` 不符 ⇒ 同③；⑤ ``put`` 注解 ``-> RunConfig``
+而实现 ``return None`` ⇒ 改返回 ``RunConfig``；⑥ ``delete_for_runs`` /
+``copy_thread`` 引用未定义属性 ``_runs`` / ``_threads`` ⇒ ``__init__`` 补全；
+⑦ ``get_next_version`` 注解 ``-> int`` 而实现 ``return str(...)`` ⇒ 改返回
+``int``。修复纪律：**MUST NOT** ``# type: ignore`` 消错 · **MUST NOT** 把注解
+放宽为 ``Any``（宪法 v1.14.0 · K-19）。
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
-from freegraph.contracts import Checkpointer, RunConfig, Span, Store, TraceSink
+from freegraph.contracts import (
+    Checkpointer,
+    RunConfig,
+    Span,
+    StateSnapshot,
+    Store,
+    TraceSink,
+)
 from freegraph.contracts._checkpoint_tuple import CheckpointTupleShape
+from freegraph.contracts._delta import DeltaChannelHistory
 from freegraph.contracts.store import Op, Result
+
+
+@dataclass(frozen=True)
+class _FixtureTuple:
+    """符合 ``CheckpointTupleShape`` 的**最小载体**（仅夹具用 · 三只读属性）。
+
+    2026-12-21 增量（裁定 19 连带 · research D-37 类③④）：镜像成员为**只读
+    ``@property``** 后，``get_tuple`` / ``list`` 的返回值 MUST 是结构符合镜像
+    的载体 —— 原实现返回 ``dict`` / ``list[str]`` 不过 ``mypy --strict``。
+    """
+
+    snapshot: StateSnapshot
+    pending_writes: tuple[tuple[str, str, Any], ...]
+    scheduler: dict[str, Any]
+
+
+def _empty_snapshot() -> StateSnapshot:
+    """最小 ``StateSnapshot``（8 字段全空 / 缺省 · **无业务含义** · 仅夹具用）。"""
+    return StateSnapshot(
+        values={},
+        next=(),
+        config=RunConfig(),
+        metadata=None,
+        created_at=None,
+        parent_config=None,
+        tasks=(),
+        interrupts=(),
+    )
+
+
+async def _empty_history() -> AsyncIterator[CheckpointTupleShape]:
+    """空历史的 async 迭代器（夹具 stub · 模块级私有）。
+
+    2026-12-21 修复（RED-20 连带 · research D-37 类①的形态细化）：协议的
+    ``alist`` 是**协程函数**（调用返回 ``Coroutine[..., AsyncIterator[...]]``）
+    ⇒ **async generator 形态**（方法体直接 ``yield``）与协议在 mypy 结构检查下
+    **不兼容**（已实证）⇒ 夹具改用「协程返回 async 迭代器」形态（调用方
+    ``await alist(...)`` 的协议不变 · 空历史语义不变）。
+    """
+    if False:  # pragma: no cover —— 仅为保持 async generator 形态
+        yield _FixtureTuple(
+            snapshot=_empty_snapshot(),
+            pending_writes=(),
+            scheduler={},
+        )
 
 
 class InMemoryCheckpointer:
@@ -39,23 +106,46 @@ class InMemoryCheckpointer:
         self._snapshots: dict[str, dict[str, Any]] = {}
         self._writes: dict[str, list[Any]] = {}
         self._versions: dict[str, int] = {}
+        # 2026-12-21 增量（research D-37 类⑥）：补全 ``delete_for_runs`` /
+        # ``copy_thread`` 引用的属性定义（原为未定义属性 · attr-defined 必错）。
+        self._runs: dict[str, Any] = {}
+        self._threads: dict[str, dict[str, Any]] = {}
 
     def get_tuple(self, config: RunConfig) -> CheckpointTupleShape | None:
-        """取回**最新**快照。"""
+        """取回**最新**快照（2026-12-21 修复：返回符合镜像的最小载体或 ``None``）."""
         thread_id = config.thread_id or ""
-        return self._snapshots.get(thread_id)
+        stored = self._snapshots.get(thread_id)
+        if stored is None:
+            return None
+        return _FixtureTuple(
+            snapshot=_empty_snapshot(),
+            pending_writes=(),
+            scheduler=dict(stored),
+        )
 
     def list(self, config: RunConfig, *args: Any, **kwargs: Any) -> Iterator[CheckpointTupleShape]:
-        """列举**历史**快照。"""
+        """列举**历史**快照（2026-12-21 修复：返回符合镜像载体的迭代器）."""
         thread_id = config.thread_id or ""
-        return list(self._snapshots.get(thread_id, {}))
+        stored = self._snapshots.get(thread_id)
+        if not stored:
+            return iter(())
+        return iter(
+            [
+                _FixtureTuple(
+                    snapshot=_empty_snapshot(),
+                    pending_writes=(),
+                    scheduler={},
+                )
+                for _ in stored
+            ]
+        )
 
     def put(self, config: RunConfig, *args: Any, **kwargs: Any) -> RunConfig:
-        """写入一个**快照**。"""
+        """写入一个**快照**（2026-12-21 修复：按注解返回 ``RunConfig`` · 原 ``return None``）."""
         thread_id = config.thread_id or ""
         payload = args[0] if args else kwargs.get("checkpoint")
         self._snapshots.setdefault(thread_id, {})["latest"] = payload
-        return None
+        return RunConfig(thread_id=config.thread_id)
 
     def put_writes(self, config: RunConfig, *args: Any, **kwargs: Any) -> None:
         """写入**待写入数据**（pending writes）。"""
@@ -83,13 +173,13 @@ class InMemoryCheckpointer:
         ``langgraph/checkpoint/base/__init__.py:374``（2026-12-07 重测订正））。"""
         self._threads[target_thread_id] = dict(self._threads.get(source_thread_id, {}))
     def get_next_version(self, *args: Any, **kwargs: Any) -> int:
-        """生成**下一个版本号**（单调递增）。"""
+        """生成**下一个版本号**（单调递增 · 2026-12-21 修复：按注解返回 ``int`` · 原 ``return str(...)``）."""
         thread_id = kwargs.get("thread_id") or (args[0] if args else "")
         if thread_id is None:
             thread_id = ""
         next_version = self._versions.get(thread_id, 0) + 1
         self._versions[thread_id] = next_version
-        return str(next_version)
+        return next_version
 
     # ── 2026-12-04 v1.0 契约完整性增量（spec FR-202 · tasks T069）──────────
     # 夹具只需**结构判定为真**（runtime_checkable 只比对方法名存在性）——
@@ -130,18 +220,75 @@ class InMemoryCheckpointer:
         )
 
     # ── B30F1 async 十法（stub · 夹具仅满足结构化协议）──
-    async def aget(self, config): return None
-    async def aget_tuple(self, config): return None
-    async def alist(self, config=None, *, filter=None, before=None, limit=None):
-        if False:
-            yield None
-    async def aput(self, config, *, values, metadata): return config
-    async def aput_writes(self, config, *, writes, task_id, task_path=""): return None
-    async def adelete_thread(self, thread_id): return None
-    async def adelete_for_runs(self, run_ids): return None
-    async def acopy_thread(self, source_thread_id, target_thread_id): return None
-    async def aprune(self, thread_ids, *, strategy="keep_latest"): return None
-    async def aget_delta_channel_history(self, *, config, channels): return {}
+    # 2026-12-21 增量（research D-37 类①）：按 ``protocols.py`` Checkpointer async
+    # 十法签名**逐字**补全注解（mypy --strict ``disallow_untyped_defs``）——
+    # 参数名 / 顺序 / 类型与协议一致；stub 语义不变（显式空返回 · 非静默）。
+
+    async def aget(self, config: RunConfig) -> StateSnapshot | None:
+        """取回单个快照（夹具 stub · 显式 ``None``）."""
+        return None
+
+    async def aget_tuple(self, config: RunConfig) -> CheckpointTupleShape | None:
+        """取回检查点元组（夹具 stub · 显式 ``None``）."""
+        return None
+
+    async def alist(
+        self,
+        config: RunConfig | None = None,
+        *,
+        filter: Mapping[str, Any] | None = None,
+        before: RunConfig | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[CheckpointTupleShape]:
+        """列举历史（夹具 stub · 空历史 · **协程形态**兼容协议 · 2026-12-21 修复）."""
+        return _empty_history()
+
+    async def aput(
+        self,
+        config: RunConfig,
+        *,
+        values: Mapping[str, Any],
+        metadata: Mapping[str, Any],
+    ) -> RunConfig:
+        """写快照（夹具 stub · 返回原 config）."""
+        return config
+
+    async def aput_writes(
+        self,
+        config: RunConfig,
+        *,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        """写待写入数据（夹具 stub）."""
+        return None
+
+    async def adelete_thread(self, thread_id: str) -> None:
+        """删除线程（夹具 stub）."""
+        return None
+
+    async def adelete_for_runs(self, run_ids: Sequence[str]) -> None:
+        """删除运行（夹具 stub）."""
+        return None
+
+    async def acopy_thread(
+        self, source_thread_id: str, target_thread_id: str
+    ) -> None:
+        """复制线程（夹具 stub）."""
+        return None
+
+    async def aprune(
+        self, thread_ids: Sequence[str], *, strategy: str = "keep_latest"
+    ) -> None:
+        """裁剪（夹具 stub）."""
+        return None
+
+    async def aget_delta_channel_history(
+        self, *, config: RunConfig, channels: Sequence[str]
+    ) -> Mapping[str, DeltaChannelHistory]:
+        """取增量通道历史（夹具 stub · 空映射）."""
+        return {}
 
 
 
@@ -215,18 +362,60 @@ class InMemoryStore:
             results.append(op)
         return results
 
-    # ── B30F1 async 六法（stub）──
-    async def aget(self, namespace, key, *, refresh_ttl=None):
+    # ── B30F1 async 六法（stub · 同步面委托链照抄）──
+    # 2026-12-21 增量（research D-37 类②）：按 ``protocols.py`` Store async 六法
+    # 签名**逐字**补全注解（mypy --strict ``disallow_untyped_defs``）。
+    async def aget(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        *,
+        refresh_ttl: bool | None = None,
+    ) -> Any:
+        """取一项（夹具 stub · 委托同步面）."""
         return self.get(namespace, key)
-    async def asearch(self, namespace_prefix, /, *, query=None, filter=None, limit=10, offset=0, refresh_ttl=None):
+    async def asearch(
+        self,
+        namespace_prefix: tuple[str, ...],
+        /,
+        *,
+        query: str | None = None,
+        filter: dict[str, Any] | None = None,
+        limit: int = 10,
+        offset: int = 0,
+        refresh_ttl: bool | None = None,
+    ) -> Any:
+        """前缀检索（夹具 stub · 委托同步面）."""
         return self.search(namespace_prefix)
-    async def aput(self, namespace, key, value, index=None, *, ttl=None):
-        return self.put(namespace, key, value)
-    async def adelete(self, namespace, key):
-        return self.delete(namespace, key)
-    async def alist_namespaces(self, *, prefix=None, suffix=None, max_depth=None, limit=100, offset=0):
-        return self.list_namespaces(prefix=prefix)
-    async def abatch(self, ops):
+    async def aput(
+        self,
+        namespace: tuple[str, ...],
+        key: str,
+        value: dict[str, Any],
+        index: bool | list[str] | None = None,
+        *,
+        ttl: Any = None,
+    ) -> None:
+        """写一项（夹具 stub · 委托同步面 · 2026-12-21 修复 no-any-return）."""
+        self.put(namespace, key, value)
+        return None
+    async def adelete(self, namespace: tuple[str, ...], key: str) -> None:
+        """删除一项（夹具 stub · 委托同步面 · 2026-12-21 修复 no-any-return）."""
+        self.delete(namespace, key)
+        return None
+    async def alist_namespaces(
+        self,
+        *,
+        prefix: tuple[str, ...] | None = None,
+        suffix: tuple[str, ...] | None = None,
+        max_depth: int | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[tuple[str, ...]]:
+        """列命名空间（夹具 stub · 委托同步面 · 2026-12-21 修复 no-any-return）."""
+        return list(self.list_namespaces(prefix=prefix))
+    async def abatch(self, ops: Iterable[Op]) -> list[Result]:
+        """批量执行（夹具 stub · 委托同步面）."""
         return self.batch(ops)
 
 

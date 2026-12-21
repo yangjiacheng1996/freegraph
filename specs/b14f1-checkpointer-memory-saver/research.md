@@ -595,3 +595,130 @@
   - 砍 `_DeltaSnapshot` 与回放原语 ⇒ **否决**：`copy_thread` 的完整父链与 D-22 的跳过判定无从落地。
   - 新建独立包承接增量 ⇒ **否决**：层注册表零改动原则 + 无必要的冻结面扩张。
 - **与 spec 的对应**：tasks 行数预算（R-7 同款）· R-8 / R-10 · SC-111 的验收前置。
+
+---
+
+## §6 增量研究（2026-12-21 · D-31…D-38 · CheckpointTupleShape 只读属性类型兼容修正）
+
+> 规范性来源：spec `## 2026-12-21 B14F1 增量`（裁定 19 / 20 · FR-121…FR-124 ·
+> SC-113…SC-115 · R-14…R-23）。本节是 **plan 阶段的研究与实证记录**
+> （沙箱 / 本地实测 · 宪法原则 VIII 证据纪律 + v1.11.0 红点实测化义务）。
+> 沙箱位置：`/tmp/opencode/b14f1-plan/`（一次性 · 不入仓库）。
+
+### D-31 · 修法沙箱复核（根因复现 + 修复验证）
+
+- **Decision**：缺陷根因**真实**（与 spec 增量 §0 记载一致）；裁定 19 的修法
+  （镜像三成员改只读 `@property`）经**沙箱正负对照**验证有效。
+- **Rationale**（2026-12-21 实测 · mypy **2.5.0 与 1.20.2 行为一致**）：
+  - **负对照**（主仓库现行可变成员镜像 + 真实载体夹具 ·
+    `MYPYPATH=src mypy --strict --follow-imports=silent <夹具>`）：**6 errors** ——
+    `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver` → `Checkpointer` 赋值不兼容
+    （3 处）· `with_allowlist` 链（1 处）· `CheckpointTuple` → `CheckpointTupleShape`
+    （2 处 · 含 `get_tuple` 消费点）；错误文案逐字
+    `Protocol member CheckpointTupleShape.pending_writes expected settable variable,
+    got read-only attribute` ⇒ 与 spec §0 根因记载逐字吻合。
+  - **正对照**（沙箱镜像改只读 `@property` 版 · 同夹具同命令）：**Success · 0 errors**。
+  - **最小隔离**（stdlib-only mini 实验）：mypy 对「可变变量 Protocol vs
+    `@dataclass(frozen=True, slots=True)`」在 **2.5.0 与 1.20.2 均报错** ⇒ 非版本特例。
+- **Alternatives considered**：
+  - 改 `Checkpointer` 返回类型引用 ⇒ **否决**（spec 裁定 19 · 违 G25 / 裁定 17 收紧结论）。
+  - L4 载体去 frozen ⇒ **否决**（载体零改动硬约束 · 裁定 3 / B10F1 契约 §2）。
+- **与 spec 的对应**：裁定 19 · FR-121 · SC-113。
+
+### D-32 · mypy 版本下界（不设上界钉死 · 大版本变化重核实）
+
+- **Decision**：dev 组约束 = **`mypy>=1.20`**（不设 `<2` 上界）；mypy **大版本变化时
+  MUST 重核实判据**（与 FR-035 / FR-116 的上游换版重核实同纪律）。
+- **Rationale**：2026-12-21 实测 `expected settable variable` 检查行为在 **1.20.2 与
+  2.5.0 一致**（负对照同复现 6 错 · 正对照同 0 错）⇒ 无版本悬崖；钉上界反而制造
+  依赖债（大版本更新需发版协调）。
+- **Alternatives considered**：钉 `mypy<2` ⇒ **否决**（无行为差异实证支撑）。
+- **与 spec 的对应**：FR-123 · R-15。
+
+### D-33 · 新静态夹具的落点（G2 合规分析）
+
+- **Decision**：新夹具落 **`tests/persistence/fixtures/`**（如
+  `tests/persistence/fixtures/type_conformance.py` · 无 `test_` 前缀 ⇒ pytest 不收集 ·
+  **MUST 带署名头**（宪法原则 X 范围含 `tests/`）· 具体文件名由 tasks 轮定）。
+- **Rationale**：G2 内部 import 档扫描范围 = **`src/freegraph/contracts/**` +
+  `tests/contracts/**`**（`tests/contracts/test_architecture.py:330` 实测核对）⇒
+  夹具 MUST NOT 落 `tests/contracts/**`；mypy 夹具需要**静态可见 import**
+  （`importlib` 动态导入对 mypy 是 `Any` ⇒ 无法静态校验可赋值性 ⇒
+  `test_shape_mirror_matches_l4_carrier_fields` 的 importlib 先例**不适用**于
+  mypy 夹具）；`tests/persistence/**` 已有 import `freegraph.persistence` 的成熟先例
+  且不在 G2 扫描面内。
+- **Alternatives considered**：
+  - 落 `tests/contracts/fixtures/` 沿用 importlib 先例 ⇒ **否决**（mypy 无法静态校验）。
+  - 新建顶层 `tests/typecheck/` ⇒ **否决**（无必要的目录约定扩张 · persistence 语义已贴合）。
+- **与 spec 的对应**：FR-123 · R-18。
+
+### D-34 · 判据命令与 mypy 缓存隔离（本轮新实证的风险）
+
+- **Decision**：判据命令 = `MYPYPATH=src mypy --strict --follow-imports=silent <夹具>`；
+  pytest 封装用例 MUST 指定**独立 `--cache-dir`**（如 `tempfile.mkdtemp()`）。
+- **Rationale**：2026-12-21 沙箱实测**实证发现**：正 / 负对照连续运行且不清
+  `.mypy_cache` 时，负对照**假报 Success**（复用了正对照在不同 `MYPYPATH` 下写入的
+  缓存）⇒ 缓存串扰可造成**假阴性**（门禁失效而无感知）；CI fresh checkout 无缓存
+  天然免疫，但本机 / acceptance 脚本 MUST 单点隔离。`--follow-imports=silent`
+  判定域 = 夹具本体（隔离无关存量 `src/` 源码报错 · 发起者验证 + 本轮复核一致）。
+- **Alternatives considered**：要求每次运行前 `rm -rf .mypy_cache` ⇒ **否决**
+  （脆弱易忘 · 独立 cache-dir 是代码级单点保证）。
+- **与 spec 的对应**：FR-123 · R-16 · 风险 K-17。
+
+### D-35 · `test_shape_mirror_matches_l4_carrier_fields` 的字段获取方式
+
+- **Decision**：改为 **`vars()` 类字典识别 property**：
+  `mirror_fields = {name for name, val in vars(CheckpointTupleShape).items() if isinstance(val, property)}`；
+  原断言 `mirror_fields == carrier_fields == {"snapshot", "pending_writes", "scheduler"}`
+  **逐字保留**。
+- **Rationale**：`@property` 化后类 `__annotations__` 变空（**沙箱实测**：断言红
+  `assert set() == {...}` · 且为**唯一**红点 · 无计划外变红）；`vars()` 识别与既有
+  `_protocol_methods` 的 `vars()` 兜底路径（D-26 先例）同构 ⇒ 仓库惯用法一致；
+  断言强度**不弱于**原断言（宪法 v1.14.0「替换 MUST NOT 弱于原断言」）。
+- **Alternatives considered**：`__annotations__` + `__dict__` 双通道兼容取法 ⇒
+  **否决**（双通道引入「两种形态都算过」的歧义 · 单 property 通道足够且更严）。
+- **与 spec 的对应**：裁定 19 已知连带影响 · FR-124③ · R-16①。
+
+### D-36 · CI 环境检测与 mypy 可用性断言
+
+- **Decision**：用例以 `CI` / `GITHUB_ACTIONS` 环境变量判定 CI 环境；CI 环境下
+  mypy 缺失 ⇒ **失败**（非 skip）；非 CI 且未装 mypy ⇒ skip（既有纪律保留）。
+- **Rationale**：spec 裁定 20 第 4 条（发起者补充点 ④）—— 防 dev 组将来误删 mypy 时
+  判据悄然退化为恒 skip；与 B7F1 的 acceptance 腐烂教训同源（承接义务 ②）。
+- **与 spec 的对应**：FR-123④ · SC-115 · R-16②。
+
+### D-37 · `external_impl.py` 修复范围（裁定 20 清单 + 本轮新发现 2 类 = 7 类 · 22 错）
+
+- **Decision**：修复清单以 **2026-12-21 实测 22 errors 全量**为准（mypy 2.5.0 ·
+  1.20.2 类别一致）：
+
+  | 类 | 位置（实测） | 错误码 | 修复纪律 |
+  |---|---|---|---|
+  | Checkpointer async 十法缺注解 | `:133-144` | `no-untyped-def` ×10 | 按协议签名补全注解 |
+  | Store async 六法缺注解 | `:219-229` | `no-untyped-def` ×6 | 同上 |
+  | `get_tuple` 实现不符 | `:46`（实现返回 `dict \| None` · 注解 `CheckpointTupleShape \| None`） | `return-value` | **新增发现类**：实现改为符合 Shape 的小载体（MUST NOT 把注解放宽为 `Any` —— 违 SC-110 收紧方向） |
+  | `list` 实现不符 | `:51`（实现返回 `list[str]` · 注解 `Iterator[CheckpointTupleShape]`） | `return-value` | **新增发现类**：同上 |
+  | `put` 返回不符 | `:58`（`-> RunConfig` 而 `return None`） | `return-value` | 实现返回 `RunConfig`（语义不弱于原意） |
+  | 未定义属性引用 | `:79` / `:84`（`_runs` / `_threads`） | `attr-defined` ×2 | `__init__` 补全定义 |
+  | `get_next_version` 返回不符 | `:92`（`-> int` 而 `return str(...)`） | `return-value` | 实现改 `return next_version`（int · 合协议） |
+
+- **Rationale**：dev 组加入 mypy 后 `test_mypy_strict_accepts_the_fixture` 由恒 skip
+  转真跑 ⇒ 不修必红（**已实证**：2026-12-21 本机装 mypy 2.5.0 后该用例 FAILED ·
+  22 errors 全量捕获）⇒ 修复与启用**同批**（FR-124 · MUST NOT 写永久红 CI）。
+  裁定 20 第 3 条原列 5 类，本表**增补 2 类新发现**（`:46` / `:51` 实现-注解不符）——
+  拆分而不删：原 5 类清单保留于 spec，本表为实现轮的**全量执行清单**。
+- **Alternatives considered**：`# type: ignore` 消错 ⇒ **否决**（IR-8 / RED-17 明令
+  禁止）；注解放宽为 `Any` ⇒ **否决**（放宽判据 · 违 SC-110 / 宪法 v1.14.0）。
+- **与 spec 的对应**：FR-124① · R-17 · RED-20。
+
+### D-38 · IR-8 / RED-17 的闭合关系（本增量 = 「待定」项的定案）
+
+- **Decision**：2026-12-07 增量的 **IR-8**（「mypy 静态检查在 CI 可能真跑 · 处置
+  **待定**」）与 **RED-17**（「用例在装 mypy 环境可能红 · 实施期验一次」）由本增量
+  裁定 20 **闭合**：IR-8 处置 = dev 组加 mypy + `external_impl.py` 同批修复 +
+  `--follow-imports=silent` + 独立缓存 + CI 可用性断言；RED-17 处置 = **RED-20
+  定案版**（7 类 22 错清单 · 已实证 FAILED）。两项原「待定 / 验一次」状态**终止**，
+  MUST NOT 再作开放项流转。
+- **Rationale**：原处置即「实测后登记」⇒ 本轮已完成实测（D-31 / D-34 / D-37）；
+  开放项不闭合 = 腐烂（B7F1 教训同款）。
+- **与 spec 的对应**：裁定 20 · plan 增量登记项 IR-11。

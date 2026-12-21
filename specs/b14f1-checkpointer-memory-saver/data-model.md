@@ -398,3 +398,34 @@ stored[(T, -3)] = 第二条                        ← 最后一次生效（同�
 | EM-16 `delta_channels` 键 | FR-107 · SC-104 | checkpoint-persistence-contract §12.3 |
 | §8.4 六法行为契约 | FR-101…FR-109 | memory-saver-contract §13.1–§13.7 |
 | §8.5 不变量 I-20…I-25 | SC-101…SC-112 | checkpoint-persistence-contract §12.5 |
+
+---
+
+## 9. 2026-12-21 增量：CheckpointTupleShape 成员声明形态修订（零新增运行期实体）
+
+> 规范性来源：spec `## 2026-12-21 B14F1 增量`（裁定 19 / 20 · FR-121…FR-124）。
+> **本增量零新增运行期实体 / 零字段变更** —— 只修订既有 typing-only 实体的**成员声明
+> 形态**，并引入 **dev 工具链实体**（不进发行面）。
+
+### 9.1 `CheckpointTupleShape`（L1 typing-only 镜像 · 声明形态修订）
+
+| 项 | 2026-12-07 现状 | 2026-12-21 增量 |
+|---|---|---|
+| 成员声明形态 | 3 个**可变变量**注解（`_checkpoint_tuple.py:60-67`） | 3 个**只读 `@property`** 声明（字段名 / 返回类型 / 语义**逐字不变**） |
+| 静态兼容性 | L4 `CheckpointTuple`（frozen dataclass 只读属性）**不满足**镜像（mypy `expected settable variable, got read-only attribute` · research D-31 负对照 6 错 · mypy 2.5.0/1.20.2 一致） | **满足**（D-31 正对照 0 错） |
+| 运行期形态 | 字段在类 `__annotations__` 中 | `__annotations__` 变**空**；字段识别改 `vars()` property 识别（D-35 · 仅测试侧获取方式） |
+| 不变项 | typing-only · 非 `runtime_checkable` · 不进任何 `__all__`（契约层 27 不变）· L4 载体零改动 · L1→L4 零 import（G25） | 逐项保留（裁定 19 零改动面表） |
+
+### 9.2 dev 工具链实体（新增 · 不进发行面）
+
+| 实体 | 载体 | 约束 |
+|---|---|---|
+| `mypy`（dev 工具） | `[dependency-groups] dev` 新增键 `mypy>=1.20`（D-32） | 不是 extra ⇒ 不进 `Requires-Dist` ⇒ 不进发行包 ⇒ `dependencies = []` 不变（G3 / G21）；安装路径 = CI 既有 `--group dev`（`ci.yml:88` · workflow 零改动） |
+| 静态一致性夹具 | `tests/persistence/fixtures/` 新文件（D-33 落点） | 静态 import L1 + L4 · 署名头 MUST（原则 X）· 无 `test_` 前缀（pytest 不收集）· 仅作 mypy 判定对象 · 运行时不执行 |
+
+### 9.3 与 spec / contracts 的对应（增量）
+
+| 本文件 | spec 增量条目 | contracts |
+|---|---|---|
+| §9.1 镜像声明形态 | FR-121 · 裁定 19 | memory-saver-contract §14 |
+| §9.2 dev 工具链 | FR-123 · 裁定 20 | memory-saver-contract §14 |

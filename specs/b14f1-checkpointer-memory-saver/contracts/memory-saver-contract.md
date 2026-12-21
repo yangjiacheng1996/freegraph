@@ -472,3 +472,62 @@ g.compile(checkpointer=MemorySaver())
 | 26 | 类型收紧 | `Any` == 0 · `TYPE_CHECKING` 生效 | FR-117 · SC-110 |
 | 27 | 判词分流 | **假 SAME == 0** | FR-119 · SC-111 |
 | 28 | 零依赖 | 第三方 import == 0 · G25 绿 | FR-120 · SC-112 |
+
+---
+
+## 14. 2026-12-21 增量：静态类型兼容（CheckpointTupleShape 只读属性 · 裁定 19 / 20）
+
+> 规范性来源：spec `## 2026-12-21 B14F1 增量`。**运行期契约零变化** —— 本节只修订
+> **静态类型面**（镜像成员声明形态）并新增**静态回归门禁**判据。
+
+### 14.1 镜像成员声明形态（FR-121 · 裁定 19）
+
+`CheckpointTupleShape` 三成员由可变变量声明改为**只读 `@property`** 声明：
+
+```python
+class CheckpointTupleShape(Protocol):
+    @property
+    def snapshot(self) -> StateSnapshot: ...
+    @property
+    def pending_writes(self) -> tuple[tuple[str, str, Any], ...]: ...
+    @property
+    def scheduler(self) -> dict[str, Any]: ...
+```
+
+- 字段名 / 类型 / 语义**逐字不变**（§3 读侧载体表继续有效）；L4 `CheckpointTuple`
+  **零改动**（§3 的 `frozen=True, slots=True` 形态即最终形态）。
+- 修订动机：mypy 结构性检查要求 Protocol 可变成员可写 ⇒ frozen dataclass 只读属性
+  **不满足**可变成员镜像（`expected settable variable, got read-only attribute` ·
+  research D-31 负对照 6 错实证）⇒ `MemorySaver` / `SqliteSaver` / `AsyncSqliteSaver`
+  静态不满足 `Checkpointer`。
+- 不变项：typing-only · 非 `runtime_checkable` · 不进任何 `__all__` · L1→L4 零 import
+  （G25）· `Checkpointer` 十三法签名零改动（§5 / §6 的 `get_tuple` / `list` 返回类型
+  继续引用镜像 · 收紧不放宽）。
+
+### 14.2 静态兼容判据（FR-122 / FR-123 · SC-113）
+
+| 判据 | 口径 |
+|---|---|
+| 三真实 saver → `Checkpointer` | `MYPYPATH=src mypy --strict --follow-imports=silent <夹具>` 报错数 == **0**（含 `with_allowlist` 链） |
+| `CheckpointTuple` → `CheckpointTupleShape` | 同命令报错数 == **0**（含 `get_tuple` 返回消费点） |
+| 夹具落点 | `tests/persistence/fixtures/`（G2 内部 import 档扫 `tests/contracts/**` ⇒ 不得落彼处 · research D-33） |
+| 缓存隔离 | 用例 MUST 独立 `--cache-dir`（缓存串扰实证：负对照假报 Success · research D-34 / K-17） |
+| CI 可用性 | CI 环境 mypy 缺失 ⇒ 用例**失败**（非 skip · SC-115） |
+| 版本纪律 | `mypy>=1.20`（D-32）· 大版本变化 MUST 重核实判据 |
+
+### 14.3 既有夹具修复义务（FR-124 · RED-20）
+
+`tests/contracts/fixtures/external_impl.py` 在 `mypy --strict` 下现存 **22 errors /
+7 类**（research D-37 全量清单 · 含裁定 20 原 5 类 + 新发现 `:46` / `:51` 实现-注解不符
+2 类）⇒ 门禁启用与修复**同批**（MUST NOT 写永久红 CI）；修复 MUST NOT 用
+`# type: ignore`、MUST NOT 把注解放宽为 `Any`（违 SC-110 收紧方向）。
+
+### 14.4 增量验收清单（与 spec FR / SC 对齐 · 接 §13.11 第 28 行）
+
+| # | 项 | 判据 | spec 条目 |
+|---|---|---|---|
+| 29 | 镜像只读声明 + 载体可赋性 | mypy 报错数 == 0（正对照实证） | FR-121 · SC-113 |
+| 30 | 三 saver 静态满足 `Checkpointer` | mypy 报错数 == 0（含 allowlist 链） | FR-122 · SC-113 |
+| 31 | 门禁不恒 skip + CI 可用性断言 | CI 真跑；mypy 缺失 ⇒ 失败 | FR-123 · SC-115 |
+| 32 | 既有修复同批 + 冻结断言不弱 | 无永久红 CI；shape_mirror 断言逐字保留 | FR-124 · SC-114 |
+| 33 | 运行期零回归 + 发行面零变化 | pytest ≥ 基线；`Requires-Dist` 仍空；`__all__` 27 不变 | SC-114 |
