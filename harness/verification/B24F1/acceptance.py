@@ -287,7 +287,8 @@ def _us5_readme() -> None:
         check(outdated not in text, f"US5 无过时断言：{outdated}")
     check("独立实现、非 LangChain Inc. 产品" in text, "US5 独立实现声明")
     check("零账号" in text and "零出站" in text and "零第三方运行时依赖" in text, "US5 三条承诺")
-    check("| 能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1 |" in text, "US5 能力表 5 列")
+    # ⚠️ 2026-12-20 B15F1 增量：付费列润色（拆分而不删）—— 三档合并为单一「LangGraph Platform」对照列。
+    check("| 能力 | LangGraph Platform | freegraph v1 |" in text, "US5 能力表 3 列（2026-12-20 B15F1 增量）")
     section = _section(text, "## 能力 → freegraph 处置")
     rows = [line for line in section.splitlines() if line.strip().startswith("|") and not line.strip().startswith("| 能力 ") and not re.fullmatch(r"\|[\s\-|:]+\|", line.strip())]
     check(len(rows) == 8, "US5 能力表 8 行")

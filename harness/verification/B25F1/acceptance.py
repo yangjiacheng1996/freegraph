@@ -269,7 +269,8 @@ A7_EVIDENCE_MARKERS: tuple[tuple[str, tuple[str, ...]], ...] = (
 #: 上游 feature 的 acceptance 守卫早于后续 feature 的冻结面演进（B27F1 ns / B30F1 async /
 #: B31F1 Store）未回改（A-10 不改上游记录 / 不改上游判据）⇒ 记 STALE 显式可见，不冒充通过。
 A7_KNOWN_STALE: dict[str, tuple[str, ...]] = {
-    "B15F1": ("V1 persistence.__all__", "V6 非空 checkpoint_ns"),
+    # 2026-12-20 B15F1 增量：V1 persistence.__all__（九符号）与 V6 非空 checkpoint_ns（B27F1 ns
+    # 口径）已修正 ⇒ B15F1 验收 112/112 PASS · 不再 STALE（旧条目 2026-12-21 清理 · 拆分而不删）。
     "B16F1": ("V7 不提供 aupdate_state",),
 }
 

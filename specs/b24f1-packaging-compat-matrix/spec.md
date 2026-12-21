@@ -602,3 +602,21 @@ affiliation 免责声明；对照 `THIRD_PARTY_NOTICES` 检查第三方归属完
 - **修复既有行为面差异 Y-01 / Y-02 / Y-03**（`Command.goto` 缺省 `()` vs `None`；`get_state` 无快照 `None` vs 上游空 `StateSnapshot`；`Send` 不可变 vs 上游可变）——本 feature **只登记**，
   不改运行时；运行时对齐（若需）归 **v2 独立契约修订**。**Y-01 的文档记录由 B25F1（M4）承接**；
   **Y-02 / Y-03 在本 feature 的 `COMPAT.md` 与 `manual-verification.md` 登记，不写 B25F1 承接**。
+
+---
+
+## 2026-12-20 增量注记（README 能力表结构 · 拆分而不删）
+
+> 按发起者 2026-12-20 指示，16 语 README「能力 → freegraph 处置」小节经 **B15F1 增量**润色
+> （消除「freegraph 未来计划收费」的误读）：
+> - **表头**：旧 **5 列**（`能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1`）→
+>   **3 列**（`能力 | LangGraph Platform | freegraph v1`）——三付费档合并为单一「LangGraph Platform」
+>   对照列（✅ 统一）+ freegraph 列；**8 行数据行不变**；`as-of 2026-11-01` 保留；
+> - **导语**：新增免费开源声明 + 「LangGraph Platform」列 = 第三方商业产品（仅作对照）；
+> - **取代口径**：本 spec「5 列逐字复刻 / MUST NOT 压缩为 3 列」的旧口径（:160 / :171 / FR-007
+>   :414-415 / SC :510 / :543）由本注记**取代**（原文保留 · 拆分而不删）；其它 B24F1 文档
+>   （plan / tasks / research / quickstart / data-model / docs-compliance-contract）中同款旧口径同此；
+> - **同批更新**：`tests/contracts/test_b24f1_docs.py`（`_CAPABILITY_HEADER` → 3 列表头 · 测试改名
+>   `test_capability_table_is_3_columns_and_8_rows`）· `harness/verification/B24F1/acceptance.py`
+>   （`US5 能力表 3 列`）· `harness/verification/B25F1/acceptance.py`（A7_KNOWN_STALE 的 B15F1 行
+>   清理 · B15F1 验收已 112/112 PASS）。

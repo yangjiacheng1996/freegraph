@@ -24,6 +24,12 @@
 - `## 能力 → freegraph 处置` MUST 在 README 可见，**逐字复刻**立项书 §3.2 的
   **5 列**（`能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1`）与 **8 行**，
   并附 `as-of 2026-11-01`（以官方定价页为准）；**MUST NOT** 压缩为 3 列、删减行或简写表头。
+  > ⚠️ **2026-12-20 增量注记（拆分而不删 · 发起者指示）**：能力表经 B15F1 增量润色为 **3 列**
+  > （`能力 | LangGraph Platform | freegraph v1` · 旧三付费档合并为单一「LangGraph Platform」对照列
+  > 且 ✅ 统一 + freegraph 列 · **8 行不变** · 附 `as-of 2026-11-01` + 免费开源声明）；上文
+  > 「5 列逐字复刻 / MUST NOT 压缩为 3 列」为**历史口径**（原文保留）。测试
+  > `tests/contracts/test_b24f1_docs.py` 与 `harness/verification/B24F1/acceptance.py` 已同批更新
+  > （2026-12-21 · CI 修复）。
 - `## OTLP 导出` MUST 保留三后端示例（**OpenLIT / Langfuse / Phoenix**），三者**并列、
   无默认推荐**；MUST NOT 写「官方推荐 / 默认后端」。
 - `## API 兼容矩阵` MUST **只是指针**：说明唯一权威在 `COMPAT.md` + **绝对 GitHub URL**

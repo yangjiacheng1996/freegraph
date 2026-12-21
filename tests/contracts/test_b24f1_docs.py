@@ -8,7 +8,9 @@ import re
 from pathlib import Path
 
 _ABS_COMPAT = "https://github.com/yangjiacheng1996/freegraph/blob/main/COMPAT.md"
-_CAPABILITY_HEADER = "| 能力 | Developer $0 | Plus $39/seat/月 | Enterprise | freegraph v1 |"
+# ⚠️ 2026-12-20 B15F1 增量：付费列润色（拆分而不删）—— 原 5 列表头（Developer $0 | Plus $39/seat/月 |
+# Enterprise）合并为单一「LangGraph Platform」对照列 + freegraph 列，表头逐字为下；8 行数据行不变。
+_CAPABILITY_HEADER = "| 能力 | LangGraph Platform | freegraph v1 |"
 _OLD_COUNTS = ("31 个 feature", "93 人日", "契约层 18", "契约层 20", "契约层 21", "门面 7")
 
 
@@ -43,7 +45,7 @@ def test_status_has_no_outdated_claims(repo_root: Path) -> None:
     assert "占位版" in text
 
 
-def test_capability_table_is_5_columns_and_8_rows(repo_root: Path) -> None:
+def test_capability_table_is_3_columns_and_8_rows(repo_root: Path) -> None:
     section = _section(_readme(repo_root), "## 能力 → freegraph 处置")
     assert _CAPABILITY_HEADER in section
     assert "2026-11-01" in section and "as-of" in section.lower()
