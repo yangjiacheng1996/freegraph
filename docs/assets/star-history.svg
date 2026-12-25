@@ -7,7 +7,7 @@
 <line x1="46" y1="62.0" x2="620" y2="62.0" stroke="#E2E8F0" stroke-width="1"/>
 <text x="38" y="65.0" font-size="9" fill="#94A3B8" text-anchor="end" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">1</text>
 <line x1="46" y1="196" x2="620" y2="196" stroke="#CBD5E1" stroke-width="1.5"/>
-<text x="333.0" y="212" font-size="9" fill="#94A3B8" text-anchor="middle" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">12-24</text>
+<text x="333.0" y="212" font-size="9" fill="#94A3B8" text-anchor="middle" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif">12-25</text>
 <polygon points="333.0,196 333.0,196.0 333.0,196" fill="#2563EB" opacity="0.10"/>
 <polyline points="333.0,196.0" fill="none" stroke="#2563EB" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
 <circle cx="333.0" cy="196.0" r="2.4" fill="#2563EB"/>
